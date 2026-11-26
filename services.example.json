@@ -1,0 +1,36 @@
+{
+  "stackTimeoutSec": 120,
+  "proxy": {
+    "host": "",
+    "cfEnvFile": "~/.config/devhub/cf.env",
+    "certDir": "~/.config/devhub/certs",
+    "rules": []
+  },
+  "services": {
+    "myApi": {
+      "path": "/myapp-api",
+      "port": 5001,
+      "stripPrefix": true,
+      "role": "後端",
+      "repo": "my-project",
+      "cwd": "src/Api",
+      "cmd": "dotnet run --launch-profile Api"
+    },
+    "myWeb": {
+      "path": "/myapp",
+      "port": 3000,
+      "stripPrefix": false,
+      "role": "前端",
+      "repo": "my-project",
+      "cwd": "web",
+      "cmd": "npm run dev",
+      "env": { "PORT": "3000" },
+      "prestart": [
+        { "cmd": "npm ci", "cwd": "web", "when": "changed", "watch": ["web/package-lock.json"] }
+      ]
+    }
+  },
+  "stacks": {
+    "My App": ["myApi", "myWeb"]
+  }
+}

@@ -1,0 +1,290 @@
+// 純邏輯（除 writeJsonAtomic 外無 I/O 副作用），供 devhub.mjs 使用並由 test/devhub.test.mjs 驗證。
+import fs from 'node:fs';
+
+/**
+ * 解析 Caddyfile，取出每個 `handle @名稱 { … reverse_proxy 位址 }` 的路由。
+ * 規則：沒有 reverse_proxy 的 handle 略過；`reverse_proxy addr {` 也支援。
+ * 路徑取自 `@名稱 path /x /x/*` 的第一個路徑。
+ * @param {string} text Caddyfile 內容
+ * @returns {{key:string, path:string, addr:string, port:number}[]}
+ */
+export function parseCaddyfile(text) {
+  const paths = new Map();
+  const routes = [];
+  let current = null;
+  for (const raw of text.split('\n')) {
+    const line = raw.replace(/#.*$/, '').trim();
+    let m;
+    if ((m = line.match(/^@(\S+)\s+path\s+(\S+)/))) paths.set(m[1], m[2].replace(/\/\*$/, ''));
+    else if ((m = line.match(/^handle\s+@(\S+)\s*\{/))) current = { key: m[1], done: false };
+    else if (/^handle\b/.test(line)) current = null;
+    else if (current && !current.done && (m = line.match(/^reverse_proxy\s+(\S+)/))) {
+      const port = Number(m[1].split(':').pop());
+      if (Number.isInteger(port)) routes.push({ key: current.key, addr: m[1], port });
+      current.done = true;
+    }
+  }
+  return routes.map((r) => ({ ...r, path: paths.get(r.key) ?? `/${r.key}` }));
+}
+
+/**
+ * 同一個後端位址若被多條路由指到（如 webHmr 與 web 都指 :3000），只留一列：
+ * 優先留 services.json 有設定者，否則留最先出現者。
+ */
+export function dedupeRoutes(routes, services) {
+  const byAddr = new Map();
+  for (const r of routes) {
+    const cur = byAddr.get(r.addr);
+    if (!cur || (!(cur.key in services) && r.key in services)) byAddr.set(r.addr, r);
+  }
+  return routes.filter((r) => byAddr.get(r.addr) === r);
+}
+
+/**
+ * 展開組合：成員 "@組合名" 遞迴展開，去重並保留首次出現順序；循環引用丟錯。
+ * @param {Record<string,string[]>} stacks
+ * @param {string} name
+ * @returns {string[]} 服務 key 列表
+ */
+export function expandStack(stacks, name, chain = []) {
+  if (!stacks[name]) throw new Error(`找不到組合：${name}`);
+  if (chain.includes(name)) throw new Error(`組合循環引用：${[...chain, name].join(' → ')}`);
+  const out = [];
+  for (const m of stacks[name]) {
+    const sub = m.startsWith('@') ? expandStack(stacks, m.slice(1), [...chain, name]) : [m];
+    for (const k of sub) if (!out.includes(k)) out.push(k);
+  }
+  return out;
+}
+
+/**
+ * 規劃組合啟動。
+ * @param {object} p
+ * @param {string[]} p.keys 已展開的成員（啟動順序）
+ * @param {Record<string,string>} p.want 各成員目標 worktree 路徑
+ * @param {Record<string,string>} p.running 本工具啟動且執行中：key → 目前 worktree
+ * @param {string[]} [p.occupied] port 被外部程序占用的成員（不動它，視為已就緒）
+ * @param {Record<string,string[]>} [p.otherStacks] 其他執行中組合：名稱 → 已展開成員
+ * @param {Record<string,'keep'|'switch'>} [p.resolutions] 使用者對衝突的選擇
+ * @returns {{steps:{key:string, action:'start'|'skip'|'restart'|'conflict', reason?:string, usedBy?:string[], current?:string, wanted?:string}[], conflicts:object[]}}
+ */
+export function planStart({ keys, want, running, occupied = [], otherStacks = {}, resolutions = {} }) {
+  const steps = keys.map((key) => {
+    const cur = running[key];
+    if (cur === undefined) {
+      return occupied.includes(key) ? { key, action: 'skip', reason: 'occupied' } : { key, action: 'start' };
+    }
+    if (cur === want[key]) return { key, action: 'skip', reason: 'same-worktree' };
+    const usedBy = Object.keys(otherStacks).filter((n) => otherStacks[n].includes(key));
+    if (usedBy.length === 0 || resolutions[key] === 'switch') return { key, action: 'restart' };
+    if (resolutions[key] === 'keep') return { key, action: 'skip', reason: 'keep-existing' };
+    return { key, action: 'conflict', usedBy, current: cur, wanted: want[key] };
+  });
+  return { steps, conflicts: steps.filter((s) => s.action === 'conflict') };
+}
+
+/**
+ * 執行啟動計畫：依序處理，前一個 port UP 才起下一個；失敗即停止後續。
+ * @param {{steps:object[]}} plan
+ * @param {{start:Function, stop:Function, waitUp:Function}} deps
+ * @returns {Promise<{ok:boolean, failed?:string, error?:string, results:object[]}>}
+ */
+export async function runStart(plan, deps) {
+  const results = [];
+  for (const s of plan.steps) {
+    try {
+      if (s.action === 'restart') await deps.stop(s.key);
+      if (s.action === 'start' || s.action === 'restart') await deps.start(s.key);
+      if (s.action !== 'skip' || s.reason === 'occupied') await deps.waitUp(s.key);
+      results.push({ key: s.key, action: s.action, ok: true });
+    } catch (e) {
+      results.push({ key: s.key, action: s.action, ok: false, error: e.message });
+      return { ok: false, failed: s.key, error: e.message, results };
+    }
+  }
+  return { ok: true, results };
+}
+
+/**
+ * 規劃組合停止：反序停止；仍屬其他執行中組合的成員保留。
+ * @param {string[]} keys 該組合已展開成員
+ * @param {string} name 要停止的組合
+ * @param {Record<string,string[]>} activeStacks 執行中組合：名稱 → 已展開成員
+ */
+export function planStop(keys, name, activeStacks) {
+  const stop = [], keep = [];
+  for (const key of [...keys].reverse()) {
+    const by = Object.keys(activeStacks).filter((n) => n !== name && activeStacks[n].includes(key));
+    if (by.length) keep.push({ key, by });
+    else stop.push(key);
+  }
+  return { stop, keep };
+}
+
+/** 依序停止；單一失敗不中斷其餘，最後回報失敗清單。 */
+export async function runStop(plan, deps) {
+  const failed = [];
+  for (const key of plan.stop) {
+    try { await deps.stop(key); } catch (e) { failed.push({ key, error: e.message }); }
+  }
+  return { ok: failed.length === 0, failed };
+}
+
+/** 絕不接管的系統程序（例如 macOS AirPlay 接收器 ControlCenter 占用 :5000）。 */
+export const PROTECTED_COMMANDS = ['ControlCenter', 'launchd', 'kernel_task'];
+
+/** 在 ps 的 comm 輸出中找出受保護程序名稱；沒有則回傳 null。 */
+export function protectedHolder(comms) {
+  for (const c of comms) {
+    const hit = PROTECTED_COMMANDS.find((n) => c.includes(n));
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/**
+ * 由 Orca 的 gitRemoteIdentity.canonicalKey（如 git.example.com/group/sub/my-app）
+ * 或 remote URL 取出 GitLab 專案名；無 remote（canonicalKey 為 repo:<id>）時回傳 null。
+ */
+export function projectNameFromRemote(key) {
+  if (!key || /^repo:/.test(key)) return null;
+  const last = key.replace(/\/+$/, '').split('/').pop().replace(/\.git$/, '');
+  return last || null;
+}
+
+/**
+ * 服務顯示名稱：services.json 的 label 優先；否則「專案名 · role」。
+ * 專案名取不到時依序退回 Orca repo 名、服務 key。
+ */
+export function serviceLabel(key, svc = {}, projectName = null) {
+  if (svc.label) return svc.label;
+  const base = projectName || svc.repo || key;
+  return svc.role ? `${base} · ${svc.role}` : base;
+}
+
+/**
+ * 把 canonicalKey（git.example.com/group/sub/my-app）或 remote URL 拆成 GitLab 主機與專案路徑。
+ * 會去掉 scheme、帳密與 .git；沒有主機（如 repo:<id>）時回傳 null。
+ * @returns {{host:string, path:string}|null}
+ */
+export function parseRemote(key) {
+  if (!key || /^repo:/.test(key)) return null;
+  const rest = key.replace(/^[a-z+]+:\/\//i, '').replace(/^[^@/]*@/, '').replace(/\.git\/?$/, '').replace(/\/+$/, '');
+  const i = rest.indexOf('/');
+  if (i <= 0 || !rest.slice(0, i).includes('.')) return null;
+  return { host: rest.slice(0, i), path: rest.slice(i + 1) };
+}
+
+/** 從 glab api 的 stdout 取專案 name；非 JSON 或沒有 name 回傳 null。只解析 stdout（stderr 不混入）。 */
+export function parseGitlabName(stdout) {
+  try {
+    const name = JSON.parse(stdout)?.name;
+    return typeof name === 'string' && name.trim() ? name.trim() : null;
+  } catch { return null; }
+}
+
+/**
+ * 查 GitLab 專案顯示名稱；任何失敗（沒有 glab、連不上、逾時、格式錯）都回傳 null，由呼叫端退回路徑名。
+ * @param {string} key canonicalKey 或 remote URL
+ * @param {(host:string, encodedPath:string)=>Promise<string>} glabApi 取得 stdout 的函式（可注入 mock）
+ */
+export async function fetchGitlabName(key, glabApi) {
+  const r = parseRemote(key);
+  if (!r) return null;
+  try { return parseGitlabName(await glabApi(r.host, encodeURIComponent(r.path))); } catch { return null; }
+}
+
+/** 專案顯示名稱：快取（GitLab name）優先，否則退回 origin 路徑名。 */
+export function resolveProjectName(key, cache = {}) {
+  return cache[key] || projectNameFromRemote(key);
+}
+
+const ROLE_RANK = { '後端': 0, '前端': 1 };
+
+/**
+ * 服務表格排序：先比專案名（不分大小寫、數字自然排序），同專案再比角色（後端 → 前端 → 其他依字母）。
+ * @param {{project:string, role?:string}} a
+ * @param {{project:string, role?:string}} b
+ */
+export function compareServices(a, b) {
+  const cmp = (x, y) => x.localeCompare(y, undefined, { sensitivity: 'base', numeric: true });
+  const rank = (r) => ROLE_RANK[r] ?? 2;
+  return cmp(a.project, b.project) || rank(a.role) - rank(b.role) || cmp(a.role || '', b.role || '');
+}
+
+/**
+ * 把已排序的服務依專案分組（專案名相同者歸一組，保留順序）。
+ * 只有一個服務的專案 single=true，UI 維持一列不加子層。
+ * @param {{key:string, project:string}[]} sorted
+ * @returns {{project:string, keys:string[], single:boolean}[]}
+ */
+export function groupServices(sorted) {
+  const groups = [];
+  for (const s of sorted) {
+    const g = groups.find((x) => x.project === s.project);
+    if (g) g.keys.push(s.key); else groups.push({ project: s.project, keys: [s.key] });
+  }
+  return groups.map((g) => ({ ...g, single: g.keys.length === 1 }));
+}
+
+
+/** 哪些組合以 "@name" 引用了指定組合。 */
+export function stackReferrers(stacks, name) {
+  return Object.keys(stacks).filter((n) => n !== name && stacks[n].includes(`@${name}`));
+}
+
+/**
+ * 新增／編輯（含改名）組合，回傳新的 stacks（不改動輸入）。驗證失敗丟 Error（訊息可直接顯示在編輯器）。
+ * - 名稱：去頭尾空白、不可空白、不可以 @ 開頭、不可與其他組合重複
+ * - 成員：至少一個、不可重複；服務 key 必須在 knownKeys，"@組合" 必須存在；不可循環引用
+ * - 改名時同步改寫其他組合的 "@舊名" 引用；保留組合原本的位置順序
+ * @param {Record<string,string[]>} stacks
+ * @param {{oldName?:string|null, name:string, members:string[]}} edit oldName 為 null 表示新增
+ * @param {string[]} knownKeys Caddyfile 路由（服務 key）
+ */
+export function applyStackEdit(stacks, { oldName = null, name, members }, knownKeys) {
+  const n = typeof name === 'string' ? name.trim() : '';
+  if (!n) throw new Error('組合名稱不可空白');
+  if (n.length > 60) throw new Error('組合名稱過長（上限 60 字）');
+  if (n.startsWith('@')) throw new Error('組合名稱不可以 @ 開頭');
+  if (oldName !== null && !(oldName in stacks)) throw new Error(`找不到組合：${oldName}`);
+  if (n in stacks && n !== oldName) throw new Error(`組合名稱重複：${n}`);
+  if (!Array.isArray(members) || members.length === 0) throw new Error('至少要有一個成員');
+  if (new Set(members).size !== members.length) throw new Error('成員不可重複');
+
+  // 依原順序重建；改名時順便改寫其他組合的 @舊名
+  const next = {};
+  for (const [k, v] of Object.entries(stacks)) {
+    if (k === oldName) next[n] = members;
+    else next[k] = oldName && n !== oldName ? v.map((m) => (m === `@${oldName}` ? `@${n}` : m)) : [...v];
+  }
+  if (oldName === null) next[n] = members;
+
+  for (const m of members) {
+    if (m.startsWith('@')) { if (!(m.slice(1) in next)) throw new Error(`找不到被引用的組合：${m.slice(1)}`); }
+    else if (!knownKeys.includes(m)) throw new Error(`未知服務：${m}`);
+  }
+  expandStack(next, n); // 循環引用會丟「組合循環引用：A → B → A」
+  return next;
+}
+
+/** 刪除組合；被其他組合以 @ 引用時丟錯並列出引用者。 */
+export function deleteStack(stacks, name) {
+  if (!(name in stacks)) throw new Error(`找不到組合：${name}`);
+  const refs = stackReferrers(stacks, name);
+  if (refs.length) throw Object.assign(new Error(`組合 ${name} 被其他組合引用：${refs.join('、')}`), { referrers: refs });
+  const { [name]: _, ...rest } = stacks;
+  return rest;
+}
+
+/** 原子寫入 JSON：先寫暫存檔再 rename，失敗時清掉暫存檔並往上丟。格式固定為 2 空格縮排加結尾換行。 */
+export function writeJsonAtomic(file, obj, { mode } = {}) {
+  const tmp = `${file}.tmp-${process.pid}`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + '\n', mode ? { mode } : undefined);
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch { /* 暫存檔可能不存在 */ }
+    throw e;
+  }
+}

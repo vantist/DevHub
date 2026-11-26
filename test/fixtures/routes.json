@@ -1,0 +1,17 @@
+{
+  "proxy": {
+    "host": "devhub.example.com",
+    "rules": [
+      { "path": "/web/env-config.js", "respond": { "status": 200, "headers": { "Content-Type": "application/javascript", "Cache-Control": "no-store" }, "body": "window.__env__ = { API: 'https://devhub.example.com/webApi/' };" } },
+      { "path": "/web/ws", "proxy": { "port": 5201, "stripPrefix": "/web" } },
+      { "path": "/web", "redirect": { "to": "/web/", "status": 302, "keepQuery": true } }
+    ]
+  },
+  "services": {
+    "gate": { "path": "/gate", "port": 5103, "stripPrefix": true },
+    "webApi": { "path": "/webApi", "port": 5102, "stripPrefix": true },
+    "web": { "path": "/web", "port": 5201, "stripPrefix": false,
+      "rewriteHeaders": { "Content-Security-Policy": [ { "from": "frame-src 'self' http://localhost:4000", "to": "frame-src 'self' http://localhost:4000 https://devhub.example.com" } ] } },
+    "app": { "path": "/app", "port": 5301, "stripPrefix": false }
+  }
+}

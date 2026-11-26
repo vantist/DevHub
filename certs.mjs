@@ -1,0 +1,132 @@
+// 憑證管理：Let's Encrypt（acme-client，DNS-01，Cloudflare DNS API）。
+// Token 只在記憶體中使用：不記錄、不顯示、不寫入其他檔案。ACME 與 Cloudflare 呼叫皆可注入 mock。
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { X509Certificate } from 'node:crypto';
+
+export const DIRECTORY = {
+  production: 'https://acme-v02.api.letsencrypt.org/directory',
+  staging: 'https://acme-staging-v02.api.letsencrypt.org/directory',
+};
+export const RENEW_BEFORE_DAYS = 30;
+const CF_API = 'https://api.cloudflare.com/client/v4';
+const DAY_MS = 86_400_000;
+
+/** 憑證是否需要（續）申請：無法判讀到期日，或距到期不超過 days 天。 */
+export function needsRenewal(notAfter, now = new Date(), days = RENEW_BEFORE_DAYS) {
+  return !(notAfter instanceof Date) || Number.isNaN(notAfter.getTime()) || notAfter.getTime() - now.getTime() <= days * DAY_MS;
+}
+
+/** 從 PEM 讀到期日。 */
+export const certExpiry = (pem) => new Date(new X509Certificate(pem).validTo);
+
+/** 解析 KEY=VALUE 格式的 env 檔，取指定 key（支援引號與 export 前綴）；找不到回傳 null。 */
+export function parseEnvFile(text, key) {
+  for (const raw of text.split('\n')) {
+    const m = raw.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
+    if (m && m[1] === key) return m[2].replace(/^(['"])(.*)\1$/, '$2') || null;
+  }
+  return null;
+}
+
+/** Cloudflare token：環境變數優先，其次 cf.env。找不到丟錯（訊息不含任何 token 內容）。 */
+export function loadCloudflareToken({ env = process.env, file, readFile = (f) => fs.readFileSync(f, 'utf8') } = {}) {
+  if (env.CLOUDFLARE_API_TOKEN) return env.CLOUDFLARE_API_TOKEN;
+  let text = '';
+  try { text = readFile(file); } catch (e) { if (e.code !== 'ENOENT') throw new Error(`無法讀取 ${file}：${e.code || e.message}`); }
+  const t = parseEnvFile(text, 'CLOUDFLARE_API_TOKEN');
+  if (!t) throw new Error(`找不到 CLOUDFLARE_API_TOKEN（環境變數或 ${file}）`);
+  return t;
+}
+
+/**
+ * Cloudflare DNS：建立／刪除 TXT 紀錄（fetch 可注入）。
+ * 錯誤只帶 Cloudflare 回傳的訊息，絕不帶 Authorization。
+ */
+export function cloudflareDns({ token, fetch: f = fetch }) {
+  const call = async (p, init = {}) => {
+    const r = await f(CF_API + p, { ...init, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15_000) });
+    const j = await r.json();
+    if (!j.success) throw new Error(`Cloudflare API 失敗（HTTP ${r.status}）：${(j.errors || []).map((e) => e.message).join('；') || '未知錯誤'}`);
+    return j.result;
+  };
+  /** 由完整網域逐層往上找 zone（sub.example.com → example.com）。 */
+  const findZone = async (domain) => {
+    const parts = domain.split('.');
+    for (let i = 0; i < parts.length - 1; i++) {
+      const zones = await call(`/zones?name=${encodeURIComponent(parts.slice(i).join('.'))}`);
+      if (zones[0]) return zones[0].id;
+    }
+    throw new Error(`Cloudflare 找不到 ${domain} 所屬的 zone（token 權限或範圍不足？）`);
+  };
+  return {
+    async setTxt(name, content) {
+      const zone = await findZone(name);
+      const rec = await call(`/zones/${zone}/dns_records`, { method: 'POST', body: JSON.stringify({ type: 'TXT', name, content, ttl: 60 }) });
+      return { zone, id: rec.id };
+    },
+    async removeTxt({ zone, id }) { await call(`/zones/${zone}/dns_records/${id}`, { method: 'DELETE' }); },
+  };
+}
+
+/** 確保目錄存在且權限為 700（含 ~/.config/devhub）。 */
+export function ensurePrivateDir(dir) {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.chmodSync(dir, 0o700);
+  // 一併收緊上層的 certs／devhub 目錄
+  for (let p = path.dirname(dir), i = 0; i < 2 && ['certs', 'devhub'].includes(path.basename(p)); p = path.dirname(p), i++) fs.chmodSync(p, 0o700);
+}
+const writeSecret = (file, data) => { fs.writeFileSync(file, data, { mode: 0o600 }); fs.chmodSync(file, 0o600); };
+
+/**
+ * 向 Let's Encrypt 申請憑證（DNS-01）。acme 與 dns 可注入；propagateMs 為建立 TXT 後的等待。
+ * @returns {Promise<{key:string, cert:string}>}
+ */
+export async function issueWithAcme({ host, dir, directoryUrl, dns, acme, propagateMs = 5000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+  acme ??= (await import('acme-client')).default;
+  const accountFile = path.join(dir, 'account.key');
+  let accountKey;
+  try { accountKey = fs.readFileSync(accountFile); } catch (e) { if (e.code !== 'ENOENT') throw e; accountKey = await acme.crypto.createPrivateKey(); writeSecret(accountFile, accountKey); }
+  const client = new acme.Client({ directoryUrl, accountKey });
+  const [key, csr] = await acme.crypto.createCsr({ commonName: host });
+  const handles = new Map();
+  const cert = await client.auto({
+    csr, termsOfServiceAgreed: true, challengePriority: ['dns-01'],
+    challengeCreateFn: async (authz, _challenge, keyAuthorization) => {
+      handles.set(authz.identifier.value, await dns.setTxt(`_acme-challenge.${authz.identifier.value}`, keyAuthorization));
+      await sleep(propagateMs);
+    },
+    challengeRemoveFn: async (authz) => {
+      const h = handles.get(authz.identifier.value);
+      if (h) { handles.delete(authz.identifier.value); await dns.removeTxt(h); }
+    },
+  });
+  return { key: key.toString(), cert };
+}
+
+/**
+ * 啟動／續期用：憑證存在且距到期超過 30 天就沿用，否則（或 force）呼叫 issue 申請新的並寫檔。
+ * @param {{dir:string, host:string, now?:Date, force?:boolean, issue:()=>Promise<{key:string,cert:string}>, parseExpiry?:(pem:string)=>Date}} o
+ * @returns {Promise<{key:string, cert:string, notAfter:Date, renewed:boolean}>}
+ */
+export async function ensureCert({ dir, host, now = new Date(), force = false, issue, parseExpiry = certExpiry }) {
+  ensurePrivateDir(dir);
+  const keyFile = path.join(dir, `${host}.key`), certFile = path.join(dir, `${host}.crt`);
+  if (!force) {
+    try {
+      const key = fs.readFileSync(keyFile, 'utf8'), cert = fs.readFileSync(certFile, 'utf8');
+      const notAfter = parseExpiry(cert);
+      if (!needsRenewal(notAfter, now)) return { key, cert, notAfter, renewed: false };
+    } catch (e) { if (e.code !== 'ENOENT' && !(e instanceof TypeError) && e.code !== 'ERR_OSSL_PEM_NO_START_LINE') throw e; }
+  }
+  const { key, cert } = await issue();
+  const notAfter = parseExpiry(cert);
+  // 先寫憑證再寫金鑰失敗時，下次啟動會因解析失敗而重新申請，不會用到不成對的檔案
+  writeSecret(keyFile, key);
+  fs.writeFileSync(certFile, cert, { mode: 0o644 });
+  return { key, cert, notAfter, renewed: true };
+}
+
+/** 憑證根目錄：~/.config/devhub/certs，staging 另放子目錄避免混用。 */
+export const certDir = (acmeEnv, root = path.join(os.homedir(), '.config/devhub/certs')) => (acmeEnv === 'staging' ? path.join(root, 'staging') : root);

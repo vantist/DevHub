@@ -1,0 +1,43 @@
+# 測試用的通用 Caddyfile（與 routes.json 對照路由行為）
+{
+	acme_dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+}
+
+devhub.example.com {
+	@webEnv path /web/env-config.js
+	@webHmr path /web/ws
+	@webApi path /webApi /webApi/*
+	@web path /web /web/*
+	@gate path /gate /gate/*
+	@app path /app /app/*
+
+	handle @gate {
+		uri strip_prefix /gate
+		reverse_proxy 127.0.0.1:5103
+	}
+	redir /web /web/?{query}
+	handle @webEnv {
+		header Content-Type application/javascript
+		header Cache-Control no-store
+		respond `window.__env__ = { API: 'https://devhub.example.com/webApi/' };` 200
+	}
+	handle @webHmr {
+		uri strip_prefix /web
+		reverse_proxy 127.0.0.1:5201
+	}
+	handle @webApi {
+		uri strip_prefix /webApi
+		reverse_proxy 127.0.0.1:5102
+	}
+	handle @web {
+		reverse_proxy 127.0.0.1:5201 {
+			header_down Content-Security-Policy "frame-src 'self' http://localhost:4000" "frame-src 'self' http://localhost:4000 https://devhub.example.com"
+		}
+	}
+	handle @app {
+		reverse_proxy 127.0.0.1:5301
+	}
+	handle {
+		respond "devhub.example.com dev proxy: no route" 404
+	}
+}

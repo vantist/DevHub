@@ -1,0 +1,8 @@
+{
+  "name": "devhub",
+  "private": true,
+  "type": "module",
+  "description": "本機 Dev Server 啟動器與內建反向代理",
+  "scripts": { "start": "node devhub.mjs", "test": "node --test test/" },
+  "dependencies": { "acme-client": "5.4.0" }
+}
