@@ -78,6 +78,11 @@ export function validateService(services, input, { isNew, orcaRepos = null }) {
   const out = { path, port, stripPrefix: !!input.stripPrefix };
   for (const f of ['label', 'role']) { const v = (input[f] ?? '').trim(); if (v.length > 60) throw new Error(`${f} 過長（上限 60 字）`); if (v) out[f] = v; }
   if (repo) out.repo = repo;
+  if (input.stopTimeoutSec !== undefined && input.stopTimeoutSec !== null && input.stopTimeoutSec !== '') {
+    const t = Number(input.stopTimeoutSec);
+    if (!Number.isInteger(t) || t < 1 || t > 300) throw new Error('stopTimeoutSec 必須是 1 到 300 的整數（秒）');
+    out.stopTimeoutSec = t;
+  }
   if (input.remote && String(input.remote).trim()) out.remote = String(input.remote).trim();
   out.cwd = cwd;
   out.cmd = cmd;

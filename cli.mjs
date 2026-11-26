@@ -1,0 +1,542 @@
+// devhub CLI：管理 API 的薄 client（零依賴）。業務邏輯與驗證全在伺服器，這裡只做參數解析、worktree 對應、等待與輸出。
+// 進入點是 bin/devhub.mjs；測試直接 import 這裡的函式。
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { formatElapsed } from './uptime.mjs';
+
+/** exit code：0 成功；1 操作失敗或伺服器回錯；2 用法錯誤；3 衝突（需 --force-switch）；4 連不到 devhub；5 服務被其他 session 保留（不可用 --force-switch 覆寫）。 */
+export const EXIT = { OK: 0, FAIL: 1, USAGE: 2, CONFLICT: 3, DOWN: 4, CLAIMED: 5 };
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_URL = 'http://127.0.0.1:4999';
+
+export class CliError extends Error {
+  constructor(message, code = EXIT.FAIL, extra = {}) { super(message); this.code = code; this.extra = extra; }
+}
+const usage = (m) => new CliError(m, EXIT.USAGE);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- 純函式（有測試） ----------
+const safeReal = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+
+/**
+ * 由目前目錄找出所屬的 Orca worktree：cwd 等於或位於 worktree 之下（子目錄也算）；巢狀時取最深的。
+ * 兩邊都先 realpath（macOS 的 /var → /private/var、symlink 都能對上）。找不到回傳 null。
+ * @param {Record<string,{path:string, branch:string}[]>} worktrees repo → worktree 清單（/api/state 的 worktrees）
+ * @returns {{repo:string, path:string, branch:string}|null}
+ */
+export function findWorktree(worktrees, cwd, real = safeReal) {
+  const here = real(cwd);
+  let best = null, bestLen = -1;
+  for (const [repo, list] of Object.entries(worktrees || {})) {
+    for (const w of list) {
+      const p = real(w.path);
+      if ((here === p || here.startsWith(p.endsWith(path.sep) ? p : p + path.sep)) && p.length > bestLen) { best = { repo, path: w.path, branch: w.branch }; bestLen = p.length; }
+    }
+  }
+  return best;
+}
+
+/** X-Devhub-Actor 的值：`agent:<名稱>`，名稱只留安全字元、最長 40；沒有名稱就是 `agent`。 */
+export function actorHeader(name) {
+  const n = String(name || '').replace(/^agent:?/, '').replace(/[^\w.@-]/g, '-').slice(0, 40);
+  return n ? `agent:${n}` : 'agent';
+}
+
+/**
+ * 呼叫者的 session：--session ＞ DEVHUB_SESSION ＞ 由（actor, 目前 worktree 根目錄）推導。
+ * 推導讓「不同 worktree 的 agent」自動是不同 session、同一個 agent 重複呼叫則穩定不變，不必另外記住 id。
+ */
+export function defaultSession(actor, cwd, git = (d) => execFileSync('git', ['-C', d, 'rev-parse', '--show-toplevel'], { timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()) {
+  let top;
+  try { top = git(cwd); } catch { top = path.resolve(cwd); } // 不在 git 目錄內就以 cwd 區分
+  return `s-${createHash('sha1').update(`${actor}|${safeReal(top)}`).digest('hex').slice(0, 10)}`;
+}
+
+/** ttl 參數：`90`（秒）、`30m`、`2h`；回傳秒數。 */
+export function parseTtl(v) {
+  const m = /^(\d+)([smh]?)$/.exec(String(v));
+  if (!m || Number(m[1]) < 1) throw usage('--ttl 格式：秒數，或 30m、2h');
+  return Number(m[1]) * { '': 1, s: 1, m: 60, h: 3600 }[m[2]];
+}
+
+/** 衝突的可讀說明（每個衝突一行）。 */
+export function conflictLines(conflicts, branchOf = (p) => p) {
+  return conflicts.map((c) => `${c.key}：組合 ${c.usedBy.join('、')} 正在使用 ${branchOf(c.current)}，要換成 ${branchOf(c.wanted)}`);
+}
+
+// ---------- HTTP ----------
+/** 只連本機的 http client；非 2xx 轉成 CliError（409 且含 conflicts → CONFLICT），連不上 → DOWN。 */
+export function createClient({ url, actor, session }) {
+  let u;
+  try { u = new URL(url); } catch { throw usage(`DEVHUB_URL 格式錯誤：${url}`); }
+  if (u.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(u.hostname)) throw usage(`DEVHUB_URL 只能是本機 http 位址（127.0.0.1 或 localhost）：${url}`);
+  const down = () => new CliError(`無法連到 devhub（${url}）。請先啟動：cd ${ROOT} && nohup node devhub.mjs > .devhub/devhub.log 2>&1 &（位址不同時用 DEVHUB_URL 指定）`, EXIT.DOWN);
+  const opts = (method, p, extra = {}) => ({ hostname: u.hostname, port: u.port || 80, path: p, method, headers: { 'X-Devhub': '1', 'X-Devhub-Actor': actor, ...(session ? { 'X-Devhub-Session': session } : {}), ...extra } });
+  const netErr = (e) => (['ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH'].includes(e.code) ? down() : new CliError(`連線失敗：${e.message}`));
+
+  const request = (method, p, body, { timeoutMs = 35 * 60_000 } = {}) => new Promise((resolve, reject) => {
+    const data = body === undefined ? null : JSON.stringify(body);
+    const headers = method === 'GET' ? {} : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data ?? '') };
+    const req = http.request(opts(method, p, headers), (res) => {
+      let raw = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { raw += c; });
+      res.on('end', () => {
+        let j = {};
+        try { j = raw ? JSON.parse(raw) : {}; } catch { /* 非 JSON：只用狀態碼 */ }
+        if (res.statusCode >= 400) {
+          const claimed = res.statusCode === 409 && j.claimBlocked;
+          return reject(new CliError(claimed ? `${j.error}。不要搶：請回報使用者，或等保留到期／持有者 release` : j.error || `HTTP ${res.statusCode}`, claimed ? EXIT.CLAIMED : res.statusCode === 409 && j.conflicts ? EXIT.CONFLICT : EXIT.FAIL, { status: res.statusCode, data: j, ...(claimed ? { claims: j.claims } : {}) }));
+        }
+        resolve(j);
+      });
+    });
+    req.setTimeout(timeoutMs, () => req.destroy(new Error(`請求逾時（${Math.round(timeoutMs / 1000)} 秒）`)));
+    req.on('error', (e) => reject(netErr(e)));
+    req.end(data ?? undefined);
+  });
+
+  /** 追蹤 SSE（Log）：每個 data 事件呼叫 onText；連線結束或 signal 中止時 resolve。 */
+  const follow = (p, onText, signal) => new Promise((resolve, reject) => {
+    const req = http.request(opts('GET', p), (res) => {
+      if (res.statusCode >= 400) { res.resume(); return reject(new CliError(`HTTP ${res.statusCode}`)); }
+      let buf = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => {
+        buf += c;
+        let i;
+        while ((i = buf.indexOf('\n\n')) >= 0) {
+          const ev = buf.slice(0, i); buf = buf.slice(i + 2);
+          if (ev.startsWith('data: ')) onText(JSON.parse(ev.slice(6)));
+        }
+      });
+      res.on('end', resolve);
+    });
+    req.on('error', (e) => (signal?.aborted ? resolve() : reject(netErr(e))));
+    signal?.addEventListener('abort', () => req.destroy());
+    req.end();
+  });
+  return { request, follow, get: (p) => request('GET', p) };
+}
+
+// ---------- 指令 ----------
+const OPTIONS = {
+  json: { type: 'boolean' }, actor: { type: 'string' }, here: { type: 'boolean' }, worktree: { type: 'string' },
+  wait: { type: 'boolean', default: true }, timeout: { type: 'string' }, rebuild: { type: 'boolean' }, takeover: { type: 'boolean' },
+  'force-switch': { type: 'boolean' }, restart: { type: 'boolean' }, tail: { type: 'string' }, follow: { type: 'boolean' }, since: { type: 'string' },
+  file: { type: 'string' }, session: { type: 'string' }, ttl: { type: 'string' }, claim: { type: 'boolean', default: true }, repo: { type: 'string' }, service: { type: 'string' }, limit: { type: 'string' }, help: { type: 'boolean' },
+};
+
+const HELP = `devhub — 控制本機 devhub（預設 http://127.0.0.1:4999，可用 DEVHUB_URL 覆寫）
+
+  status [服務|組合]                         服務狀態、port、worktree、pid、執行時間
+  start|stop|restart [服務...]               --worktree <路徑> | --here  --no-wait  --timeout <秒>
+                                             --rebuild  --takeover  --force-switch
+  restart --here                             重啟目前 worktree 所屬 repo 的全部服務（依角色順序）
+  logs <服務>                                --tail N（預設 50）  --since <ISO>  --follow
+  rebuild <服務>                             --restart  --worktree|--here
+  stack list|show|start|stop|restart|create|update|delete [名稱]
+  service list|show|add|update|delete [key]  add／update 以 JSON 輸入：--file <路徑>（或 stdin）
+  claim <服務...|--here> [--ttl 30m] [--session id]    保留服務（預設 30 分鐘，上限 4 小時），其他 session 不能停止／重啟／切換
+  claim renew <服務...> [--ttl]   release [服務...|--here]   claims
+                                             restart／start --here 預設自動先保留（--no-claim 關閉）
+  worktrees [--repo <名稱>]   proxy status
+  audit                                      --actor ui|agent|agent:名稱  --service <key>  --since <ISO>  --limit N
+
+通用：--json 輸出 JSON；--actor <名稱>（或 DEVHUB_ACTOR）標示呼叫者，預設 agent。
+exit code：0 成功、1 失敗、2 用法錯誤、3 衝突（加 --force-switch 覆寫）、4 連不到 devhub、5 被其他 session 保留（不可覆寫，回報使用者）。`;
+
+const intOpt = (v, name, min) => { const n = Number(v); if (!Number.isInteger(n) || n < min) throw usage(`--${name} 必須是 ≥ ${min} 的整數`); return n; };
+
+/** 取得 JSON 輸入：--file（`-` 為 stdin），否則讀 stdin（互動終端機不讀，直接報用法）。 */
+async function readInput(ctx) {
+  const f = ctx.opts.file;
+  let raw;
+  if (f && f !== '-') { try { raw = fs.readFileSync(path.resolve(ctx.cwd, f), 'utf8'); } catch (e) { throw usage(`讀不到 ${f}：${e.message}`); } }
+  else {
+    if (!f && ctx.stdin.isTTY) throw usage('需要 JSON 輸入：--file <路徑>，或用 stdin 傳入');
+    raw = ''; for await (const c of ctx.stdin) raw += c;
+  }
+  try { const j = JSON.parse(raw); if (!j || typeof j !== 'object' || Array.isArray(j)) throw new Error('必須是 JSON 物件'); return j; }
+  catch (e) { throw usage(`JSON 輸入無效：${e.message}`); }
+}
+
+const getState = (ctx) => ctx.client.get('/api/state');
+const enc = encodeURIComponent;
+const svcOf = (st, key) => st.services.find((s) => s.key === key);
+const branchOf = (st, p) => (p ? Object.values(st.worktrees).flat().find((w) => w.path === p)?.branch || path.basename(p) : '');
+
+/** --worktree / --here 解析成 {path, repo, branch}；都沒給回傳 null（伺服器用該服務目前選的 worktree）。 */
+async function resolveTarget(ctx, st) {
+  const o = ctx.opts;
+  if (o.here && o.worktree) throw usage('--here 與 --worktree 不能同時使用');
+  if (o.here) {
+    const hit = findWorktree(st.worktrees, ctx.cwd);
+    if (!hit) throw new CliError(`目前目錄不屬於任何 Orca worktree：${ctx.cwd}（Orca 沒在執行或此目錄不在已登錄的 repo 內？）`);
+    return hit;
+  }
+  if (o.worktree) {
+    const abs = path.resolve(ctx.cwd, o.worktree);
+    const hit = findWorktree(st.worktrees, abs);
+    return hit && safeReal(hit.path) === safeReal(abs) ? hit : { path: abs, repo: null, branch: path.basename(abs) };
+  }
+  return null;
+}
+
+async function logTail(ctx, key, n = 50) {
+  try { return (await ctx.client.get(`/api/logs/${enc(key)}/text?tail=${n}`)).lines; } catch { return []; }
+}
+const logBlock = (key, lines) => (lines?.length ? `--- ${key} Log 最後 ${lines.length} 行 ---\n${lines.join('\n')}` : '');
+
+/** 組合／專案啟動：先照原樣送；同 worktree 的衝突（只是重啟自己）自動以 switch 重試；worktree 不同的衝突不覆寫，除非 --force-switch。 */
+async function launchResolved(ctx, st, post, keys) {
+  const sw = (ks) => Object.fromEntries(ks.map((k) => [k, 'switch']));
+  const conflict = (e, cs) => new CliError(`${e.message}：\n  ${conflictLines(cs, (p) => branchOf(st, p)).join('\n  ')}\n確定要切換請加 --force-switch`, EXIT.CONFLICT, { conflicts: cs });
+  const force = !!ctx.opts['force-switch'];
+  try { return await post(force ? sw(keys) : {}); } catch (e) {
+    const cs = e.extra?.data?.conflicts;
+    if (e.code !== EXIT.CONFLICT || !cs) throw e;
+    const same = cs.filter((c) => c.current === c.wanted).map((c) => c.key);
+    if (!same.length) throw conflict(e, cs);
+    try { return await post(sw(same)); } catch (e2) {
+      const cs2 = e2.extra?.data?.conflicts;
+      throw e2.code === EXIT.CONFLICT && cs2 ? conflict(e2, cs2) : e2;
+    }
+  }
+}
+
+async function waitUp(ctx, key, timeoutSec) {
+  const end = Date.now() + timeoutSec * 1000;
+  for (;;) {
+    const s = svcOf(await getState(ctx), key);
+    if (!s) return { ok: false, error: `找不到服務：${key}` };
+    if (s.status === 'running') return { ok: true, s };
+    if (s.status === 'stopped' || s.status === 'occupied') return { ok: false, error: '啟動後結束（或 port 被其他程序占用），請看 Log', s };
+    if (Date.now() >= end) return { ok: false, error: `${timeoutSec} 秒內 port 未就緒`, s };
+    await sleep(ctx.pollMs);
+  }
+}
+
+async function waitJob(ctx, name, jobId, timeoutSec) {
+  const end = Date.now() + timeoutSec * 1000;
+  for (;;) {
+    const st = await getState(ctx), job = st.jobs?.[name];
+    if (job && job.id >= jobId && job.state !== 'running') return { st, job };
+    if (Date.now() >= end) throw new CliError(`${timeoutSec} 秒內尚未完成（devhub 仍在背景處理，用 devhub status 查看）`);
+    await sleep(ctx.pollMs);
+  }
+}
+
+/** job 結果 → 輸出；失敗時附上失敗服務的 Log 尾端。 */
+async function jobResult(ctx, st, job) {
+  const steps = job.steps.map((s) => ({ service: s.key, action: s.action, status: s.status, ...(s.reason ? { reason: s.reason } : {}), ...(s.error ? { error: s.error } : {}) }));
+  const failed = steps.filter((s) => s.status === 'failed').map((s) => s.service);
+  const logs = {};
+  for (const k of failed) logs[k] = await logTail(ctx, k);
+  const ok = job.state === 'done';
+  const text = [...steps.map((s) => `${s.status === 'failed' ? '✘' : '✔'} ${s.service}：${s.action}${s.reason ? `（${s.reason}）` : ''} → ${s.status}${s.error ? `：${s.error}` : ''}`), ...(job.error && !failed.length ? [`失敗：${job.error}`] : []), ...failed.map((k) => logBlock(k, logs[k]))].join('\n');
+  return { ok, json: { ok, state: job.state, steps, ...(job.error ? { error: job.error } : {}), ...(failed.length ? { logTail: logs } : {}) }, text };
+}
+
+/** 專案（群組）層級：start／restart／stop 目前 worktree 所屬 repo 的全部服務。 */
+async function groupOp(ctx, op, st, tgt) {
+  if (!tgt?.repo) throw usage('不指定服務時需要 --here（以目前 worktree 所屬 repo 為範圍）');
+  const mine = st.services.filter((s) => s.repo === tgt.repo && s.configured);
+  if (!mine.length) throw new CliError(`repo ${tgt.repo} 沒有已設定啟動方式的服務`);
+  const results = [];
+  for (const project of [...new Set(mine.map((s) => s.project))]) {
+    const keys = st.services.filter((s) => s.project === project && s.configured).map((s) => s.key);
+    if (op === 'stop') {
+      const r = await ctx.client.request('POST', `/api/groups/${enc(project)}/stop`, {});
+      results.push({ ok: r.ok, json: { ok: r.ok, project, failed: r.failed }, text: r.ok ? `✔ ${project}：已停止` : `✘ ${project}：停止失敗 ${r.failed.map((f) => `${f.key}（${f.error}）`).join('、')}` });
+      continue;
+    }
+    const r = await launchResolved(ctx, st, (resolutions) => ctx.client.request('POST', `/api/groups/${enc(project)}/start`, { restart: op === 'restart', repoWorktrees: { [tgt.repo]: tgt.path }, resolutions }), keys);
+    if (!ctx.opts.wait) { results.push({ ok: true, json: { ok: true, project, accepted: true, steps: r.steps.map((s) => ({ service: s.key, action: s.action })) }, text: `已受理 ${project}（--no-wait，不等待）` }); continue; }
+    const { st: st2, job } = await waitJob(ctx, `專案：${project}`, r.jobId, ctx.timeoutSec * Math.max(1, r.steps.length));
+    const jr = await jobResult(ctx, st2, job);
+    results.push({ ...jr, json: { project, ...jr.json } });
+  }
+  const ok = results.every((r) => r.ok);
+  return { ok, json: results.length === 1 ? results[0].json : { ok, projects: results.map((r) => r.json) }, text: results.map((r) => r.text).join('\n'), worktree: tgt.path };
+}
+
+/** 指定服務：逐一處理，第一個失敗就停止。 */
+async function serviceOps(ctx, op, names, st, tgt) {
+  const o = ctx.opts, results = [];
+  for (const name of names) {
+    const s = svcOf(await getState(ctx), name);
+    const res = { service: name, ok: false };
+    results.push(res);
+    const fail = (msg) => { res.error = msg; return null; };
+    if (!s.configured) { fail('未設定啟動方式'); break; }
+    if (s.protectedBy) { fail(`port ${s.port} 被系統程序占用（${s.protectedBy}），不可操作`); break; }
+    if (s.status === 'occupied' && !o.takeover) { fail(`port ${s.port} 被 devhub 以外的程序占用；確定要${op === 'stop' ? '停止' : '接管'}請加 --takeover`); break; }
+    const up = s.status === 'running' || s.status === 'starting';
+    if (op === 'start' && up) {
+      if (!tgt || s.runningWorktree === tgt.path) { Object.assign(res, { ok: true, action: 'skipped', reason: '已在執行', status: s.status, port: s.port, worktree: s.runningWorktree }); continue; }
+      fail(`已在 ${branchOf(st, s.runningWorktree)} 執行；要切換 worktree 請用 restart`); break;
+    }
+    try {
+      if (o.rebuild && op !== 'stop' && s.prestart) await ctx.client.request('POST', `/api/services/${enc(name)}/rebuild`, { worktree: tgt?.path, restart: false });
+      if (op === 'stop') await ctx.client.request('POST', `/api/services/${enc(name)}/stop`, {});
+      else await ctx.client.request('POST', `/api/services/${enc(name)}/${op === 'start' && s.status === 'stopped' ? 'start' : 'restart'}`, { worktree: tgt?.path, guardStack: !o['force-switch'] });
+    } catch (e) {
+      if (e.code === EXIT.CLAIMED) throw e;
+      if (e.code === EXIT.CONFLICT) throw new CliError(`${e.message}：\n  ${conflictLines(e.extra.data.conflicts, (p) => branchOf(st, p)).join('\n  ')}\n確定要切換請加 --force-switch`, EXIT.CONFLICT, { conflicts: e.extra.data.conflicts });
+      fail(e.message);
+      if (e.extra?.data?.prestartFailed) res.logTail = await logTail(ctx, name);
+      break;
+    }
+    Object.assign(res, { action: op === 'stop' ? 'stopped' : op === 'start' ? 'started' : 'restarted', port: s.port, worktree: tgt?.path || s.selected });
+    if (op === 'stop' || !o.wait) { res.ok = true; res.status = op === 'stop' ? 'stopped' : 'accepted'; continue; }
+    const w = await waitUp(ctx, name, ctx.timeoutSec);
+    res.status = w.s?.status; res.pid = w.s?.pid;
+    if (w.ok) res.ok = true; else { res.error = w.error; res.logTail = await logTail(ctx, name); break; }
+  }
+  const ok = results.every((r) => r.ok);
+  const text = results.map((r) => `${r.ok ? '✔' : '✘'} ${r.service}：${r.ok ? `${r.action}${r.reason ? `（${r.reason}）` : ''}${r.port ? `，port ${r.port}` : ''}` : r.error}${r.logTail?.length ? `\n${logBlock(r.service, r.logTail)}` : ''}`).join('\n');
+  return { ok, json: { ok, results }, text };
+}
+
+/** 由 --here／服務清單決定要保留的服務與 worktree；沒有 --here／--worktree 時各服務用「執行中或已選」的 worktree。 */
+async function claimTargets(ctx, names, st, tgt) {
+  const keys = names.length ? names : st.services.filter((s) => s.repo === tgt?.repo && s.configured).map((s) => s.key);
+  if (!keys.length) throw usage('用法：devhub claim <服務...> 或 devhub claim --here');
+  const byWt = new Map();
+  for (const k of keys) {
+    const s = svcOf(st, k);
+    if (!s) throw new CliError(`找不到服務：${k}`);
+    if (tgt?.repo && s.repo !== tgt.repo) throw new CliError(`服務 ${k} 屬於 repo ${s.repo}，不是 ${tgt.repo}`);
+    const wt = tgt?.path || s.runningWorktree || s.selected;
+    if (!wt) throw new CliError(`${k} 沒有指定 worktree，請加 --here 或 --worktree <路徑>`);
+    byWt.set(wt, [...(byWt.get(wt) || []), k]);
+  }
+  return byWt;
+}
+
+async function claimServices(ctx, names, st, tgt) {
+  const ttlSec = ctx.opts.ttl === undefined ? undefined : parseTtl(ctx.opts.ttl), claims = [];
+  for (const [worktree, services] of await claimTargets(ctx, names, st, tgt)) claims.push(...(await ctx.client.request('POST', '/api/claims', { services, worktree, ttlSec })).claims);
+  return claims;
+}
+const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
+const claimText = (claims) => `已保留 ${claims.map((c) => c.service).join('、')} 至 ${hhmm(Math.min(...claims.map((c) => c.expiresAt)))}（devhub release 可提前解除）`;
+
+async function cmdClaim(ctx, rest) {
+  const st = await getState(ctx), tgt = await resolveTarget(ctx, st);
+  if (rest[0] === 'renew') {
+    const names = rest.slice(1);
+    if (!names.length) throw usage('用法：devhub claim renew <服務...> [--ttl 30m]');
+    const ttlSec = ctx.opts.ttl === undefined ? undefined : parseTtl(ctx.opts.ttl), claims = [];
+    for (const k of names) claims.push((await ctx.client.request('POST', `/api/claims/${enc(k)}/renew`, { ttlSec })).claim);
+    return { ok: true, json: { ok: true, session: ctx.session, claims }, text: `已延長：${claimText(claims)}` };
+  }
+  const claims = await claimServices(ctx, rest, st, tgt);
+  return { ok: true, json: { ok: true, session: ctx.session, claims }, text: claimText(claims) };
+}
+
+async function cmdRelease(ctx, names) {
+  const st = await getState(ctx), tgt = await resolveTarget(ctx, st);
+  const keys = names.length ? names : tgt ? st.services.filter((s) => s.repo === tgt.repo).map((s) => s.key) : [];
+  if (!keys.length) throw usage('用法：devhub release <服務...> 或 devhub release --here');
+  const released = [];
+  for (const k of keys) if ((await ctx.client.request('POST', `/api/claims/${enc(k)}/release`, {})).released) released.push(k);
+  return { ok: true, json: { ok: true, released }, text: released.length ? `已解除：${released.join('、')}` : '沒有需要解除的保留' };
+}
+
+async function cmdClaims(ctx) {
+  const [{ claims }, st] = await Promise.all([ctx.client.get('/api/claims'), getState(ctx)]);
+  const rows = claims.map((c) => ({ ...c, branch: branchOf(st, c.worktree), mine: c.session === ctx.session }));
+  return { ok: true, json: { ok: true, session: ctx.session, claims: rows }, text: rows.length ? table(rows, [['服務', (r) => r.service], ['持有者', (r) => r.actor + (r.mine ? '（我）' : '')], ['worktree', (r) => r.branch], ['到期', (r) => `${hhmm(r.expiresAt)}（剩 ${formatElapsed(r.expiresAt - Date.now())}）`]]) : '沒有任何保留' };
+}
+
+async function cmdOp(ctx, op, names) {
+  const st = await getState(ctx), tgt = await resolveTarget(ctx, st);
+  if (!names.length) {
+    if (!ctx.opts.here) throw usage(`用法：devhub ${op} <服務...> [--here|--worktree <路徑>]，或 devhub ${op} --here（目前 worktree 所屬 repo 全部服務）`);
+    const claimed = ctx.opts.here && op !== 'stop' && ctx.opts.claim ? await claimServices(ctx, [], st, tgt) : null;
+    return withClaim(await groupOp(ctx, op, st, tgt), claimed);
+  }
+  for (const n of names) {
+    const s = svcOf(st, n);
+    if (!s) throw new CliError(`找不到服務：${n}（已知：${st.services.map((x) => x.key).join('、')}）`);
+    if (tgt?.repo && s.repo !== tgt.repo) throw new CliError(`服務 ${n} 屬於 repo ${s.repo}，不是 ${tgt.repo}（${tgt.path}）`);
+  }
+  const claimed = ctx.opts.here && op !== 'stop' && ctx.opts.claim ? await claimServices(ctx, names, st, tgt) : null;
+  return withClaim(await serviceOps(ctx, op, names, st, tgt), claimed);
+}
+
+/** 自動保留的結果附在輸出上：保留在操作結束後仍有效，直到 TTL 或 release。 */
+function withClaim(r, claimed) {
+  if (!claimed) return r;
+  return { ...r, json: { ...r.json, claim: { session: claimed[0].session, expiresAt: Math.min(...claimed.map((c) => c.expiresAt)), services: claimed.map((c) => c.service) } }, text: `${r.text}\n${claimText(claimed)}` };
+}
+
+// ----- 唯讀 -----
+const lastOpText = (l) => (l ? `${l.actor.replace(':', '：')} ${l.op} · ${formatElapsed(Date.now() - l.at)} 前` : '');
+
+function statusRow(st, s) {
+  return {
+    key: s.key, label: s.label, project: s.project, repo: s.repo, path: s.path, port: s.port, status: s.status,
+    external: s.status === 'occupied', protectedBy: s.protectedBy || null, pid: s.pid ?? null,
+    startedAt: s.startedAt ?? null, uptimeSec: s.startedAt ? Math.floor((Date.now() - s.startedAt) / 1000) : null,
+    worktree: s.runningWorktree || null, worktreeBranch: branchOf(st, s.runningWorktree) || null, selectedWorktree: s.selected || null,
+    busy: s.busy, lastOp: s.lastOp,
+  };
+}
+
+function table(rows, cols) {
+  const w = cols.map(([h, f]) => Math.max(h.length, ...rows.map((r) => String(f(r)).length)));
+  const line = (cells) => cells.map((c, i) => String(c).padEnd(w[i])).join('  ').trimEnd();
+  return [line(cols.map(([h]) => h)), ...rows.map((r) => line(cols.map(([, f]) => f(r))))].join('\n');
+}
+
+async function cmdStatus(ctx, [name]) {
+  const st = await getState(ctx);
+  let rows = st.services.map((s) => statusRow(st, s)), stack = null;
+  if (name) {
+    const stk = st.stacks[name];
+    if (svcOf(st, name)) rows = rows.filter((r) => r.key === name);
+    else if (stk) { stack = { name, members: stk.members, active: stk.active, ...(stk.error ? { error: stk.error } : {}) }; rows = rows.filter((r) => stk.members.includes(r.key)); }
+    else throw new CliError(`找不到服務或組合：${name}`);
+  }
+  const text = table(rows, [['服務', (r) => r.key], ['狀態', (r) => (r.external ? 'occupied（外部）' : r.status)], ['port', (r) => r.port], ['worktree', (r) => r.worktreeBranch || '-'], ['pid', (r) => r.pid ?? '-'], ['執行時間', (r) => (r.uptimeSec == null ? '-' : formatElapsed(r.uptimeSec * 1000))], ['最近操作', (r) => lastOpText(r.lastOp)]]);
+  return { ok: true, json: { ok: true, services: rows, ...(stack ? { stack } : {}), orcaError: st.orcaError }, text: (stack ? `組合 ${name}（${stack.active ? '執行中' : '未啟動'}）\n` : '') + text };
+}
+
+async function cmdLogs(ctx, [name]) {
+  if (!name) throw usage('用法：devhub logs <服務> [--tail N] [--since <ISO>] [--follow]');
+  const tail = ctx.opts.tail === undefined ? 50 : intOpt(ctx.opts.tail, 'tail', 0);
+  const q = new URLSearchParams({ tail: String(tail) });
+  if (ctx.opts.since) q.set('since', ctx.opts.since);
+  const { lines } = await ctx.client.get(`/api/logs/${enc(name)}/text?${q}`);
+  if (!ctx.opts.follow) return { ok: true, json: { ok: true, service: name, lines }, text: lines.join('\n') };
+  if (lines.length) ctx.print(ctx.json ? JSON.stringify({ lines }) : lines.join('\n'));
+  const ac = new AbortController();
+  process.once('SIGINT', () => ac.abort());
+  await ctx.client.follow(`/api/logs/${enc(name)}?initial=0`, (t) => (ctx.json ? ctx.print(JSON.stringify({ chunk: t })) : ctx.write(t)), ac.signal);
+  return { ok: true, quiet: true };
+}
+
+async function cmdRebuild(ctx, [name]) {
+  if (!name) throw usage('用法：devhub rebuild <服務> [--restart] [--worktree <路徑>|--here]');
+  const st = await getState(ctx), tgt = await resolveTarget(ctx, st);
+  if (!svcOf(st, name)) throw new CliError(`找不到服務：${name}`);
+  try {
+    const r = await ctx.client.request('POST', `/api/services/${enc(name)}/rebuild`, { worktree: tgt?.path, restart: !!ctx.opts.restart });
+    const d = r.outcome?.action;
+    return { ok: true, json: { ok: true, service: name, outcome: r.outcome }, text: `✔ ${name} 建置完成：${d === 'restart' ? '已重啟' : d === 'takeover' ? '已接管重啟' : d === 'skip' ? `未重啟（${r.outcome.reason}）` : '未重啟'}` };
+  } catch (e) {
+    if (e.extra?.data?.prestartFailed) { const lines = await logTail(ctx, name); throw new CliError(`${e.message}\n${logBlock(name, lines)}`, EXIT.FAIL, { logTail: lines }); }
+    throw e;
+  }
+}
+
+async function cmdStack(ctx, [sub, name]) {
+  const st = await getState(ctx);
+  const need = () => { if (!name) throw usage(`用法：devhub stack ${sub} <名稱>`); };
+  if (sub === 'list') { const stacks = Object.entries(st.stacks).map(([n, s]) => ({ name: n, members: s.raw, expanded: s.members, active: s.active })); return { ok: true, json: { ok: true, stacks }, text: table(stacks, [['組合', (s) => s.name], ['狀態', (s) => (s.active ? '執行中' : '-')], ['成員', (s) => s.members.join(', ')]]) }; }
+  if (sub === 'show') {
+    need(); const s = st.stacks[name]; if (!s) throw new CliError(`找不到組合：${name}`);
+    const rows = st.services.filter((x) => s.members.includes(x.key)).map((x) => statusRow(st, x));
+    return { ok: true, json: { ok: true, name, members: s.raw, expanded: s.members, active: s.active, services: rows }, text: `組合 ${name}（${s.active ? '執行中' : '未啟動'}）：${s.raw.join(', ')}\n${table(rows, [['服務', (r) => r.key], ['狀態', (r) => r.status], ['port', (r) => r.port], ['worktree', (r) => r.worktreeBranch || '-']])}` };
+  }
+  if (sub === 'create') { const r = await ctx.client.request('POST', '/api/stacks', await readInput(ctx)); return { ok: true, json: { ok: true, ...r }, text: `✔ 已建立組合 ${r.name}：${r.members.join(', ')}` }; }
+  if (sub === 'update') { need(); const body = await readInput(ctx); const r = await ctx.client.request('PUT', `/api/stacks/${enc(name)}`, { name, ...body }); return { ok: true, json: { ok: true, ...r }, text: `✔ 已更新組合 ${r.name}：${r.members.join(', ')}` }; }
+  if (sub === 'delete') { need(); await ctx.client.request('DELETE', `/api/stacks/${enc(name)}`); return { ok: true, json: { ok: true, name }, text: `✔ 已刪除組合 ${name}` }; }
+  if (sub === 'stop') {
+    need(); const r = await ctx.client.request('POST', `/api/stacks/${enc(name)}/stop`, {});
+    return { ok: r.ok, json: { ok: r.ok, ...r }, text: `${r.ok ? '✔' : '✘'} 停止 ${name}：${r.stopped.join('、') || '（無）'}${r.kept.length ? `；保留（其他組合使用中）：${r.kept.map((k) => k.key).join('、')}` : ''}${r.failed.length ? `；失敗：${r.failed.map((f) => `${f.key}（${f.error}）`).join('、')}` : ''}` };
+  }
+  if (sub === 'start' || sub === 'restart') {
+    need(); const s = st.stacks[name]; if (!s) throw new CliError(`找不到組合：${name}`);
+    const tgt = await resolveTarget(ctx, st);
+    const r = await launchResolved(ctx, st, (resolutions) => ctx.client.request('POST', `/api/stacks/${enc(name)}/start`, { restart: sub === 'restart', repoWorktrees: tgt?.repo ? { [tgt.repo]: tgt.path } : undefined, resolutions }), s.members);
+    if (!ctx.opts.wait) return { ok: true, json: { ok: true, accepted: true }, text: `已受理 ${name}（--no-wait，不等待）` };
+    const { st: st2, job } = await waitJob(ctx, name, r.jobId, ctx.timeoutSec * Math.max(1, r.steps.length));
+    return jobResult(ctx, st2, job);
+  }
+  throw usage('用法：devhub stack list|show|start|stop|restart|create|update|delete [名稱]');
+}
+
+async function cmdService(ctx, [sub, key]) {
+  const st = await getState(ctx);
+  const need = () => { if (!key) throw usage(`用法：devhub service ${sub} <key>`); };
+  const row = (s) => ({ key: s.key, label: s.label, project: s.project, repo: s.repo, role: s.role, path: s.path, port: s.port, configured: s.configured, status: s.status });
+  if (sub === 'list') { const rows = st.services.map(row); return { ok: true, json: { ok: true, services: rows }, text: table(rows, [['key', (r) => r.key], ['專案', (r) => r.project], ['角色', (r) => r.role || '-'], ['path', (r) => r.path], ['port', (r) => r.port], ['狀態', (r) => r.status]]) }; }
+  if (sub === 'show') { need(); const s = svcOf(st, key); if (!s) throw new CliError(`找不到服務：${key}`); return { ok: true, json: { ok: true, ...row(s), conf: s.conf }, text: JSON.stringify(s.conf, null, 2) }; }
+  if (sub === 'add') { const r = await ctx.client.request('POST', '/api/services', await readInput(ctx)); return { ok: true, json: { ok: true, ...r }, text: `✔ 已新增服務 ${r.key}` }; }
+  if (sub === 'update') { need(); const r = await ctx.client.request('PUT', `/api/services/${enc(key)}`, await readInput(ctx)); return { ok: true, json: { ok: true, ...r }, text: `✔ 已更新服務 ${r.key}（下次啟動生效）` }; }
+  if (sub === 'delete') { need(); await ctx.client.request('DELETE', `/api/services/${enc(key)}`); return { ok: true, json: { ok: true, key }, text: `✔ 已刪除服務 ${key}` }; }
+  throw usage('用法：devhub service list|show|add|update|delete [key]');
+}
+
+async function cmdWorktrees(ctx) {
+  const st = await getState(ctx), repo = ctx.opts.repo;
+  if (repo && !st.worktrees[repo]) throw new CliError(`找不到 repo：${repo}（已知：${Object.keys(st.worktrees).join('、') || '無'}）`);
+  const wts = Object.fromEntries(Object.entries(st.worktrees).filter(([r]) => !repo || r === repo));
+  return { ok: true, json: { ok: true, worktrees: wts, orcaError: st.orcaError }, text: Object.entries(wts).map(([r, l]) => `${r}\n${l.map((w) => `  ${w.branch}${w.isMain ? '（主）' : ''}  ${w.path}`).join('\n')}`).join('\n') };
+}
+
+async function cmdProxy(ctx, [sub]) {
+  if (sub !== 'status') throw usage('用法：devhub proxy status（TLS 設定只能在介面上操作）');
+  const p = (await getState(ctx)).proxy;
+  return { ok: true, json: { ok: true, proxy: p }, text: p.enabled ? `Proxy ${p.phase}：https ${p.httpsPort} ${p.https.listening ? '監聽中' : p.https.error || '未監聽'}；http ${p.httpPort} ${p.http.listening ? '監聽中' : p.http.error || '未監聽'}${p.cert ? `；憑證剩 ${p.cert.daysLeft} 天` : ''}` : `Proxy 已停用${p.disabledReason ? `（${p.disabledReason}）` : ''}` };
+}
+
+async function cmdAudit(ctx) {
+  const o = ctx.opts, q = new URLSearchParams({ limit: String(o.limit === undefined ? 50 : intOpt(o.limit, 'limit', 1)) });
+  if (o.actor) q.set('actor', o.actor);
+  if (o.service) q.set('target', o.service);
+  if (o.since) q.set('since', o.since);
+  const { entries } = await ctx.client.get(`/api/audit?${q}`);
+  return { ok: true, json: { ok: true, entries }, text: entries.map((e) => `${e.ts}  ${e.actor}  ${e.action}${e.target || e.services?.length ? ` ${e.target || e.services.join(',')}` : ''}${e.worktree ? ` @${path.basename(e.worktree)}` : ''}  ${e.result === 'ok' ? 'ok' : `FAIL ${e.error || ''}`}  ${e.ms}ms`).join('\n') };
+}
+
+const COMMANDS = {
+  status: cmdStatus, claim: cmdClaim, release: cmdRelease, claims: cmdClaims, logs: cmdLogs, rebuild: cmdRebuild, stack: cmdStack, service: cmdService, worktrees: cmdWorktrees, proxy: cmdProxy, audit: cmdAudit,
+  start: (c, a) => cmdOp(c, 'start', a), stop: (c, a) => cmdOp(c, 'stop', a), restart: (c, a) => cmdOp(c, 'restart', a),
+};
+
+/**
+ * CLI 主流程；回傳 exit code。--json 時成功與失敗都輸出單一 JSON（失敗為 {ok:false, error, ...}）。
+ * @param {string[]} argv 不含 node 與腳本
+ */
+export async function main(argv, { env = process.env, cwd = process.cwd(), stdin = process.stdin, stdout = process.stdout, stderr = process.stderr } = {}) {
+  const json = argv.includes('--json');
+  try {
+    let parsed;
+    try { parsed = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, allowNegative: true, strict: true }); }
+    catch (e) { throw usage(e.message); }
+    const { values: opts, positionals } = parsed;
+    const [cmd, ...rest] = positionals;
+    if (opts.help || cmd === 'help') { stdout.write(HELP + '\n'); return EXIT.OK; }
+    if (!cmd) { stderr.write(HELP + '\n'); return EXIT.USAGE; }
+    if (!COMMANDS[cmd]) throw usage(`未知指令：${cmd}（devhub --help 看用法）`);
+    // audit 的 --actor 是篩選條件，呼叫者身分只能由 DEVHUB_ACTOR 指定
+    const actor = actorHeader(cmd === 'audit' ? env.DEVHUB_ACTOR : opts.actor ?? env.DEVHUB_ACTOR);
+    const session = opts.session ?? env.DEVHUB_SESSION ?? defaultSession(actor, cwd);
+    const ctx = {
+      opts, json, cwd, stdin, pollMs: 300,
+      timeoutSec: opts.timeout === undefined ? 120 : intOpt(opts.timeout, 'timeout', 1),
+      session, client: createClient({ url: env.DEVHUB_URL || DEFAULT_URL, actor, session }),
+      print: (s) => stdout.write(s + '\n'), write: (s) => stdout.write(s),
+    };
+    const r = await COMMANDS[cmd](ctx, rest);
+    if (r.quiet) return EXIT.OK;
+    if (json) stdout.write(JSON.stringify(r.json) + '\n');
+    else if (r.text) (r.ok ? stdout : stderr).write(r.text + '\n');
+    return r.ok ? EXIT.OK : EXIT.FAIL;
+  } catch (e) {
+    const ce = e instanceof CliError ? e : new CliError(e.message);
+    if (json) stdout.write(JSON.stringify({ ok: false, error: ce.message, ...(ce.extra.conflicts ? { conflicts: ce.extra.conflicts } : {}), ...(ce.extra.claims ? { claims: ce.extra.claims } : {}), ...(ce.extra.logTail ? { logTail: ce.extra.logTail } : {}) }) + '\n');
+    else stderr.write(`錯誤：${ce.message}\n`);
+    return ce.code;
+  }
+}

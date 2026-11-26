@@ -1,0 +1,12 @@
+# 把 site/ 發佈成 GitLab Pages（私有 GitLab 需管理員啟用 Pages 才會生效）
+pages:
+  stage: deploy
+  image: busybox:1.36
+  script:
+    - mkdir -p public
+    - cp -r site/. public/
+  artifacts:
+    paths:
+      - public
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

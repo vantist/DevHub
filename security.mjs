@@ -27,3 +27,13 @@ export function checkAdminRequest({ method, headers, remoteAddr, viaProxy, port,
   }
   return null;
 }
+
+/**
+ * `X-Devhub-Actor` → 操作來源標示。沒帶＝介面（'ui'）；格式不符＝'unknown'（長度與字元受限，避免塞進介面或狀態檔的內容失控）。
+ * 只用於顯示與稽核，絕不作為授權依據：任何通過 checkAdminRequest 的請求權限都相同。
+ */
+export function parseActor(value) {
+  if (value === undefined) return 'ui';
+  const v = String(value).trim();
+  return /^[a-z]{1,16}(:[\w.@-]{1,40})?$/.test(v) ? v : 'unknown';
+}

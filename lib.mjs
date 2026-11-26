@@ -1,5 +1,6 @@
 // 純邏輯（除 writeJsonAtomic 外無 I/O 副作用），供 devhub.mjs 使用並由 test/devhub.test.mjs 驗證。
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 
 /**
  * 解析 Caddyfile，取出每個 `handle @名稱 { … reverse_proxy 位址 }` 的路由。
@@ -68,16 +69,17 @@ export function expandStack(stacks, name, chain = []) {
  * @param {Record<string,'keep'|'switch'>} [p.resolutions] 使用者對衝突的選擇
  * @returns {{steps:{key:string, action:'start'|'skip'|'restart'|'conflict', reason?:string, usedBy?:string[], current?:string, wanted?:string}[], conflicts:object[]}}
  */
-export function planStart({ keys, want, running, occupied = [], otherStacks = {}, resolutions = {} }) {
+export function planStart({ keys, want, running, occupied = [], protectedKeys = [], otherStacks = {}, resolutions = {} }) {
   const steps = keys.map((key) => {
     const cur = running[key];
     if (cur === undefined) {
+      if (protectedKeys.includes(key)) return { key, action: 'skip', reason: 'protected' };
       return occupied.includes(key) ? { key, action: 'skip', reason: 'occupied' } : { key, action: 'start' };
     }
     if (cur === want[key]) return { key, action: 'skip', reason: 'same-worktree' };
     const usedBy = Object.keys(otherStacks).filter((n) => otherStacks[n].includes(key));
     if (usedBy.length === 0 || resolutions[key] === 'switch') return { key, action: 'restart' };
-    if (resolutions[key] === 'keep') return { key, action: 'skip', reason: 'keep-existing' };
+    if (resolutions[key] === 'keep') return { key, action: 'skip', reason: 'keep-existing', current: cur };
     return { key, action: 'conflict', usedBy, current: cur, wanted: want[key] };
   });
   return { steps, conflicts: steps.filter((s) => s.action === 'conflict') };
@@ -96,6 +98,53 @@ export async function runStart(plan, deps) {
       if (s.action === 'restart') await deps.stop(s.key);
       if (s.action === 'start' || s.action === 'restart') await deps.start(s.key);
       if (s.action !== 'skip' || s.reason === 'occupied') await deps.waitUp(s.key);
+      results.push({ key: s.key, action: s.action, ok: true });
+    } catch (e) {
+      results.push({ key: s.key, action: s.action, ok: false, error: e.message });
+      return { ok: false, failed: s.key, error: e.message, results };
+    }
+  }
+  return { ok: true, results };
+}
+
+/**
+ * 規劃「全部重啟」：成員一律重啟，沒在跑的直接啟動。
+ * - 受保護的系統佔用者：略過（reason 'protected'）
+ * - 外部啟動的占用者：接管（takeover，先停再起）
+ * - 仍被其他執行中組合使用的成員：沿用衝突保護（keep 略過 / switch 重啟；未選擇則回報 conflict）
+ * @returns {{steps:object[], conflicts:object[]}} steps 依組合順序；停止階段由 runRestart 反序處理
+ */
+export function planRestart({ keys, want, running, occupied = [], protectedKeys = [], otherStacks = {}, resolutions = {} }) {
+  const steps = keys.map((key) => {
+    const cur = running[key];
+    if (cur === undefined) {
+      if (protectedKeys.includes(key)) return { key, action: 'skip', reason: 'protected' };
+      return occupied.includes(key) ? { key, action: 'restart', takeover: true } : { key, action: 'start' };
+    }
+    const usedBy = Object.keys(otherStacks).filter((n) => otherStacks[n].includes(key));
+    if (usedBy.length === 0 || resolutions[key] === 'switch') return { key, action: 'restart' };
+    if (resolutions[key] === 'keep') return { key, action: 'skip', reason: 'keep-existing', current: cur };
+    return { key, action: 'conflict', usedBy, current: cur, wanted: want[key] };
+  });
+  return { steps, conflicts: steps.filter((s) => s.action === 'conflict') };
+}
+
+/**
+ * 執行重啟計畫：先依組合反序停止所有 restart 成員，再依組合順序逐一啟動並等 port UP。
+ * 停止失敗即中止（避免舊程序還占著 port 就起新的）；啟動失敗即停止後續。
+ * @returns 同 runStart
+ */
+export async function runRestart(plan, deps) {
+  const results = [];
+  for (const s of plan.steps.filter((x) => x.action === 'restart').reverse()) {
+    try { await deps.stop(s.key); } catch (e) {
+      results.push({ key: s.key, action: s.action, ok: false, error: e.message });
+      return { ok: false, failed: s.key, error: e.message, results };
+    }
+  }
+  for (const s of plan.steps) {
+    try {
+      if (s.action === 'start' || s.action === 'restart') { await deps.start(s.key); await deps.waitUp(s.key); }
       results.push({ key: s.key, action: s.action, ok: true });
     } catch (e) {
       results.push({ key: s.key, action: s.action, ok: false, error: e.message });
@@ -287,4 +336,72 @@ export function writeJsonAtomic(file, obj, { mode } = {}) {
     try { fs.unlinkSync(tmp); } catch { /* 暫存檔可能不存在 */ }
     throw e;
   }
+}
+
+/**
+ * 重新建置成功後要不要重啟：devhub 啟動者停→啟；外部佔用者接管重啟；受保護的系統程序一律不碰。
+ * @returns {{action:'build-only'|'restart'|'takeover'|'skip', reason?:string}}
+ */
+export function decideRebuildRestart({ restart, hasProc, listening, protectedBy }) {
+  if (!restart) return { action: 'build-only' };
+  if (hasProc) return { action: 'restart' };
+  if (!listening) return { action: 'skip', reason: '服務已不在執行' };
+  if (protectedBy) return { action: 'skip', reason: `port 被系統程序占用（${protectedBy}），不可接管` };
+  return { action: 'takeover' };
+}
+
+/**
+ * 靜態檔回應標頭與狀態。程式碼類（html／mjs／js／css）每次都要向伺服器驗證（no-cache + ETag），
+ * 避免瀏覽器拿新版 index.html 配舊版模組；圖片類才用長快取。
+ * @param {string} type Content-Type
+ * @param {Buffer} body 檔案內容
+ * @param {string|undefined} ifNoneMatch 請求的 If-None-Match 標頭
+ * @returns {{status: number, headers: Record<string,string>}} 命中 ETag 時 status 為 304
+ */
+export function staticResponse(type, body, ifNoneMatch) {
+  const etag = `"${createHash('sha1').update(body).digest('hex')}"`;
+  const isImage = /^image\//.test(type);
+  const headers = { 'Content-Type': type, ETag: etag, 'Cache-Control': isImage ? 'public, max-age=86400' : 'no-cache' };
+  const hit = ifNoneMatch && ifNoneMatch.split(',').some((t) => t.trim().replace(/^W\//, '') === etag);
+  return { status: hit ? 304 : 200, headers };
+}
+
+/**
+ * stale-while-revalidate 快取：有值就立即回傳，過期則在背景重抓；同一時間只會有一個重抓在進行。
+ * fetch 應自行處理失敗（回傳要快取的值，例如沿用舊值）；若仍丟錯，保留舊值並把錯誤丟給等待者。
+ * @template T
+ * @param {{fetch:()=>Promise<T>, ttlMs:number, now?:()=>number}} o
+ * @returns {{get:()=>Promise<T>, refresh:()=>Promise<T>, peek:()=>T|null, inflight:()=>boolean}}
+ */
+export function createSwr({ fetch, ttlMs, now = Date.now }) {
+  let value = null, at = 0, pending = null;
+  const refresh = () => (pending ??= (async () => fetch())().then((v) => { value = v; at = now(); return v; }).finally(() => { pending = null; }));
+  return {
+    refresh,
+    peek: () => value,
+    inflight: () => !!pending,
+    async get() {
+      if (value === null) return refresh();
+      if (now() - at >= ttlMs) refresh().catch(() => {}); // 背景重抓，失敗時沿用舊值
+      return value;
+    },
+  };
+}
+
+const LOG_STAMP = /^(?:\[devhub\] )?(\d{4}-\d{2}-\d{2}T[\d:.]+Z)/;
+
+/**
+ * 從 Log 文字取行：since 以行首的 ISO 時間判斷（devhub 自己寫的「啟動／重新建置」行都有），
+ * 沒有時間的行沿用前一個時間（所以粒度是「每次啟動」）；開頭就沒有時間的行以檔案 mtime 判斷。再取最後 tail 行（0＝全部）。
+ * @param {string} text
+ * @param {{tail?:number, since?:number|null, mtimeMs?:number}} o since 為毫秒時間戳
+ */
+export function selectLogLines(text, { tail = 50, since = null, mtimeMs = 0 } = {}) {
+  let lines = text.split('\n');
+  if (lines.at(-1) === '') lines.pop();
+  if (since != null) {
+    let cur = null;
+    lines = lines.filter((l) => { const m = LOG_STAMP.exec(l); if (m) cur = Date.parse(m[1]); return (cur ?? mtimeMs) >= since; });
+  }
+  return tail > 0 ? lines.slice(-tail) : lines;
 }

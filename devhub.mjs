@@ -8,12 +8,19 @@ import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import https from 'node:https';
-import { expandStack, planStart, runStart, planStop, runStop, protectedHolder, projectNameFromRemote, serviceLabel, fetchGitlabName, resolveProjectName, compareServices, groupServices, applyStackEdit, deleteStack, writeJsonAtomic } from './lib.mjs';
+import { decideRebuildRestart, staticResponse } from './lib.mjs';
+import { terminate } from './stop.mjs';
+import { createSwr, expandStack, planStart, runStart, planRestart, runRestart, planStop, runStop, protectedHolder, projectNameFromRemote, serviceLabel, fetchGitlabName, resolveProjectName, compareServices, groupServices, applyStackEdit, deleteStack, writeJsonAtomic, selectLogLines } from './lib.mjs';
 import { validateService, serviceReferrers, runPrestart, normalizePrestart, newestMtime } from './svc.mjs';
-import { checkAdminRequest } from './security.mjs';
-import { configPath, ensureConfig, expandHome } from './config.mjs';
+import { checkAdminRequest, parseActor } from './security.mjs';
+import { configPath, ensureConfig } from './config.mjs';
+import { createAudit, describeOp } from './audit.mjs';
+import { createClaims, ClaimError, publicClaim, describeClaim, CLAIM_DEFAULT_TTL_MS } from './claims.mjs';
 import { buildTable, createProxy, httpsRedirectLocation, cleanIp } from './proxy.mjs';
-import { certDir, cloudflareDns, ensureCert, issueWithAcme, loadCloudflareToken, DIRECTORY } from './certs.mjs';
+import { certDir, ensureCert, issueWithAcme, ensurePrivateDir, DIRECTORY } from './certs.mjs';
+import { createDnsProvider, validateTls } from './dnsproviders.mjs';
+import { enableEnvProxy } from './netproxy.mjs';
+import { resolveRuntime, currentSettings, tokenStatus, testConnection, applyTlsChange, PanelError } from './tlspanel.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.DEVHUB_PORT || 4999);
@@ -28,13 +35,15 @@ const STATE_FILE = path.join(STATE_DIR, 'state.json');
 const LOG_DIR = path.join(STATE_DIR, 'logs');
 // 使用者設定在 repo 外（~/.config/devhub/services.json，可用 DEVHUB_CONFIG 覆寫）；首次啟動從範例複製
 const SERVICES_FILE = configPath(process.env);
+const AUDIT = createAudit({ file: process.env.DEVHUB_AUDIT || path.join(path.dirname(SERVICES_FILE), 'audit.jsonl') }); // 稽核紀錄放在設定檔旁（repo 外）
+const CLAIMS = createClaims({ file: process.env.DEVHUB_CLAIMS || path.join(path.dirname(SERVICES_FILE), 'claims.json') });
 const CONFIG_CREATED = ensureConfig({ file: SERVICES_FILE, example: path.join(ROOT, 'services.example.json') }).created;
-// 代理設定（主機名稱、cf.env 路徑、憑證目錄）也來自使用者設定；沒有 proxy.host 就不啟用代理
-const PROXY_CFG = loadConfig().proxy || {};
-const PUBLIC_HOST = PROXY_CFG.host || '';
-const PROXY_ENABLED = process.env.DEVHUB_PROXY !== 'off' && !!PUBLIC_HOST;
-const CF_ENV_FILE = expandHome(process.env.DEVHUB_CF_ENV || PROXY_CFG.cfEnvFile || '~/.config/devhub/cf.env'); // 只在申請憑證時讀取 token
-const CERT_ROOT = expandHome(process.env.DEVHUB_CERT_ROOT || PROXY_CFG.certDir || '~/.config/devhub/certs');
+// 代理設定（主機名稱、env 檔路徑、憑證目錄、DNS 供應商）來自使用者設定；沒有 proxy.host 就不啟用代理。
+// RT 可由介面的設定面板在執行期替換（見 applyTlsSettings）；token 只在申請憑證時讀取。
+let RT = resolveRuntime(loadConfig(), process.env);
+const proxyOn = () => process.env.DEVHUB_PROXY !== 'off' && !!RT.host;
+const ENV_PROXY = enableEnvProxy();
+if (ENV_PROXY.reason) console.error(`警告：${ENV_PROXY.reason}`);
 const STOP_GRACE_MS = 10_000;
 const LOG_TAIL_BYTES = 64 * 1024;
 
@@ -76,9 +85,15 @@ function loadConfig() {
   return { stackTimeoutSec: 120, services: {}, stacks: {}, ...cfg };
 }
 
-let state = { selected: {}, procs: {}, activeStacks: {}, prestart: {} };
+let state = { selected: {}, procs: {}, activeStacks: {}, prestart: {}, lastOp: {} };
 try { state = { ...state, ...JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) }; }
 catch (e) { if (e.code !== 'ENOENT') throw e; }
+/** 記錄服務最近一次操作的來源（actor 只是標示，不是授權依據）；job=true 表示由組合／專案啟動流程觸發，介面改由 job 摘要通知。 */
+function noteOp(keys, op, actor, job = false) {
+  state.lastOp ??= {};
+  for (const k of keys) state.lastOp[k] = { actor, op, at: Date.now(), ...(job ? { job: true } : {}) };
+  saveState();
+}
 function saveState() {
   const tmp = `${STATE_FILE}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(state, null, 2));
@@ -103,8 +118,9 @@ const serviceRemote = (svc) => (svc?.repo && repoKeys[svc.repo]) || svc?.remote 
 const serviceProject = (svc) => { const k = serviceRemote(svc); return k ? resolveProjectName(k, gitlabNames) : null; };
 
 /** 更新用得到的 remote 的名稱快取；失敗的保留舊值，永不丟錯。 */
-async function refreshGitlabNames() {
-  const keys = [...new Set(Object.values(loadConfig().services).map(serviceRemote).filter(Boolean))];
+async function refreshGitlabNames(all = true) {
+  const keys = [...new Set(Object.values(loadConfig().services).map(serviceRemote).filter(Boolean))].filter((k) => all || !namesTried.has(k));
+  keys.forEach((k) => namesTried.add(k));
   const results = await Promise.all(keys.map(async (k) => [k, await fetchGitlabName(k, glabApi)]));
   let changed = false;
   for (const [k, name] of results) if (name && gitlabNames[k] !== name) { gitlabNames[k] = name; changed = true; }
@@ -112,15 +128,16 @@ async function refreshGitlabNames() {
 }
 
 // ---------- Worktree ----------
-let wtCache = null;
 let repoKeys = {}; // Orca repo 名 → origin canonicalKey
-let orcaError = null; // orca CLI 無法使用時的原因；此時 worktree 清單為空，介面仍可開啟與編輯設定
-async function loadWorktrees(force = false) {
-  if (wtCache && !force) return wtCache;
+let orcaError = null; // orca CLI 無法使用時的原因；沿用舊清單（沒有舊清單則為空），介面仍可開啟與編輯設定
+const WT_TTL_MS = 30_000;
+const namesTried = new Set(); // 已查過 GitLab 名稱的 remote key；worktree 自動更新只查新出現的
+
+async function fetchWorktrees() {
   let wt, repos;
   try {
     [wt, repos] = await Promise.all([run(ORCA, ['worktree', 'list', '--json']), run(ORCA, ['repo', 'list', '--json'])]);
-  } catch (e) { orcaError = e.message; return {}; }
+  } catch (e) { orcaError = e.message; return wtSwr.peek() ?? {}; }
   orcaError = null;
   const repoList = JSON.parse(repos.stdout).result.repos;
   const names = new Map(repoList.map((r) => [r.id, r.displayName]));
@@ -138,8 +155,12 @@ async function loadWorktrees(force = false) {
     });
   }
   for (const g of Object.values(groups)) g.sort((a, b) => b.isMain - a.isMain || a.branch.localeCompare(b.branch));
-  return (wtCache = groups);
+  refreshGitlabNames(false).catch((e) => console.error('更新 GitLab 專案名稱失敗：', e.message)); // 只查新 repo，不阻塞
+  return groups;
 }
+const wtSwr = createSwr({ fetch: fetchWorktrees, ttlMs: WT_TTL_MS });
+/** 預設讀快取（過期則背景重抓，不等 orca）；force 才等重抓完成。 */
+const loadWorktrees = (force = false) => (force ? wtSwr.refresh() : wtSwr.get());
 
 /** 只接受 orca 列出的 worktree 路徑；找不到時重抓一次再判定。 */
 async function resolveWorktree(repo, wtPath) {
@@ -180,36 +201,32 @@ async function portProtectedHolder(port) {
   return protectedHolder(comms);
 }
 
-async function killPids(pids, port) {
+/** 砍監聽者前的保護：port 被系統程序占用時拒絕接管。 */
+async function guardProtected(port) {
   const holder = await portProtectedHolder(port);
   if (holder) throw new HttpError(409, `port ${port} 被系統程序占用（${holder}），拒絕接管`);
-  for (const pid of pids) try { process.kill(pid, 'SIGTERM'); } catch { /* 已結束 */ }
-  if (await waitPortFree(port, STOP_GRACE_MS)) return;
-  for (const pid of pids) try { process.kill(pid, 'SIGKILL'); } catch { /* 已結束 */ }
-  if (!(await waitPortFree(port, 3000))) throw new Error(`port ${port} 仍被占用，無法停止`);
 }
 
-async function waitPortFree(port, ms) {
-  const end = Date.now() + ms;
-  while (Date.now() < end) { if (!(await isListening(port))) return true; await sleep(250); }
-  return !(await isListening(port));
-}
+const stopping = new Map(); // 服務 key → { since, timeoutSec, ctl }：正在停止中
 
+/** 單一總期限停止：SIGTERM 後等群組與 port 都清空，逾時或按「強制停止」就 SIGKILL。 */
 async function stopService(key) {
   const cfg = loadConfig();
   const route = loadRoutes(cfg).find((r) => r.key === key);
   if (!route) throw new HttpError(404, `未知服務：${key}`);
   const p = liveProc(key);
-  if (p) {
-    try { process.kill(-p.pid, 'SIGTERM'); } catch { /* 已結束 */ }
-    const end = Date.now() + STOP_GRACE_MS;
-    while (Date.now() < end && pidAlive(p.pid)) await sleep(250);
-    if (pidAlive(p.pid)) try { process.kill(-p.pid, 'SIGKILL'); } catch { /* 已結束 */ }
-    delete state.procs[key];
-    saveState();
-    if (!(await waitPortFree(route.port, 5000))) await killPids(await listenerPids(route.port), route.port);
-  } else if (await isListening(route.port)) {
-    await killPids(await listenerPids(route.port), route.port);
+  if (!p && !(await isListening(route.port))) return;
+  const timeoutSec = cfg.services[key].stopTimeoutSec ?? STOP_GRACE_MS / 1000;
+  const ctl = { force: false };
+  stopping.set(key, { since: Date.now(), timeoutSec, ctl });
+  try {
+    await terminate({
+      pgid: p?.pid ?? null, port: route.port, graceMs: timeoutSec * 1000, ctl, isListening,
+      listenerPids: () => listenerPids(route.port), beforeKill: () => guardProtected(route.port),
+    });
+  } finally {
+    stopping.delete(key);
+    if (p) { delete state.procs[key]; saveState(); }
   }
 }
 
@@ -299,7 +316,17 @@ async function rebuildService(key, wtPath, restart) {
     fs.writeSync(fd, `\n[devhub] ${new Date().toISOString()} 重新建置 ${key}\n`);
     await runServicePrestart(key, svc, wt, fd, true);
   } finally { fs.closeSync(fd); }
-  if (restart && liveProc(key)) { await stopService(key); await startService(key, wtPath, { skipPrestart: true }); }
+  // 建置失敗已在上方丟錯，不會走到這裡；以建置完成當下的狀態決定重啟方式
+  const route = loadRoutes(cfg).find((r) => r.key === key);
+  const proc = liveProc(key);
+  const listening = await isListening(route.port);
+  const protectedBy = !proc && listening ? await portProtectedHolder(route.port).catch(() => null) : null;
+  const decision = decideRebuildRestart({ restart, hasProc: !!proc, listening, protectedBy });
+  if (decision.action === 'restart' || decision.action === 'takeover') {
+    await stopService(key);
+    await startService(key, wtPath, { skipPrestart: true });
+  }
+  return decision;
 }
 
 /** 等 port UP；程序先死、或逾時都丟錯。 */
@@ -327,14 +354,14 @@ async function serviceStatuses(cfg, routes) {
     const svc = cfg.services[r.key];
     const proc = liveProc(r.key);
     const up = await isListening(r.port);
-    const status = building.has(r.key) && !proc ? 'building' : proc ? (building.has(r.key) ? 'building' : up ? 'running' : 'starting') : up ? 'occupied' : 'stopped';
+    const status = stopping.has(r.key) ? 'stopping' : building.has(r.key) && !proc ? 'building' : proc ? (building.has(r.key) ? 'building' : up ? 'running' : 'starting') : up ? 'occupied' : 'stopped';
     // 受保護的系統程序占用：UI 不提供接管／停止；查詢失敗時視為可接管，後端 killPids 仍會再擋一次
     const protectedBy = status === 'occupied' ? await portProtectedHolder(r.port).catch(() => null) : null;
     return {
       key: r.key, path: r.path, port: r.port, repo: svc?.repo || '', configured: !!(svc?.cmd && svc.repo),
-      status, protectedBy, busy: busy.has(r.key), pid: proc?.pid, startedAt: proc?.startedAt,
+      status, protectedBy, busy: busy.has(r.key), stoppingSince: stopping.get(r.key)?.since, stopTimeoutSec: stopping.get(r.key)?.timeoutSec, pid: proc?.pid, startedAt: proc?.startedAt,
       runningWorktree: proc?.worktree, selected: state.selected[r.key] || '',
-      prestart: !!svc?.prestart?.length, building: building.get(r.key) || null, conf: svc,
+      prestart: !!svc?.prestart?.length, building: building.get(r.key) || null, lastOp: state.lastOp?.[r.key] || null, claim: publicClaim(CLAIMS.get(r.key)), conf: svc,
     };
   }));
 }
@@ -349,6 +376,7 @@ function liveStacks(cfg, runningKeys) {
 }
 
 const jobs = {}; // 組合啟動進度（記憶體）
+let jobSeq = 0; // job 流水號：前端用來判斷「這個結果是否已顯示過」
 
 /** 補上顯示名稱／角色／專案名並排序；GitLab 名稱更新後下一次輪詢即重排。label 覆寫者以 label 當專案名。 */
 function decorate(services, cfg) {
@@ -391,12 +419,12 @@ async function wantMap(cfg, keys, body) {
   return want;
 }
 
-async function startStack(name, body) {
+async function startStack(name, body, op) {
   const cfg = loadConfig();
   if (!cfg.stacks[name]) throw new HttpError(404, `未知組合：${name}`);
   let keys;
   try { keys = expandStack(cfg.stacks, name); } catch (e) { throw new HttpError(400, e.message); }
-  return launch(cfg, name, keys, body, true);
+  return launch(cfg, name, keys, body, true, op);
 }
 
 /** 專案內已設定啟動方式的子服務（依排序：後端先）。 */
@@ -408,23 +436,51 @@ async function groupKeys(cfg, project) {
 }
 
 /** 專案「全部啟動」：不登記為組合，但沿用組合的衝突保護與 port UP 等待。 */
-async function startGroup(project, body) {
+async function startGroup(project, body, op) {
   const cfg = loadConfig();
   const { keys, services } = await groupKeys(cfg, project);
   const startable = keys.filter((k) => services.find((s) => s.key === k).configured);
   if (!startable.length) throw new HttpError(400, `${project} 沒有已設定啟動方式的服務`);
-  return launch(cfg, `專案：${project}`, startable, body, false);
+  return launch(cfg, `專案：${project}`, startable, body, false, op);
 }
 
 /** 專案「全部停止」：反序停止本工具啟動的子服務；佔用者不動。 */
-async function stopGroup(project) {
+async function stopGroup(project, op) {
   const cfg = loadConfig();
   const { keys, services } = await groupKeys(cfg, project);
   const stop = keys.filter((k) => services.find((s) => s.key === k).runningWorktree).reverse();
+  enforceClaims(op, stop.map((k) => ({ key: k, action: 'stop' })));
+  noteOp(stop, 'stop', op.actor); op.services = stop;
   return runStop({ stop }, { stop: (k) => exclusive(k, () => stopService(k)) });
 }
 
-async function launch(cfg, name, keys, body, register) {
+/** 移除到期的保留並寫稽核。 */
+function sweepClaims() {
+  for (const c of CLAIMS.sweep()) AUDIT.append({ ts: new Date().toISOString(), actor: 'system', source: 'server', action: 'claim.expire', target: c.service, worktree: c.worktree, params: { heldBy: c.actor }, result: 'ok', ms: 0 });
+}
+
+/**
+ * 保留（claim）檢查：服務被別的 session 保留時，不可停止、重啟，也不可切到不同的 worktree（同 worktree 的 start 放行）。
+ * 介面的人工操作（沒有 X-Devhub-Actor）帶 overrideClaim 重送即可覆寫，該保留失效並寫稽核；agent 一律不可覆寫。
+ * @param {{key:string, action:'start'|'restart'|'stop', wanted?:string}[]} items
+ */
+function enforceClaims(op, items) {
+  sweepClaims();
+  const blocked = items.map((i) => ({ ...i, claim: CLAIMS.get(i.key) })).filter(({ claim, action, wanted }) => claim && claim.session !== op.session && !(action === 'start' && wanted === claim.worktree));
+  if (!blocked.length) return;
+  const cs = blocked.map((b) => b.claim);
+  if (op.actor === 'ui' && op.req.parsedBody?.overrideClaim) {
+    for (const c of cs) {
+      CLAIMS.release({ service: c.service, force: true });
+      AUDIT.append({ ts: new Date().toISOString(), actor: 'ui', source: 'ui', action: 'claim.override', target: c.service, worktree: c.worktree, params: { heldBy: c.actor }, result: 'ok', ms: 0 });
+    }
+    return;
+  }
+  throw new HttpError(409, `${cs.map(describeClaim).join('；')}`, { claimBlocked: true, claims: cs.map(publicClaim) });
+}
+const claimHttp = (e) => (e instanceof ClaimError ? new HttpError(e.status, e.message, { claimBlocked: e.status === 409, claims: e.claims.map(publicClaim) }) : e);
+
+async function launch(cfg, name, keys, body, register, op) {
   if (jobs[name]?.state === 'running') throw new HttpError(409, `${name} 正在啟動中`);
   const unknown = keys.filter((k) => !loadRoutes(cfg).some((r) => r.key === k));
   if (unknown.length) throw new HttpError(400, `組合含未知服務：${unknown.join(', ')}`);
@@ -432,16 +488,21 @@ async function launch(cfg, name, keys, body, register) {
   const statuses = await serviceStatuses(cfg, loadRoutes(cfg));
   const running = Object.fromEntries(statuses.filter((s) => s.runningWorktree).map((s) => [s.key, s.runningWorktree]));
   const occupied = statuses.filter((s) => s.status === 'occupied').map((s) => s.key);
+  const protectedKeys = statuses.filter((s) => s.protectedBy).map((s) => s.key);
   const others = { ...liveStacks(cfg, Object.keys(running)) };
   delete others[name];
-  const plan = planStart({ keys, want, running, occupied, otherStacks: others, resolutions: body.resolutions || {} });
+  const restart = !!body.restart; // 「全部重啟」：成員一律重啟，外部占用者先接管
+  const plan = (restart ? planRestart : planStart)({ keys, want, running, occupied, protectedKeys, otherStacks: others, resolutions: body.resolutions || {} });
+  enforceClaims(op, plan.steps.filter((s) => s.action !== 'skip').map((s) => ({ key: s.key, action: s.action === 'start' ? 'start' : 'restart', wanted: want[s.key] })));
   if (plan.conflicts.length) throw new HttpError(409, '成員正被其他組合使用且 worktree 不同', { conflicts: plan.conflicts });
 
   if (register) { state.activeStacks[name] = keys; saveState(); }
-  const job = (jobs[name] = { state: 'running', steps: plan.steps.map((s) => ({ key: s.key, action: s.action, reason: s.reason, status: 'pending' })) });
+  noteOp(plan.steps.filter((s) => s.action !== 'skip').map((s) => s.key), restart ? 'restart' : 'start', op.actor, true);
+  op.services = plan.steps.filter((s) => s.action !== 'skip').map((s) => s.key); op.deferred = true; // 稽核紀錄等整個啟動流程結束再寫
+  const job = (jobs[name] = { id: ++jobSeq, state: 'running', actor: op.actor, restart, steps: plan.steps.map((s) => ({ key: s.key, action: s.action, reason: s.reason, takeover: s.takeover, current: s.current, status: 'pending' })) });
   const stepOf = (k) => job.steps.find((s) => s.key === k);
   // 背景執行：呼叫端立即得到 202，進度由 /api/state 的 jobs 取得
-  runStart(plan, {
+  (restart ? runRestart : runStart)(plan, {
     start: (k) => { stepOf(k).status = 'starting'; return exclusive(k, () => startService(k, want[k])); },
     stop: (k) => { stepOf(k).status = 'stopping'; return exclusive(k, () => stopService(k)); },
     waitUp: async (k) => { stepOf(k).status = 'waiting'; await waitUp(k, cfg.stackTimeoutSec); stepOf(k).status = 'up'; },
@@ -450,11 +511,12 @@ async function launch(cfg, name, keys, body, register) {
     for (const s of job.steps) if (s.status === 'pending' && r.ok) s.status = 'skipped';
     job.state = r.ok ? 'done' : 'failed';
     job.error = r.error;
-  }).catch((e) => { job.state = 'failed'; job.error = e.message; });
-  return { accepted: true, steps: plan.steps };
+    op.finish(r.ok, r.error);
+  }).catch((e) => { job.state = 'failed'; job.error = e.message; op.finish(false, e.message); });
+  return { accepted: true, jobId: job.id, steps: plan.steps };
 }
 
-async function stopStack(name) {
+async function stopStack(name, op) {
   const cfg = loadConfig();
   if (!cfg.stacks[name]) throw new HttpError(404, `未知組合：${name}`);
   const keys = expandStack(cfg.stacks, name);
@@ -462,6 +524,8 @@ async function stopStack(name) {
   const runningKeys = statuses.filter((s) => s.runningWorktree).map((s) => s.key);
   const plan = planStop(keys, name, liveStacks(cfg, runningKeys));
   plan.stop = plan.stop.filter((k) => runningKeys.includes(k));
+  enforceClaims(op, plan.stop.map((k) => ({ key: k, action: 'stop' })));
+  noteOp(plan.stop, 'stop', op.actor); op.services = plan.stop;
   const result = await runStop(plan, { stop: (k) => exclusive(k, () => stopService(k)) });
   delete state.activeStacks[name];
   saveState();
@@ -547,7 +611,7 @@ const proxy = createProxy({
 });
 
 const ps = { // Proxy 狀態（給 UI）
-  enabled: PROXY_ENABLED, disabledReason: process.env.DEVHUB_PROXY === 'off' ? '環境變數 DEVHUB_PROXY=off' : PUBLIC_HOST ? null : '使用者設定沒有 proxy.host', host: PUBLIC_HOST, acmeEnv: ACME_ENV, httpsPort: HTTPS_PORT, httpPort: HTTP_PORT,
+  enabled: proxyOn(), disabledReason: process.env.DEVHUB_PROXY === 'off' ? '環境變數 DEVHUB_PROXY=off' : RT.host ? null : '使用者設定沒有 proxy.host', host: RT.host, acmeEnv: ACME_ENV, httpsPort: HTTPS_PORT, httpPort: HTTP_PORT,
   https: { listening: false, error: null }, http: { listening: false, error: null },
   cert: null, phase: 'idle', renewing: false, certError: null,
 };
@@ -555,20 +619,26 @@ const proxyStatus = () => ({ ...ps, cert: ps.cert && { notAfter: ps.cert.notAfte
 
 let httpsServer = null, httpServer = null, renewTimer = null, certBusy = null;
 
-/** 申請／沿用憑證；force=true 時一定重新申請。Token 只在此刻讀取，不進 log。 */
+/** 以指定的執行期設定申請／沿用憑證（不動 Proxy 狀態）；force=true 時一定重新申請。 */
+function issueCert(rt, force) {
+  validateTls(rt.tls, rt.host);
+  const dir = certDir(ACME_ENV, rt.certRoot);
+  return ensureCert({
+    dir, host: rt.host, force,
+    issue: async () => {
+      plog(`申請憑證（${ACME_ENV}）${rt.host}`);
+      const dns = createDnsProvider({ tls: rt.tls, host: rt.host, files: { cloudflare: rt.cfEnvFile, duckdns: rt.duckdnsEnvFile }, log: plog });
+      return issueWithAcme({ host: rt.host, dir, directoryUrl: DIRECTORY[ACME_ENV], dns });
+    },
+  });
+}
+
+/** 申請／沿用目前設定的憑證，並更新 Proxy 狀態。Token 只在此刻讀取，不進 log。 */
 function obtainCert(force) {
   certBusy ??= (async () => {
     ps.renewing = true; ps.certError = null;
     try {
-      const dir = certDir(ACME_ENV, CERT_ROOT);
-      const r = await ensureCert({
-        dir, host: PUBLIC_HOST, force,
-        issue: async () => {
-          plog(`申請憑證（${ACME_ENV}）${PUBLIC_HOST}`);
-          const dns = cloudflareDns({ token: loadCloudflareToken({ file: CF_ENV_FILE }) });
-          return issueWithAcme({ host: PUBLIC_HOST, dir, directoryUrl: DIRECTORY[ACME_ENV], dns });
-        },
-      });
+      const r = await issueCert(RT, force);
       ps.cert = { notAfter: r.notAfter };
       plog(r.renewed ? `憑證已更新，到期 ${r.notAfter.toISOString()}` : `沿用既有憑證，到期 ${r.notAfter.toISOString()}`);
       return r;
@@ -599,7 +669,7 @@ const listen = (server, port) => new Promise((resolve, reject) => {
 const closeServer = (s) => new Promise((r) => (s ? s.close(() => r()) : r()));
 
 async function startProxy() {
-  if (!PROXY_ENABLED) { ps.phase = 'disabled'; return; }
+  if (!proxyOn()) { ps.phase = 'disabled'; return; }
   ps.phase = 'starting';
   await closeServer(httpsServer); await closeServer(httpServer);
   httpsServer = httpServer = null; ps.https = { listening: false, error: null }; ps.http = { listening: false, error: null };
@@ -613,7 +683,7 @@ async function startProxy() {
   httpsServer.on('upgrade', proxy.onUpgrade);
   httpsServer.on('tlsClientError', () => {}); // 瀏覽器拒絕憑證等雜訊不記錄
   httpServer = http.createServer((req, res) => {
-    res.writeHead(301, { Location: httpsRedirectLocation(req.headers.host, req.url, HTTPS_PORT, PUBLIC_HOST) });
+    res.writeHead(301, { Location: httpsRedirectLocation(req.headers.host, req.url, HTTPS_PORT, RT.host) });
     res.end();
   });
   for (const [name, server, port] of [['https', httpsServer, HTTPS_PORT], ['http', httpServer, HTTP_PORT]]) {
@@ -634,8 +704,57 @@ async function renewCert(force) {
   return r;
 }
 
+// ---------- 代理與憑證設定面板 ----------
+let tlsBusy = false;
+const asHttp = (e) => (e instanceof PanelError ? new HttpError(e.status, e.message, e.extra) : e instanceof HttpError ? e : new HttpError(502, e.message));
+const LOCK_ENVS = { cfEnvFile: 'DEVHUB_CF_ENV', duckdnsEnvFile: 'DEVHUB_DUCKDNS_ENV', certDir: 'DEVHUB_CERT_ROOT', dnsProvider: 'DEVHUB_DNS_PROVIDER' };
+
+/** 面板讀取：目前設定與 token 狀態（只有「已設定／未設定」與路徑，絕不含 token 內容）。 */
+function tlsInfo() {
+  const raw = JSON.parse(fs.readFileSync(SERVICES_FILE, 'utf8'));
+  return {
+    settings: currentSettings(raw),
+    tokens: { cloudflare: tokenStatus('cloudflare', RT.cfEnvFile), duckdns: tokenStatus('duckdns', RT.duckdnsEnvFile) },
+    envLocked: Object.fromEntries(Object.entries(LOCK_ENVS).filter(([, v]) => process.env[v]).map(([k, v]) => [k, v])),
+    acmeEnv: ACME_ENV, busy: tlsBusy || !!certBusy,
+  };
+}
+
+/** 憑證目錄變更時把現有憑證與 ACME 帳號金鑰搬過去，避免下次續期被當成沒有憑證而重新申請。 */
+function copyCertFiles(oldRt, newRt) {
+  const from = certDir(ACME_ENV, oldRt.certRoot), to = certDir(ACME_ENV, newRt.certRoot);
+  ensurePrivateDir(to);
+  for (const [f, mode] of [[`${oldRt.host}.key`, 0o600], [`${oldRt.host}.crt`, 0o644], ['account.key', 0o600]]) {
+    try { fs.writeFileSync(path.join(to, f), fs.readFileSync(path.join(from, f)), { mode }); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  }
+}
+
+/** 套用設定：成功才切換執行期設定並熱更新憑證；失敗保留舊設定與舊憑證（回滾見 applyTlsChange）。 */
+async function applyTlsSettings(body) {
+  if (tlsBusy || certBusy) throw new HttpError(409, '憑證作業進行中，請稍後再試');
+  tlsBusy = true;
+  try {
+    const raw = JSON.parse(fs.readFileSync(SERVICES_FILE, 'utf8'));
+    const oldHost = RT.host;
+    const r = await applyTlsChange({
+      rt: RT, raw, input: body,
+      deps: { issue: issueCert, copyCerts: copyCertFiles, commit: (next) => writeJsonAtomic(SERVICES_FILE, next, { mode: 0o600 }) },
+    }).catch((e) => { throw asHttp(e); });
+    RT = r.rt;
+    Object.assign(ps, { host: RT.host, enabled: proxyOn(), disabledReason: process.env.DEVHUB_PROXY === 'off' ? '環境變數 DEVHUB_PROXY=off' : null, certError: null });
+    if (r.cert) {
+      ps.cert = { notAfter: r.cert.notAfter };
+      plog(`設定已套用，憑證到期 ${r.cert.notAfter.toISOString()}`);
+      if (httpsServer?.listening) httpsServer.setSecureContext({ key: r.cert.key, cert: r.cert.cert }); else await startProxy();
+    } else plog('設定已套用（不需重新申請憑證）');
+    const newUrl = RT.host !== oldHost ? `https://${RT.host}${HTTPS_PORT === 443 ? '' : ':' + HTTPS_PORT}/devhub/` : null;
+    return { ok: true, reissued: r.reissued, newUrl };
+  } finally { tlsBusy = false; }
+}
+
 // ---------- SSE：tail 檔案 ----------
-function sseTail(req, res, file) {
+/** initial=false 時不送既有內容，只送之後新增的（給 CLI 先以 tail 取得歷史再追蹤）。 */
+function sseTail(req, res, file, initial = true) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
   const send = (text) => text && res.write(`data: ${JSON.stringify(text)}\n\n`);
   let offset = 0;
@@ -652,7 +771,7 @@ function sseTail(req, res, file) {
   try {
     const size = fs.statSync(file).size;
     const start = Math.max(0, size - LOG_TAIL_BYTES);
-    send(readFrom(start, size));
+    if (initial) send(readFrom(start, size));
     offset = size;
   } catch (e) { if (e.code === 'ENOENT') send('（尚無 Log）\n'); else throw e; }
   const timer = setInterval(tick, 500);
@@ -664,26 +783,110 @@ function sseTail(req, res, file) {
 async function readJson(req) {
   let raw = '';
   for await (const c of req) { raw += c; if (raw.length > 1e6) throw new HttpError(413, '請求過大'); }
-  try { return raw ? JSON.parse(raw) : {}; } catch { throw new HttpError(400, 'JSON 格式錯誤'); }
+  try { return (req.parsedBody = raw ? JSON.parse(raw) : {}); } catch { throw new HttpError(400, 'JSON 格式錯誤'); } // parsedBody 給稽核紀錄取用
 }
 
+/** 服務正由執行中的組合使用，且要換成不同 worktree 時丟 409（內容同組合啟動的衝突）；同 worktree 重啟不算。 */
+function guardStackSwitch(cfg, key, wantWt) {
+  const p = liveProc(key);
+  if (!p || p.worktree === wantWt) return;
+  const runningKeys = Object.keys(state.procs).filter((k) => liveProc(k));
+  const usedBy = Object.entries(liveStacks(cfg, runningKeys)).filter(([, keys]) => keys.includes(key)).map(([n]) => n);
+  if (usedBy.length) throw new HttpError(409, `${key} 正被執行中的組合使用且 worktree 不同`, { conflicts: [{ key, action: 'conflict', usedBy, current: p.worktree, wanted: wantWt }] });
+}
+
+/**
+ * 管理 API 入口：所有非 GET 的操作結束後寫一筆稽核紀錄（描述見 describeOp）。
+ * 組合／專案啟動是背景流程，launch 會把 op.deferred 設為 true 並在流程結束時呼叫 op.finish。
+ */
 async function api(req, res, url) {
+  const route = url.pathname.split('/').map(decodeURIComponent).slice(2, 5);
+  const session = String(req.headers['x-devhub-session'] ?? '').trim();
+  const op = { req, actor: parseActor(req.headers['x-devhub-actor']), session: /^[\w.:@-]{1,64}$/.test(session) ? session : null, t0: Date.now(), deferred: false, services: null, worktree: null };
+  op.finish = (ok, error) => {
+    try {
+      const d = describeOp(req.method, route, req.parsedBody || {});
+      if (!d) return;
+      AUDIT.append({ ts: new Date().toISOString(), actor: op.actor, source: op.actor === 'ui' ? 'ui' : 'cli', action: d.action, target: d.target, worktree: op.worktree || d.worktree, services: op.services || d.services, params: d.params, result: ok ? 'ok' : 'fail', error: ok ? undefined : String(error).slice(0, 300), ms: Date.now() - op.t0 });
+    } catch (e) { console.error('寫入稽核紀錄失敗：', e.message); } // 稽核失敗不影響操作本身
+  };
+  try { await apiRoutes(req, res, url, op); if (!op.deferred) op.finish(true); }
+  catch (e) { op.finish(false, e.message); throw e; }
+}
+
+async function apiRoutes(req, res, url, op) {
+  const actor = op.actor;
   const [, , a, b, c] = url.pathname.split('/').map(decodeURIComponent); // /api/<a>/<b>/<c>
   const json = (obj, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
   const post = req.method === 'POST';
   const knownKey = (k) => { if (!(k in loadConfig().services)) throw new HttpError(404, `找不到服務：${k}`); return k; };
   const knownService = (k) => { if (!loadRoutes(loadConfig()).some((r) => r.key === k)) throw new HttpError(404, `未知服務：${k}`); return k; };
 
+  if (req.method === 'GET' && a === 'audit') {
+    const q = url.searchParams, limit = Number(q.get('limit') ?? 100);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new HttpError(400, 'limit 必須是 1–1000 的整數');
+    if (q.get('since') && Number.isNaN(Date.parse(q.get('since')))) throw new HttpError(400, 'since 必須是 ISO 時間');
+    return json({ entries: AUDIT.query({ limit, actor: q.get('actor') || undefined, target: q.get('target') || undefined, since: q.get('since') || undefined }) });
+  }
+  if (req.method === 'GET' && a === 'claims') { sweepClaims(); return json({ claims: CLAIMS.list().map(publicClaim) }); }
+  if (post && a === 'claims' && !b) {
+    const body = await readJson(req);
+    const services = body.services;
+    if (!Array.isArray(services) || !services.length || !services.every((k) => typeof k === 'string')) throw new HttpError(400, 'services 必須是服務 key 的清單');
+    op.services = services; op.worktree = body.worktree;
+    if (!op.actor.startsWith('agent')) throw new HttpError(400, '只有 agent 能保留服務（介面請直接操作）');
+    if (!op.session) throw new HttpError(400, '保留需要 X-Devhub-Session（CLI 會自動帶）');
+    if (typeof body.worktree !== 'string') throw new HttpError(400, 'worktree 必須是路徑');
+    const cfg = loadConfig();
+    for (const k of services) { knownService(k); await resolveWorktree(cfg.services[k].repo, body.worktree); }
+    sweepClaims();
+    const held = services.map((k) => CLAIMS.get(k)).filter((c) => c && c.session !== op.session);
+    if (held.length) throw new HttpError(409, held.map(describeClaim).join('；'), { claimBlocked: true, claims: held.map(publicClaim) });
+    const ttlMs = body.ttlSec === undefined ? CLAIM_DEFAULT_TTL_MS : Number(body.ttlSec) * 1000;
+    try { return json({ claims: services.map((k) => publicClaim(CLAIMS.claim({ service: k, worktree: body.worktree, actor: op.actor, session: op.session, ttlMs }))) }, 201); } catch (e) { throw claimHttp(e); }
+  }
+  if (post && a === 'claims' && b && (c === 'renew' || c === 'release')) {
+    const body = await readJson(req);
+    knownService(b);
+    sweepClaims();
+    try {
+      if (c === 'renew') return json({ claim: publicClaim(CLAIMS.renew({ service: b, session: op.session, ttlMs: body.ttlSec === undefined ? CLAIM_DEFAULT_TTL_MS : Number(body.ttlSec) * 1000 })) });
+      const r = CLAIMS.release({ service: b, session: op.session, force: op.actor === 'ui' }); // 介面的人工解除可解除他人的
+      op.worktree = r?.worktree;
+      return json({ ok: true, released: !!r });
+    } catch (e) { throw claimHttp(e); }
+  }
   if (req.method === 'GET' && a === 'state') return json(await fullState(url.searchParams.get('refresh') === '1'));
-  if (req.method === 'GET' && a === 'logs' && b) { knownService(b); return sseTail(req, res, logFile(b)); }
+  if (req.method === 'GET' && a === 'logs' && b && c === 'text') { // CLI：純文字取尾端／自某時間起，不串流
+    knownService(b);
+    const file = logFile(b), tail = Number(url.searchParams.get('tail') ?? 50), since = url.searchParams.get('since');
+    if (!Number.isInteger(tail) || tail < 0) throw new HttpError(400, 'tail 必須是非負整數');
+    if (since && Number.isNaN(Date.parse(since))) throw new HttpError(400, 'since 必須是 ISO 時間');
+    let text = '', mtimeMs = 0;
+    try {
+      const st = fs.statSync(file), start = Math.max(0, st.size - 4 * 1024 * 1024), fd = fs.openSync(file, 'r');
+      try { const buf = Buffer.alloc(st.size - start); fs.readSync(fd, buf, 0, buf.length, start); text = buf.toString('utf8'); } finally { fs.closeSync(fd); }
+      mtimeMs = st.mtimeMs;
+    } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    return json({ lines: selectLogLines(text, { tail, since: since ? Date.parse(since) : null, mtimeMs }) });
+  }
+  if (req.method === 'GET' && a === 'logs' && b) { knownService(b); return sseTail(req, res, logFile(b), url.searchParams.get('initial') !== '0'); }
   if (req.method === 'GET' && a === 'proxy' && b === 'logs') return sseTail(req, res, PROXY_LOG);
   if (post && a === 'proxy' && b === 'renew') { const r = await renewCert(true).catch((e) => { throw new HttpError(502, e.message); }); return json({ ok: true, notAfter: r.notAfter }); }
+  if (req.method === 'GET' && a === 'tls' && !b) return json(tlsInfo());
+  if (post && a === 'tls' && b === 'test') {
+    if (certBusy) throw new HttpError(409, '憑證作業進行中，請稍後再試');
+    const body = await readJson(req);
+    return json({ checks: await testConnection({ settings: body.settings, token: body.token || null }).catch((e) => { throw asHttp(e); }) });
+  }
+  if (post && a === 'tls' && b === 'apply') return json(await applyTlsSettings(await readJson(req)));
   if (post && a === 'proxy' && b === 'rebind') { await startProxy(); return json(proxyStatus()); }
 
   if (post && a === 'services' && !b) return json(await saveService(null, await readJson(req), true), 201);
   if (req.method === 'PUT' && a === 'services' && b && !c) return json(await saveService(knownKey(b), await readJson(req), false));
   if (req.method === 'DELETE' && a === 'services' && b && !c) return json(await removeService(b));
-  if (post && a === 'services' && b && c === 'rebuild') { const body = await readJson(req); const key = knownService(b); return json(await exclusive(key, () => rebuildService(key, body.worktree || state.selected[key], !!body.restart)).then(() => ({ ok: true }))); }
+  if (post && a === 'services' && b && c === 'rebuild') { const body = await readJson(req); const key = knownService(b); if (body.restart) enforceClaims(op, [{ key, action: 'restart' }]);
+ noteOp([key], 'rebuild', actor); op.worktree = body.worktree || state.selected[key]; return json(await exclusive(key, () => rebuildService(key, body.worktree || state.selected[key], !!body.restart)).then((outcome) => ({ ok: true, outcome }))); }
 
   if (post && a === 'services' && b && c) {
     const key = knownService(b);
@@ -694,10 +897,15 @@ async function api(req, res, url) {
       await resolveWorktree(svc?.repo, body.worktree);
       state.selected[key] = body.worktree; saveState(); return json({ ok: true });
     }
-    if (c === 'stop') { await exclusive(key, () => stopService(key)); return json({ ok: true }); }
+    if (c === 'forcestop') { const st = stopping.get(key); if (!st) throw new HttpError(409, `${key} 不在停止中`); enforceClaims(op, [{ key, action: 'stop' }]); noteOp([key], 'forcestop', actor); st.ctl.force = true; return json({ ok: true }); }
+    if (c === 'stop') { enforceClaims(op, [{ key, action: 'stop' }]); noteOp([key], 'stop', actor); await exclusive(key, () => stopService(key)); return json({ ok: true }); }
     if (['start', 'restart', 'takeover'].includes(c)) {
       const wt = body.worktree || state.selected[key];
       if (!wt) throw new HttpError(400, '請先選擇 worktree');
+      op.worktree = wt;
+      enforceClaims(op, [{ key, action: c === 'start' ? 'start' : 'restart', wanted: wt }]);
+      if (body.guardStack) guardStackSwitch(cfg, key, wt); // CLI 專用：不靜默切換執行中組合正在用的 worktree
+      noteOp([key], c, actor);
       await exclusive(key, async () => {
         // restart / takeover 先停再起；start 遇占用會被 startService 拒絕
         if (c !== 'start') await stopService(key);
@@ -706,13 +914,13 @@ async function api(req, res, url) {
       return json({ ok: true });
     }
   }
-  if (post && a === 'groups' && b && c === 'start') return json(await startGroup(b, await readJson(req)), 202);
-  if (post && a === 'groups' && b && c === 'stop') return json(await stopGroup(b));
+  if (post && a === 'groups' && b && c === 'start') return json(await startGroup(b, await readJson(req), op), 202);
+  if (post && a === 'groups' && b && c === 'stop') { await readJson(req); return json(await stopGroup(b, op)); }
   if (post && a === 'stacks' && !b) return json(await createStack(await readJson(req)));
   if (req.method === 'PUT' && a === 'stacks' && b && !c) return json(await editStack(b, await readJson(req)));
   if (req.method === 'DELETE' && a === 'stacks' && b && !c) return json(await removeStack(b));
-  if (post && a === 'stacks' && b && c === 'start') return json(await startStack(b, await readJson(req)), 202);
-  if (post && a === 'stacks' && b && c === 'stop') return json(await stopStack(b));
+  if (post && a === 'stacks' && b && c === 'start') return json(await startStack(b, await readJson(req), op), 202);
+  if (post && a === 'stacks' && b && c === 'stop') { await readJson(req); return json(await stopStack(b, op)); }
   throw new HttpError(404, '找不到 API');
 }
 
@@ -723,7 +931,7 @@ async function api(req, res, url) {
 async function admin(req, res, viaProxy = false) {
   try {
     // 防 DNS rebinding／跨站請求（啟動指令可由網頁設定，等同本機遠端執行）；細節見 security.mjs
-    const denied = checkAdminRequest({ method: req.method, headers: req.headers, remoteAddr: req.socket.remoteAddress, viaProxy, port: PORT, httpsPort: HTTPS_PORT, publicHost: PUBLIC_HOST });
+    const denied = checkAdminRequest({ method: req.method, headers: req.headers, remoteAddr: req.socket.remoteAddress, viaProxy, port: PORT, httpsPort: HTTPS_PORT, publicHost: RT.host });
     if (denied) throw new HttpError(denied.status, denied.message);
     const url = new URL(req.url, `http://${req.headers.host}`);
     if (viaProxy) { // 管理介面在 /devhub/（頁面以相對路徑呼叫 API，所以 /devhub 需補斜線）
@@ -731,14 +939,13 @@ async function admin(req, res, viaProxy = false) {
       url.pathname = url.pathname.slice('/devhub'.length) || '/';
     }
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
-    const asset = { '/stackstate.mjs': ['stackstate.mjs', 'text/javascript; charset=utf-8'], '/favicon.svg': ['icon.svg', 'image/svg+xml'], '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'] }[url.pathname];
-    if (req.method === 'GET' && asset) {
-      res.writeHead(200, { 'Content-Type': asset[1], 'Cache-Control': 'public, max-age=3600' });
-      return res.end(fs.readFileSync(path.join(ROOT, asset[0])));
-    }
-    if (req.method === 'GET' && url.pathname === '/') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      return res.end(fs.readFileSync(path.join(ROOT, 'index.html')));
+    const asset = { '/stackstate.mjs': ['stackstate.mjs', 'text/javascript; charset=utf-8'], '/logdock.mjs': ['logdock.mjs', 'text/javascript; charset=utf-8'], '/uptime.mjs': ['uptime.mjs', 'text/javascript; charset=utf-8'], '/favicon.svg': ['icon.svg', 'image/svg+xml'], '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'] }[url.pathname];
+    const file = asset ? asset : url.pathname === '/' ? ['index.html', 'text/html; charset=utf-8'] : null;
+    if (req.method === 'GET' && file) {
+      const body = fs.readFileSync(path.join(ROOT, file[0]));
+      const r = staticResponse(file[1], body, req.headers['if-none-match']);
+      res.writeHead(r.status, r.headers);
+      return res.end(r.status === 304 ? undefined : body);
     }
     throw new HttpError(404, 'Not found');
   } catch (e) {
@@ -750,14 +957,15 @@ async function admin(req, res, viaProxy = false) {
 }
 
 const server = http.createServer((req, res) => admin(req, res, false));
+setInterval(sweepClaims, 15_000).unref(); // 到期的保留定期清除並寫稽核
 
 // 開機順序：先起代理（443/80），再起管理 API；代理失敗（例如 443 被占用）也不影響 127.0.0.1:PORT，作為救援入口並在 Proxy 列顯示原因。
 // 首次申請憑證可能要等一分鐘，所以最多等 3 秒就先開管理 API（申請在背景繼續）。
 const proxyBoot = startProxy().catch((e) => { ps.phase = 'error'; plog(`ERR ${e.message}`); console.error('proxy 啟動失敗：', e.message); });
 await Promise.race([proxyBoot, sleep(3000)]);
 server.listen(PORT, HOST, () => {
-  console.log(`devhub：http://${HOST}:${PORT}${PROXY_ENABLED ? `（或 https://${PUBLIC_HOST}/devhub/）` : ''}`);
+  console.log(`devhub：http://${HOST}:${PORT}${proxyOn() ? `（或 https://${RT.host}/devhub/）` : ''}`);
   console.log(`設定檔：${SERVICES_FILE}${CONFIG_CREATED ? '（首次啟動，已從 services.example.json 建立）' : ''}`);
   // 背景更新專案名稱；先用快取／路徑名顯示，不阻塞啟動
-  loadWorktrees().then(refreshGitlabNames).catch((e) => console.error('更新 GitLab 專案名稱失敗：', e.message));
+  loadWorktrees().catch((e) => console.error('更新 GitLab 專案名稱失敗：', e.message));
 });

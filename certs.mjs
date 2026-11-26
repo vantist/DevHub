@@ -1,4 +1,4 @@
-// 憑證管理：Let's Encrypt（acme-client，DNS-01，Cloudflare DNS API）。
+// 憑證管理：Let's Encrypt（acme-client，DNS-01）。Cloudflare 供應商在此；其他供應商見 dnsproviders.mjs。
 // Token 只在記憶體中使用：不記錄、不顯示、不寫入其他檔案。ACME 與 Cloudflare 呼叫皆可注入 mock。
 import fs from 'node:fs';
 import os from 'node:os';
@@ -40,26 +40,28 @@ export function loadCloudflareToken({ env = process.env, file, readFile = (f) =>
   return t;
 }
 
-/**
- * Cloudflare DNS：建立／刪除 TXT 紀錄（fetch 可注入）。
- * 錯誤只帶 Cloudflare 回傳的訊息，絕不帶 Authorization。
- */
+/** Cloudflare API 呼叫器。錯誤只帶 Cloudflare 回傳的訊息，絕不帶 Authorization。 */
+const cfCaller = (token, f) => async (p, init = {}) => {
+  const r = await f(CF_API + p, { ...init, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15_000) });
+  const j = await r.json();
+  if (!j.success) throw new Error(`Cloudflare API 失敗（HTTP ${r.status}）：${(j.errors || []).map((e) => e.message).join('；') || '未知錯誤'}`);
+  return j.result;
+};
+
+/** 由完整網域逐層往上找 zone（sub.example.com → example.com），回傳 zone 物件。 */
+async function findZoneObj(call, domain) {
+  const parts = domain.split('.');
+  for (let i = 0; i < parts.length - 1; i++) {
+    const zones = await call(`/zones?name=${encodeURIComponent(parts.slice(i).join('.'))}`);
+    if (zones[0]) return zones[0];
+  }
+  throw new Error(`Cloudflare 找不到 ${domain} 所屬的 zone（token 權限或範圍不足？）`);
+}
+
+/** Cloudflare DNS：建立／刪除 TXT 紀錄（fetch 可注入）。 */
 export function cloudflareDns({ token, fetch: f = fetch }) {
-  const call = async (p, init = {}) => {
-    const r = await f(CF_API + p, { ...init, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15_000) });
-    const j = await r.json();
-    if (!j.success) throw new Error(`Cloudflare API 失敗（HTTP ${r.status}）：${(j.errors || []).map((e) => e.message).join('；') || '未知錯誤'}`);
-    return j.result;
-  };
-  /** 由完整網域逐層往上找 zone（sub.example.com → example.com）。 */
-  const findZone = async (domain) => {
-    const parts = domain.split('.');
-    for (let i = 0; i < parts.length - 1; i++) {
-      const zones = await call(`/zones?name=${encodeURIComponent(parts.slice(i).join('.'))}`);
-      if (zones[0]) return zones[0].id;
-    }
-    throw new Error(`Cloudflare 找不到 ${domain} 所屬的 zone（token 權限或範圍不足？）`);
-  };
+  const call = cfCaller(token, f);
+  const findZone = async (domain) => (await findZoneObj(call, domain)).id;
   return {
     async setTxt(name, content) {
       const zone = await findZone(name);
@@ -68,6 +70,18 @@ export function cloudflareDns({ token, fetch: f = fetch }) {
     },
     async removeTxt({ zone, id }) { await call(`/zones/${zone}/dns_records/${id}`, { method: 'DELETE' }); },
   };
+}
+
+/**
+ * 唯讀驗證 Cloudflare：找得到 zone、能讀 DNS 紀錄。不建立任何紀錄。
+ * canEdit：zone 回傳的 permissions 含 dns_records:edit 才為 true；沒有 permissions 欄位時為 null（無法唯讀確認）。
+ * @returns {Promise<{zone:string, canEdit:boolean|null}>}
+ */
+export async function cloudflareProbe({ token, host, fetch: f = fetch }) {
+  const call = cfCaller(token, f);
+  const zone = await findZoneObj(call, host);
+  await call(`/zones/${zone.id}/dns_records?type=TXT&per_page=1`);
+  return { zone: zone.name, canEdit: Array.isArray(zone.permissions) ? zone.permissions.some((p) => /dns_records:edit/.test(p)) : null };
 }
 
 /** 確保目錄存在且權限為 700（含 ~/.config/devhub）。 */
@@ -83,7 +97,7 @@ const writeSecret = (file, data) => { fs.writeFileSync(file, data, { mode: 0o600
  * 向 Let's Encrypt 申請憑證（DNS-01）。acme 與 dns 可注入；propagateMs 為建立 TXT 後的等待。
  * @returns {Promise<{key:string, cert:string}>}
  */
-export async function issueWithAcme({ host, dir, directoryUrl, dns, acme, propagateMs = 5000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export async function issueWithAcme({ host, dir, directoryUrl, dns, acme, propagateMs = dns?.propagateMs ?? 5000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   acme ??= (await import('acme-client')).default;
   const accountFile = path.join(dir, 'account.key');
   let accountKey;

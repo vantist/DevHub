@@ -15,5 +15,82 @@ export function stackStatus(members, want = {}) {
   const mismatched = up
     .filter((m) => m.runningWorktree && want[m.key] && m.runningWorktree !== want[m.key])
     .map((m) => ({ key: m.key, current: m.runningWorktree }));
-  return { state, running: up.length, total: members.length, canStop: members.some((m) => m.runningWorktree), mismatched };
+  const missing = members.filter((m) => !up.includes(m) && m.configured !== false).length;
+  return { state, running: up.length, total: members.length, missing, canStop: members.some((m) => m.runningWorktree), mismatched };
+}
+
+/**
+ * 「啟動」按鈕狀態：全部執行中 → 停用並顯示「已全部執行」（另提供全部重啟）；
+ * 部分執行中 → 「啟動其餘（n）」；全部停止 → 「啟動」。
+ * @param {{state:string, missing:number}} ss stackStatus 的結果
+ * @returns {{label:string, disabled:boolean, restart:boolean}} restart=true 表示要顯示「全部重啟」
+ */
+export function startButton(ss) {
+  if (ss.state === 'all') return { label: '已全部執行', disabled: true, restart: true };
+  if (ss.state === 'partial') return { label: `啟動其餘（${ss.missing}）`, disabled: ss.missing === 0, restart: false };
+  return { label: '啟動', disabled: false, restart: false };
+}
+
+/**
+ * 單一步驟的結果與原因（顯示給使用者）。
+ * @param {{action:string, reason?:string, status:string, error?:string, takeover?:boolean, current?:string}} step
+ * @param {{jobState?:string, wtLabel?:(p:string)=>string}} [o]
+ * @returns {{kind:'started'|'skipped'|'failed'|'notrun'|'pending', text:string}}
+ */
+export function stepOutcome(step, { jobState = 'done', wtLabel = (p) => p } = {}) {
+  if (step.status === 'failed') return { kind: 'failed', text: `失敗：${step.error || '未知原因'}` };
+  if (step.status === 'pending' && jobState !== 'running') return { kind: 'notrun', text: '未執行（前一項失敗）' };
+  if (jobState === 'running' && !['up', 'skipped'].includes(step.status)) return { kind: 'pending', text: { pending: '等待', starting: '啟動中', stopping: '停止舊的', waiting: '等待 port' }[step.status] || step.status };
+  if (step.action === 'skip') {
+    const text = {
+      'same-worktree': '已在執行（同 worktree），略過',
+      occupied: '已在執行（外部啟動），略過',
+      protected: '系統程序占用，不處理，略過',
+      'keep-existing': `沿用現有（使用中的 worktree 為 ${step.current ? wtLabel(step.current) : '—'}）`,
+    }[step.reason] || '略過';
+    return { kind: 'skipped', text };
+  }
+  if (step.action === 'restart') return { kind: 'started', text: step.takeover ? '已接管並重啟（原為外部啟動）' : '已重啟' };
+  return { kind: 'started', text: '已啟動' };
+}
+
+/**
+ * 啟動／重啟結果摘要：「名稱：啟動 2、略過 5、失敗 0」＋逐項明細。
+ * @param {string} title 組合或專案名稱
+ * @param {{key:string}[]} steps 伺服器回傳的 job.steps
+ * @param {{jobState?:string, labelOf?:(k:string)=>string, wtLabel?:(p:string)=>string, error?:string}} [o]
+ * @returns {{text:string, ok:boolean, counts:{started:number, skipped:number, failed:number, notrun:number}, lines:{key:string, label:string, kind:string, text:string}[]}}
+ */
+export function jobSummary(title, steps, { jobState = 'done', labelOf = (k) => k, wtLabel, error } = {}) {
+  const lines = steps.map((x) => ({ key: x.key, label: labelOf(x.key), ...stepOutcome(x, { jobState, wtLabel }) }));
+  const n = (k) => lines.filter((l) => l.kind === k).length;
+  const counts = { started: n('started'), skipped: n('skipped'), failed: n('failed'), notrun: n('notrun') };
+  const failed = counts.failed + (error && !counts.failed ? 1 : 0);
+  const text = `${title}：啟動 ${counts.started}、略過 ${counts.skipped}、失敗 ${failed}${counts.notrun ? `、未執行 ${counts.notrun}` : ''}`;
+  return { text, ok: jobState === 'done' && !failed, counts: { ...counts, failed }, lines };
+}
+
+/**
+ * 專案列按鈕：與組合卡片同一套推導（只看已設定啟動方式的子服務）。
+ * @param {{key:string, status:string, configured?:boolean}[]} members 專案的子服務
+ * @param {{locked?:boolean}} [o] locked=有子服務正在啟停或啟動作業進行中
+ * @returns {{state:string, running:number, label:string, startDisabled:boolean, restart:boolean}}
+ */
+export function groupButtons(members, { locked = false } = {}) {
+  const conf = members.filter((m) => m.configured);
+  const ss = stackStatus(conf);
+  const sb = startButton(ss);
+  return { state: ss.state, running: ss.running, label: sb.label === '啟動' ? '全部啟動' : sb.label, startDisabled: sb.disabled || locked || !conf.length, restart: sb.restart };
+}
+
+/**
+ * 下拉選單的 worktree 選項；目前值不在清單（worktree 已被刪除）時補一個標示「已不存在」的選項，不靜默改選別的。
+ * @param {{path:string, branch:string, isMain?:boolean}[]} list orca 目前的 worktree
+ * @param {string} cur 目前選定的路徑
+ * @returns {{path:string, label:string, missing:boolean}[]}
+ */
+export function wtOptionList(list, cur) {
+  const opts = list.map((w) => ({ path: w.path, label: w.branch + (w.isMain ? '（主）' : ''), missing: false }));
+  if (cur && !list.some((w) => w.path === cur)) opts.push({ path: cur, label: `${cur.split('/').pop()}（已不存在）`, missing: true });
+  return opts;
 }

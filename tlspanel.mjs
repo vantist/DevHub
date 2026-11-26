@@ -1,0 +1,240 @@
+// 介面上的代理與憑證設定：驗證輸入、寫入 token（只寫不讀）、唯讀測試連線、套用與回滾。
+// 對外 I/O（申請憑證、寫設定檔）一律由呼叫端注入，方便以 mock 測試。Token 絕不進回傳值、錯誤訊息或 log。
+import fs from 'node:fs';
+import os from 'node:os';
+import net from 'node:net';
+import path from 'node:path';
+import dnsPromises from 'node:dns/promises';
+import { expandHome } from './config.mjs';
+import { parseEnvFile, cloudflareProbe, loadCloudflareToken, ensurePrivateDir } from './certs.mjs';
+import { PROVIDERS, providerName, validateTls, duckdnsDns, loadDuckdnsToken, maskSecret } from './dnsproviders.mjs';
+
+/** 驗證失敗或不允許的操作；status 對應 HTTP 狀態，extra 併入回應。 */
+export class PanelError extends Error {
+  constructor(status, message, extra = {}) { super(message); this.status = status; this.extra = extra; }
+}
+
+const TOKEN_KEY = { cloudflare: 'CLOUDFLARE_API_TOKEN', duckdns: 'DUCKDNS_TOKEN' };
+const TOKEN_ENV = TOKEN_KEY; // 同名環境變數會優先於檔案
+const HOST_RE = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+// 可由環境變數鎖定的欄位：被鎖定時面板改它不會生效，所以直接拒絕
+const ENV_LOCK = { cfEnvFile: 'DEVHUB_CF_ENV', duckdnsEnvFile: 'DEVHUB_DUCKDNS_ENV', certDir: 'DEVHUB_CERT_ROOT', dnsProvider: 'DEVHUB_DNS_PROVIDER' };
+
+/** 把使用者設定（含預設值與環境變數覆寫）解析成執行期設定；啟動與套用共用。 */
+export function resolveRuntime(cfg, env = process.env, home = os.homedir()) {
+  const proxy = cfg.proxy || {}, tls = cfg.tls || {};
+  return {
+    host: proxy.host || '',
+    tls,
+    cfEnvFile: expandHome(env.DEVHUB_CF_ENV || proxy.cfEnvFile || '~/.config/devhub/cf.env', home),
+    duckdnsEnvFile: expandHome(env.DEVHUB_DUCKDNS_ENV || tls.duckdnsEnvFile || '~/.config/devhub/duckdns.env', home),
+    certRoot: expandHome(env.DEVHUB_CERT_ROOT || proxy.certDir || '~/.config/devhub/certs', home),
+  };
+}
+
+/**
+ * 路徑欄位：只接受家目錄底下的路徑，拒絕 `..`、相對路徑與家目錄本身。回傳展開後的絕對路徑。
+ * @param {string} p 原始輸入（可用 ~/ 開頭）
+ */
+export function checkHomePath(p, home = os.homedir()) {
+  if (typeof p !== 'string' || !p.trim()) throw new PanelError(400, '路徑不可空白');
+  const raw = p.trim();
+  if (raw.includes('\0')) throw new PanelError(400, '路徑含不合法字元');
+  if (raw.split(/[\\/]+/).includes('..')) throw new PanelError(400, `路徑不可含 ..：${raw}`);
+  const abs = expandHome(raw, home);
+  if (!path.isAbsolute(abs)) throw new PanelError(400, `路徑必須是絕對路徑或以 ~/ 開頭：${raw}`);
+  const norm = path.normalize(abs);
+  if (!norm.startsWith(home + path.sep) || norm === home + path.sep) throw new PanelError(400, `路徑必須在家目錄（${home}）底下：${raw}`);
+  return norm;
+}
+
+/** env 檔另外要求：所在目錄不能是家目錄本身（目錄會被設為 700）。 */
+function checkEnvFilePath(p, home) {
+  const abs = checkHomePath(p, home);
+  if (path.dirname(abs) === home) throw new PanelError(400, `env 檔不可直接放在家目錄（所在目錄會被設為 700），請放進子目錄：${p}`);
+  return abs;
+}
+
+/** 解析器清單：doh 必須是 https 網址，udp 必須是 IP；空陣列代表停用該方式。 */
+function checkResolvers(r) {
+  if (r === undefined || r === null) return undefined;
+  if (typeof r !== 'object' || Array.isArray(r)) throw new PanelError(400, 'txtResolvers 格式錯誤');
+  const out = {};
+  for (const k of ['doh', 'udp']) {
+    if (r[k] === undefined) continue;
+    if (!Array.isArray(r[k]) || r[k].length > 10 || r[k].some((x) => typeof x !== 'string')) throw new PanelError(400, `txtResolvers.${k} 必須是最多 10 筆的字串陣列`);
+    out[k] = r[k].map((x) => x.trim()).filter(Boolean);
+    for (const x of out[k]) {
+      if (k === 'udp' && !net.isIP(x)) throw new PanelError(400, `txtResolvers.udp 必須是 IP：${x}`);
+      if (k === 'doh') { let u; try { u = new URL(x); } catch { u = null; } if (u?.protocol !== 'https:') throw new PanelError(400, `txtResolvers.doh 必須是 https 網址：${x}`); }
+    }
+  }
+  return out;
+}
+
+/** 驗證並正規化面板送來的設定（不含 token）。 */
+export function parseSettings(s, home = os.homedir()) {
+  if (!s || typeof s !== 'object') throw new PanelError(400, '缺少設定');
+  const host = String(s.host ?? '').trim().toLowerCase();
+  if (!HOST_RE.test(host)) throw new PanelError(400, `主機名稱格式不正確：${host || '空白'}`);
+  const dnsProvider = s.dnsProvider ?? 'cloudflare';
+  if (!PROVIDERS.includes(dnsProvider)) throw new PanelError(400, `不支援的 DNS 供應商：${dnsProvider}`);
+  try { validateTls({ dnsProvider }, host, {}); } catch (e) { throw new PanelError(400, e.message); }
+  checkEnvFilePath(s.cfEnvFile, home); checkEnvFilePath(s.duckdnsEnvFile, home); checkHomePath(s.certDir, home);
+  return {
+    host, dnsProvider, cfEnvFile: s.cfEnvFile.trim(), duckdnsEnvFile: s.duckdnsEnvFile.trim(), certDir: s.certDir.trim(),
+    duckdnsSetIp: !!s.duckdnsSetIp, txtResolvers: checkResolvers(s.txtResolvers),
+  };
+}
+
+/** 面板顯示用：目前設定（含預設值）。不含 token。 */
+export function currentSettings(cfg) {
+  const proxy = cfg.proxy || {}, tls = cfg.tls || {};
+  return {
+    host: proxy.host || '', dnsProvider: tls.dnsProvider || 'cloudflare',
+    cfEnvFile: proxy.cfEnvFile || '~/.config/devhub/cf.env', duckdnsEnvFile: tls.duckdnsEnvFile || '~/.config/devhub/duckdns.env',
+    certDir: proxy.certDir || '~/.config/devhub/certs', duckdnsSetIp: !!tls.duckdnsSetIp, txtResolvers: tls.txtResolvers || {},
+  };
+}
+
+/** 把正規化設定合併進原始設定檔內容（不動其他欄位，例如 rules、services）。 */
+export function mergeSettings(raw, s) {
+  const tls = { ...(raw.tls || {}), dnsProvider: s.dnsProvider, duckdnsEnvFile: s.duckdnsEnvFile, duckdnsSetIp: s.duckdnsSetIp };
+  if (s.txtResolvers) tls.txtResolvers = s.txtResolvers; else delete tls.txtResolvers;
+  return { ...raw, proxy: { ...(raw.proxy || {}), host: s.host, cfEnvFile: s.cfEnvFile, certDir: s.certDir }, tls };
+}
+
+/**
+ * 是否需要重新申請憑證：只有主機名稱或供應商變更才要。
+ * 主機名稱變更時沿用該主機既有且仍有效的憑證（force=false，省 Let's Encrypt 次數）；只換供應商則強制重新申請以驗證新供應商。
+ * @returns {null | {force:boolean, reason:string}}
+ */
+export function reissuePlan(oldRt, newRt, env = process.env) {
+  if (oldRt.host !== newRt.host) return { force: false, reason: `主機名稱 ${oldRt.host || '（無）'} → ${newRt.host}` };
+  const a = providerName(oldRt.tls, env), b = providerName(newRt.tls, env);
+  if (a !== b) return { force: true, reason: `DNS 供應商 ${a} → ${b}` };
+  return null;
+}
+
+// ---------- token（只寫不讀）----------
+
+/** token 格式：可印字元、無空白與引號，避免破壞 env 檔格式。錯誤訊息不含 token。 */
+export function checkToken(t) {
+  if (typeof t !== 'string' || !/^[\x21-\x7e]{1,512}$/.test(t) || /['"\\`$]/.test(t)) throw new PanelError(400, 'token 格式不正確（只允許可印字元，不可含空白、引號、反斜線、$、`，最長 512）');
+  return t;
+}
+
+/** 原子寫入 env 檔：暫存檔 600 → rename；目錄 700。回傳前先 fsync 不必要，rename 已足夠。 */
+function writeFileAtomic600(file, text) {
+  const tmp = `${file}.tmp-${process.pid}`;
+  try {
+    fs.writeFileSync(tmp, text, { mode: 0o600 });
+    fs.chmodSync(tmp, 0o600);
+    fs.renameSync(tmp, file);
+  } catch (e) { try { fs.unlinkSync(tmp); } catch { /* 暫存檔可能不存在 */ } throw e; }
+}
+
+/** 設定（value 為字串）或移除（value 為 null）env 檔中的 key，其他行原樣保留。 */
+export function updateEnvVar(file, key, value) {
+  ensurePrivateDir(path.dirname(file));
+  let lines = [];
+  try { lines = fs.readFileSync(file, 'utf8').split('\n'); if (lines.at(-1) === '') lines.pop(); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  const isKey = (l) => { const m = l.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/); return m && m[1] === key; };
+  const at = lines.findIndex(isKey);
+  const rest = lines.filter((l, i) => !(isKey(l) && i !== at));
+  const i = rest.findIndex(isKey);
+  if (value === null) { if (i >= 0) rest.splice(i, 1); }
+  else if (i >= 0) rest[i] = `${key}=${value}`; else rest.push(`${key}=${value}`);
+  writeFileAtomic600(file, rest.length ? rest.join('\n') + '\n' : '');
+}
+
+/** 檔案目前內容（不存在為 null），供失敗時還原。僅存在記憶體。 */
+const snapshot = (file) => { try { return fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return null; throw e; } };
+const restore = (file, text) => { if (text === null) { try { fs.unlinkSync(file); } catch { /* 已不存在 */ } } else writeFileAtomic600(file, text); };
+
+/** token 狀態：只回「是否已設定」與路徑，絕不回內容。fromEnv＝同名環境變數存在（優先於檔案）。 */
+export function tokenStatus(provider, file, env = process.env) {
+  let set = false;
+  try { set = !!parseEnvFile(fs.readFileSync(file, 'utf8'), TOKEN_KEY[provider]); } catch { /* 讀不到視為未設定 */ }
+  return { set, file, fromEnv: !!env[TOKEN_ENV[provider]] };
+}
+
+// ---------- 測試連線（唯讀）----------
+
+/** 主機名稱解析結果：是否含 127.0.0.1，否則提示 /etc/hosts。 */
+export async function checkHostResolves(host, lookup = (h) => dnsPromises.lookup(h, { all: true })) {
+  let addrs = [];
+  try { addrs = (await lookup(host)).map((a) => a.address); } catch (e) { return { name: '主機名稱解析', ok: false, detail: `無法解析 ${host}（${e.code || e.message}）。請在 /etc/hosts 加一行：127.0.0.1 ${host}` }; }
+  return addrs.includes('127.0.0.1')
+    ? { name: '主機名稱解析', ok: true, detail: `${host} → ${addrs.join(', ')}` }
+    : { name: '主機名稱解析', ok: false, detail: `${host} 解析到 ${addrs.join(', ') || '無'}，不是 127.0.0.1。請在 /etc/hosts 加一行：127.0.0.1 ${host}` };
+}
+
+/**
+ * 測試連線：不申請憑證。token 優先用輸入值（未存檔），否則讀已存的。
+ * Cloudflare：只讀（zone、DNS 紀錄），無法唯讀確認編輯權限時註明。
+ * DuckDNS：沒有唯讀 API，改用 clear=true 清除 TXT（平時為空，A 紀錄不動）來驗證 token 與子網域。
+ * @returns {Promise<{name:string, ok:boolean|null, detail:string}[]>}
+ */
+export async function testConnection({ settings, token, env = process.env, fetch: f = fetch, lookup, home }) {
+  const s = parseSettings(settings, home);
+  const file = expandHome(s.dnsProvider === 'duckdns' ? s.duckdnsEnvFile : s.cfEnvFile, home);
+  let tk = token ? checkToken(token) : null;
+  const checks = [];
+  const label = s.dnsProvider === 'duckdns' ? 'DuckDNS' : 'Cloudflare';
+  try {
+    tk ??= s.dnsProvider === 'duckdns' ? loadDuckdnsToken({ env, file }) : loadCloudflareToken({ env, file });
+    if (s.dnsProvider === 'duckdns') {
+      await duckdnsDns({ host: s.host, token: tk, fetch: f }).removeTxt();
+      checks.push({ name: 'DuckDNS token 與子網域', ok: true, detail: '子網域存在且 token 有效。限制：DuckDNS 沒有唯讀驗證 API，此測試會清除該子網域的 TXT 紀錄（平時為空），不動 A 紀錄' });
+    } else {
+      const r = await cloudflareProbe({ token: tk, host: s.host, fetch: f });
+      checks.push({ name: 'Cloudflare zone 與權限', ok: r.canEdit !== false, detail: `找到 zone ${r.zone}，可讀取 DNS 紀錄。${r.canEdit === true ? '具備 DNS 編輯權限' : r.canEdit === false ? '但缺少 DNS 編輯權限（需要 Zone:DNS:Edit）' : '限制：無法在不寫入的情況下確認 DNS 編輯權限，申請憑證時才會實際驗證'}` });
+    }
+  } catch (e) { checks.push({ name: `${label} 驗證`, ok: false, detail: maskSecret(e.message, tk) }); }
+  checks.push(await checkHostResolves(s.host, lookup));
+  return checks;
+}
+
+// ---------- 套用 ----------
+
+/**
+ * 套用設定。順序：驗證 → 需要重新申請憑證時要求確認 → 寫 token → （申請憑證 | 搬移憑證目錄）→ 寫設定檔。
+ * 任一步失敗：還原 env 檔、不寫設定檔，丟出原錯誤；舊憑證與舊設定不受影響。
+ * @param {object} o
+ * @param {object} o.rt 目前執行期設定（resolveRuntime 結果）
+ * @param {object} o.raw 目前使用者設定檔內容
+ * @param {{settings:object, tokens?:object, clearTokens?:string[], confirmReissue?:boolean}} o.input
+ * @param {{issue:(rt:object, force:boolean)=>Promise<object>, copyCerts?:(oldRt:object, newRt:object)=>void, commit:(raw:object)=>void}} o.deps
+ * @returns {Promise<{rt:object, raw:object, cert:object|null, reissued:boolean}>}
+ */
+export async function applyTlsChange({ rt, raw, input, env = process.env, home = os.homedir(), deps }) {
+  const s = parseSettings(input.settings, home);
+  const cur = currentSettings(raw);
+  for (const [k, v] of Object.entries(ENV_LOCK)) if (env[v] && s[k] !== cur[k]) throw new PanelError(400, `${k} 被環境變數 ${v} 鎖定，請先移除該環境變數`);
+  const tokens = input.tokens || {}, clear = input.clearTokens || [];
+  for (const p of [...Object.keys(tokens), ...clear]) if (!PROVIDERS.includes(p)) throw new PanelError(400, `未知供應商：${p}`);
+  for (const p of Object.keys(tokens)) if (tokens[p]) { checkToken(tokens[p]); if (clear.includes(p)) throw new PanelError(400, `${p} 不能同時輸入與清除 token`); }
+
+  const newRaw = mergeSettings(raw, s);
+  const newRt = resolveRuntime(newRaw, env, home);
+  const plan = reissuePlan(rt, newRt, env);
+  if (plan && !input.confirmReissue) throw new PanelError(409, `需要重新申請憑證（${plan.reason}）。Let's Encrypt 有申請次數限制，請確認後再套用`, { needsConfirm: true, reason: plan.reason });
+
+  const fileOf = (p) => (p === 'duckdns' ? newRt.duckdnsEnvFile : newRt.cfEnvFile);
+  const ops = [...Object.entries(tokens).filter(([, v]) => v).map(([p, v]) => [p, v]), ...clear.map((p) => [p, null])];
+  const snaps = new Map(ops.map(([p]) => [fileOf(p), null]));
+  for (const f of snaps.keys()) snaps.set(f, snapshot(f));
+  try {
+    for (const [p, v] of ops) updateEnvVar(fileOf(p), TOKEN_KEY[p], v);
+    let cert = null;
+    if (plan) cert = await deps.issue(newRt, plan.force);
+    else if (rt.certRoot !== newRt.certRoot) deps.copyCerts?.(rt, newRt);
+    deps.commit(newRaw);
+    return { rt: newRt, raw: newRaw, cert, reissued: !!plan };
+  } catch (e) {
+    for (const [f, text] of snaps) { try { restore(f, text); } catch { /* 還原失敗時保留原錯誤 */ } }
+    for (const [p, v] of ops) if (v) e.message = maskSecret(e.message, v);
+    throw e;
+  }
+}

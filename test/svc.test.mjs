@@ -216,3 +216,10 @@ test('stackStatus：只要有成員由本工具啟動就能停止；全是外部
   assert.equal(stackStatus([mem('a', 'occupied'), mem('b', 'occupied')]).canStop, false);
   assert.equal(stackStatus([mem('a', 'stopped')]).canStop, false);
 });
+
+test('validateService：stopTimeoutSec 可省略，範圍 1–300 整數', () => {
+  assert.equal(v().stopTimeoutSec, undefined);
+  assert.equal(v({ stopTimeoutSec: '' }).stopTimeoutSec, undefined);
+  assert.equal(v({ stopTimeoutSec: 30 }).stopTimeoutSec, 30);
+  for (const bad of [0, 301, 1.5, 'abc']) assert.throws(() => v({ stopTimeoutSec: bad }), /stopTimeoutSec/);
+});

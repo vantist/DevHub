@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>devhub — 本機開發伺服器控制台</title>
+<meta name="description" content="一個頁面管好本機所有開發伺服器、worktree 與 HTTPS 網址。">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{
+  --bg:#f6f3ec; --surface:#fffdf8; --surface2:#efeadf; --ink:#1b1a17; --muted:#5d5a52;
+  --line:#d9d3c4; --accent:#1f5eff; --accent-ink:#fff; --ok:#0f7b4a; --warn:#9a5b00;
+  --code-bg:#1b1a17; --code-ink:#f1ece0; --shadow:0 18px 40px -18px rgba(40,30,10,.35);
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#12130f; --surface:#1b1c17; --surface2:#23251e; --ink:#f0ede3; --muted:#a9a698;
+  --line:#34362c; --accent:#7ba2ff; --accent-ink:#0b1020; --ok:#4fd08b; --warn:#f0b250;
+  --code-bg:#0a0b08; --code-ink:#e9e4d6; --shadow:0 18px 40px -18px rgba(0,0,0,.8); color-scheme:dark;}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 var(--sans);overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.5;
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:48px 48px;mask-image:linear-gradient(#000,transparent 70%);-webkit-mask-image:linear-gradient(#000,transparent 70%)}
+img,svg{max-width:100%;height:auto}
+a{color:var(--accent)}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:4px}
+.skip{position:absolute;left:-999px;top:8px;background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:6px;z-index:10}
+.skip:focus{left:8px}
+.wrap{max-width:1120px;margin:0 auto;padding-inline:20px}
+code,kbd{font-family:var(--mono);font-size:.9em}
+:not(pre)>code{background:var(--surface2);border:1px solid var(--line);padding:.05em .4em;border-radius:5px;overflow-wrap:anywhere}
+pre{background:var(--code-bg);color:var(--code-ink);padding:14px 16px;border-radius:10px;overflow-x:auto;margin:12px 0;font:13.5px/1.6 var(--mono)}
+pre .c{color:#8f8a7a}
+
+/* header */
+header.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:16px;min-height:56px;flex-wrap:wrap;padding-block:6px}
+.brand{display:flex;align-items:center;gap:10px;font:700 18px var(--mono);color:var(--ink);text-decoration:none}
+.brand img{width:26px;height:26px;border-radius:6px}
+nav{margin-left:auto;display:flex;gap:4px 18px;flex-wrap:wrap;font-size:14px}
+nav a{color:var(--muted);text-decoration:none;padding:4px 2px}
+nav a:hover{color:var(--ink)}
+
+/* hero */
+.hero{padding-block:64px 40px;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:40px;align-items:center}
+.eyebrow{font:600 13px var(--mono);color:var(--ok);letter-spacing:.04em;margin:0 0 14px}
+h1{font-size:clamp(30px,5vw,50px);line-height:1.2;margin:0 0 18px;letter-spacing:-.01em}
+h1 em{font-style:normal;background:linear-gradient(transparent 62%,color-mix(in srgb,var(--accent) 30%,transparent) 62%)}
+.lead{color:var(--muted);font-size:18px;margin:0 0 26px;max-width:34em}
+.cta{display:flex;gap:12px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;min-height:46px;padding:0 22px;border-radius:10px;font-weight:600;text-decoration:none;border:1px solid var(--line);color:var(--ink);background:var(--surface);transition:transform .15s}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn:hover{transform:translateY(-2px)}
+.shot{margin:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface);box-shadow:var(--shadow)}
+.shot img{display:block;width:100%}
+.hero .shot{transform:rotate(1.2deg)}
+.routes{margin:22px 0 0;font:13px/1.8 var(--mono);color:var(--muted);padding:0;list-style:none}
+.routes b{color:var(--ink);font-weight:600}
+.routes i{font-style:normal;color:var(--ok)}
+
+section{padding-block:56px}
+h2{font-size:clamp(24px,3.4vw,34px);line-height:1.3;margin:0 0 10px}
+h2 .n{font:600 14px var(--mono);color:var(--accent);display:block;margin-bottom:6px}
+.sub{color:var(--muted);margin:0 0 28px;max-width:40em}
+
+/* pain */
+.pain{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:14px;padding:0;margin:0;list-style:none}
+.pain li{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px}
+.pain strong{display:block;margin-bottom:6px}
+.pain span{color:var(--muted);font-size:15px}
+
+/* features */
+.feat{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}
+.card{grid-column:span 2;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.card.wide{grid-column:span 3}
+.card h3{margin:0;font-size:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.card p{margin:0;color:var(--muted);font-size:15px}
+.card .shot{margin-top:auto;box-shadow:none}
+.card .shot img{aspect-ratio:16/9;object-fit:cover;object-position:top}
+.card pre{margin:auto 0 0;font-size:12.5px}
+.soon{font:600 12px var(--mono);color:var(--warn);border:1px dashed var(--warn);border-radius:99px;padding:1px 10px}
+.card.is-soon{border-style:dashed}
+
+/* diagram */
+.diagram{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;overflow-x:auto}
+.diagram svg{display:block;min-width:640px;width:100%}
+.diagram .box{fill:var(--surface2);stroke:var(--line);stroke-width:1.5}
+.diagram .hub{fill:color-mix(in srgb,var(--accent) 14%,var(--surface));stroke:var(--accent);stroke-width:2}
+.diagram .dash{stroke-dasharray:5 4;opacity:.9}
+.diagram text{fill:var(--ink);font:13px var(--sans)}
+.diagram .t{font-weight:700}
+.diagram .m{fill:var(--muted);font:12px var(--mono)}
+.diagram .ln{stroke:var(--muted);stroke-width:1.6;fill:none}
+.diagram .arrow{fill:var(--muted)}
+.diagram .flow{stroke:var(--accent);stroke-dasharray:6 6;animation:dash 1.4s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-12}}
+.legend{margin:12px 0 0;color:var(--muted);font-size:14px}
+
+/* steps */
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:16px}
+.step{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;min-width:0}
+.step h3{margin:0 0 8px;font-size:17px}
+.step ol{margin:0;padding-left:1.3em;font-size:15px}
+.step li{margin:4px 0}
+.step p{margin:12px 0 0;font-size:14px}
+
+/* table */
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;min-width:760px;font-size:14.5px}
+caption{text-align:left;padding:12px 14px;color:var(--muted);font-size:14px}
+th,td{padding:10px 12px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
+thead th{background:var(--surface2);border-top:0;position:sticky;top:0}
+tbody th{font-weight:600;white-space:nowrap}
+td.me,th.me{background:color-mix(in srgb,var(--accent) 9%,transparent)}
+.lim{margin-top:22px;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:10px;padding:16px 20px}
+.lim h3{margin:0 0 6px;font-size:16px}
+.lim ul{margin:0;padding-left:1.2em;color:var(--muted)}
+.note{color:var(--muted);font-size:13.5px;margin-top:12px}
+
+footer{border-top:1px solid var(--line);padding-block:32px;color:var(--muted);font-size:14px}
+footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-between}
+
+@media (max-width:860px){
+  .hero{grid-template-columns:minmax(0,1fr);padding-block:36px 20px}
+  .hero .shot{transform:none}
+  .card,.card.wide{grid-column:span 6}
+  nav{margin-left:0}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .hero .shot{transform:none}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到主要內容</a>
+
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="#top"><img src="icon.svg" alt="">devhub</a>
+    <nav aria-label="頁面章節">
+      <a href="#pain">為什麼</a><a href="#features">功能</a><a href="#how">運作方式</a><a href="#start">快速開始</a><a href="#compare">比較</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<div class="wrap hero" id="top">
+  <div>
+    <p class="eyebrow">LOCAL DEV CONTROL PANEL</p>
+    <h1>一個頁面管好本機<em>所有開發伺服器</em>、worktree 與 HTTPS 網址</h1>
+    <p class="lead">devhub 是跑在你電腦上的 Node 程式：在網頁上啟停各專案的服務、替每個服務挑選 worktree，並用內建反向代理把全部服務放到同一個 HTTPS 網域下。</p>
+    <div class="cta">
+      <a class="btn primary" href="#start">快速開始</a>
+      <a class="btn" href="https://github.com/vantist/DevHub">查看原始碼</a>
+    </div>
+    <ul class="routes" aria-label="路徑前綴範例">
+      <li><b>https://dev.example.com/shop</b> <i>→</i> :5602 前端</li>
+      <li><b>https://dev.example.com/shop-api</b> <i>→</i> :5601 後端</li>
+      <li><b>https://dev.example.com/devhub</b> <i>→</i> 管理介面</li>
+    </ul>
+  </div>
+  <figure class="shot">
+    <img src="img/screenshot.png" width="977" height="920" alt="devhub 主畫面：上方是組合卡片，下方的服務矩陣列出各服務的路徑、port、worktree 與執行狀態。">
+  </figure>
+</div>
+
+<section id="pain" class="wrap" aria-labelledby="h-pain">
+  <h2 id="h-pain"><span class="n">01 / 痛點</span>本機開發的五個麻煩</h2>
+  <p class="sub">這些事情單獨看都不難，加在一起每天都在浪費時間。</p>
+  <ul class="pain">
+    <li><strong>服務多，啟動麻煩</strong><span>幾個專案、每個前後端各一個終端機，還要記得順序與指令。</span></li>
+    <li><strong>要從不同 worktree 測試</strong><span>想用另一個分支跑起來，得自己停舊的、換目錄、再啟動。</span></li>
+    <li><strong>port 與路徑要和正式環境一致</strong><span>正式環境（IIS）用固定路徑前綴，本機跑成 localhost:隨便一個 port 就測不到同樣的問題。</span></li>
+    <li><strong>需要 HTTPS</strong><span>Cookie、CSP、iframe 嵌入的行為在 HTTP 下不一樣。</span></li>
+    <li><strong>agent 需要自己重啟伺服器</strong><span>讓 agent 改完程式後自己驗證，不必每次回頭請你手動重啟。</span></li>
+  </ul>
+</section>
+
+<section id="features" class="wrap" aria-labelledby="h-feat">
+  <h2 id="h-feat"><span class="n">02 / 功能</span>devhub 做了什麼</h2>
+  <p class="sub">標示「即將推出」的項目尚未合併進 main。</p>
+  <div class="feat">
+    <article class="card wide">
+      <h3>服務矩陣</h3>
+      <p>每個服務一列，看得到狀態、port 與 worktree，可啟動、停止、重啟與看 Log；同專案的服務收在專案列底下。</p>
+      <figure class="shot"><img src="img/screenshot.png" width="977" height="920" loading="lazy" alt="服務矩陣：acme-shop 三個服務全部執行中，billing 一個執行中、一個停止。"></figure>
+    </article>
+    <article class="card wide">
+      <h3>組合一鍵啟動與衝突保護</h3>
+      <p>一組服務依序啟動，等前一個 port 就緒才起下一個；組合可巢狀引用，共用成員只跑一份，worktree 不同時會列出衝突讓你選。</p>
+      <figure class="shot"><img src="img/stack-editor.png" width="980" height="900" loading="lazy" alt="組合編輯器：Everything 組合依序包含 Shop、Billing 兩個組合與 Docs Site 服務，可拖曳調整順序。"></figure>
+    </article>
+    <article class="card">
+      <h3>worktree 切換與自動偵測</h3>
+      <p>每個服務各自選 worktree，換完按「重啟」就在同一個 port 從新目錄起來。清單從 Orca 取得，每 30 秒背景更新。</p>
+    </article>
+    <article class="card">
+      <h3>prestart 與重新建置</h3>
+      <p>啟動前自動跑 <code>npm ci</code>、build；可設成相關檔案有變動才跑。「重新建置」可強制重跑，失敗不會動到現有服務。</p>
+    </article>
+    <article class="card">
+      <h3>Log 停靠</h3>
+      <p>Log 停在頁面下方，不遮住列表；被點擊的那一列保持可見並加上標示。</p>
+      <figure class="shot"><img src="img/log-dock.png" width="980" height="700" loading="lazy" alt="Log 停靠在畫面下方，上方的服務列表仍可看見。"></figure>
+    </article>
+    <article class="card wide">
+      <h3>內建反向代理與 Let's Encrypt</h3>
+      <p>同一程序監聽 443／80，依路徑前綴轉送到各服務，憑證以 DNS-01 自動申請與續期，支援 Cloudflare 與 DuckDNS（沒有網域也能用）。不必另裝 Caddy 或 nginx。</p>
+      <figure class="shot"><img src="img/tls-panel.png" width="980" height="760" loading="lazy" alt="代理與憑證設定面板：可選 DNS 供應商、設定 token 與測試連線。"></figure>
+    </article>
+    <article class="card wide">
+      <h3>介面編輯服務與組合</h3>
+      <p>服務與組合都能在頁面上新增、編輯、刪除，儲存前驗證 path、port 不衝突，直接寫回設定檔。</p>
+      <figure class="shot"><img src="img/service-editor.png" width="980" height="900" loading="lazy" alt="服務編輯器：設定專案、啟動指令、代理路由、停止逾時與 prestart 步驟。"></figure>
+    </article>
+    <article class="card">
+      <h3>設定面板</h3>
+      <p>頁首「設定」不必手改 JSON 就能調整網域、DNS 供應商與 token。token 只寫不讀，畫面與 Log 都不會出現。</p>
+    </article>
+    <article class="card wide">
+      <h3>給 agent 用的 CLI、claim 與稽核</h3>
+      <p>agent 在 worktree 目錄執行 <code>devhub restart --here</code> 就能重啟該專案的服務並等到 port 就緒，<code>--json</code> 與明確的 exit code 方便程式判讀。多個 agent 先 claim 再操作，不會互相切走服務；所有操作都記錄 actor 並可在「活動紀錄」查看，服務列顯示保留者與最近的 agent 操作。</p>
+      <figure class="shot"><img src="img/audit-panel.png" width="977" height="640" loading="lazy" alt="活動紀錄面板停靠在畫面下方，列出 agent 與介面的操作；失敗的操作標紅並說明原因。"></figure>
+    </article>
+    <article class="card is-soon">
+      <h3>Podman 容器 <span class="soon">即將推出</span></h3>
+      <p>把資料庫等容器也納入同一個矩陣與組合，一起啟停。</p>
+    </article>
+  </div>
+</section>
+
+<section id="how" class="wrap" aria-labelledby="h-how">
+  <h2 id="h-how"><span class="n">03 / 運作方式</span>一個程序，三個職責</h2>
+  <p class="sub">devhub 同時是反向代理、管理 API 與程序管理員；你的服務仍是普通的子程序，輸出寫入檔案，重啟 devhub 不會中斷它們。</p>
+  <div class="diagram">
+    <svg viewBox="0 0 880 400" role="img" aria-labelledby="dg-t dg-d">
+      <title id="dg-t">devhub 架構圖</title>
+      <desc id="dg-d">瀏覽器經 HTTPS 進入 devhub 的代理，依路徑前綴轉送到各服務；管理 API 與程序管理員從 Orca 取得 worktree 並啟動各服務；agent 以 CLI 呼叫管理 API；Podman 容器為即將推出。</desc>
+      <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="arrow" d="M0 0L10 5L0 10z"/></marker></defs>
+
+      <rect class="box" x="10" y="40" width="150" height="64" rx="10"/>
+      <text class="t" x="85" y="68" text-anchor="middle">瀏覽器</text><text class="m" x="85" y="88" text-anchor="middle">https://網域/路徑</text>
+      <rect class="box" x="10" y="250" width="150" height="64" rx="10"/>
+      <text class="t" x="85" y="278" text-anchor="middle">agent</text><text class="m" x="85" y="298" text-anchor="middle">devhub CLI</text>
+
+      <rect class="hub" x="250" y="20" width="270" height="330" rx="16"/>
+      <text class="t" x="385" y="46" text-anchor="middle" style="font-size:16px">devhub</text>
+      <rect class="box" x="272" y="64" width="226" height="64" rx="8"/>
+      <text class="t" x="385" y="92" text-anchor="middle">反向代理</text><text class="m" x="385" y="112" text-anchor="middle">443／80・路徑前綴・憑證</text>
+      <rect class="box" x="272" y="150" width="226" height="64" rx="8"/>
+      <text class="t" x="385" y="178" text-anchor="middle">管理 API ＋ 網頁介面</text><text class="m" x="385" y="198" text-anchor="middle">127.0.0.1:4999</text>
+      <rect class="box" x="272" y="236" width="226" height="64" rx="8"/>
+      <text class="t" x="385" y="264" text-anchor="middle">程序管理</text><text class="m" x="385" y="284" text-anchor="middle">啟停・prestart・組合</text>
+
+      <rect class="box" x="640" y="20" width="230" height="150" rx="10"/>
+      <text class="t" x="755" y="46" text-anchor="middle">各服務（本機 port）</text>
+      <text class="m" x="755" y="74" text-anchor="middle">/shop-api → :5601</text>
+      <text class="m" x="755" y="96" text-anchor="middle">/shop → :5602</text>
+      <text class="m" x="755" y="118" text-anchor="middle">/billing-api → :5611</text>
+      <text class="m" x="755" y="146" text-anchor="middle">… 來自所選 worktree</text>
+      <rect class="box" x="640" y="200" width="230" height="64" rx="10"/>
+      <text class="t" x="755" y="228" text-anchor="middle">Orca</text><text class="m" x="755" y="248" text-anchor="middle">worktree 清單</text>
+      <rect class="box" x="640" y="290" width="230" height="64" rx="10" stroke-dasharray="5 4"/>
+      <text class="t" x="755" y="318" text-anchor="middle">Podman 容器</text><text class="m" x="755" y="338" text-anchor="middle">即將推出</text>
+
+      <path class="ln flow" d="M160 72H250" marker-end="url(#ah)"/>
+      <path class="ln" d="M160 282H230V182H250" marker-end="url(#ah)"/>
+      <path class="ln flow" d="M520 96H600V80H640" marker-end="url(#ah)"/>
+      <path class="ln" d="M520 268H570V122H640" marker-end="url(#ah)"/>
+      <path class="ln" d="M640 232H580V182H520" marker-end="url(#ah)"/>
+      <path class="ln" d="M520 290H600V322H640" marker-end="url(#ah)" stroke-dasharray="5 4"/>
+    </svg>
+  </div>
+  <p class="legend">藍色流動線是請求路徑；虛線是尚未合併進 main 的部分（Podman 容器）。</p>
+</section>
+
+<section id="start" class="wrap" aria-labelledby="h-start">
+  <h2 id="h-start"><span class="n">04 / 快速開始</span>四段設定，細節在 README</h2>
+  <p class="sub">需要 Node.js 20 以上、macOS 或 Linux，以及 Orca CLI。</p>
+  <div class="steps">
+    <div class="step"><h3>安裝</h3>
+      <ol><li>Clone repo 並進入資料夾</li><li><code>npm ci</code></li><li><code>node devhub.mjs</code></li><li>開啟 <code>http://127.0.0.1:4999</code></li></ol>
+      <p><a href="https://github.com/vantist/DevHub/blob/main/README.md#安裝與啟動">README：安裝與啟動</a></p></div>
+    <div class="step"><h3>首次設定</h3>
+      <ol><li>第一次啟動會把範例複製到 <code>~/.config/devhub/services.json</code></li><li>在頁面按「新增服務」，填專案、<code>cmd</code>、path 與 port</li><li>需要時建立組合</li></ol>
+      <p><a href="https://github.com/vantist/DevHub/blob/main/README.md#首次設定">README：首次設定</a></p></div>
+    <div class="step"><h3>HTTPS</h3>
+      <ol><li>準備網域，A 記錄指到 <code>127.0.0.1</code></li><li>建立 Cloudflare token，或改用免費的 DuckDNS</li><li>在頁首「設定」填入網域與 token</li><li>等待憑證申請完成，改用 <code>https://網域/路徑</code></li></ol>
+      <p><a href="https://github.com/vantist/DevHub/blob/main/README.md#https-設定">README：HTTPS 設定</a></p></div>
+    <div class="step"><h3>給 agent 用</h3>
+      <ol><li>在 devhub 資料夾執行 <code>npm link</code> 安裝 <code>devhub</code> 指令</li><li>把 <code>skills/devhub</code> symlink 到 <code>~/.claude/skills/devhub</code>（Codex 等用 <code>~/.agents/skills/devhub</code>）</li><li>agent 在 worktree 目錄執行 <code>devhub restart --here --json</code></li></ol>
+      <p><a href="https://github.com/vantist/DevHub/blob/main/README.md#給-agent-使用">README：給 agent 使用</a></p></div>
+  </div>
+</section>
+
+<section id="compare" class="wrap" aria-labelledby="h-cmp">
+  <h2 id="h-cmp"><span class="n">05 / 比較</span>與類似工具的差異</h2>
+  <p class="sub">每個工具的出發點不同，下表只列各自官網或 README 寫明的事實；「—」代表來源沒有提到，不代表一定沒有。</p>
+  <div class="tablewrap" tabindex="0" role="region" aria-label="工具比較表，可左右捲動">
+  <table>
+    <caption>資料取自各專案首頁或 README，查證日期 2026-11-26。</caption>
+    <thead><tr><th scope="col">項目</th><th scope="col" class="me">devhub</th>
+      <th scope="col"><a href="https://devwebui.lunarwerx.com/">DevWebUI</a></th>
+      <th scope="col"><a href="https://github.com/pioootrek/worktree-control">Worktree Control</a></th>
+      <th scope="col"><a href="https://f1bonacc1.github.io/process-compose/">process-compose</a></th>
+      <th scope="col"><a href="https://docs.tilt.dev/">Tilt</a></th>
+      <th scope="col"><a href="https://github.com/vercel-labs/portless">portless</a></th></tr></thead>
+    <tbody>
+      <tr><th scope="row">worktree 切換</th><td class="me">有，每個服務各自選（取自 Orca）</td><td>—</td><td>有，同一個 dev port 切換 worktree</td><td>—</td><td>—</td><td>有，依 worktree 分支給子網域</td></tr>
+      <tr><th scope="row">網頁 UI</th><td class="me">有</td><td>有</td><td>有</td><td>終端機 UI（TUI）</td><td>有（Tilt UI）</td><td>內建沒有，有第三方儀表板</td></tr>
+      <tr><th scope="row">agent 介面（MCP／CLI）</th><td class="me">CLI（<code>devhub</code>）加 skill；不做 MCP</td><td>MCP</td><td>MCP、CLI</td><td>MCP</td><td>CLI（<code>tilt</code>）</td><td>MCP（不負責啟動服務）、CLI</td></tr>
+      <tr><th scope="row">HTTPS 加路徑前綴</th><td class="me">有，Let's Encrypt，依路徑前綴轉送</td><td>—</td><td>文件有 Caddy 搭配 HTTPS 的做法</td><td>—</td><td>—</td><td>HTTPS 有；以 <code>.localhost</code> 子網域區分，未描述路徑前綴</td></tr>
+      <tr><th scope="row">容器</th><td class="me">Podman 即將推出</td><td>—</td><td>—</td><td>定位為非容器應用</td><td>有（容器與 Kubernetes）</td><td>可為 Docker Compose 建立路由</td></tr>
+      <tr><th scope="row">組合／依賴</th><td class="me">組合依序啟動，可巢狀</td><td>—</td><td>—</td><td>有，程序依賴與啟動順序</td><td>—</td><td>—</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="lim">
+    <h3>devhub 目前的限制</h3>
+    <ul>
+      <li>只支援 macOS 與 Linux，需要 <code>lsof</code> 與 <code>ps</code>，Windows 未支援。</li>
+      <li>worktree 清單只來自 Orca CLI；沒有 Orca 就無法選 worktree、無法啟動服務。</li>
+      <li>還沒有 MCP server。</li>
+      <li>代理只支援 HTTP/1.1，沒有 HTTP/2、HTTP/3。</li>
+    </ul>
+  </div>
+  <p class="note">各工具持續更新，以官方文件為準。</p>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>devhub — 本機開發伺服器控制台</span>
+    <a href="https://github.com/vantist/DevHub">原始碼 Repository</a>
+  </div>
+</footer>
+</body>
+</html>

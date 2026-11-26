@@ -22,7 +22,7 @@ select{max-width:280px;text-overflow:ellipsis}
 .spacer{flex:1}
 
 .wrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
-table{border-collapse:collapse;width:100%}th,td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+table{border-collapse:collapse;width:100%}th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
 th{font-size:12px;color:var(--mut);font-weight:600}tr:last-child td{border-bottom:0}
 td.n{font-weight:600}td.m{font:13px ui-monospace,Menlo,monospace;color:var(--mut)}
 td.act{display:flex;gap:6px}tr.grp td{background:color-mix(in srgb,var(--fg) 4%,transparent)}td.ch{padding-left:42px;font-weight:500}.tg{border:0;background:none;padding:0 8px 0 0;color:var(--mut);cursor:pointer}.na{color:var(--mut)}.stale{color:var(--warn);font-size:12px;margin-left:6px}
@@ -34,22 +34,27 @@ td.act{display:flex;gap:6px}tr.grp td{background:color-mix(in srgb,var(--fg) 4%,
 .step{font-size:12px;color:var(--mut)}.step.failed{color:var(--bad)}.err{color:var(--bad);font-size:13px;margin-top:6px}
 .conf{border:1px solid var(--warn);border-radius:8px;padding:8px 10px;margin-top:8px;font-size:13px}.conf .c{margin:6px 0}
 details summary{cursor:pointer;color:var(--mut);font-size:12px}
-#drawer{position:fixed;left:0;right:0;bottom:0;height:300px;min-height:120px;max-height:80vh;background:var(--code);color:var(--codefg);display:none;flex-direction:column;border-top:2px solid var(--acc)}
-#grip{height:8px;cursor:ns-resize;background:linear-gradient(var(--acc),var(--acc)) center/36px 3px no-repeat;flex:none;touch-action:none}#drawer.open{display:flex}#drawer .bar{display:flex;align-items:center;gap:10px;padding:6px 14px;background:#00000040}
-#log{flex:1;margin:0;padding:8px 14px;overflow:auto;white-space:pre-wrap;word-break:break-all;font:12px/1.45 ui-monospace,Menlo,monospace}
+#drawer{position:fixed;left:0;right:0;bottom:0;height:45vh;min-height:120px;max-height:80vh;z-index:50;background:var(--code);color:var(--codefg);display:none;flex-direction:column;border-top:2px solid var(--acc)}
+#grip{user-select:none;-webkit-user-select:none;height:8px;cursor:ns-resize;background:linear-gradient(var(--acc),var(--acc)) center/36px 3px no-repeat;flex:none;touch-action:none}#drawer.open{display:flex}#drawer .bar{display:flex;align-items:center;gap:10px;padding:6px 14px;background:#00000040}
+#audit{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;outline:none;padding:4px 0;font:12px/1.5 ui-monospace,Menlo,monospace}#audit[hidden]{display:none}#log[hidden]{display:none}
+.au{display:grid;grid-template-columns:4.5em 9em 8em minmax(0,1fr) auto;gap:4px 12px;padding:2px 14px}.au:hover{background:#ffffff10}.au.fail{color:var(--bad)}.au .t{color:var(--mut);white-space:nowrap}.au .r{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.au.none{display:block;color:var(--mut)}
+#auditFilters{display:flex;gap:6px}#auditFilters[hidden]{display:none}#auditFilters select{padding:1px 6px;font-size:12px;background:var(--card);color:var(--fg)}
+.op{font-size:11px;color:var(--mut);margin-top:2px}.op button{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}.op button:hover:not(:disabled){color:var(--acc);border:0}.op .lk{color:var(--warn)}.op .lk.sure{color:var(--bad);font-weight:600}
+tr.logging td:first-child{box-shadow:inset 4px 0 var(--acc)}header.logging{box-shadow:inset 4px 0 var(--acc)}
+#log{flex:1;min-height:0;margin:0;overscroll-behavior:contain;outline:none;padding:8px 14px;overflow:auto;white-space:pre-wrap;word-break:break-all;font:12px/1.45 ui-monospace,Menlo,monospace}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:120;display:none;align-items:center;justify-content:center;padding:16px}.modal.open{display:flex}
 .dlg{background:var(--card);border:1px solid var(--line);border-radius:12px;width:min(560px,100%);max-height:90vh;overflow:auto;padding:16px}.dlg.wide{width:min(720px,100%)}.dlg textarea{width:100%;font:12px/1.4 ui-monospace,Menlo,monospace;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);resize:vertical}.dlg select{max-width:100%}.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g3{display:grid;grid-template-columns:1fr 110px auto;gap:8px;align-items:end}@media(max-width:520px){.g2,.g3{grid-template-columns:1fr}}.kv{display:grid;grid-template-columns:1fr 2fr auto;gap:6px;margin:4px 0}.step{border:1px solid var(--line);border-radius:8px;padding:8px;margin:6px 0;background:var(--bg)}.step .g2{margin-bottom:6px}.dlg h4{margin:14px 0 4px;font-size:13px;color:var(--mut)}.dlg details summary{margin-top:10px}.dlg h3{margin:0 0 10px;font-size:15px}
 .dlg input[type=text]{width:100%;font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
 .mem{display:flex;align-items:center;gap:6px;padding:4px 6px;border:1px solid var(--line);border-radius:8px;margin:4px 0;background:var(--bg)}.mem.over{border-color:var(--acc)}.mem .gr{cursor:grab;color:var(--mut)}.mem .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mem .ix{color:var(--mut);width:1.6em;text-align:right}.mem .tagx{font-size:11px;color:var(--acc);border:1px solid var(--acc);border-radius:99px;padding:0 6px}
 .dlg .foot{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}.note{color:var(--warn);font-size:13px;margin:6px 0}.dlg label.l{display:block;color:var(--mut);font-size:12px;margin:10px 0 4px}
-.toast{position:fixed;right:16px;top:16px;background:var(--bad);color:#fff;padding:8px 36px 8px 14px;border-radius:8px;max-width:min(520px,calc(100vw - 32px));display:none;z-index:99;white-space:pre-wrap;word-break:break-word;font-size:13px}.toast.ok{background:var(--ok)}.toast .x{position:absolute;right:8px;top:4px;border:0;background:none;color:inherit;cursor:pointer;padding:0 4px}
+.toast{position:fixed;right:16px;top:16px;background:var(--bad);color:#fff;padding:8px 36px 8px 14px;border-radius:8px;max-width:min(520px,calc(100vw - 32px));display:none;z-index:99;white-space:pre-wrap;word-break:break-word;font-size:13px}.toast.ok{background:var(--ok)}.toast details{margin-top:4px}.toast summary{cursor:pointer}.toast .ln{margin-top:2px}.toast .ln.skipped{opacity:.8}.toast .x{position:absolute;right:8px;top:4px;border:0;background:none;color:inherit;cursor:pointer;padding:0 4px}
 </style>
 </head>
 <body>
 <header>
   <h1><img src="favicon.svg" width="22" height="22" alt="" style="vertical-align:-4px;margin-right:6px">devhub</h1>
   <span id="proxy"></span>
-  <button data-px="renew" id="pxRenew">續期</button><button data-px="rebind" id="pxRebind" hidden>重新綁定</button><button data-pxlog>Log</button>
+  <button data-px="renew" id="pxRenew">續期</button><button data-px="rebind" id="pxRebind" hidden>重新綁定</button><button data-pxlog>Log</button><button data-audit>活動紀錄</button><button data-px="settings" id="pxSettings">設定</button>
   <span class="spacer"></span>
   <button id="refresh">重新整理 worktree</button>
 </header>
@@ -64,36 +69,81 @@ details summary{cursor:pointer;color:var(--mut);font-size:12px}
   <tbody id="rows"></tbody>
 </table></div>
 
-<div id="drawer"><div id="grip" title="拖曳調整高度"></div><div class="bar"><b id="logTitle"></b><span class="spacer"></span><button id="clearLog">清除</button><button id="closeLog">關閉</button></div><pre id="log"></pre></div>
+<div id="drawer"><div id="grip" title="拖曳調整高度"></div><div class="bar"><b id="logTitle"></b><span id="auditFilters" hidden><select id="auActor" aria-label="操作者"><option value="">全部</option><option value="ui">介面</option><option value="agent">agent</option></select><select id="auSvc" aria-label="服務"></select></span><span class="spacer"></span><button id="clearLog">清除</button><button id="closeLog">關閉</button></div><pre id="log" tabindex="-1"></pre><div id="audit" tabindex="-1" hidden></div></div>
 <div class="modal" id="editor"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="edTitle"><h3 id="edTitle"></h3><div id="edBody"></div></div></div>
 <div class="modal" id="sedit"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="seTitle"><h3 id="seTitle"></h3><div id="seBody"></div></div></div>
-<div class="toast" id="toast"><button class="x" onclick="this.parentNode.style.display='none'">✕</button><span id="toastMsg"></span></div>
+<div class="modal" id="claimDlg"><div class="dlg" role="alertdialog" aria-modal="true"><div id="cdMsg"></div><div class="foot"><button id="cdNo">取消</button><button class="p d" id="cdYes">仍要操作</button></div></div></div>
+<div class="toast" id="toast"><button class="x" onclick="this.parentNode.style.display='none'">✕</button><span id="toastMsg"></span><details id="toastDetail" hidden><summary>明細</summary><div id="toastLines"></div></details></div>
+<div class="modal" id="tls"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="tlTitle"><h3 id="tlTitle">代理與憑證設定</h3><div id="tlBody"></div></div></div>
 
 <script type="module">
-import { stackStatus } from './stackstate.mjs';
+import { stackStatus, startButton, jobSummary, groupButtons, wtOptionList } from './stackstate.mjs';
+import { tickElapsed, formatSeconds, formatElapsed } from './uptime.mjs';
+import { clampLogHeight, defaultLogHeight, dockScrollDelta, isAtBottom } from './logdock.mjs';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let S = null, last = '';
-const ui = { repoWt: {}, overrides: {}, conflicts: {}, gconf: {}, del: {}, sdel: {}, rb: {} }; // 組合卡片的暫存選擇
+const ui = { unclaim: {}, repoWt: {}, overrides: {}, conflicts: {}, gconf: {}, grestart: {}, srestart: {}, del: {}, sdel: {}, rb: {} }; // 組合卡片的暫存選擇
 
 async function call(method, url, body) {
   const r = await fetch(url.replace(/^\//, ''), { method, headers: { 'Content-Type': 'application/json', 'X-Devhub': '1' }, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json();
-  if (!r.ok) { const e = new Error(j.error || r.statusText); e.data = j; e.status = r.status; throw e; }
+  if (!r.ok) {
+    // 服務被 agent 保留：頁面內確認，確認後帶 overrideClaim 重送（該保留失效並寫稽核）
+    if (r.status === 409 && j.claimBlocked && method === 'POST') {
+      if (await confirmClaim(j.claims)) return call(method, url, { ...(body || {}), overrideClaim: true });
+      const c = new Error('已取消'); c.cancelled = true; throw c;
+    }
+    const e = new Error(j.error || r.statusText); e.data = j; e.status = r.status; throw e;
+  }
   return j;
 }
-// 成功：數秒後自動消失；失敗：保留到使用者關閉
-function toast(msg, ok = false) {
-  const t = $('#toast'); $('#toastMsg').textContent = msg; t.className = 'toast' + (ok ? ' ok' : ''); t.style.display = 'block';
-  clearTimeout(toast.t); if (ok) toast.t = setTimeout(() => (t.style.display = 'none'), 4000);
+const actorLabel = (a) => (a === 'ui' ? '介面' : a === 'system' ? '系統' : String(a).replace(':', '：'));
+const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
+let claimAsk = null;
+function confirmClaim(claims) {
+  const nameOf = (k) => S?.services.find((x) => x.key === k)?.label || k;
+  $('#cdMsg').innerHTML = claims.map((c) => `此服務被 <b>${esc(actorLabel(c.actor))}</b> 保留至 ${hhmm(c.expiresAt)}：${esc(nameOf(c.service))}`).join('<br>') + '<br>仍要操作？（操作後該保留失效）';
+  $('#claimDlg').classList.add('open');
+  return new Promise((res) => { claimAsk = res; });
 }
-const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message); if (e.data?.prestartFailed) openLog(`/api/logs/${encodeURIComponent(e.data.key)}`, e.data.key); } finally { load(); } };
+const answerClaim = (v) => { $('#claimDlg').classList.remove('open'); claimAsk?.(v); claimAsk = null; };
+// 成功：數秒後自動消失；失敗：保留到使用者關閉
+function toast(msg, ok = false, lines = null) {
+  const t = $('#toast'); $('#toastMsg').textContent = msg; t.className = 'toast' + (ok ? ' ok' : ''); t.style.display = 'block';
+  $('#toastDetail').hidden = !lines; $('#toastDetail').open = false;
+  $('#toastLines').innerHTML = (lines || []).map((l) => `<div class="ln ${l.kind}">${esc(l.label)}：${esc(l.text)}</div>`).join('');
+  clearTimeout(toast.t); if (ok) toast.t = setTimeout(() => (t.style.display = 'none'), lines ? 15000 : 4000);
+}
+// 啟動／重啟完成時彈一則摘要（明細收在 toast 內）；已顯示過的 job（含頁面載入時已結束者）不重複
+const seenJobs = new Map();
+function announceJobs() {
+  const by = Object.fromEntries(S.services.map((s) => [s.key, s]));
+  const first = !announceJobs.started; announceJobs.started = true;
+  for (const [name, job] of Object.entries(S.jobs || {})) {
+    if (job.state === 'running' || seenJobs.get(name) === job.id) continue;
+    seenJobs.set(name, job.id);
+    if (first) continue;
+    const r = jobSummary(name.replace(/^專案：/, '') + (job.restart ? '（重啟）' : ''), job.steps, { jobState: job.state, error: job.error, labelOf: (k) => by[k]?.label || k, wtLabel: (p) => Object.values(S.worktrees).flat().find((w) => w.path === p)?.branch || p.split('/').pop() });
+    toast((job.actor?.startsWith('agent') ? `由 ${actorLabel(job.actor)} ` : '') + (job.error && !r.counts.failed ? `${r.text}：${job.error}` : r.text), r.ok, r.lines);
+  }
+}
+// agent 對單一服務的操作：頁面載入後新出現的才通知（組合／專案流程已由上面的 job 摘要通知）
+const seenOps = new Map(), OP_TEXT = { start: '啟動', restart: '重啟', takeover: '接管', stop: '停止', forcestop: '強制停止', rebuild: '重新建置' };
+function announceOps() {
+  const first = seenOps.size === 0 && !announceOps.started; announceOps.started = true;
+  for (const s of S.services) {
+    const o = s.lastOp; if (!o || seenOps.get(s.key) === o.at) continue;
+    seenOps.set(s.key, o.at);
+    if (!first && !o.job && o.actor.startsWith('agent')) toast(`由 ${actorLabel(o.actor)} ${OP_TEXT[o.op] || o.op} ${s.label}`, true);
+  }
+}
+const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { if (e.cancelled) return; toast(e.message); if (e.data?.prestartFailed) openLog(`/api/logs/${encodeURIComponent(e.data.key)}`, e.data.key, e.data.key); } finally { load(); } };
 
-function uptime(ms) { const s = Math.floor((Date.now() - ms) / 1000); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h${Math.floor(s % 3600 / 60)}m`; }
 function wtLabel(repo, p) { const w = S.worktrees[repo]?.find((x) => x.path === p); return w ? w.branch : p ? p.split('/').pop() : ''; }
 function wtOptions(repo, cur, extra = '') {
-  const list = S.worktrees[repo] || [];
-  return extra + list.map((w) => `<option value="${esc(w.path)}" ${w.path === cur ? 'selected' : ''}>${esc(w.branch)}${w.isMain ? '（主）' : ''}</option>`).join('');
+  const opts = S.orcaError ? (S.worktrees[repo] || []).map((w) => ({ path: w.path, label: w.branch + (w.isMain ? '（主）' : '') })) : wtOptionList(S.worktrees[repo] || [], cur);
+  return extra + opts.map((o) => `<option value="${esc(o.path)}" ${o.path === cur ? 'selected' : ''}>${esc(o.label)}</option>`).join('');
 }
 const selectedWt = (s) => s.selected || s.runningWorktree || S.worktrees[s.repo]?.find((w) => w.isMain)?.path || '';
 
@@ -117,13 +167,21 @@ function renderProxy() {
   $('#pxRebind').hidden = p.phase !== 'error';
 }
 
-const STATUS_TEXT = { running: '執行中', starting: '啟動中', building: '建置中', occupied: '佔用', stopped: '停止' };
+const STATUS_TEXT = { running: '執行中', starting: '啟動中', building: '建置中', occupied: '佔用', stopping: '停止中', stopped: '停止' };
 let collapsed = new Set();
 try { collapsed = new Set(JSON.parse(localStorage.getItem('devhub.collapsed') || '[]')); } catch { /* 無法讀取就全部展開 */ }
 function saveCollapsed() { try { localStorage.setItem('devhub.collapsed', JSON.stringify([...collapsed])); } catch { /* 不影響功能 */ } }
 
+/** 狀態欄下方：agent 的保留（🔒＋倒數，點擊兩段式解除）與最近一次 agent 操作（點擊看該服務的活動紀錄）。 */
+function opLines(s) {
+  const o = s.lastOp?.actor?.startsWith('agent') ? s.lastOp : null, same = o && s.claim?.actor === o.actor;
+  const when = o && `<button data-a="auditsvc" title="看這個服務的活動紀錄"><span data-since="${o.at}">${formatElapsed(Date.now() - o.at)}</span> 前</button>`;
+  const lock = s.claim ? `<button class="lk ${ui.unclaim[s.key] ? 'sure' : ''}" data-a="unclaim" title="${esc(`${actorLabel(s.claim.actor)} 保留 ${wtLabel(s.repo, s.claim.worktree)}；點擊解除`)}">${ui.unclaim[s.key] ? '再按一次解除保留' : `🔒 ${esc(actorLabel(s.claim.actor))} · <span data-until="${s.claim.expiresAt}">${formatElapsed(s.claim.expiresAt - Date.now())}</span>`}</button>` : '';
+  if (same) return `<div class="op">${lock} · ${when}</div>`; // 保留者就是最近操作者：合成一行
+  return (lock ? `<div class="op">${lock}</div>` : '') + (o ? `<div class="op"><button data-a="auditsvc" title="看這個服務的活動紀錄">${esc(actorLabel(o.actor))} · <span data-since="${o.at}">${formatElapsed(Date.now() - o.at)}</span> 前</button></div>` : '');
+}
 function svcRow(s, child) {
-  const st = s.protectedBy ? `被系統程序占用（${esc(s.protectedBy)}）` : s.status === 'building' && s.building ? `建置中（${s.building.i + 1}/${s.building.n}）` : STATUS_TEXT[s.status];
+  const st = s.status === 'stopping' ? `<span data-since="${s.stoppingSince}" data-fmt="s" data-pre="停止中 ">停止中 ${formatSeconds(Date.now() - s.stoppingSince)}</span>` : s.protectedBy ? `被系統程序占用（${esc(s.protectedBy)}）` : s.status === 'building' && s.building ? `建置中（${s.building.i + 1}/${s.building.n}）` : STATUS_TEXT[s.status];
   const wt = selectedWt(s);
   const stale = s.status === 'running' && s.runningWorktree && wt && s.runningWorktree !== wt ? '<span class="stale">需重啟</span>' : '';
   const off = !s.configured;
@@ -133,40 +191,41 @@ function svcRow(s, child) {
     s.status === 'stopped' ? `<button class="p" data-a="start" ${dis}>啟動</button>` : '',
     s.status === 'occupied' ? `<button class="p" data-a="takeover" ${dis || lock}>接管</button>` : '',
     s.status === 'running' || s.status === 'starting' ? `<button data-a="restart" ${dis}>重啟</button>` : '',
-    s.status !== 'stopped' ? `<button class="d" data-a="stop" ${s.busy || s.protectedBy ? 'disabled' : ''} ${lock ? 'title="系統程序占用，不可停止"' : ''}>停止</button>` : '',
+    s.status === 'stopping' ? `<button class="d" data-a="forcestop">強制停止</button>` : '',
+    s.status !== 'stopped' && s.status !== 'stopping' ? `<button class="d" data-a="stop" ${s.busy || s.protectedBy ? 'disabled' : ''} ${lock ? 'title="系統程序占用，不可停止"' : ''}>停止</button>` : '',
   ].join('');
   const bdis = s.busy || s.status === 'building' ? 'disabled' : '';
   const extra = [s.prestart && !off ? `<button data-a="rebuild" ${bdis}>重新建置</button>` : '', `<button data-sv="edit">編輯</button>`, `<button class="d" data-sv="del" ${bdis}>刪除</button>`].join('');
   const sd = ui.sdel[s.key], rb = ui.rb[s.key];
   const panel = sd ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf">${sd.referrers ? `<b>無法刪除：被組合引用</b> ${sd.referrers.map(esc).join('、')} <button data-sv="delcancel">關閉</button>` : `<b>確定刪除服務「${esc(s.label)}」？</b> 只會移除設定，不會動程式碼。 <button class="d" data-sv="delok">確定刪除</button> <button data-sv="delcancel">取消</button>`}</div></td></tr>`
-    : rb ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf"><b>服務執行中。</b>建置完成後要重啟嗎？ <button class="p" data-a="rebuild-restart">建置並重啟</button> <button data-a="rebuild-only">只建置不重啟</button> <button data-a="rebuild-cancel">取消</button></div></td></tr>` : '';
+    : rb ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf"><b>${s.status === 'occupied' ? '服務由 devhub 以外啟動。' : '服務執行中。'}</b>建置完成後要${s.status === 'occupied' ? '接管並' : ''}重啟嗎？ <button class="p" data-a="rebuild-restart">${s.status === 'occupied' ? '建置並接管重啟' : '建置並重啟'}</button> <button data-a="rebuild-only">${s.status === 'occupied' ? '只建置' : '只建置不重啟'}</button> <button data-a="rebuild-cancel">取消</button></div></td></tr>` : '';
   return `<tr data-k="${esc(s.key)}" class="${child ? 'child' : ''}">
     <td class="n ${child ? 'ch' : ''}">${esc(child ? (s.role || s.label) : s.label)}</td><td class="m">${esc(s.path)}</td><td class="m">${s.port}</td>
     <td>${off ? '<span class="na">—</span>' : `<select data-sel>${wtOptions(s.repo, wt)}</select>${stale}`}</td>
-    <td><span class="dot ${s.status}"></span>${st}${s.status === 'running' && s.startedAt ? ` · ${uptime(s.startedAt)}` : ''}</td>
+    <td><span class="dot ${s.status}"></span>${st}${s.status === 'running' && s.startedAt ? ` · <span data-since="${s.startedAt}">${formatElapsed(Date.now() - s.startedAt)}</span>` : ''}${opLines(s)}</td>
     <td class="act">${acts}<button data-a="log">Log</button>${extra}</td></tr>${panel}`;
 }
 
 function groupRow(g, members) {
   const open = !collapsed.has(g.project);
   const conf = members.filter((m) => m.configured);
-  const running = members.filter((m) => m.status === 'running').length;
+  const gb = groupButtons(members, { locked: members.some((m) => m.busy) || S.jobs[`專案：${g.project}`]?.state === 'running' });
+  const running = stackStatus(members).running; // 與組合卡片同一套推導：佔用也算執行中
   const sels = new Set(conf.map(selectedWt));
   const cur = sels.size === 1 ? [...sels][0] : '';
   const busy = members.some((m) => m.busy);
-  const canStart = conf.some((m) => m.status === 'stopped') && !busy;
   const canStop = members.some((m) => m.runningWorktree) && !busy;
   const job = S.jobs[`專案：${g.project}`];
   const c = ui.gconf[g.project];
-  const jobMsg = job?.state === 'failed' ? `<div class="err">${esc(job.error || '失敗')}</div>` : '';
-  const cdoc = c ? `<div class="conf"><b>成員正被其他組合使用，且 worktree 不同</b>${c.map((x) => { const m = members.find((y) => y.key === x.key); return `<div class="c">${esc(m?.role || x.key)}：${esc(x.usedBy.join('、'))} 正在用 ${esc(wtLabel(m?.repo, x.current))}，要換成 ${esc(wtLabel(m?.repo, x.wanted))}
+  const jobMsg = job?.state === 'running' ? ` · ${job.steps.filter((x) => ['up', 'skipped', 'failed'].includes(x.status)).length}/${job.steps.length} 處理中` : '';
+  const cdoc = c ? `<div class="conf"><b>成員正被其他組合使用${c.some((x) => x.current !== x.wanted) ? '，且 worktree 不同' : ''}</b>${c.map((x) => { const m = members.find((y) => y.key === x.key); return `<div class="c">${esc(m?.role || x.key)}：${esc(x.usedBy.join('、'))} 正在用 ${esc(wtLabel(m?.repo, x.current))}${x.current === x.wanted ? '，重啟會影響它' : `，要換成 ${esc(wtLabel(m?.repo, x.wanted))}`}
       <div><label><input type="radio" name="g-${esc(x.key)}" data-key="${esc(x.key)}" value="keep" checked> 沿用現有</label> <label><input type="radio" name="g-${esc(x.key)}" data-key="${esc(x.key)}" value="switch"> 切換（影響 ${esc(x.usedBy.join('、'))}）</label></div></div>`; }).join('')}
     <button class="p" data-ga="resolve">確定並啟動</button> <button data-ga="cancel">取消</button></div>` : '';
   return `<tr class="grp" data-g="${esc(g.project)}">
     <td class="n"><button class="tg" data-ga="toggle" title="${open ? '收合' : '展開'}">${open ? '▾' : '▸'}</button>${esc(g.project)}</td><td></td><td></td>
     <td>${conf.length ? `<select data-gsel>${wtOptions(members[0].repo, cur, cur ? '' : '<option value="" disabled selected>混合</option>')}</select>` : '<span class="na">—</span>'}</td>
     <td><span class="dot ${running === members.length ? 'running' : running ? 'starting' : 'stopped'}"></span>${running}/${members.length} 執行中${jobMsg}</td>
-    <td class="act"><button class="p" data-ga="start" ${canStart ? '' : 'disabled'}>全部啟動</button><button class="d" data-ga="stop" ${canStop ? '' : 'disabled'}>全部停止</button></td></tr>
+    <td class="act"><button class="p" data-ga="start" ${gb.startDisabled ? 'disabled' : ''}>${esc(gb.label)}</button>${gb.restart ? `<button data-ga="restart" ${busy || job?.state === 'running' ? 'disabled' : ''}>全部重啟</button>` : ''}<button class="d" data-ga="stop" ${canStop ? '' : 'disabled'}>全部停止</button></td></tr>
     ${cdoc ? `<tr class="grp"><td colspan="6">${cdoc}</td></tr>` : ''}`;
 }
 
@@ -195,6 +254,7 @@ function renderStacks() {
     const conf = ui.conflicts[name];
     const wantOf = (m) => ui.overrides[m.key] || ui.repoWt[m.repo] || members.find((x) => x.repo === m.repo && x.selected)?.selected || S.worktrees[m.repo]?.find((w) => w.isMain)?.path;
     const ss = stackStatus(members, Object.fromEntries(members.map((m) => [m.key, wantOf(m)])));
+    const sb = startButton(ss);
     const mis = new Map(ss.mismatched.map((x) => [x.key, x.current]));
     const chips = members.map((m) => mis.has(m.key)
       ? `<span class="chip diff" title="目前跑的是 ${esc(wtLabel(m.repo, mis.get(m.key)))}（卡片選的是 ${esc(wtLabel(m.repo, wantOf(m)))}）"><span class="dot ${m.status}"></span>${esc(m.label)}</span>`
@@ -207,11 +267,11 @@ function renderStacks() {
       `<div class="row"><label title="${esc(m.label)}">${esc(m.label)}</label><select data-ov="${esc(m.key)}">${wtOptions(m.repo, ui.overrides[m.key] ?? '', '<option value="">跟隨</option>')}</select></div>`).join('');
     return `<div class="stack" data-s="${esc(name)}">
       <div class="hd"><span class="dot ${{ all: 'running', partial: 'half', none: 'stopped' }[ss.state]}"></span><b title="${esc(name)}">${esc(name)}</b>${ss.state === 'partial' ? `<span class="frac">${ss.running}/${ss.total}</span>` : ''}
-        <span class="btns"><button class="p" data-sa="start" ${st.error ? 'disabled' : ''}>啟動</button><button class="d" data-sa="stop" ${st.error || !ss.canStop ? 'disabled' : ''} ${!ss.canStop && ss.state !== 'none' ? 'title="這些成員不是由 devhub 啟動的，這裡無法停止"' : ''}>停止</button><button data-sa="edit">編輯</button><button class="d" data-sa="del">刪除</button></span></div>
+        <span class="btns"><button class="p" data-sa="start" ${st.error || sb.disabled || job?.state === 'running' ? 'disabled' : ''}>${esc(sb.label)}</button>${sb.restart ? `<button data-sa="restart" ${st.error || job?.state === 'running' ? 'disabled' : ''}>全部重啟</button>` : ''}<button class="d" data-sa="stop" ${st.error || !ss.canStop ? 'disabled' : ''} ${!ss.canStop && ss.state !== 'none' ? 'title="這些成員不是由 devhub 啟動的，這裡無法停止"' : ''}>停止</button><button data-sa="edit">編輯</button><button class="d" data-sa="del">刪除</button></span></div>
       ${ui.del[name] ? delBlock(name, ui.del[name]) : ''}
       ${st.error ? `<div class="err">${esc(st.error)}</div>` : `<div class="chips">${chips}</div>${repoSel}<details><summary>逐列覆寫</summary>${ov}</details>`}
-      ${job ? `<div style="margin-top:8px">${job.steps.map((x) => `<div class="step ${x.status}">${esc(x.key)} ${esc({ pending: '等待', starting: '啟動中', stopping: '停止舊的', waiting: '等待 port', up: '已就緒', skipped: '略過', failed: '失敗' }[x.status] || x.status)}${x.error ? '：' + esc(x.error) : ''}</div>`).join('')}${job.state === 'failed' ? `<div class="err">${esc(job.error || '失敗')}</div>` : ''}</div>` : ''}
-      ${conf ? `<div class="conf"><b>成員正被其他組合使用，且 worktree 不同</b>${conf.map((c) => `<div class="c">${esc(by[c.key]?.label || c.key)}：${esc(c.usedBy.join('、'))} 正在用 ${esc(wtLabel(by[c.key]?.repo, c.current))}，要換成 ${esc(wtLabel(by[c.key]?.repo, c.wanted))}
+      ${job?.state === 'running' ? `<div class="step">${job.restart ? '重啟' : '啟動'}中 ${job.steps.filter((x) => ['up', 'skipped', 'failed'].includes(x.status)).length}/${job.steps.length}</div>` : ''}
+      ${conf ? `<div class="conf"><b>成員正被其他組合使用${conf.some((c) => c.current !== c.wanted) ? '，且 worktree 不同' : ''}</b>${conf.map((c) => `<div class="c">${esc(by[c.key]?.label || c.key)}：${esc(c.usedBy.join('、'))} 正在用 ${esc(wtLabel(by[c.key]?.repo, c.current))}${c.current === c.wanted ? '，重啟會影響它' : `，要換成 ${esc(wtLabel(by[c.key]?.repo, c.wanted))}`}
         <div><label><input type="radio" name="r-${esc(c.key)}" data-key="${esc(c.key)}" value="keep" checked> 沿用現有</label> <label><input type="radio" name="r-${esc(c.key)}" data-key="${esc(c.key)}" value="switch"> 切換（影響 ${esc(c.usedBy.join('、'))}）</label></div></div>`).join('')}
         <button class="p" data-sa="resolve">確定並啟動</button> <button data-sa="cancel">取消</button></div>` : ''}
     </div>`;
@@ -225,22 +285,24 @@ function render() {
   const ae = document.activeElement;
   if (!render.force && ae && (ae.tagName === 'SELECT' || ae.tagName === 'INPUT')) return;
   last = sig; render.force = false;
-  renderConfigNote(); renderProxy(); renderRows(); renderStacks();
+  renderConfigNote(); renderProxy(); renderRows(); renderStacks(); markLogRow();
 }
 
-async function load(refresh) { try { S = await call('GET', '/api/state' + (refresh ? '?refresh=1' : '')); render(); } catch (e) { toast(e.message); } }
+async function load(refresh) { try { S = await call('GET', '/api/state' + (refresh ? '?refresh=1' : '')); announceJobs(); announceOps(); render(); } catch (e) { toast(e.message); } }
 
 // ---------- 事件 ----------
 function groupAction(b, tr) {
   const project = (tr.dataset.g ?? tr.previousElementSibling?.dataset.g), a = b.dataset.ga, enc = encodeURIComponent(project);
   if (a === 'toggle') { collapsed.has(project) ? collapsed.delete(project) : collapsed.add(project); saveCollapsed(); render.force = true; return render(); }
   if (a === 'cancel') { delete ui.gconf[project]; render.force = true; return render(); }
-  const start = async (resolutions) => {
-    try { await call('POST', `/api/groups/${enc}/start`, { resolutions }); delete ui.gconf[project]; }
+  const start = async (resolutions, restart = ui.grestart[project]) => {
+    ui.grestart[project] = restart;
+    try { await call('POST', `/api/groups/${enc}/start`, { resolutions, restart }); delete ui.gconf[project]; }
     catch (err) { if (err.status === 409 && err.data.conflicts) ui.gconf[project] = err.data.conflicts; else throw err; }
     finally { render.force = true; }
   };
-  if (a === 'start') guard(() => start({}))();
+  if (a === 'start') guard(() => start({}, false))();
+  if (a === 'restart') guard(() => start({}, true))();
   if (a === 'resolve') guard(() => start(Object.fromEntries([...tr.querySelectorAll('input:checked')].map((i) => [i.dataset.key, i.value]))))();
   if (a === 'stop') guard(() => call('POST', `/api/groups/${enc}/stop`))();
 }
@@ -250,11 +312,17 @@ $('#rows').addEventListener('click', (e) => {
   if (b.dataset.ga) return groupAction(b, tr);
   const key = tr.dataset.k, a = b.dataset.a;
   if (b.dataset.sv) return serviceAction(b.dataset.sv, key);
-  if (a === 'rebuild') { const s = S.services.find((x) => x.key === key); if (s.status === 'running' || s.status === 'starting') { ui.rb[key] = true; render.force = true; return render(); } return doRebuild(key, false); }
+  if (a === 'rebuild') { const s = S.services.find((x) => x.key === key); if (['running', 'starting'].includes(s.status) || (s.status === 'occupied' && !s.protectedBy)) { ui.rb[key] = true; render.force = true; return render(); } return doRebuild(key, false); }
   if (a === 'rebuild-restart') return doRebuild(key, true);
   if (a === 'rebuild-only') return doRebuild(key, false);
   if (a === 'rebuild-cancel') { delete ui.rb[key]; render.force = true; return render(); }
-  if (a === 'log') return openLog(`/api/logs/${encodeURIComponent(key)}`, key);
+  if (a === 'log') return openLog(`/api/logs/${encodeURIComponent(key)}`, key, key);
+  if (a === 'auditsvc') return openAudit(key);
+  if (a === 'unclaim') {
+    if (!ui.unclaim[key]) { ui.unclaim[key] = true; render.force = true; return render(); }
+    delete ui.unclaim[key];
+    return guard(async () => { await call('POST', `/api/claims/${encodeURIComponent(key)}/release`, {}); toast('已解除保留', true); render.force = true; })();
+  }
   guard(() => call('POST', `/api/services/${encodeURIComponent(key)}/${a}`, { worktree: tr.querySelector('[data-sel]')?.value }))();
 });
 $('#rows').addEventListener('change', (e) => {
@@ -278,12 +346,14 @@ $('#stacks').addEventListener('click', (e) => {
     repoWorktrees: Object.fromEntries([...card.querySelectorAll('[data-repo]')].map((s) => [s.dataset.repo, s.value])),
     overrides: Object.fromEntries([...card.querySelectorAll('[data-ov]')].filter((s) => s.value).map((s) => [s.dataset.ov, s.value])),
   });
-  const start = async (resolutions) => {
-    try { await call('POST', `/api/stacks/${encodeURIComponent(name)}/start`, { ...body(), resolutions }); delete ui.conflicts[name]; }
+  const start = async (resolutions, restart = ui.srestart[name]) => {
+    ui.srestart[name] = restart;
+    try { await call('POST', `/api/stacks/${encodeURIComponent(name)}/start`, { ...body(), resolutions, restart }); delete ui.conflicts[name]; }
     catch (err) { if (err.status === 409 && err.data.conflicts) { ui.conflicts[name] = err.data.conflicts; render.force = true; } else throw err; }
     finally { render.force = true; }
   };
-  if (a === 'start') guard(() => start({}))();
+  if (a === 'start') guard(() => start({}, false))();
+  if (a === 'restart') guard(() => start({}, true))();
   if (a === 'resolve') guard(() => start(Object.fromEntries([...card.querySelectorAll('.conf input:checked')].map((i) => [i.dataset.key, i.value]))))();
   if (a === 'cancel') { delete ui.conflicts[name]; render.force = true; render(); }
   if (a === 'stop') guard(() => call('POST', `/api/stacks/${encodeURIComponent(name)}/stop`).then((r) => { if (r.kept?.length) toast(`保留（其他組合使用中）：${r.kept.map((k) => k.key).join('、')}`); }))();
@@ -303,7 +373,9 @@ document.querySelector('header').addEventListener('click', (e) => {
     guard(async () => { toast('向 Let\'s Encrypt 申請憑證…', true); const r = await call('POST', '/api/proxy/renew'); toast(`憑證已更新，到期 ${r.notAfter.slice(0, 10)}`, true); })();
   }
   if (b.dataset.px === 'rebind') guard(async () => { await call('POST', '/api/proxy/rebind'); toast('已重新綁定', true); })();
-  if ('pxlog' in b.dataset) openLog('/api/proxy/logs', 'Proxy');
+  if (b.dataset.px === 'settings') openTls();
+  if ('pxlog' in b.dataset) openLog('/api/proxy/logs', 'Proxy', null);
+  if ('audit' in b.dataset) openAudit();
   if (b.id === 'refresh') load(true);
 });
 
@@ -377,7 +449,15 @@ function serviceAction(act, key) {
 function doRebuild(key, restart) {
   delete ui.rb[key]; render.force = true;
   const s = S.services.find((x) => x.key === key);
-  guard(async () => { toast(`建置 ${s.label}…`, true); await call('POST', `/api/services/${enc(key)}/rebuild`, { worktree: selectedWt(s), restart }); toast(`${s.label} 建置完成`, true); })();
+  guard(async () => {
+    toast(`建置 ${s.label}…`, true);
+    let outcome;
+    try { ({ outcome } = await call('POST', `/api/services/${enc(key)}/rebuild`, { worktree: selectedWt(s), restart })); }
+    catch (e) { throw new Error(e.status === 409 ? e.message : `${s.label} 建置失敗，現有服務未停止、未重啟：${e.message}`); }
+    const o = outcome || {};
+    const msg = o.action === 'restart' ? '建置完成，已重啟' : o.action === 'takeover' ? '建置完成，已接管重啟' : o.action === 'skip' ? `建置完成，未重啟：${o.reason}` : s.protectedBy ? `建置完成，未重啟：port 被系統程序占用（${s.protectedBy}），不可接管` : '建置完成，未重啟';
+    toast(`${s.label} ${msg}`, true);
+  })();
 }
 document.addEventListener('click', (e) => { const b = e.target.closest('button[data-sv="new"]'); if (b && b.closest('h2')) serviceAction('new'); });
 
@@ -385,7 +465,7 @@ function openServiceEditor(key) {
   const c = key ? S.services.find((x) => x.key === key).conf : {};
   sv = {
     isNew: !key, key: key || '', remote: c.remote, status: key ? S.services.find((x) => x.key === key).status : 'stopped', error: '',
-    f: { repo: c.repo || '', role: c.role || '', label: c.label || '', cwd: c.cwd ?? '', cmd: c.cmd || '', path: c.path || '/', port: c.port ?? '', stripPrefix: !!c.stripPrefix,
+    f: { repo: c.repo || '', role: c.role || '', label: c.label || '', cwd: c.cwd ?? '', cmd: c.cmd || '', path: c.path || '/', port: c.port ?? '', stripPrefix: !!c.stripPrefix, stopTimeoutSec: c.stopTimeoutSec ?? '',
       rewrite: c.rewriteHeaders ? JSON.stringify(c.rewriteHeaders, null, 2) : '' },
     env: Object.entries(c.env || {}),
     steps: (c.prestart || []).map((p) => ({ cmd: p.cmd, cwd: p.cwd || '', when: p.when, watch: (p.watch || []).join('\n') })),
@@ -412,6 +492,7 @@ function renderServiceEditor() {
     <h4>代理路由</h4>
     <div class="g3"><div><label class="l" for="sf-path">path</label>${inp('sf-path', f.path, '/myservice')}</div><div><label class="l" for="sf-port">port</label>${inp('sf-port', f.port, '5000')}</div>
       <label style="padding-bottom:6px"><input type="checkbox" id="sf-strip" ${f.stripPrefix ? 'checked' : ''}> 剝除前綴</label></div>
+    <div class="g3"><div><label class="l" for="sf-stopt">停止逾時（秒，預設 10）</label>${inp('sf-stopt', f.stopTimeoutSec, '10')}</div></div>
     <details ${f.rewrite ? 'open' : ''}><summary>回應標頭改寫（進階，JSON）</summary>
       <textarea id="sf-rewrite" rows="4" placeholder='{"Content-Security-Policy":[{"from":"...","to":"..."}]}'>${esc(f.rewrite)}</textarea></details>
     <h4>prestart（啟動前執行，例如 build）</h4>
@@ -428,7 +509,7 @@ function renderServiceEditor() {
 /** 把表單目前的值收回 sv（新增／移除列之前呼叫，避免重畫時遺失輸入）。 */
 function collectService() {
   const v = (id) => $(id).value;
-  sv.key = v('#sf-key').trim(); sv.f = { repo: v('#sf-repo'), role: v('#sf-role'), label: v('#sf-label'), cwd: v('#sf-cwd'), cmd: v('#sf-cmd'), path: v('#sf-path'), port: v('#sf-port'), stripPrefix: $('#sf-strip').checked, rewrite: v('#sf-rewrite') };
+  sv.key = v('#sf-key').trim(); sv.f = { repo: v('#sf-repo'), role: v('#sf-role'), label: v('#sf-label'), cwd: v('#sf-cwd'), cmd: v('#sf-cmd'), path: v('#sf-path'), port: v('#sf-port'), stripPrefix: $('#sf-strip').checked, stopTimeoutSec: v('#sf-stopt'), rewrite: v('#sf-rewrite') };
   sv.env = [...document.querySelectorAll('[data-ek]')].map((el) => [el.value, document.querySelector(`[data-ev="${el.dataset.ek}"]`).value]);
   sv.steps = [...document.querySelectorAll('[data-sc]')].map((el) => { const i = el.dataset.sc; return { cmd: el.value, cwd: document.querySelector(`[data-sw="${i}"]`).value, when: document.querySelector(`[data-sn="${i}"]`).value, watch: document.querySelector(`[data-sg="${i}"]`).value }; });
 }
@@ -450,7 +531,7 @@ function saveServiceEditor() {
   let rewriteHeaders;
   if (sv.f.rewrite.trim()) { try { rewriteHeaders = JSON.parse(sv.f.rewrite); } catch (err) { sv.error = `回應標頭改寫不是有效的 JSON：${err.message}`; return renderServiceEditor(); } }
   const env = {}; for (const [k, val] of sv.env) if (k.trim()) env[k.trim()] = val;
-  const body = { key: sv.key, repo: sv.f.repo, role: sv.f.role, label: sv.f.label, cwd: sv.f.cwd, cmd: sv.f.cmd, path: sv.f.path, port: sv.f.port === '' ? NaN : Number(sv.f.port), stripPrefix: sv.f.stripPrefix, env, rewriteHeaders, remote: sv.remote,
+  const body = { key: sv.key, repo: sv.f.repo, role: sv.f.role, label: sv.f.label, cwd: sv.f.cwd, cmd: sv.f.cmd, path: sv.f.path, port: sv.f.port === '' ? NaN : Number(sv.f.port), stripPrefix: sv.f.stripPrefix, stopTimeoutSec: sv.f.stopTimeoutSec === '' ? undefined : Number(sv.f.stopTimeoutSec), env, rewriteHeaders, remote: sv.remote,
     prestart: sv.steps.map((st) => ({ cmd: st.cmd, cwd: st.cwd, when: st.when, watch: st.watch.split('\n') })) };
   (sv.isNew ? call('POST', '/api/services', body) : call('PUT', `/api/services/${enc(sv.key)}`, body))
     .then(() => { closeServiceEditor(); render.force = true; load(); })
@@ -458,35 +539,201 @@ function saveServiceEditor() {
 }
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && sv) closeServiceEditor(); });
 
-// ---------- Log 抽屜（SSE） ----------
-let es = null;
-function openLog(url, title) {
+// ---------- 代理與憑證設定面板 ----------
+// token 輸入框只寫不讀：伺服器只回「已設定／未設定」與路徑，頁面從不持有已存的 token。
+let tl = null; // { info, f, tok:{}, clear:{}, checks, confirm, error, busy }
+const lines = (a) => (a || []).join('\n');
+const unlines = (t) => t.split('\n').map((x) => x.trim()).filter(Boolean);
+async function openTls() {
+  try { tl = { info: await call('GET', '/api/tls'), tok: {}, clear: {}, checks: null, confirm: null, error: '', busy: false }; }
+  catch (e) { return toast(e.message); }
+  const f = tl.info.settings; tl.f = { ...f, doh: lines(f.txtResolvers.doh), udp: lines(f.txtResolvers.udp) };
+  $('#tls').classList.add('open'); renderTls();
+}
+function closeTls() { tl = null; $('#tls').classList.remove('open'); }
+const tlPayload = () => {
+  const f = tl.f, txtResolvers = {};
+  if (f.dnsProvider === 'duckdns') { if (f.doh.trim()) txtResolvers.doh = unlines(f.doh); if (f.udp.trim()) txtResolvers.udp = unlines(f.udp); }
+  else Object.assign(txtResolvers, tl.info.settings.txtResolvers);
+  return { host: f.host, dnsProvider: f.dnsProvider, cfEnvFile: f.cfEnvFile, duckdnsEnvFile: f.duckdnsEnvFile, certDir: f.certDir, duckdnsSetIp: f.duckdnsSetIp, txtResolvers: Object.keys(txtResolvers).length ? txtResolvers : undefined };
+};
+const tlReissue = () => tl.f.host.trim().toLowerCase() !== tl.info.settings.host ? `主機名稱 ${tl.info.settings.host} → ${tl.f.host.trim()}` : tl.f.dnsProvider !== tl.info.settings.dnsProvider ? `DNS 供應商 ${tl.info.settings.dnsProvider} → ${tl.f.dnsProvider}` : '';
+function renderTls() {
+  const { info, f } = tl, lock = (k) => (info.envLocked[k] ? `disabled title="被環境變數 ${esc(info.envLocked[k])} 鎖定"` : '');
+  const field = (k, label, ph = '') => `<label class="l" for="tl-${k}">${label}</label><input type="text" id="tl-${k}" data-f="${k}" value="${esc(f[k])}" placeholder="${esc(ph)}" ${lock(k)}>`;
+  const tokenBox = (p, label) => {
+    const st = info.tokens[p], arm = tl.clear[p];
+    return `<label class="l" for="tl-tok-${p}">${label} token　<b>${st.set ? '已設定' : '未設定'}</b>${st.fromEnv ? '（環境變數優先）' : ''}　<code>${esc(st.file)}</code></label>
+      <div class="row"><input type="password" id="tl-tok-${p}" data-tok="${p}" autocomplete="new-password" placeholder="${arm ? '將於套用時清除' : '留空＝不變更'}" style="flex:1;font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)" ${arm ? 'disabled' : ''}>
+      <button data-tl="clear" data-p="${p}" ${st.set || arm ? '' : 'disabled'}>${arm ? '取消清除' : '清除 token'}</button></div>`;
+  };
+  const duck = f.dnsProvider === 'duckdns';
+  $('#tlBody').innerHTML = `
+    ${field('host', '主機名稱', 'dev.example.com')}
+    <label class="l" for="tl-dnsProvider">DNS 供應商</label><select id="tl-dnsProvider" data-f="dnsProvider" ${lock('dnsProvider')}><option value="cloudflare" ${duck ? '' : 'selected'}>cloudflare</option><option value="duckdns" ${duck ? 'selected' : ''}>duckdns</option></select>
+    ${duck ? `${field('duckdnsEnvFile', 'DuckDNS env 檔路徑')}${tokenBox('duckdns', 'DuckDNS')}
+      <label class="l"><input type="checkbox" data-f="duckdnsSetIp" ${f.duckdnsSetIp ? 'checked' : ''}> 申請前把 A 紀錄設為 127.0.0.1（setIp）</label>
+      <div class="g2"><div><label class="l" for="tl-doh">TXT 解析器：DoH（每行一個 https 網址）</label><textarea id="tl-doh" data-f="doh" rows="3" placeholder="預設：cloudflare-dns.com、dns.google">${esc(f.doh)}</textarea></div>
+      <div><label class="l" for="tl-udp">TXT 解析器：UDP（每行一個 IP）</label><textarea id="tl-udp" data-f="udp" rows="3" placeholder="預設：1.1.1.1、8.8.8.8">${esc(f.udp)}</textarea></div></div>`
+    : `${field('cfEnvFile', 'Cloudflare env 檔路徑')}${tokenBox('cloudflare', 'Cloudflare')}`}
+    ${field('certDir', '憑證目錄')}
+    <div class="note">路徑只接受家目錄底下。主機名稱或 DNS 供應商變更才會重新申請憑證；其他欄位不會。憑證目錄變更會搬移現有憑證。</div>
+    ${tl.error ? `<div class="note">${esc(tl.error)}</div>` : ''}
+    ${tl.checks ? `<div>${tl.checks.map((c) => `<div class="note" style="color:var(--${c.ok === false ? 'bad' : 'ok'})">${c.ok === false ? '✗' : '✓'} <b>${esc(c.name)}</b>：${esc(c.detail)}</div>`).join('')}</div>` : ''}
+    ${tl.confirm ? `<div class="step"><b>確認重新申請憑證</b><div class="note">${esc(tl.confirm)}。Let's Encrypt 對同一網域有申請次數限制（每週 5 張重複憑證）。失敗時會保留舊憑證與舊設定。</div>
+      <button class="p" data-tl="confirm" ${tl.busy ? 'disabled' : ''}>${tl.busy ? '申請中…' : '確定套用並申請'}</button> <button data-tl="back" ${tl.busy ? 'disabled' : ''}>返回</button></div>` : ''}
+    <div class="foot"><button data-tl="test" ${tl.busy ? 'disabled' : ''}>測試連線</button><button class="p" data-tl="apply" ${tl.busy || tl.confirm ? 'disabled' : ''}>套用</button><button data-tl="close" ${tl.busy ? 'disabled' : ''}>關閉</button></div>`;
+}
+$('#tlBody').addEventListener('input', (e) => {
+  const d = e.target.dataset; if (!tl) return;
+  if (d.f) tl.f[d.f] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+  if (d.tok) tl.tok[d.tok] = e.target.value;
+  if (d.f === 'dnsProvider') { tl.checks = null; renderTls(); }
+});
+async function tlRun(path, extra) {
+  const tokens = {}, p = tl.f.dnsProvider;
+  if (tl.tok[p]) tokens[p] = tl.tok[p];
+  tl.error = ''; tl.busy = true; renderTls();
+  try { return await call('POST', path, { settings: tlPayload(), tokens, clearTokens: Object.keys(tl.clear).filter((k) => tl.clear[k]), token: tokens[p], ...extra }); }
+  finally { if (tl) { tl.busy = false; } }
+}
+$('#tlBody').addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if (!b?.dataset.tl || !tl) return;
+  const a = b.dataset.tl;
+  if (a === 'close') return closeTls();
+  if (a === 'back') { tl.confirm = null; return renderTls(); }
+  if (a === 'clear') { tl.clear[b.dataset.p] = !tl.clear[b.dataset.p]; tl.tok[b.dataset.p] = ''; return renderTls(); }
+  if (a === 'test') {
+    try { tl.checks = (await tlRun('/api/tls/test')).checks; } catch (err) { tl.checks = null; tl.error = err.message; }
+    return tl && renderTls();
+  }
+  if (a === 'apply' || a === 'confirm') {
+    const reason = tlReissue();
+    if (a === 'apply' && reason) { tl.confirm = reason; return renderTls(); } // 頁面內二次確認，不用 confirm()
+    try {
+      const r = await tlRun('/api/tls/apply', { confirmReissue: a === 'confirm' });
+      toast(r.reissued ? '已套用，憑證已更新並熱更新' : '已套用', true);
+      if (r.newUrl) { tl.error = ''; tl.checks = [{ name: '主機名稱已變更', ok: true, detail: `請改開 ${r.newUrl}（需解析到 127.0.0.1，必要時在 /etc/hosts 加一行）` }]; tl.confirm = null; tl.busy = false; return renderTls(); }
+      closeTls(); render.force = true; load();
+    } catch (err) {
+      if (!tl) return;
+      tl.confirm = err.data?.needsConfirm ? err.data.reason : null; tl.error = err.data?.needsConfirm ? '' : `套用失敗，舊設定與舊憑證保持不變：${err.message}`;
+      renderTls();
+    }
+  }
+});
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && tl && !tl.busy) closeTls(); });
+
+// ---------- Log 抽屜（SSE，停靠在頁面下方） ----------
+let es = null, logRowKey, logOpener = null; // logOpener：開啟 Log 的按鈕，Esc 關閉時把焦點還給它
+ // logRowKey：undefined=未開啟、null=Proxy（頁首）、字串=服務 key
+try { localStorage.removeItem('devhub.logH'); } catch { /* 清舊版記憶的高度，不影響功能 */ }
+const logRow = () => logRowKey === null ? $('header') : logRowKey === undefined ? null : $(`#rows tr[data-k="${CSS.escape(logRowKey)}"]:not(.ex)`);
+// 列表每 3 秒可能重畫，標示依 logRowKey 重套
+function markLogRow() {
+  document.querySelectorAll('.logging').forEach((e) => e.classList.remove('logging'));
+  logRow()?.classList.add('logging');
+}
+/** @param {string} url SSE 位址 @param {string} title @param {string|null} rowKey 服務 key；Proxy 傳 null（以頁首為焦點） */
+function openLog(url, title, rowKey) {
   if (es) es.close();
-  $('#log').textContent = ''; $('#logTitle').textContent = `Log：${title}`; $('#drawer').classList.add('open'); restoreLogHeight();
+  leaveAudit();
+  const was = $('#drawer').classList.contains('open');
+  if (!was) logOpener = document.activeElement;
+  logRowKey = rowKey; const row = logRow(), r = row?.getBoundingClientRect();
+  $('#log').textContent = ''; $('#logTitle').textContent = `Log：${title}`; $('#drawer').classList.add('open');
+  if (!was) setLogHeight(defaultLogHeight(innerHeight)); // 每次重新開啟都回到 45vh；已開著時切換服務保留拖曳高度
+  markLogRow();
+  if (r) { const d = dockScrollDelta(r.top, r.height, innerHeight, $('#drawer').offsetHeight); if (d) scrollBy({ top: d, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); }
+  $('#log').focus({ preventScroll: true }); // 鍵盤捲動（PageUp/Down、方向鍵、空白）作用在 Log，且不破壞上面的定位
   es = new EventSource(url.replace(/^\//, ''));
-  es.onmessage = (m) => { const el = $('#log'), bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40; el.textContent += JSON.parse(m.data); if (el.textContent.length > 400000) el.textContent = el.textContent.slice(-200000); if (bottom) el.scrollTop = el.scrollHeight; };
+  es.onmessage = (m) => { const el = $('#log'), bottom = isAtBottom(el.scrollHeight, el.scrollTop, el.clientHeight); el.textContent += JSON.parse(m.data); if (el.textContent.length > 400000) el.textContent = el.textContent.slice(-200000); if (bottom) el.scrollTop = el.scrollHeight; };
 }
-// 高度：拖曳把手調整，限制在 [120, 80vh]，記在 localStorage
-const LOG_MIN = 120;
-function setLogHeight(h, save) {
-  h = Math.round(Math.min(Math.max(h, LOG_MIN), innerHeight * 0.8));
+// 高度：拖曳把手調整 [120, 80vh]；頁面下方 padding 同步加上 Log 高度，內容才能捲到不被擋住
+function setLogHeight(h) {
+  h = clampLogHeight(h, innerHeight);
   $('#drawer').style.height = h + 'px';
-  document.body.style.paddingBottom = $('#drawer').classList.contains('open') ? h + 30 + 'px' : '';
-  if (save) try { localStorage.setItem('devhub.logH', String(h)); } catch { /* 不影響功能 */ }
+  document.body.style.paddingBottom = $('#drawer').classList.contains('open') ? h + 16 + 'px' : '';
 }
-function restoreLogHeight() { let h = 300; try { h = Number(localStorage.getItem('devhub.logH')) || 300; } catch { /* 用預設 */ } setLogHeight(h, false); }
 $('#grip').addEventListener('pointerdown', (e) => {
-  e.preventDefault(); $('#grip').setPointerCapture(e.pointerId);
-  const move = (ev) => setLogHeight(innerHeight - ev.clientY, false);
-  const up = () => { $('#grip').removeEventListener('pointermove', move); $('#grip').removeEventListener('pointerup', up); setLogHeight($('#drawer').offsetHeight, true); };
+  e.preventDefault(); $('#grip').setPointerCapture(e.pointerId); document.body.style.userSelect = 'none';
+  const move = (ev) => setLogHeight(innerHeight - ev.clientY);
+  const up = () => { document.body.style.userSelect = ''; $('#grip').removeEventListener('pointermove', move); $('#grip').removeEventListener('pointerup', up); };
   $('#grip').addEventListener('pointermove', move); $('#grip').addEventListener('pointerup', up);
 });
-addEventListener('resize', () => $('#drawer').classList.contains('open') && setLogHeight($('#drawer').offsetHeight, false));
-$('#closeLog').onclick = () => { if (es) es.close(); es = null; $('#drawer').classList.remove('open'); document.body.style.paddingBottom = ''; };
+$('#grip').addEventListener('mousedown', (e) => e.preventDefault());
+$('#grip').addEventListener('dblclick', (e) => { e.preventDefault(); getSelection()?.removeAllRanges(); setLogHeight(defaultLogHeight(innerHeight)); });
+addEventListener('resize', () => $('#drawer').classList.contains('open') && setLogHeight($('#drawer').offsetHeight));
+function closeLog() {
+  leaveAudit();
+  const key = logRowKey; if (es) es.close(); es = null; $('#drawer').classList.remove('open'); document.body.style.paddingBottom = ''; logRowKey = undefined; markLogRow();
+  // 列表每 3 秒重畫，原按鈕可能已脫離 DOM，改找同一列（或 Proxy）的 Log 按鈕
+  const o = logOpener?.isConnected ? logOpener : key === null ? $('[data-pxlog]') : key ? $(`#rows tr[data-k="${CSS.escape(key)}"]:not(.ex) [data-a="log"]`) : null;
+  logOpener = null; o?.focus({ preventScroll: true });
+}
+// ---------- 活動紀錄（沿用 Log 停靠版型） ----------
+const ACTION_TEXT = { ...OP_TEXT, 'group.start': '專案啟動', 'group.restart': '專案重啟', 'group.stop': '專案停止', 'stack.start': '組合啟動', 'stack.restart': '組合重啟', 'stack.stop': '組合停止', 'stack.create': '新增組合', 'stack.update': '修改組合', 'stack.delete': '刪除組合', 'service.add': '新增服務', 'service.update': '修改服務', 'service.delete': '刪除服務', 'proxy.renew': '憑證續期', 'proxy.rebind': '重新綁定', 'tls.apply': '套用代理設定', claim: '保留', 'claim.renew': '延長保留', 'claim.release': '解除保留', 'claim.override': '覆寫保留', 'claim.expire': '保留到期' };
+let auditTimer = null, auditOn = false;
+function leaveAudit() {
+  clearInterval(auditTimer); auditTimer = null; auditOn = false;
+  $('#log').hidden = false; $('#audit').hidden = true; $('#auditFilters').hidden = true; $('#clearLog').hidden = false;
+}
+async function loadAudit() {
+  if (!auditOn) return;
+  const q = new URLSearchParams({ limit: '200' });
+  if ($('#auActor').value) q.set('actor', $('#auActor').value);
+  if ($('#auSvc').value) q.set('target', $('#auSvc').value);
+  let entries;
+  try { ({ entries } = await call('GET', `/api/audit?${q}`)); } catch (e) { $('#audit').textContent = e.message; return; }
+  if (!auditOn) return;
+  const nameOf = (k) => S?.services.find((x) => x.key === k)?.label || k;
+  const el = $('#audit'), keep = el.scrollTop;
+  el.innerHTML = entries.length ? entries.map((e) => {
+    const target = e.target ? nameOf(e.target) : (e.services || []).map(nameOf).join('、');
+    const wt = e.worktree ? e.worktree.split('/').pop() : '';
+    return `<div class="au ${e.result === 'ok' ? '' : 'fail'}" title="${esc(`${e.ts}\n${e.actor} · ${e.source} · ${e.ms}ms${e.error ? '\n' + e.error : ''}`)}"><span class="t"><span data-since="${Date.parse(e.ts)}">${formatElapsed(Date.now() - Date.parse(e.ts))}</span> 前</span><span>${esc(actorLabel(e.actor))}</span><span>${esc(ACTION_TEXT[e.action] || e.action)}</span><span class="r">${esc(target)}${wt ? ` · ${esc(wt)}` : ''}</span><span class="r">${e.result === 'ok' ? '' : `失敗：${esc(e.error || '')}`}</span></div>`;
+  }).join('') : '<div class="au none">沒有符合的紀錄</div>';
+  el.scrollTop = keep;
+}
+/** @param {string} [target] 只看某服務（從服務列的「最近操作來源」進來） */
+function openAudit(target = '') {
+  if (es) es.close(); es = null;
+  const was = $('#drawer').classList.contains('open');
+  if (!was) logOpener = document.activeElement;
+  logRowKey = undefined; markLogRow();
+  auditOn = true;
+  $('#log').hidden = true; $('#audit').hidden = false; $('#auditFilters').hidden = false; $('#clearLog').hidden = true;
+  $('#logTitle').textContent = '活動紀錄';
+  $('#auSvc').innerHTML = '<option value="">全部服務</option>' + S.services.map((s) => `<option value="${esc(s.key)}">${esc(s.label)}</option>`).join('');
+  $('#auSvc').value = target;
+  $('#drawer').classList.add('open');
+  if (!was) setLogHeight(defaultLogHeight(innerHeight));
+  $('#audit').focus({ preventScroll: true });
+  loadAudit();
+  clearInterval(auditTimer); auditTimer = setInterval(loadAudit, 5000);
+}
+$('#auActor').onchange = $('#auSvc').onchange = loadAudit;
+$('#cdYes').onclick = () => answerClaim(true);
+$('#cdNo').onclick = () => answerClaim(false);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#claimDlg').classList.contains('open')) answerClaim(false); });
+$('#closeLog').onclick = closeLog;
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#drawer').classList.contains('open') && !document.querySelector('.modal.open')) closeLog(); });
 $('#clearLog').onclick = () => { $('#log').textContent = ''; };
 
 load();
 setInterval(load, 3000);
+// 執行時間／「停止中 Ns」只更新文字節點，不重繪；分頁隱藏時暫停，切回立即補一次
+let tickTimer = null;
+function tickStart() { tickElapsed(document); if (!tickTimer) tickTimer = setInterval(() => tickElapsed(document), 1000); }
+// 切回分頁時強制刷新 worktree 清單；debounce 500ms，且 30 秒內不重複（避免頻繁切換）
+let visTimer = null, lastVisLoad = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { clearInterval(tickTimer); tickTimer = null; clearTimeout(visTimer); return; }
+  tickStart();
+  clearTimeout(visTimer);
+  visTimer = setTimeout(() => { if (Date.now() - lastVisLoad >= 30000) { lastVisLoad = Date.now(); load(true); } }, 500);
+});
+if (!document.hidden) tickStart();
 </script>
 </body>
 </html>

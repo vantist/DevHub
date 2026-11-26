@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseCaddyfile, dedupeRoutes, expandStack, planStart, runStart, planStop, runStop, protectedHolder, projectNameFromRemote, serviceLabel, parseRemote, parseGitlabName, fetchGitlabName, resolveProjectName, compareServices, groupServices, applyStackEdit, deleteStack, writeJsonAtomic } from '../lib.mjs';
+import { staticResponse, parseCaddyfile, dedupeRoutes, expandStack, planStart, runStart, planStop, runStop, protectedHolder, projectNameFromRemote, serviceLabel, parseRemote, parseGitlabName, fetchGitlabName, resolveProjectName, compareServices, decideRebuildRestart, groupServices, applyStackEdit, deleteStack, writeJsonAtomic } from '../lib.mjs';
 
 const CADDY = `
 devhub.example.com {
@@ -251,4 +251,155 @@ test('writeJsonAtomic：寫入完整內容、不留暫存檔；失敗時保留�
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).a, 1);
   assert.deepEqual(fs.readdirSync(dir), ['services.json']);
   fs.rmSync(dir, { recursive: true });
+});
+
+// ---------- 啟動結果／按鈕狀態／全部重啟 ----------
+import { stackStatus, startButton, stepOutcome, jobSummary } from '../stackstate.mjs';
+import { planRestart, runRestart } from '../lib.mjs';
+
+test('planStart：受保護占用者 reason=protected；keep-existing 帶目前 worktree', () => {
+  const p = planStart({ keys: ['a', 'b'], want: { a: '/w' }, running: {}, occupied: ['a', 'b'], protectedKeys: ['b'] });
+  assert.deepEqual(p.steps.map((s) => s.reason), ['occupied', 'protected']);
+  const k = planStart({ keys: ['i'], want: { i: '/n' }, running: { i: '/o' }, otherStacks: { X: ['i'] }, resolutions: { i: 'keep' } });
+  assert.equal(k.steps[0].current, '/o');
+});
+
+test('stepOutcome：每種結果都有原因文字', () => {
+  const wt = (p) => p.slice(1);
+  const o = (step, jobState) => stepOutcome({ status: 'up', ...step }, { jobState, wtLabel: wt });
+  assert.equal(o({ action: 'skip', reason: 'same-worktree' }).text, '已在執行（同 worktree），略過');
+  assert.equal(o({ action: 'skip', reason: 'occupied' }).text, '已在執行（外部啟動），略過');
+  assert.match(o({ action: 'skip', reason: 'protected' }).text, /系統程序占用/);
+  assert.equal(o({ action: 'skip', reason: 'keep-existing', current: '/main' }).text, '沿用現有（使用中的 worktree 為 main）');
+  assert.equal(o({ action: 'start' }).text, '已啟動');
+  assert.equal(o({ action: 'restart' }).text, '已重啟');
+  assert.match(o({ action: 'restart', takeover: true }).text, /已接管/);
+  assert.equal(o({ action: 'start', status: 'failed', error: 'port 逾時' }).text, '失敗：port 逾時');
+  assert.equal(o({ action: 'start', status: 'pending' }, 'failed').kind, 'notrun');
+  assert.equal(o({ action: 'start', status: 'waiting' }, 'running').kind, 'pending');
+});
+
+test('jobSummary：摘要計數與顯示名稱', () => {
+  const steps = [
+    { key: 'a', action: 'start', status: 'up' }, { key: 'b', action: 'skip', reason: 'same-worktree', status: 'skipped' },
+    { key: 'c', action: 'skip', reason: 'occupied', status: 'up' }, { key: 'd', action: 'start', status: 'failed', error: 'x' },
+    { key: 'e', action: 'start', status: 'pending' },
+  ];
+  const r = jobSummary('Demo 全套', steps, { jobState: 'failed', labelOf: (k) => k.toUpperCase() });
+  assert.equal(r.text, 'Demo 全套：啟動 1、略過 2、失敗 1、未執行 1');
+  assert.equal(r.ok, false);
+  assert.equal(r.lines[0].label, 'A');
+  const ok = jobSummary('X', steps.slice(0, 3), { jobState: 'done' });
+  assert.equal(ok.text, 'X：啟動 1、略過 2、失敗 0');
+  assert.equal(ok.ok, true);
+});
+
+test('startButton：全部執行中／部分／全部停止', () => {
+  const m = (...st) => st.map((status, i) => ({ key: `k${i}`, status, configured: true }));
+  assert.deepEqual(startButton(stackStatus(m('running', 'occupied'))), { label: '已全部執行', disabled: true, restart: true });
+  assert.deepEqual(startButton(stackStatus(m('running', 'stopped', 'stopped'))), { label: '啟動其餘（2）', disabled: false, restart: false });
+  assert.deepEqual(startButton(stackStatus(m('stopped', 'stopped'))), { label: '啟動', disabled: false, restart: false });
+  // 沒設定啟動方式的停止成員不算「其餘」
+  const ss = stackStatus([{ key: 'a', status: 'running' }, { key: 'b', status: 'stopped', configured: false }]);
+  assert.equal(startButton(ss).disabled, true);
+});
+
+test('planRestart：外部占用接管、受保護略過、被其他組合使用需決議', () => {
+  const base = { keys: ['a', 'b', 'c', 'd'], want: { a: '/w', b: '/w', c: '/w', d: '/w' }, running: { a: '/w' }, occupied: ['b', 'c'], protectedKeys: ['c'] };
+  const p = planRestart(base);
+  assert.deepEqual(p.steps.map((s) => s.action), ['restart', 'restart', 'skip', 'start']);
+  assert.equal(p.steps[1].takeover, true);
+  assert.equal(p.steps[2].reason, 'protected');
+  const others = { ...base, otherStacks: { X: ['a'] } };
+  assert.equal(planRestart(others).conflicts[0].key, 'a');
+  assert.equal(planRestart({ ...others, resolutions: { a: 'keep' } }).steps[0].reason, 'keep-existing');
+  assert.equal(planRestart({ ...others, resolutions: { a: 'switch' } }).steps[0].action, 'restart');
+});
+
+test('runRestart：先反序停止，再依組合順序啟動；停止失敗不啟動任何成員', async () => {
+  const plan = planRestart({ keys: ['a', 'b', 'c'], want: {}, running: { a: '/w', c: '/w' }, occupied: [] });
+  const d = fakeDeps();
+  const r = await runRestart(plan, d);
+  assert.equal(r.ok, true);
+  assert.deepEqual(d.calls, ['stop:c', 'stop:a', 'start:a', 'up:a', 'start:b', 'up:b', 'start:c', 'up:c']);
+  const bad = { calls: [], stop: async (k) => { bad.calls.push(`stop:${k}`); if (k === 'a') throw new Error('停不掉'); }, start: async (k) => bad.calls.push(`start:${k}`), waitUp: async () => {} };
+  const r2 = await runRestart(plan, bad);
+  assert.equal(r2.ok, false);
+  assert.deepEqual(bad.calls, ['stop:c', 'stop:a']);
+});
+
+test('decideRebuildRestart：不重啟／devhub 啟動者停啟／外部佔用者接管／受保護與已停止不碰', () => {
+  const d = (o) => decideRebuildRestart({ restart: true, hasProc: false, listening: true, protectedBy: null, ...o });
+  assert.deepEqual(d({ restart: false }), { action: 'build-only' });
+  assert.deepEqual(d({ hasProc: true }), { action: 'restart' });
+  assert.deepEqual(d({}), { action: 'takeover' });
+  assert.deepEqual(d({ protectedBy: 'launchd' }), { action: 'skip', reason: 'port 被系統程序占用（launchd），不可接管' });
+  assert.deepEqual(d({ listening: false }), { action: 'skip', reason: '服務已不在執行' });
+});
+
+import { clampLogHeight, defaultLogHeight, dockScrollDelta } from '../logdock.mjs';
+test('Log 高度：預設 45vh、限制 [120, 80vh]', () => {
+  assert.equal(defaultLogHeight(1000), 450);
+  assert.equal(clampLogHeight(50, 1000), 120);
+  assert.equal(clampLogHeight(900, 1000), 800);
+  assert.equal(defaultLogHeight(200), 120); // 小視窗仍守下限
+});
+test('Log 停靠捲動量：原位可見不捲，會被蓋到則捲到上方可見區底部', () => {
+  assert.equal(dockScrollDelta(100, 40, 1000, 450), 0);
+  assert.equal(dockScrollDelta(700, 40, 1000, 450), 700 + 40 - (1000 - 450 - 16)); // 206
+  assert.equal(dockScrollDelta(300, 400, 600, 400), 300); // 列比可見區高：最多捲到列頂貼齊視窗頂
+});
+
+test('專案列計數與組合卡片同一套推導：佔用算執行中', () => {
+  const m = [{ key: 'a', status: 'running' }, { key: 'b', status: 'occupied' }];
+  assert.equal(stackStatus(m).running, 1 + 1);
+  assert.match(readFileSync(new URL('../index.html', import.meta.url), 'utf8'), /const running = stackStatus\(members\)\.running/);
+});
+test('Log 把手防止文字選取', () => {
+  const h = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(h, /#grip\{user-select:none/);
+  assert.match(h, /\$\('#grip'\)\.addEventListener\('mousedown', \(e\) => e\.preventDefault\(\)\)/);
+  assert.match(h, /document\.body\.style\.userSelect = 'none'/);
+});
+
+test('staticResponse：程式碼類 no-cache + ETag，圖片長快取，If-None-Match 命中回 304', () => {
+  const body = Buffer.from('x');
+  for (const t of ['text/html; charset=utf-8', 'text/javascript; charset=utf-8', 'text/css']) {
+    const r = staticResponse(t, body);
+    assert.equal(r.status, 200);
+    assert.equal(r.headers['Cache-Control'], 'no-cache');
+    assert.ok(r.headers.ETag);
+  }
+  for (const t of ['image/png', 'image/svg+xml']) assert.match(staticResponse(t, body).headers['Cache-Control'], /max-age=\d+/);
+  const etag = staticResponse('text/css', body).headers.ETag;
+  assert.equal(staticResponse('text/css', body, etag).status, 304);
+  assert.equal(staticResponse('text/css', body, `W/${etag}`).status, 304);
+  assert.equal(staticResponse('text/css', Buffer.from('y'), etag).status, 200);
+});
+
+test('createSwr：TTL 內不重抓；過期立即回舊值並背景重抓，同時只有一個重抓', async () => {
+  const { createSwr } = await import('../lib.mjs');
+  let t = 0, calls = 0, release;
+  const swr = createSwr({ ttlMs: 30000, now: () => t, fetch: () => { calls++; return new Promise((r) => { release = () => r(`v${calls}`); }); } });
+  const first = swr.get(); release(); assert.equal(await first, 'v1');
+  t = 29999; assert.equal(await swr.get(), 'v1'); assert.equal(calls, 1);
+  t = 30000;
+  assert.equal(await swr.get(), 'v1'); // 立即回舊值，不等重抓
+  assert.equal(await swr.get(), 'v1'); assert.equal(calls, 2); // 重抓進行中，不再開第二個
+  assert.ok(swr.inflight());
+  release(); await swr.refresh();
+  assert.equal(swr.peek(), 'v2'); assert.equal(calls, 2);
+  t = 60000; assert.equal(await swr.get(), 'v2'); assert.equal(calls, 3); // 新一輪過期才再抓
+  release(); await swr.refresh();
+});
+
+test('createSwr：重抓失敗沿用舊值，之後可再重抓', async () => {
+  const { createSwr } = await import('../lib.mjs');
+  let t = 0, fail = false;
+  const swr = createSwr({ ttlMs: 10, now: () => t, fetch: async () => { if (fail) throw new Error('orca down'); return 'ok'; } });
+  assert.equal(await swr.get(), 'ok');
+  fail = true; t = 20;
+  assert.equal(await swr.get(), 'ok');
+  await assert.rejects(swr.refresh(), /orca down/);
+  assert.equal(swr.peek(), 'ok'); assert.ok(!swr.inflight());
 });

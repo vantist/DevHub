@@ -4,13 +4,20 @@
 
 ![devhub](docs/screenshot.png)
 
+**介紹首頁**：[`site/index.html`](site/index.html)（單一靜態頁，CSS／JS 內嵌，無外部資源）。
+
+- **本機預覽**：直接用瀏覽器開啟 `site/index.html`，或 `python3 -m http.server -d site 8000` 後開 <http://127.0.0.1:8000>。
+- **GitLab Pages**：`.gitlab-ci.yml` 的 `pages` job 會在預設分支把 `site/` 發佈為 `public/`。私有 GitLab 不一定有開啟 Pages，需由管理員啟用；未啟用時 job 不會產生網站，請用上面的本機預覽。
+
 ## 功能
 
-- **服務矩陣**：每個服務一列，顯示狀態（● 執行中／● 佔用／○ 停止）、port、worktree，可啟動、停止、重啟、看 Log。
+- **服務矩陣**：每個服務一列，顯示狀態（● 執行中／● 佔用／○ 停止）、port、worktree，可啟動、停止、重啟、看 Log；同一專案的服務收在專案列底下，可一次套用 worktree 或全部啟停；專案列的按鈕隨子服務狀態切換（全部啟動／啟動其餘（n）／已全部執行加全部重啟），畫面上 acme-shop 為全部執行、billing 為部分執行。
 - **切換 worktree**：每個服務各自選擇要從哪個 worktree 執行；換 worktree 後按「重啟」即停舊、從新 worktree 以同一 port 啟動。
-- **組合（stacks）**：一組服務依順序啟動，等前一個 port 就緒才起下一個；組合可巢狀引用，共用成員只跑一份。
+- **組合（stacks）**：一組服務依順序啟動，等前一個 port 就緒才起下一個；組合可巢狀引用，共用成員只跑一份。卡片按鈕隨成員狀態切換（啟動／啟動其餘／全部重啟），結果以摘要提示。
 - **內建反向代理加 HTTPS**：同一個程序監聽 443／80，依路徑前綴把請求轉送到各服務，並用 Let's Encrypt 憑證（DNS-01）自動申請與續期。不需要另外裝 Caddy、nginx。
 - **prestart**：啟動前自動執行 `npm ci`、build 等步驟，可設成「相關檔案有變動才跑」。
+- **停止可控**：停止有期限（`stopTimeoutSec`，預設 10 秒），停止中顯示倒數，可按「強制停止」立即結束。
+- **Log 停靠**：Log 停靠在頁面下方，不遮住列表，被點擊的那一列保持可見並標示。
 - **介面上編輯**：服務與組合都能在頁面上新增、編輯、刪除，直接寫回設定檔。
 
 只有一個執行期依賴 `acme-client`，其餘皆為 Node 內建模組。
@@ -19,11 +26,11 @@
 
 | 項目 | 說明 |
 |---|---|
-| Node.js | 20 以上（開發環境為 Node 26） |
+| Node.js | 20 以上（開發環境為 Node 26）。要經公司 proxy 對外連線（`HTTPS_PROXY`）需 **Node 24.5 以上（或 22.21 以上）**，見「公司 proxy」 |
 | 作業系統 | macOS、Linux。需要 `lsof`、`ps`、`sh`。Windows 未支援 |
 | Orca CLI | 用 `orca worktree list` 與 `orca repo list` 取得各專案的 worktree，需在 `PATH` 中，或以 `ORCA_CLI_COMMAND` 指定。**必要**：沒有 Orca 時管理介面仍能開啟與編輯設定，頁首會顯示無法執行 Orca CLI 的訊息，但沒有 worktree 可選，服務無法啟動（見下方「限制」） |
 | glab | 選用。用來向 GitLab 查專案顯示名稱；沒有或查詢失敗時退回 origin 路徑名 |
-| 網域與 Cloudflare | 只在需要 HTTPS 代理時才要，見「HTTPS 設定」。不設 `proxy.host` 就不啟用代理，其餘功能照常 |
+| 網域與 DNS 供應商 | 只在需要 HTTPS 代理時才要：自備網域託管在 Cloudflare（見「HTTPS 設定」），或沒有網域時用免費的 DuckDNS（見「使用 DuckDNS」）。不設 `proxy.host` 就不啟用代理，其餘功能照常 |
 
 **macOS 綁定 443／80**：macOS 允許一般使用者綁定「全部介面」的低號 port，但不能只綁 127.0.0.1。devhub 因此監聽全部介面，並在連線層拒絕非本機來源，不需要 sudo。Linux 一般使用者通常不能綁 1024 以下的 port，可改用 `DEVHUB_HTTPS_PORT`／`DEVHUB_HTTP_PORT`，或自行用 `setcap`／port 轉發處理。
 
@@ -66,6 +73,12 @@ cp services.example.json ~/.config/devhub/services.json
     "certDir": "~/.config/devhub/certs",      // 憑證與 ACME 帳號金鑰目錄
     "rules": []                        // 特殊規則，見下
   },
+  "tls": {                             // 選填；整個區塊省略＝Cloudflare
+    "dnsProvider": "cloudflare",       // "cloudflare"（預設）或 "duckdns"
+    "duckdnsEnvFile": "~/.config/devhub/duckdns.env",  // duckdns：放 DUCKDNS_TOKEN 的檔案
+    "duckdnsSetIp": false,             // duckdns：true＝申請前由 devhub 把 A 紀錄設成 127.0.0.1
+    "txtResolvers": { "doh": ["https://cloudflare-dns.com/dns-query", "https://dns.google/resolve"], "udp": ["1.1.1.1", "8.8.8.8"] }  // duckdns：傳播檢查用的解析器（選填，預設如左）
+  },
   "services": {
     "myApi": {
       "path": "/myapp-api", "port": 5001, "stripPrefix": true,   // 代理路由
@@ -87,6 +100,7 @@ cp services.example.json ~/.config/devhub/services.json
 | `services.<key>` | key 是服務識別名，唯一。有 `path` 與 `port` 才會成為代理路由 |
 | `path` | 路徑前綴，必須以 `/` 開頭。同時比對 `/x` 與 `/x/*`，不分大小寫。不可使用 `/devhub`（保留給管理介面） |
 | `port` | 服務實際監聽的 port（1–65535），不可與其他服務重複 |
+| `stopTimeoutSec` | 停止期限（秒，預設 10）：SIGTERM 後等整個程序群組結束且 port 釋放，逾時一併 SIGKILL；停止中可按「強制停止」立即 SIGKILL |
 | `stripPrefix` | `true`：轉送前剝掉 `path`（純 API 後端用）；`false`：保留前綴（服務本身支援 base path，例如前端 dev server 的 `PUBLIC_URL`） |
 | `rewriteHeaders` | 選填。回應標頭的子字串替換，例如 `{ "Content-Security-Policy": [{ "from": "…", "to": "…" }] }` |
 | `repo` / `cwd` / `cmd` | 啟動方式。服務實際工作目錄 = 所選 worktree 路徑 + `cwd`。沒有 `repo` 或 `cmd` 的列顯示「未設定」 |
@@ -97,6 +111,10 @@ cp services.example.json ~/.config/devhub/services.json
 | `proxy.host` | 開發網域。留空則不啟用代理，管理介面仍可用 |
 | `proxy.cfEnvFile` | 放 `CLOUDFLARE_API_TOKEN` 的檔案，預設 `~/.config/devhub/cf.env` |
 | `proxy.certDir` | 憑證目錄，預設 `~/.config/devhub/certs` |
+| `tls.dnsProvider` | DNS-01 供應商：`cloudflare`（預設，沒有 `tls` 區塊時也是它）或 `duckdns`。舊設定不用修改 |
+| `tls.duckdnsEnvFile` | `duckdns` 專用，放 `DUCKDNS_TOKEN` 的檔案，預設 `~/.config/devhub/duckdns.env` |
+| `tls.txtResolvers` | `duckdns` 專用，選填。傳播檢查的解析器：`doh`（DoH 網址，走 proxy）與 `udp`（IP），各自可覆寫，空陣列＝停用 |
+| `tls.duckdnsSetIp` | `duckdns` 專用，預設 `false`。`true` 時申請憑證前先把 A 紀錄設成 `127.0.0.1` |
 | `proxy.rules` | 宣告式特殊規則，優先於服務路由，見下 |
 | `stacks` | 組合：名稱對應成員陣列，成員寫服務 key；`"@組合名"` 引用另一個組合 |
 
@@ -116,6 +134,9 @@ cp services.example.json ~/.config/devhub/services.json
 | `DEVHUB_CONFIG` | `~/.config/devhub/services.json` | 設定檔位置 |
 | `DEVHUB_CF_ENV` | 設定的 `proxy.cfEnvFile` | cf.env 路徑；也可直接設 `CLOUDFLARE_API_TOKEN` |
 | `DEVHUB_CERT_ROOT` | 設定的 `proxy.certDir` | 憑證目錄 |
+| `DEVHUB_DNS_PROVIDER` | 設定的 `tls.dnsProvider` | 覆寫 DNS 供應商 |
+| `DEVHUB_DUCKDNS_ENV` / `DUCKDNS_TOKEN` | 設定的 `tls.duckdnsEnvFile` | DuckDNS 的 env 檔路徑；或直接以環境變數提供 token |
+| `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` | 無 | 對外連線（Let's Encrypt、Cloudflare、DuckDNS）走公司 proxy，大小寫皆可；本機位址一律直連。見「公司 proxy」 |
 | `DEVHUB_ACME_ENV` | `production` | 設 `staging` 改用 Let's Encrypt staging（驗證流程用，憑證存 `certs/staging/`，瀏覽器不信任） |
 | `DEVHUB_STATE_DIR` | `./.devhub` | 狀態、Log 目錄 |
 | `ORCA_CLI_COMMAND` | `orca` | Orca CLI 指令 |
@@ -134,7 +155,7 @@ cp services.example.json ~/.config/devhub/services.json
 
 ## HTTPS 設定
 
-給沒有任何既有環境的新成員。目前**只支援 Cloudflare DNS-01**：網域的 DNS 必須託管在 Cloudflare。若你的網域不在 Cloudflare，需要自行擴充 `certs.mjs`，或不設 `proxy.host` 而直接用各服務的 `http://localhost:<port>`。
+給沒有任何既有環境的新成員。憑證以 DNS-01 驗證，目前支援兩個 DNS 供應商：**Cloudflare**（你有自己的網域，DNS 託管在 Cloudflare）與 **DuckDNS**（沒有網域，用免費的 `<name>.duckdns.org`，見下一章）。本章是 Cloudflare 的流程；其他供應商的網域，只能不設 `proxy.host`，直接用各服務的 `http://localhost:<port>`。
 
 1. **自備網域**：準備一個網域或子網域，例如 `dev.example.com`，DNS 託管在 Cloudflare。
 2. **DNS 指到本機**：新增 A 記錄 `dev.example.com` → `127.0.0.1`（關閉 Cloudflare 代理，灰色雲朵）。這樣瀏覽器會連到你自己的機器。
@@ -154,19 +175,184 @@ cp services.example.json ~/.config/devhub/services.json
    格式為單行 `CLOUDFLARE_API_TOKEN=<token>`。檔案請維持 600 權限，且不要放進任何 repo。也可改設環境變數 `CLOUDFLARE_API_TOKEN`。
 5. **設定 proxy.host**：在 `services.json` 填 `"proxy": { "host": "dev.example.com", … }`，重啟 devhub。第一次啟動會自動申請憑證，約需數十秒（頁首 Proxy 列顯示進度）。
 6. 之後以 `https://dev.example.com/<path>` 存取各服務。
+7. 若瀏覽器打不開（網域解析到 127.0.0.1 被 DNS rebinding 防護擋下），在 `/etc/hosts` 加一行 `127.0.0.1 dev.example.com`，見疑難排解。
 
 **憑證與續期**：憑證與 ACME 帳號金鑰存於 `certDir`（預設 `~/.config/devhub/certs/`，目錄 700、金鑰 600）。啟動時距到期還超過 30 天就沿用；devhub 執行期間每 12 小時檢查一次，快到期時自動續期並熱更新，不需重啟。頁首 Proxy 列顯示到期日，並提供手動續期（兩段式確認）。Let's Encrypt 對同一網域有速率限制（每週 5 張重複憑證），手動續期請節制。Token 只在申請當下讀取，不記錄、不顯示、不寫入其他檔案。
 
+## 使用 DuckDNS（免費網域）
+
+沒有自己的網域時，可用 [DuckDNS](https://www.duckdns.org) 的免費子網域，例如 `<name>.duckdns.org`，名稱可自訂。
+
+**不需要外網連入**：DuckDNS 的 A 紀錄指到 `127.0.0.1`，瀏覽器只會連到你自己的機器；只需要本機能**連出**到 `duckdns.org` 與 Let's Encrypt。拿到憑證後 90 天內可離線使用，但續期（到期前 30 天起，每 12 小時檢查）時需要能連出。
+
+1. **註冊並建立子網域**：到 <https://www.duckdns.org> 以 GitHub、Google 等帳號登入，在 domains 欄位輸入想要的名稱（如 `<name>`），按 add domain。
+2. **把 IP 設成 127.0.0.1**：在該網域列的 current ip 填 `127.0.0.1`，按 update ip。也可以跳過這步，改在設定中開 `"duckdnsSetIp": true`，由 devhub 在申請憑證前自動設定。
+3. **取得 token 並建立 env 檔**：token 在 DuckDNS 首頁上方。
+
+   ```sh
+   mkdir -p ~/.config/devhub
+   printf 'DUCKDNS_TOKEN=<your-token>\n' > ~/.config/devhub/duckdns.env
+   chmod 600 ~/.config/devhub/duckdns.env
+   ```
+
+   檔案不要放進任何 repo。也可改設環境變數 `DUCKDNS_TOKEN`（優先於檔案）。
+4. **設定 `tls.dnsProvider`**：在 `services.json`：
+
+   ```json
+   "proxy": { "host": "<name>.duckdns.org", "rules": [] },
+   "tls": { "dnsProvider": "duckdns" }
+   ```
+
+   `proxy.host` 必須是單層的 `<name>.duckdns.org`，否則 Proxy 列會顯示原因。`tls.duckdnsEnvFile` 可改 env 檔位置，`tls.duckdnsSetIp` 見上。
+5. **首次啟動**：`node devhub.mjs`。devhub 會設定 DuckDNS 的 TXT 紀錄，等公開 DNS（1.1.1.1、8.8.8.8）查得到才通知 Let's Encrypt 驗證，通常數十秒；最多等約 3 分鐘，逾時會在 Proxy 列顯示錯誤。完成後以 `https://<name>.duckdns.org/<path>` 存取。若打不開，見疑難排解的 `/etc/hosts`。
+
+**限制與安全**：DuckDNS 一個網域只能有一筆 TXT 紀錄，所以同一個網域不要同時有兩個 devhub 在申請憑證。token 只在申請與續期時讀取，Log、介面、錯誤訊息與請求網址（Proxy Log 內的記錄）一律以 `token=***` 遮蔽。
+
+## 代理與憑證設定面板
+
+頁首 Proxy 列的「設定」按鈕開啟面板，不用手改 `services.json` 就能調整 `proxy.host`、`tls.dnsProvider`、各供應商的 env 檔路徑、token、`tls.txtResolvers`、`tls.duckdnsSetIp` 與憑證目錄。
+
+![設定面板](docs/tls-panel.png)
+
+- **token 只寫不讀**：輸入框留空＝不變更；畫面只顯示「已設定／未設定」與檔案路徑，API 回應、錯誤訊息與 Log 都不含 token。「清除 token」會在套用時移除該 env 檔中的那一行。寫入為原子寫入（暫存檔 → rename），檔案 600、所在目錄 700，檔案內其他變數與註解原樣保留。同名環境變數（`CLOUDFLARE_API_TOKEN`／`DUCKDNS_TOKEN`）仍優先於檔案，面板會標示。
+- **測試連線**（不申請憑證）：Cloudflare 檢查 zone 存在且能讀取 DNS 紀錄（zone 回傳權限資訊時一併確認 DNS 編輯權限，否則註明無法在不寫入下確認）；DuckDNS 沒有唯讀 API，改以 `clear=true` 清除該子網域的 TXT 紀錄（平時為空，A 紀錄不動）來驗證 token 與子網域；另檢查主機名稱是否解析到 `127.0.0.1`，不是的話提示在 `/etc/hosts` 加 `127.0.0.1 <host>`。結果顯示在面板內。
+- **套用**：先寫 token，再寫 `services.json`（原子寫入）。**只有主機名稱或 DNS 供應商變更才會重新申請憑證**，且需在頁面內二次確認（伺服器端也強制要求），因為 Let's Encrypt 有申請次數限制；主機名稱變更時若該主機已有仍有效的憑證則直接沿用，只換供應商則強制重新申請以驗證新供應商。成功後熱更新憑證，不用重啟；主機名稱變更後請改開新網址（面板會顯示，需解析到 `127.0.0.1`）。其他欄位變更不申請憑證，憑證目錄變更會把現有憑證與 ACME 帳號金鑰搬到新目錄。
+- **失敗回滾**：憑證申請或寫檔任一步失敗，env 檔還原、不寫設定檔，舊憑證與舊設定繼續運作，面板顯示原因。
+- **安全**：新 API（`/api/tls*`）沿用 Host／Origin／`X-Devhub` 檢查。路徑欄位只接受家目錄底下的路徑，拒絕 `..`、相對路徑與家目錄本身；env 檔不可直接放在家目錄（所在目錄會被設為 700）。被環境變數（`DEVHUB_CF_ENV`、`DEVHUB_DUCKDNS_ENV`、`DEVHUB_CERT_ROOT`、`DEVHUB_DNS_PROVIDER`）鎖定的欄位，面板拒絕修改。
+
+## 公司 proxy
+
+對外連線（Let's Encrypt、Cloudflare、DuckDNS）會依環境變數走公司 proxy：
+
+```sh
+HTTPS_PROXY=http://proxy.corp.example:8080 NO_PROXY=.corp.example node devhub.mjs
+```
+
+- 支援 `HTTPS_PROXY`、`HTTP_PROXY`、`NO_PROXY`（大小寫皆可）；`localhost`、`127.0.0.1` 一律直連，不受影響。
+- 使用 Node 內建的 `http.setGlobalProxyFromEnv`，不需額外套件。**最低 Node 24.5（或 22.21）**；版本較舊時 devhub 會在啟動時印出警告並直連。
+- 管理介面、反向代理轉送到本機服務的流量不受影響。
+- DuckDNS 的 TXT 傳播檢查同時用 DNS-over-HTTPS（走 fetch，會經過 proxy）與 UDP 53 查公開解析器，任一方式查得到即通過，所以公司網路擋 UDP 53 也能運作。
+
 ## 日常使用
 
-- **啟停服務**：在服務列選好 worktree 後按「啟動」；「停止」會結束整個程序群組；「重啟」＝停舊起新。port 被別的程序占用時顯示「佔用」，可按「接管」（先 SIGTERM，10 秒後 SIGKILL）。
-- **切換 worktree**：服務列的下拉選單列出該專案的所有 worktree，按「重新整理 worktree」重新抓取。同專案有多個服務時，專案列的下拉一次套用到全部子服務，子服務也可各自覆寫。
+- **啟停服務**：在服務列選好 worktree 後按「啟動」；「停止」會結束整個程序群組；「重啟」＝停舊起新。port 被別的程序占用時顯示「佔用」，可按「接管」（先 SIGTERM，等待期限同「停止」，逾時 SIGKILL；系統程序占用不可接管）。
+- **停止期限與強制停止**：「停止」先送 SIGTERM，等整個程序群組結束且 port 釋放；超過 `stopTimeoutSec`（預設 10 秒，可在服務編輯器的「停止逾時」設 1–300）就一併 SIGKILL。等待期間狀態顯示「停止中 Ns」，並出現「強制停止」可立即 SIGKILL，不必等到逾時。
+- **切換 worktree**：服務列的下拉選單列出該專案的所有 worktree，清單每 30 秒在背景自動更新（頁面不必等 Orca），分頁切回可見時也會立即刷新一次，在 Orca 新增或刪除 worktree 後不必手動重抓；仍可按「重新整理 worktree」立即抓取。服務原本選的 worktree 被刪除時，下拉選單會標示「（已不存在）」並維持選取，不會悄悄改選別的，執行中的服務不受影響；Orca 暫時失敗時沿用上次清單並在頁首提示。同專案有多個服務時，專案列的下拉一次套用到全部子服務，子服務也可各自覆寫。
 - **組合**：組合卡片按「啟動」依序啟動成員（等前一個 port 就緒才起下一個，逾時或程序先結束就停止並顯示原因）。可同時啟動多個組合，共用成員只跑一份；成員正被另一個執行中組合使用且 worktree 不同時，介面會列出衝突讓你選「沿用現有」或「切換」。停止依反序，仍屬其他執行中組合的成員保留。「由執行中服務建立」可把目前跑著的服務存成組合。
-- **管理組合與服務**：頁面上可新增、編輯、刪除。儲存前會驗證 key 唯一、path 與 port 不衝突、`cmd` 不可空白、`cwd` 不可含 `..`、組合無循環引用。執行中仍可編輯，變更於下次啟動生效；被組合引用或執行中的服務不能刪除。
+
+  卡片的主按鈕依成員狀態改變，專案列與組合卡片使用同一套推導（只計已設定啟動方式的子服務，被外部占用的也算執行中）：
+
+  | 成員狀態 | 按鈕 |
+  |---|---|
+  | 全部未執行 | 啟動（專案列為「全部啟動」） |
+  | 部分執行中 | 啟動其餘（n）：只啟動尚未執行的 n 個 |
+  | 全部執行中 | 已全部執行（停用）加「全部重啟」（專案列相同） |
+
+  「全部重啟」會把每個成員停舊起新，被外部占用的 port 先接管。啟動或重啟結束後以摘要 toast 顯示結果，例如「啟動 2、略過 5、失敗 0」，點開可看每個成員的原因（已在執行而略過、沿用現有 worktree、失敗原因等）。
+- **管理組合與服務**：頁面上可新增、編輯、刪除，服務編輯器涵蓋啟動指令、代理路由、停止逾時與 prestart，組合編輯器可拖曳或用 ↑↓ 調整成員順序。儲存前會驗證 key 唯一、path 與 port 不衝突、`cmd` 不可空白、`cwd` 不可含 `..`、組合無循環引用。執行中仍可編輯，變更於下次啟動生效；被組合引用或執行中的服務不能刪除。
 - **prestart**：服務可設定啟動前步驟 `{ "cmd", "cwd", "when", "watch" }`（`cwd`、`watch` 相對於 worktree）。`when: "always"` 每次啟動都跑；`when: "changed"` 只在沒有上次成功紀錄（含換 worktree）、git HEAD 不同、或 `watch`（資料夾、檔案或含 `*` 的 glob，略過 `node_modules`）有檔案比上次成功時間新時才跑。步驟依序執行，任一步失敗即中止啟動並顯示原因。例如 `npm ci` 搭配 `watch: ["web/package-lock.json"]`。
-- **重新建置**：服務列的「重新建置」強制執行全部 prestart 步驟；服務正在執行時會詢問建置完是否重啟。
+- **重新建置**：服務列的「重新建置」強制執行全部 prestart 步驟；服務正在執行時會詢問建置完是否重啟。服務由 devhub 以外的程序占用（顯示「佔用」）時，可選「建置並接管重啟」或「只建置」。建置失敗不會動到現有服務；完成後以 toast 說明已重啟、已接管重啟，或未重啟的原因。
 - **Log**：子程序輸出寫入 `.devhub/logs/<key>.log`（每次啟動覆寫），頁面「Log」即時串流。因為寫檔而非管線，重啟 devhub 不會讓子程序中斷。Proxy Log 在 `.devhub/proxy.log`，只記路徑，不記 query 與標頭。
 - **狀態檔**：`.devhub/state.json` 記錄本工具啟動的 pid、各服務選定的 worktree、執行中的組合與 prestart 紀錄。
+
+### Log 停靠視窗
+
+![Log 停靠](docs/log-dock.png)
+
+- 開啟後 Log 停靠在頁面下方，預設佔視窗高度的 45%（`45vh`）；拖曳頂端的把手可調整，範圍 120px 到 80vh，雙擊把手回到預設。每次重新開啟都回到預設高度。
+- 被點擊的那一列會保持在可見範圍並以左側色條標示；列被 Log 蓋住時，頁面會自動捲到列仍可見的位置。
+- 滾輪與鍵盤（PageUp／PageDown、方向鍵、空白）作用在 Log 上，不會帶動上方頁面。
+- 按 `Esc` 或「關閉」收起，焦點回到原本的按鈕（有對話框開著時 `Esc` 只關對話框）。頁首的 Log 按鈕看的是 Proxy Log。
+
+### 服務與組合編輯器
+
+![服務編輯器](docs/service-editor.png)
+
+服務編輯器可設定專案、角色、`cwd`、`cmd`、環境變數、代理路由（`path`、`port`、剝除前綴）、停止逾時（`stopTimeoutSec`，留空＝預設 10 秒）、回應標頭改寫與 prestart 步驟。服務執行中仍可編輯，變更於下次啟動生效。
+
+![組合編輯器](docs/stack-editor.png)
+
+組合編輯器的成員可以是服務或其他組合（標示「組合」），依順序啟動。
+
+### 更新後重新整理
+
+管理介面的 `index.html` 與 `.mjs` 模組每次載入都會向伺服器驗證（`Cache-Control: no-cache` 加 `ETag`），更新 devhub 後重新整理即取得新版，不會出現新舊檔案混用；圖片類才使用長快取。
+
+## 給 agent 使用
+
+Claude Code、Codex 等 agent 在實作階段要重啟伺服器測試時，直接呼叫 `devhub` CLI，不必請人去介面操作。CLI 只是管理 API 的薄 client（零依賴，只連本機），所有驗證與衝突保護都在伺服器。
+
+### 安裝 CLI
+
+```sh
+cd <devhub 目錄> && npm link      # 之後任何目錄都能執行 devhub
+devhub --help
+```
+
+預設連 `http://127.0.0.1:4999`，可用 `DEVHUB_URL` 覆寫（只接受 127.0.0.1／localhost 的 http）。devhub 沒在執行時回報 exit 4 與啟動指令。
+
+### 安裝 skill
+
+skill 放在 repo 的 `skills/devhub/SKILL.md`，用 symlink 讓各 agent 讀到（路徑換成你的 devhub 目錄）：
+
+```sh
+ln -s <devhub 目錄>/skills/devhub ~/.claude/skills/devhub     # Claude Code
+ln -s <devhub 目錄>/skills/devhub ~/.agents/skills/devhub     # Codex 等
+```
+
+### 常用指令
+
+```sh
+devhub restart --here            # 在 worktree 目錄內：重啟該 repo 全部服務（後端先），等 port 就緒
+devhub restart api --here        # 只重啟指定服務（--worktree <路徑> 可指定其他 worktree）
+devhub status [服務|組合]        # 狀態、port、worktree、pid、執行時間、是否外部佔用
+devhub logs api --tail 100       # 另有 --since <ISO>、--follow
+devhub rebuild api --restart     # 強制 prestart；--rebuild 可加在 start／restart
+devhub claim --here / release --here / claims    # 保留服務，防止其他 agent 切走
+devhub stack list|show|start|stop|restart <名稱>
+devhub service list|show|add|update|delete       # JSON 由 --file 或 stdin 傳入，驗證同介面
+devhub worktrees [--repo <名稱>]   devhub proxy status   devhub audit
+```
+
+`--here` 以目前目錄（含子目錄）對應 Orca 的 repo 與 worktree。`--wait`（預設開啟）等到 port 監聽或失敗才回傳，`--no-wait` 不等，`--timeout <秒>` 設逾時（預設 120）。`--takeover` 才會動外部程序占用的 port。失敗時印出該服務 Log 最後 50 行。TLS 與憑證設定不開放給 CLI，token 只能在介面輸入。
+
+所有指令支援 `--json`（成功與失敗都輸出單一 JSON）：
+
+```sh
+$ devhub restart --here --json
+{"project":"acme-shop","ok":true,"state":"done","steps":[{"service":"shopApi","action":"restart","status":"up"},{"service":"shopWeb","action":"restart","status":"up"}],"claim":{"session":"s-5ec06e534b","expiresAt":1795679055152,"services":["shopApi","shopWeb"]}}
+$ devhub status shopApi --json
+{"ok":true,"services":[{"key":"shopApi","status":"running","port":5601,"external":false,"pid":75466,"uptimeSec":42,"worktreeBranch":"main","lastOp":{"actor":"agent:claude","op":"restart","at":1795677255152}, ...}]}
+```
+
+| exit code | 意思 |
+|---|---|
+| 0 | 成功 |
+| 1 | 失敗（啟動後結束、逾時、驗證錯誤等），錯誤訊息可讀 |
+| 2 | 用法錯誤 |
+| 3 | 衝突：服務正被執行中的組合用在另一個 worktree；不會靜默切換，回傳衝突內容，確認後加 `--force-switch` |
+| 4 | 連不到 devhub |
+| 5 | 服務被其他 session 保留；`--force-switch` 不能覆寫 |
+
+同 worktree 的重啟即使服務屬於執行中的組合也會直接進行；只有要換成不同 worktree 才算衝突。
+
+### 保留（claim）
+
+多個 agent 各在自己的 worktree 工作時，用 claim 避免互相切走同一服務：`devhub restart --here` 預設先保留該 repo 的服務（`--no-claim` 關閉），保留到 TTL（預設 30 分鐘，`--ttl` 可指定，上限 4 小時）或 `devhub release`；持有者可 `devhub claim renew` 延長。被保留的服務，其他 session 不能停止、重啟或切換 worktree（回傳 409，CLI exit 5，說明持有者與到期時間）；同 worktree 的 start 不受影響。session 預設由 actor 與 worktree 推導，可用 `--session` 或 `DEVHUB_SESSION` 指定。資料存在設定檔旁的 `claims.json`，到期自動失效。
+
+介面的人工操作不受限，但會先在頁面內確認「此服務被 agent：X 保留至 hh:mm，仍要操作？」，確認後該保留失效並寫入稽核。服務列顯示 🔒 與到期倒數，點擊兩次可手動解除。
+
+### 活動紀錄
+
+所有改變狀態的操作（啟動、停止、重啟、接管、重新建置、組合與服務的新增修改刪除、代理設定、續期、保留的建立／延長／解除／到期／覆寫）追加到設定檔旁的 `audit.jsonl`（JSON Lines，600）：時間、actor（`ui`／`agent:<名稱>`）、來源、動作、對象、worktree、參數摘要、結果與原因、耗時。不記 token，也不記 env 值（服務設定只記改了哪些欄位）；唯讀查詢不記。超過 5000 筆或 30 天輪替，保留一份 `audit.1.jsonl`。
+
+![活動紀錄](docs/audit-panel.png)
+
+頁首「活動紀錄」開啟面板（沿用 Log 停靠的版型），可依操作者（全部／介面／agent）與服務篩選，失敗標紅，時間自動更新。服務列的「最近操作來源」（例如 `agent：claude · 2m 前`）點擊後直接看該服務的紀錄；agent 操作時頁面會彈出「由 agent 重啟 …」。CLI：`devhub audit [--actor ui|agent|agent:名稱] [--service <key>] [--since <ISO>] [--limit N]`；API：`GET /api/audit?limit&actor&target&since`。
+
+### 為什麼不是 MCP
+
+所有 agent 都能執行 shell，skill 加 CLI 不必在每個 agent 個別註冊 MCP server。之後若要 MCP，可以把 CLI 包成 stdio MCP server（每個指令對應一個 tool，直接呼叫 `cli.mjs` 的 `main`），目前不實作。
 
 ## 安全
 
@@ -175,6 +361,7 @@ cp services.example.json ~/.config/devhub/services.json
 - **只接受本機來源**：管理介面只綁 127.0.0.1；代理端的 `/devhub` 與整個代理都只接受 127.0.0.1 來源的連線。
 - **Host 檢查**：只接受 `127.0.0.1:<port>`、`localhost:<port>` 與設定的 `proxy.host`（防 DNS rebinding）。
 - **防跨站**：有 `Origin` 時必須與 Host 同源；會改變狀態的請求（POST／PUT／DELETE）必須帶 `X-Devhub: 1` 與 `Content-Type: application/json`，跨站的簡單請求做不到。用 curl 呼叫時請帶這兩個標頭。
+- **actor 與 session 只是標示**：`X-Devhub-Actor`、`X-Devhub-Session` 用於顯示、稽核與 agent 之間的保留協作，不是授權依據；權限來源仍是上述本機來源與標頭檢查。
 - **白名單**：API 只接受設定檔中的服務 key 與 Orca 列出的 worktree 路徑；外部指令皆設 timeout。
 - **Token 保護**：Cloudflare token 只在申請憑證時讀取，不會出現在 Log、介面或 API 回應。GitLab 查詢沿用 `glab` 的登入，devhub 不碰 GitLab token。
 
@@ -188,11 +375,13 @@ cp services.example.json ~/.config/devhub/services.json
 | 瀏覽器顯示憑證不受信任 | 確認不是在 `DEVHUB_ACME_ENV=staging` 下；staging 憑證瀏覽器本來就不信任 |
 | 頁首顯示「無法執行 Orca CLI」 | Orca 沒裝或不在 `PATH`，或 Orca 沒在執行。修正後按「重新整理 worktree」 |
 | 顯示的是路徑名而非 GitLab 專案名 | 正常。`glab` 查不到（沒安裝、沒登入或連不上）會退回 origin 路徑名（逾時 5 秒），修好後按「重新整理 worktree」即更新；結果快取在 `.devhub/gitlab-names.json` |
-| 瀏覽器連不到 `dev.example.com` | 確認 DNS 的 A 記錄指到 `127.0.0.1`；部分路由器會擋私有 IP 的回應（DNS rebinding 保護），可在路由器放行該網域，或在 `/etc/hosts` 加一行 `127.0.0.1 dev.example.com` |
+| 瀏覽器連不到 `dev.example.com`／`<name>.duckdns.org`（公開網址解析到 127.0.0.1 被擋） | 路由器、公司 DNS 或瀏覽器的 DNS rebinding 防護會擋下解析到私有 IP 的公開網域。最直接的解法：在 `/etc/hosts` 加一行 `127.0.0.1 <your-domain>`（例如 `127.0.0.1 <name>.duckdns.org`）。同時確認 DNS 的 A 記錄確實是 `127.0.0.1` |
+| 公司網路下憑證申請連不出去 | 啟動時帶 `HTTPS_PROXY`（及必要的 `NO_PROXY`），並確認 Node 為 24.5 以上（或 22.21 以上），見「公司 proxy」。啟動時若印出「不支援 HTTPS_PROXY」就是 Node 太舊 |
+| DuckDNS：「TXT 傳播逾時」 | DoH 與 UDP 兩種查詢都失敗（本機連不到 `cloudflare-dns.com`／`dns.google`，且 UDP 53 被擋），請設好 `HTTPS_PROXY`；或 DuckDNS 服務延遲，重試即可。解析器可在 `tls.txtResolvers` 覆寫，例如 `{ "doh": ["https://dns.example.com/dns-query"], "udp": [] }`（`udp` 設空陣列＝停用 UDP）。DuckDNS：「被拒絕」＝token 錯誤，或 token 與子網域不屬於同一個帳號 |
 
 ## 限制
 
-- 憑證申請只支援 Cloudflare DNS-01。
+- 憑證申請目前支援的 DNS 供應商：Cloudflare、DuckDNS（DNS-01）。其他供應商需自行在 `dnsproviders.mjs` 新增（只要實作 `setTxt`、`removeTxt`）。
 - worktree 清單只來自 Orca CLI；沒有 Orca 就無法選擇 worktree、無法啟動服務。
 - 代理只支援 HTTP/1.1，不做壓縮，沒有 HTTP/2、HTTP/3。
 - 需要 `lsof` 與 `ps`（macOS、Linux）。
@@ -209,10 +398,15 @@ node --test test/    # 執行測試
 | `devhub.mjs` | 主程式：HTTP 服務、管理 API、程序管理、組合、Proxy 啟動順序 |
 | `index.html` | 管理介面（單檔，無建置步驟） |
 | `proxy.mjs` | 內建反向代理：路由比對、HTTP／WebSocket 轉送 |
-| `certs.mjs` | Let's Encrypt（DNS-01 / Cloudflare）憑證申請、儲存與續期 |
+| `certs.mjs` | Let's Encrypt（DNS-01）憑證申請、儲存與續期；Cloudflare 供應商 |
+| `dnsproviders.mjs` | DNS 供應商選擇與 DuckDNS 實作（設定／清除 TXT、等傳播） |
+| `netproxy.mjs` | `HTTPS_PROXY`／`HTTP_PROXY`／`NO_PROXY` 支援 |
 | `config.mjs` | 設定檔位置與首次建立 |
 | `security.mjs` | 管理 API 的 Host／Origin／標頭檢查 |
 | `svc.mjs` | 服務編輯驗證、prestart 判斷 |
+| `cli.mjs`、`bin/devhub.mjs` | devhub CLI（管理 API 的薄 client）與進入點 |
+| `audit.mjs`、`claims.mjs` | 操作稽核紀錄、agent 保留 |
+| `skills/devhub/SKILL.md` | 給 agent 的 skill |
 | `lib.mjs`、`stackstate.mjs` | 組合展開、啟停規劃、GitLab 名稱等純邏輯 |
 | `services.example.json` | 設定範例 |
 | `test/` | 單元與整合測試（`test/fixtures` 為通用範例路由） |

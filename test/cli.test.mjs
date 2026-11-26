@@ -1,0 +1,456 @@
+// CLI 測試：對真實的 devhub.mjs 跑（替代 port、暫存設定與狀態、假 orca、testdata/fakesvc.mjs），
+// 不碰擁有者正在執行的 devhub（443/80/4999）或真實服務。
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { findWorktree, actorHeader, conflictLines, defaultSession, parseTtl } from '../cli.mjs';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const BIN = path.join(ROOT, 'bin/devhub.mjs');
+const FAKE = path.join(ROOT, 'testdata/fakesvc.mjs');
+
+// ---------- 純函式 ----------
+test('findWorktree：cwd 在 worktree 本身或子目錄都對得到；巢狀取最深；不屬於任何 worktree 回傳 null', () => {
+  const real = (p) => p; // 不碰檔案系統
+  const wts = { A: [{ path: '/w/a', branch: 'main' }, { path: '/w/a/nested', branch: 'feat' }], B: [{ path: '/w/b', branch: 'dev' }] };
+  assert.deepEqual(findWorktree(wts, '/w/a', real), { repo: 'A', path: '/w/a', branch: 'main' });
+  assert.equal(findWorktree(wts, '/w/a/src/deep', real).path, '/w/a');
+  assert.equal(findWorktree(wts, '/w/a/nested/x', real).branch, 'feat');
+  assert.equal(findWorktree(wts, '/w/b/', real).repo, 'B');
+  assert.equal(findWorktree(wts, '/w/ab', real), null); // 前綴相同但不是子目錄
+  assert.equal(findWorktree(wts, '/other', real), null);
+});
+
+test('findWorktree：symlink 與 realpath（macOS /var → /private/var）', () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-wt-')));
+  const wt = path.join(dir, 'wt'), link = path.join(dir, 'link');
+  fs.mkdirSync(path.join(wt, 'sub'), { recursive: true });
+  fs.symlinkSync(wt, link);
+  assert.equal(findWorktree({ R: [{ path: wt, branch: 'b' }] }, path.join(link, 'sub'))?.repo, 'R');
+  assert.equal(findWorktree({ R: [{ path: link, branch: 'b' }] }, path.join(wt, 'sub'))?.repo, 'R');
+});
+
+test('actorHeader：預設 agent；名稱只留安全字元；不重複 agent: 前綴', () => {
+  assert.equal(actorHeader(undefined), 'agent');
+  assert.equal(actorHeader('claude'), 'agent:claude');
+  assert.equal(actorHeader('agent:codex'), 'agent:codex');
+  assert.equal(actorHeader('a b/c'), 'agent:a-b-c');
+  assert.equal(actorHeader('x'.repeat(100)).length, 'agent:'.length + 40);
+});
+
+test('conflictLines：列出服務、使用中的組合與兩個 worktree', () => {
+  assert.deepEqual(conflictLines([{ key: 'api', usedBy: ['S', 'T'], current: '/a', wanted: '/b' }], (p) => p.slice(1)), ['api：組合 S、T 正在使用 a，要換成 b']);
+});
+
+// ---------- 真實 server ----------
+const freePort = () => new Promise((resolve) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });
+const listening = (port) => new Promise((resolve) => { const s = net.connect({ port, host: '127.0.0.1' }); s.once('connect', () => { s.destroy(); resolve(true); }); s.once('error', () => resolve(false)); });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let tmp, devhub, port, ports, url, wt, env;
+
+/** 執行 CLI（真實的 bin/devhub.mjs），回傳 {code, stdout, stderr}。 */
+function cli(args, { cwd = tmp, input, extraEnv = {} } = {}) {
+  return new Promise((resolve) => {
+    const c = spawn(process.execPath, [BIN, ...args], { cwd, env: { ...env, ...extraEnv } });
+    let stdout = '', stderr = '';
+    c.stdout.on('data', (d) => { stdout += d; }); c.stderr.on('data', (d) => { stderr += d; });
+    c.on('close', (code) => resolve({ code, stdout, stderr }));
+    c.stdin.end(input ?? '');
+  });
+}
+const cj = async (args, o) => { const r = await cli([...args, '--json'], o); return { ...r, json: JSON.parse(r.stdout) }; };
+
+/** 不帶 X-Devhub-Actor 的原始請求（模擬網頁介面）。 */
+const raw = (method, p, body) => new Promise((resolve, reject) => {
+  const data = body ? JSON.stringify(body) : '';
+  const req = http.request({ hostname: '127.0.0.1', port, path: p, method, headers: { 'X-Devhub': '1', 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } }, (res) => { let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => resolve(JSON.parse(b))); });
+  req.on('error', reject); req.end(data);
+});
+/** 指定 actor／session 的原始請求（模擬直接打 API 的 agent）。 */
+const rawAs = (actor, session, method, p, body) => new Promise((resolve, reject) => {
+  const data = JSON.stringify(body || {});
+  const req = http.request({ hostname: '127.0.0.1', port, path: p, method, headers: { 'X-Devhub': '1', 'X-Devhub-Actor': actor, 'X-Devhub-Session': session, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } }, (res) => { let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => resolve(JSON.parse(b))); });
+  req.on('error', reject); req.end(data);
+});
+const state = () => raw('GET', '/api/state');
+const svc = async (k) => (await state()).services.find((s) => s.key === k);
+
+before(async () => {
+  tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-cli-')));
+  port = await freePort();
+  ports = [await freePort(), await freePort(), await freePort(), await freePort(), await freePort()];
+  wt = { main: path.join(tmp, 'repoA'), feat: path.join(tmp, 'repoA-feat'), other: path.join(tmp, 'repoB') };
+  for (const d of Object.values(wt)) fs.mkdirSync(d);
+  fs.mkdirSync(path.join(wt.feat, 'src/deep'), { recursive: true });
+  const [p1, p2, p3, p4] = ports;
+  const cmd = (p) => `node ${FAKE} slow ${p} 0`;
+  fs.writeFileSync(path.join(tmp, 'services.json'), JSON.stringify({
+    stackTimeoutSec: 20,
+    services: {
+      api: { path: '/api', port: p1, role: '後端', repo: 'repoA', cwd: '.', cmd: cmd(p1) },
+      web: { path: '/web', port: p2, role: '前端', repo: 'repoA', cwd: '.', cmd: cmd(p2) },
+      other: { path: '/other', port: p3, role: '後端', repo: 'repoB', cwd: '.', cmd: cmd(p3) },
+      bad: { path: '/bad', port: p4, role: '前端', repo: 'repoB', cwd: '.', cmd: 'echo boom; exit 1' },
+    },
+    stacks: { S: ['api', 'web'] },
+  }));
+  const data = {
+    repos: [{ id: 'a', displayName: 'repoA' }, { id: 'b', displayName: 'repoB' }],
+    worktrees: [
+      { repoId: 'a', path: wt.main, branch: 'refs/heads/main', isMainWorktree: true },
+      { repoId: 'a', path: wt.feat, branch: 'refs/heads/feat', isMainWorktree: false },
+      { repoId: 'b', path: wt.other, branch: 'refs/heads/dev', isMainWorktree: true },
+    ],
+  };
+  const orca = path.join(tmp, 'fake-orca');
+  fs.writeFileSync(orca, `#!/usr/bin/env node\nconst d = ${JSON.stringify(data)};\nconst a = process.argv.slice(2).join(' ');\nprocess.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { worktrees: d.worktrees } : { repos: d.repos } }));\n`, { mode: 0o755 });
+  url = `http://127.0.0.1:${port}`;
+  env = { ...process.env, DEVHUB_URL: url, DEVHUB_ACTOR: 'tester', DEVHUB_SESSION: 'sess-main', DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), ORCA_CLI_COMMAND: orca };
+  devhub = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
+  for (let i = 0; i < 50; i++) { try { await state(); break; } catch { await sleep(100); } }
+});
+
+after(async () => {
+  try {
+    const st = JSON.parse(fs.readFileSync(path.join(tmp, 'state/state.json'), 'utf8'));
+    for (const p of Object.values(st.procs || {})) { try { process.kill(-p.pid, 'SIGKILL'); } catch { /* 已結束 */ } }
+  } catch { /* 沒有狀態檔 */ }
+  devhub?.kill('SIGKILL');
+});
+
+test('用法錯誤 exit 2：沒有指令、未知旗標、未知指令、沒服務也沒 --here', async () => {
+  assert.equal((await cli([])).code, 2);
+  assert.equal((await cli(['status', '--bogus'])).code, 2);
+  assert.equal((await cli(['nope'])).code, 2);
+  const r = await cj(['restart']);
+  assert.equal(r.code, 2);
+  assert.equal(r.json.ok, false);
+  assert.match(r.json.error, /--here/);
+});
+
+test('連不到 devhub exit 4，訊息含啟動方式；DEVHUB_URL 只接受本機', async () => {
+  const r = await cli(['status'], { extraEnv: { DEVHUB_URL: `http://127.0.0.1:${await freePort()}` } });
+  assert.equal(r.code, 4);
+  assert.match(r.stderr, /無法連到 devhub/);
+  assert.match(r.stderr, /node devhub\.mjs/);
+  assert.equal((await cli(['status'], { extraEnv: { DEVHUB_URL: 'http://example.com:4999' } })).code, 2);
+  assert.equal((await cli(['status'], { extraEnv: { DEVHUB_URL: 'https://127.0.0.1:4999' } })).code, 2);
+});
+
+test('status --json：格式與欄位；未知名稱 exit 1', async () => {
+  const r = await cj(['status']);
+  assert.equal(r.code, 0);
+  assert.equal(r.json.ok, true);
+  const api = r.json.services.find((s) => s.key === 'api');
+  assert.equal(api.status, 'stopped');
+  assert.equal(api.port, ports[0]);
+  assert.equal(api.external, false);
+  assert.equal(api.pid, null);
+  assert.deepEqual(Object.keys(api).sort(), ['busy', 'external', 'key', 'label', 'lastOp', 'path', 'pid', 'port', 'project', 'protectedBy', 'repo', 'selectedWorktree', 'startedAt', 'status', 'uptimeSec', 'worktree', 'worktreeBranch'].sort());
+  const stack = await cj(['status', 'S']);
+  assert.deepEqual(stack.json.services.map((s) => s.key), ['api', 'web']);
+  assert.equal(stack.json.stack.name, 'S');
+  const bad = await cli(['status', 'zzz']);
+  assert.equal(bad.code, 1);
+  assert.match(bad.stderr, /找不到服務或組合：zzz/);
+});
+
+test('restart --here（cwd 在 worktree 子目錄）：重啟該 repo 全部服務、後端先、等到 port 監聽；記錄 actor', async () => {
+  const r = await cj(['restart', '--here', '--no-claim'], { cwd: path.join(wt.feat, 'src/deep') });
+  assert.equal(r.code, 0, r.stdout);
+  assert.equal(r.json.ok, true);
+  assert.deepEqual(r.json.steps.map((s) => s.service), ['api', 'web']);
+  assert.ok(r.json.steps.every((s) => s.status === 'up'));
+  assert.ok(await listening(ports[0]) && await listening(ports[1]));
+  const api = await svc('api');
+  assert.equal(api.runningWorktree, wt.feat);
+  assert.equal(api.lastOp.actor, 'agent:tester');
+  assert.equal(api.lastOp.op, 'restart');
+  assert.equal(await listening(ports[2]), false); // 其他 repo 不受影響
+});
+
+test('status：執行中顯示 pid、worktree 分支、執行時間', async () => {
+  const api = (await cj(['status', 'api'])).json.services[0];
+  assert.equal(api.status, 'running');
+  assert.equal(typeof api.pid, 'number');
+  assert.equal(api.worktreeBranch, 'feat');
+  assert.ok(api.uptimeSec >= 0);
+});
+
+test('--actor 覆寫 DEVHUB_ACTOR；沒帶 header（介面）記為 ui', async () => {
+  assert.equal((await cj(['stop', 'api', '--actor', 'claude'])).code, 0);
+  assert.equal((await svc('api')).lastOp.actor, 'agent:claude');
+  assert.equal(await listening(ports[0]), false);
+  await raw('POST', '/api/services/web/stop', {});
+  assert.equal((await svc('web')).lastOp.actor, 'ui');
+});
+
+test('已在執行的 start 不重複啟動（skipped）；stop 後重新 start 帶指定 worktree', async () => {
+  const s1 = await cj(['start', 'web', '--worktree', wt.main]);
+  assert.equal(s1.code, 0);
+  assert.equal(s1.json.results[0].action, 'started');
+  const pid = (await svc('web')).pid;
+  const s2 = await cj(['start', 'web', '--worktree', wt.main]);
+  assert.equal(s2.json.results[0].action, 'skipped');
+  assert.equal((await svc('web')).pid, pid);
+  const s3 = await cj(['start', 'web', '--worktree', wt.feat]);
+  assert.equal(s3.code, 1);
+  assert.match(s3.json.results[0].error, /restart/);
+  assert.equal((await cj(['stop', 'web'])).code, 0);
+});
+
+test('組合在跑時：worktree 不同的切換不靜默進行（exit 3 回傳衝突），--force-switch 才切；同 worktree 重啟自動放行', async () => {
+  const start = await cj(['stack', 'start', 'S', '--worktree', wt.main]);
+  assert.equal(start.code, 0, start.stdout);
+  assert.equal((await svc('api')).runningWorktree, wt.main);
+
+  // 單一服務：在 feat 目錄要把 api 切過去
+  const c1 = await cj(['restart', 'api', '--here', '--no-claim'], { cwd: wt.feat });
+  assert.equal(c1.code, 3);
+  assert.equal(c1.json.ok, false);
+  assert.equal(c1.json.conflicts[0].key, 'api');
+  assert.deepEqual(c1.json.conflicts[0].usedBy, ['S']);
+  assert.equal(c1.json.conflicts[0].current, wt.main);
+  assert.equal(c1.json.conflicts[0].wanted, wt.feat);
+  assert.match(c1.json.error, /--force-switch/);
+  assert.equal((await svc('api')).runningWorktree, wt.main); // 沒被切換
+
+  const f1 = await cj(['restart', 'api', '--here', '--force-switch', '--no-claim'], { cwd: wt.feat });
+  assert.equal(f1.code, 0, f1.stdout);
+  assert.equal((await svc('api')).runningWorktree, wt.feat);
+
+  // 專案層級：在 main 目錄 restart --here，api 目前在 feat → 衝突，web 不可被動到
+  const webPid = (await svc('web')).pid;
+  const c2 = await cj(['restart', '--here', '--no-claim'], { cwd: wt.main });
+  assert.equal(c2.code, 3);
+  assert.equal(c2.json.conflicts.length, 1);
+  assert.equal((await svc('web')).pid, webPid);
+  assert.equal((await svc('api')).runningWorktree, wt.feat);
+
+  const f2 = await cj(['restart', '--here', '--force-switch', '--no-claim'], { cwd: wt.main });
+  assert.equal(f2.code, 0, f2.stdout);
+  assert.equal((await svc('api')).runningWorktree, wt.main);
+  assert.notEqual((await svc('web')).pid, webPid);
+
+  // 同 worktree（只是重啟自己）：即使組合在跑也不需要 --force-switch
+  const apiPid = (await svc('api')).pid;
+  const same = await cj(['restart', '--here', '--no-claim'], { cwd: wt.main });
+  assert.equal(same.code, 0, same.stdout);
+  assert.notEqual((await svc('api')).pid, apiPid);
+
+  const stop = await cj(['stack', 'stop', 'S']);
+  assert.equal(stop.code, 0);
+  assert.deepEqual(stop.json.stopped.sort(), ['api', 'web']);
+});
+
+test('服務啟動後立刻結束：exit 1，JSON 含錯誤與 Log 尾端', async () => {
+  const r = await cj(['start', 'bad', '--worktree', wt.other, '--timeout', '10']);
+  assert.equal(r.code, 1);
+  assert.equal(r.json.ok, false);
+  assert.match(r.json.results[0].error, /啟動後結束/);
+  assert.ok(r.json.results[0].logTail.some((l) => l.includes('boom')));
+  const h = await cli(['start', 'bad', '--worktree', wt.other, '--timeout', '10']);
+  assert.match(h.stderr, /Log 最後/);
+  assert.match(h.stderr, /boom/);
+});
+
+test('--here 的服務必須屬於 cwd 所在 repo；不在任何 worktree 內 exit 1', async () => {
+  const a = await cj(['start', 'other', '--here'], { cwd: wt.main });
+  assert.equal(a.code, 1);
+  assert.match(a.json.error, /屬於 repo repoB/);
+  const b = await cj(['restart', '--here', '--no-claim'], { cwd: os.tmpdir() });
+  assert.equal(b.code, 1);
+  assert.match(b.json.error, /不屬於任何 Orca worktree/);
+});
+
+test('logs：--tail、--since；未知服務 exit 1', async () => {
+  const r = await cj(['logs', 'bad', '--tail', '1']);
+  assert.equal(r.code, 0);
+  assert.equal(r.json.lines.length, 1);
+  assert.ok((await cj(['logs', 'bad', '--tail', '0'])).json.lines.some((l) => l.includes('boom')));
+  assert.deepEqual((await cj(['logs', 'bad', '--since', '2999-01-01T00:00:00Z'])).json.lines, []);
+  assert.equal((await cli(['logs', 'nope'])).code, 1);
+  assert.equal((await cli(['logs', 'bad', '--since', 'garbage'])).code, 1);
+});
+
+test('worktrees／proxy status／service list／stack list', async () => {
+  const w = await cj(['worktrees', '--repo', 'repoA']);
+  assert.deepEqual(w.json.worktrees.repoA.map((x) => x.branch), ['main', 'feat']);
+  assert.equal((await cli(['worktrees', '--repo', 'zzz'])).code, 1);
+  assert.equal((await cj(['proxy', 'status'])).json.proxy.enabled, false);
+  assert.equal((await cli(['proxy', 'renew'])).code, 2); // TLS／憑證操作不開放給 CLI
+  assert.deepEqual((await cj(['service', 'list'])).json.services.map((s) => s.key).sort(), ['api', 'bad', 'other', 'web']);
+  assert.deepEqual((await cj(['stack', 'list'])).json.stacks[0].expanded, ['api', 'web']);
+});
+
+test('service add／update／delete：以 stdin／--file 輸入 JSON，驗證與 API 相同；stack create／update／delete', async () => {
+  const body = { key: 'extra', path: '/extra', port: ports[4], role: '後端', repo: 'repoB', cwd: '.', cmd: 'echo hi', env: { SECRET: 's3cr3t-value' } };
+  const add = await cj(['service', 'add'], { input: JSON.stringify(body) });
+  assert.equal(add.code, 0, add.stdout);
+  const shown = await cj(['service', 'show', 'extra']);
+  assert.equal(shown.json.conf.cmd, 'echo hi');
+  const bad = await cj(['service', 'add'], { input: JSON.stringify({ ...body, key: 'extra2', path: '/extra2', port: ports[4] + 1, cmd: '' }) });
+  assert.equal(bad.code, 1);
+  assert.match(bad.json.error, /cmd 不可空白/);
+  assert.equal((await cj(['service', 'add'], { input: 'not json' })).code, 2);
+  const file = path.join(tmp, 'upd.json');
+  fs.writeFileSync(file, JSON.stringify({ ...body, cmd: 'echo changed' }));
+  assert.equal((await cj(['service', 'update', 'extra', '--file', file])).code, 0);
+  assert.equal((await cj(['service', 'show', 'extra'])).json.conf.cmd, 'echo changed');
+
+  assert.equal((await cj(['stack', 'create'], { input: JSON.stringify({ name: 'T', members: ['extra'] }) })).code, 0);
+  assert.equal((await cj(['stack', 'update', 'T'], { input: JSON.stringify({ members: ['extra', 'other'] }) })).json.members.length, 2);
+  assert.equal((await cj(['service', 'delete', 'extra'])).code, 1); // 被組合引用
+  assert.equal((await cj(['stack', 'delete', 'T'])).code, 0);
+  assert.equal((await cj(['service', 'delete', 'extra'])).code, 0);
+});
+
+
+test('defaultSession／parseTtl', () => {
+  const git = (d) => (d.startsWith('/a') ? '/a' : (() => { throw new Error('not git'); })());
+  assert.equal(defaultSession('agent:x', '/a/sub', git), defaultSession('agent:x', '/a', git));
+  assert.notEqual(defaultSession('agent:x', '/a', git), defaultSession('agent:y', '/a', git));
+  assert.notEqual(defaultSession('agent:x', '/a', git), defaultSession('agent:x', '/zzz', git));
+  assert.equal(parseTtl('90'), 90);
+  assert.equal(parseTtl('30m'), 1800);
+  assert.equal(parseTtl('2h'), 7200);
+  assert.throws(() => parseTtl('abc'), /--ttl/);
+});
+
+const A = { extraEnv: { DEVHUB_SESSION: 'sess-A', DEVHUB_ACTOR: 'alice' } }, B = { extraEnv: { DEVHUB_SESSION: 'sess-B', DEVHUB_ACTOR: 'bob' } };
+
+test('claim：持有者之外的 session 不能停止／重啟／切換 worktree（exit 5），同 worktree 的 start 與持有者本人不受影響', async () => {
+  const c = await cj(['claim', 'api', 'web', '--worktree', wt.feat, '--ttl', '5m'], A);
+  assert.equal(c.code, 0, c.stdout);
+  assert.equal(c.json.claims.length, 2);
+  assert.equal(c.json.session, 'sess-A');
+  const list = await cj(['claims'], B);
+  assert.deepEqual(list.json.claims.map((x) => [x.service, x.actor, x.mine, x.branch]), [['api', 'agent:alice', false, 'feat'], ['web', 'agent:alice', false, 'feat']]);
+  assert.equal((await cj(['claims'], A)).json.claims[0].mine, true);
+
+  const sw = await cj(['start', 'api', '--worktree', wt.main], B);
+  assert.equal(sw.code, 5);
+  assert.equal(sw.json.ok, false);
+  assert.equal(sw.json.claims[0].service, 'api');
+  assert.match(sw.json.error, /agent:alice/);
+  assert.match(sw.json.error, /不要搶/);
+  assert.equal(await listening(ports[0]), false);
+
+  assert.equal((await cj(['start', 'api', '--worktree', wt.feat], B)).code, 0); // 同 worktree 的 start 放行
+  const pid = (await svc('api')).pid;
+  assert.equal((await cj(['restart', 'api'], B)).code, 5);
+  assert.equal((await cj(['stop', 'api'], B)).code, 5);
+  const grp = await cj(['restart', '--here', '--no-claim'], { ...B, cwd: wt.main });
+  assert.equal(grp.code, 5);
+  assert.equal((await cj(['restart', '--here'], { ...B, cwd: wt.feat })).code, 5); // 自動 claim 也被擋，且不會搶走
+  assert.equal((await cj(['claim', 'api', '--worktree', wt.feat], B)).code, 5);
+  assert.equal((await cj(['stack', 'stop', 'S'], B)).code, 5);
+  assert.equal((await svc('api')).pid, pid);
+
+  const own = await cj(['restart', 'api', '--here'], { ...A, cwd: wt.feat });
+  assert.equal(own.code, 0, own.stdout);
+  assert.notEqual((await svc('api')).pid, pid);
+  assert.equal(own.json.claim.services[0], 'api');
+
+  assert.equal((await cj(['release', 'api'], B)).code, 5); // 不能 release 別人的
+  assert.equal((await cj(['claim', 'renew', 'api', '--ttl', '10m'], B)).code, 5);
+  assert.equal((await cj(['claim', 'renew', 'api', '--ttl', '10m'], A)).code, 0);
+  assert.deepEqual((await cj(['release', 'api', 'web'], A)).json.released.sort(), ['api', 'web']);
+  assert.equal((await cj(['stop', 'api'], B)).code, 0); // 已 release → 其他人可操作
+  assert.equal((await cj(['claims'], A)).json.claims.length, 0);
+});
+
+test('claim 到期自動失效；ttl 上限 4 小時', async () => {
+  assert.equal((await cj(['claim', 'api', '--worktree', wt.main, '--ttl', '1s'], A)).code, 0);
+  assert.equal((await cj(['stop', 'api'], B)).code === 5 || (await svc('api')).status === 'stopped', true); // 1 秒內可能已過期，兩種結果都合理，重點是下面
+  await sleep(1300);
+  assert.equal((await cj(['claims'], A)).json.claims.length, 0);
+  assert.equal((await cj(['start', 'api', '--worktree', wt.main], B)).code, 0);
+  assert.equal((await cj(['stop', 'api'], B)).code, 0);
+  assert.equal((await cj(['claim', 'api', '--worktree', wt.main, '--ttl', '5h'], A)).code, 1);
+});
+
+test('人工（介面）操作：被保留時先 409，帶 overrideClaim 才執行，該保留失效並寫稽核；agent 不能用 overrideClaim', async () => {
+  assert.equal((await cj(['claim', 'api', '--worktree', wt.main], A)).code, 0);
+  const blocked = await raw('POST', '/api/services/api/restart', { worktree: wt.main });
+  assert.equal(blocked.claimBlocked, true);
+  assert.equal(blocked.claims[0].actor, 'agent:alice');
+  assert.equal((await svc('api')).status, 'stopped');
+  assert.equal((await svc('api')).claim.actor, 'agent:alice'); // 介面用這個顯示 🔒
+  // agent 帶 overrideClaim 沒用（直接打 API 並標示為 agent）
+  const agentTry = await rawAs('agent:bob', 'sess-B', 'POST', '/api/services/api/restart', { worktree: wt.feat, overrideClaim: true });
+  assert.equal(agentTry.claimBlocked, true);
+  const ok = await raw('POST', '/api/services/api/restart', { worktree: wt.main, overrideClaim: true });
+  assert.equal(ok.ok, true);
+  assert.equal((await svc('api')).claim, null);
+  await raw('POST', '/api/services/api/stop', {});
+  // 人工解除他人的保留
+  assert.equal((await cj(['claim', 'web', '--worktree', wt.main], A)).code, 0);
+  assert.equal((await raw('POST', '/api/claims/web/release', {})).released, true);
+  assert.equal((await cj(['claims'], A)).json.claims.length, 0);
+});
+
+test('restart --here 預設自動 claim（結果附 claim 資訊，操作後仍保留）；--no-claim 不保留；claims.json 為 600', async () => {
+  const r = await cj(['restart', '--here'], { ...A, cwd: wt.main });
+  assert.equal(r.code, 0, r.stdout);
+  assert.deepEqual(r.json.claim.services.sort(), ['api', 'web']);
+  assert.ok(r.json.claim.expiresAt > Date.now() + 25 * 60_000); // 預設 30 分鐘
+  assert.equal((await cj(['claims'], A)).json.claims.length, 2);
+  assert.equal(fs.statSync(path.join(tmp, 'claims.json')).mode & 0o777, 0o600);
+  await cj(['release', '--here'], { ...A, cwd: wt.main });
+  const n = await cj(['restart', '--here', '--no-claim'], { ...B, cwd: wt.main });
+  assert.equal(n.code, 0, n.stdout);
+  assert.equal(n.json.claim, undefined);
+  assert.equal((await cj(['claims'], A)).json.claims.length, 0);
+  await cj(['stop', '--here'], { ...B, cwd: wt.main });
+});
+
+test('稽核：寫入 actor／來源／動作／對象／worktree／結果／耗時；失敗有原因；秘密不入紀錄；可依 actor 與服務篩選', async () => {
+  const all = (await cj(['audit', '--limit', '1000'])).json.entries;
+  const restart = all.find((e) => e.action === 'group.restart' && e.actor === 'agent:tester' && e.worktree === wt.feat);
+  assert.ok(restart);
+  assert.equal(restart.source, 'cli');
+  assert.equal(restart.target, 'repoA');
+  assert.equal(restart.result, 'ok');
+  assert.ok(restart.ms >= 0 && restart.services.includes('api'));
+  assert.equal(restart.worktree, wt.feat);
+  assert.ok(all.some((e) => e.action === 'stop' && e.actor === 'agent:claude' && e.target === 'api'));
+  assert.ok(all.some((e) => e.action === 'stop' && e.actor === 'ui' && e.source === 'ui' && e.target === 'web'));
+  const conflict = all.find((e) => e.action === 'restart' && e.target === 'api' && e.result === 'fail' && /worktree 不同/.test(e.error));
+  assert.ok(conflict, '伺服器端失敗要記錄原因');
+  assert.ok(all.some((e) => e.action === 'claim' && e.actor === 'agent:alice'));
+  assert.ok(all.some((e) => e.action === 'claim.expire' && e.actor === 'system'));
+  const override = all.find((e) => e.action === 'claim.override');
+  assert.equal(override.actor, 'ui');
+  assert.equal(override.params.heldBy, 'agent:alice');
+  assert.ok(all.some((e) => e.action === 'claim.release' && e.actor === 'ui'));
+  // 唯讀與下拉選擇不記
+  assert.ok(!all.some((e) => ['state', 'select', 'logs'].includes(e.action)));
+
+  assert.ok((await cj(['audit', '--actor', 'agent'])).json.entries.every((e) => e.actor.startsWith('agent')));
+  assert.ok((await cj(['audit', '--actor', 'ui'])).json.entries.every((e) => e.actor === 'ui'));
+  assert.ok((await cj(['audit', '--service', 'api', '--limit', '1000'])).json.entries.every((e) => e.target === 'api' || e.services?.includes('api')));
+  assert.equal((await cj(['audit', '--since', '2999-01-01T00:00:00Z'])).json.entries.length, 0);
+  assert.equal((await cj(['audit', '--limit', '2'])).json.entries.length, 2);
+
+  const fileText = fs.readFileSync(path.join(tmp, 'audit.jsonl'), 'utf8');
+  assert.ok(!fileText.includes('s3cr3t-value'));
+  const added = all.find((e) => e.action === 'service.add');
+  assert.deepEqual(added.params.fields, ['cmd', 'cwd', 'env', 'key', 'path', 'port', 'repo', 'role']);
+  assert.equal(fs.statSync(path.join(tmp, 'audit.jsonl')).mode & 0o777, 0o600);
+});
+
+test('/api/audit：沿用 X-Devhub 之外的檢查（Host），參數不合法回 400', async () => {
+  assert.equal((await cli(['audit', '--limit', '0'])).code, 2);
+  const bad = await new Promise((resolve) => { http.get({ hostname: '127.0.0.1', port, path: '/api/audit?limit=abc' }, (res) => { res.resume(); resolve(res.statusCode); }); });
+  assert.equal(bad, 400);
+  const evil = await new Promise((resolve) => { http.get({ hostname: '127.0.0.1', port, path: '/api/audit', headers: { Host: 'evil.example' } }, (res) => { res.resume(); resolve(res.statusCode); }); });
+  assert.equal(evil, 403);
+});
