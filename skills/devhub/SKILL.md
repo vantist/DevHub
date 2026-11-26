@@ -33,7 +33,7 @@ description: 在實作階段需要重啟、啟動、停止本機 dev server 來�
 ## 常用指令
 
 ```sh
-devhub status [服務|組合] --json        # 狀態、port、pid、worktree、uptime、external（外部佔用）
+devhub status [服務|組合] --json        # 狀態、port、pid、worktree、uptime、external（外部佔用）；kind 為 container／compose 的是 Podman 容器（無 pid、worktree，可能有 health 與 members）
 devhub start|stop|restart <服務...> [--here | --worktree <路徑>] [--no-wait] [--timeout 秒] [--rebuild] [--takeover]
 devhub restart --here                   # 目前 repo 的全部服務，依角色順序（後端先）
 devhub logs <服務> [--tail N] [--since <ISO>] [--follow]

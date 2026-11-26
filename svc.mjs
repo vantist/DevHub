@@ -1,4 +1,5 @@
 // 服務設定驗證與 prestart 判斷／執行（純邏輯，檔案系統與外部指令皆可注入以便測試）。
+import { KINDS, validateContainerFields } from './container.mjs';
 
 const KEY_RE = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
 const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -43,23 +44,30 @@ export function validateService(services, input, { isNew, orcaRepos = null }) {
   if (isNew && key in services) throw new Error(`key 重複：${key}`);
   if (!isNew && !(key in services)) throw new Error(`找不到服務：${key}`);
 
+  const kind = input.kind ?? 'process';
+  if (!KINDS.includes(kind)) throw new Error(`kind 只能是 ${KINDS.join('、')}`);
+  const isProc = kind === 'process';
+  // 容器／compose 的代理路由是選填的（例如 postgres 這類 TCP 服務只顯示 port）；程序服務必填
   const path = typeof input.path === 'string' ? input.path.trim() : '';
-  if (!path.startsWith('/') || path.length < 2 || /[\s?#]/.test(path) || path.endsWith('/')) throw new Error('path 必須以 / 開頭、不可含空白或 ?#、不可以 / 結尾');
+  const hasRoute = isProc || path !== '';
+  if (hasRoute && (!path.startsWith('/') || path.length < 2 || /[\s?#]/.test(path) || path.endsWith('/'))) throw new Error('path 必須以 / 開頭、不可含空白或 ?#、不可以 / 結尾');
   if (/^\/devhub(\/|$)/i.test(path)) throw new Error('/devhub 保留給 devhub 管理介面，不能當作服務路徑');
-  const port = Number(input.port);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('port 必須是 1 到 65535 的整數');
+  const hasPort = isProc || (input.port !== undefined && input.port !== null && input.port !== '');
+  const port = hasPort ? Number(input.port) : undefined;
+  if (hasPort && (!Number.isInteger(port) || port < 1 || port > 65535)) throw new Error('port 必須是 1 到 65535 的整數');
+  if (path && !hasPort) throw new Error('設了 path 就必須有 port（代理要轉送到哪個 port）');
   for (const [k, s] of Object.entries(services)) {
     if (k === key) continue;
-    if (s.path && s.path.toLowerCase() === path.toLowerCase()) throw new Error(`path 與服務 ${k} 衝突：${s.path}`);
-    if (s.port === port) throw new Error(`port 與服務 ${k} 衝突：${port}`);
+    if (path && s.path && s.path.toLowerCase() === path.toLowerCase()) throw new Error(`path 與服務 ${k} 衝突：${s.path}`);
+    if (hasPort && s.port === port) throw new Error(`port 與服務 ${k} 衝突：${port}`);
   }
 
   const cmd = typeof input.cmd === 'string' ? input.cmd.trim() : '';
-  if (!cmd) throw new Error('cmd 不可空白');
+  if (isProc && !cmd) throw new Error('cmd 不可空白');
   const repo = (input.repo ?? '').trim();
   if (repo && orcaRepos && !orcaRepos.includes(repo)) throw new Error(`Orca 沒有這個專案：${repo}`);
   const cwd = (input.cwd ?? '').trim();
-  if (!isSafeRelPath(cwd)) throw new Error('cwd 必須是 worktree 內的相對路徑（不可含 ..）');
+  if (isProc && !isSafeRelPath(cwd)) throw new Error('cwd 必須是 worktree 內的相對路徑（不可含 ..）');
 
   const env = {};
   for (const [k, v] of Object.entries(input.env || {})) {
@@ -75,7 +83,7 @@ export function validateService(services, input, { isNew, orcaRepos = null }) {
     }
   } else rewriteHeaders = undefined;
 
-  const out = { path, port, stripPrefix: !!input.stripPrefix };
+  const out = isProc ? { path, port, stripPrefix: !!input.stripPrefix } : { ...validateContainerFields(input, kind, services, key), ...(hasRoute ? { path, stripPrefix: !!input.stripPrefix } : {}), ...(hasPort ? { port } : {}) };
   for (const f of ['label', 'role']) { const v = (input[f] ?? '').trim(); if (v.length > 60) throw new Error(`${f} 過長（上限 60 字）`); if (v) out[f] = v; }
   if (repo) out.repo = repo;
   if (input.stopTimeoutSec !== undefined && input.stopTimeoutSec !== null && input.stopTimeoutSec !== '') {
@@ -84,6 +92,7 @@ export function validateService(services, input, { isNew, orcaRepos = null }) {
     out.stopTimeoutSec = t;
   }
   if (input.remote && String(input.remote).trim()) out.remote = String(input.remote).trim();
+  if (!isProc) { if (rewriteHeaders && hasRoute) out.rewriteHeaders = rewriteHeaders; return out; }
   out.cwd = cwd;
   out.cmd = cmd;
   if (Object.keys(env).length) out.env = env;

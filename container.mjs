@@ -1,0 +1,325 @@
+// 容器服務（Podman／Docker）：全部以 CLI 呼叫，指令一律用參數陣列、不經 shell，零依賴。
+// 純邏輯（驗證、參數組裝、輸出解析、就緒判斷）與可注入 exec 的管理器放在一起，供 devhub.mjs 與測試共用。
+import path from 'node:path';
+import { isSafeRelPath } from './svc.mjs';
+
+/** 容器服務的 worktree 佔位值：容器沒有 worktree，這個固定值讓組合的「同 worktree」判斷永遠成立。 */
+export const CONTAINER_WT = '(container)';
+export const ENGINES = ['podman', 'docker'];
+export const KINDS = ['process', 'container', 'compose'];
+const NAME_RE = /^[A-Za-z0-9_.][A-Za-z0-9_.-]{0,127}$/;
+const SHELL_FREE_IMAGE_RE = /^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,254}$/;
+
+/** 容器名稱與 compose 專案名稱：只允許 [A-Za-z0-9_.-]，且不得以 - 開頭（避免被當成 CLI 選項）。 */
+export const isSafeName = (s) => typeof s === 'string' && NAME_RE.test(s);
+export const isImageRef = (s) => typeof s === 'string' && SHELL_FREE_IMAGE_RE.test(s);
+export const isContainerKind = (svc) => svc?.kind === 'container' || svc?.kind === 'compose';
+
+/** 設定的引擎（containerEngine，預設 podman）；其他值丟錯。 */
+export function resolveEngine(cfg) {
+  const e = cfg?.containerEngine ?? 'podman';
+  if (!ENGINES.includes(e)) throw new Error(`containerEngine 只能是 podman 或 docker：${e}`);
+  return e;
+}
+
+/** readyCmd 以空白切成參數陣列（不經 shell，不支援引號）；空字串回傳 []。 */
+export const splitCommand = (s) => (typeof s === 'string' ? s.trim().split(/\s+/).filter(Boolean) : []);
+
+// ---------- 參數陣列 ----------
+const composeBase = (project, file) => ['compose', '-p', project, ...(file ? ['-f', file] : [])];
+export const A = {
+  ps: () => ['ps', '-a', '--format', 'json'],
+  inspect: (name) => ['inspect', name],
+  start: (name) => ['start', name],
+  stop: (names, t) => ['stop', '-t', String(t), ...names],
+  kill: (names) => ['kill', ...names],
+  run: (name, image, extra = []) => ['run', '-d', '--name', name, ...extra, image],
+  exec: (name, cmd) => ['exec', name, ...cmd],
+  logs: (name, tail) => ['logs', '-f', '--tail', String(tail), name],
+  logsOnce: (name, tail, since) => ['logs', '--tail', String(tail), ...(since ? ['--since', since] : []), name],
+  composeLogsOnce: (project, file, tail, since) => [...composeBase(project, file), 'logs', '--no-color', '--tail', String(tail), ...(since ? ['--since', since] : [])],
+  composeUp: (project, file) => [...composeBase(project, file), 'up', '-d'],
+  composeLogs: (project, file, tail) => [...composeBase(project, file), 'logs', '-f', '--tail', String(tail)],
+  machineList: () => ['machine', 'list', '--format', 'json'],
+  machineStart: (name) => ['machine', 'start', ...(name ? [name] : [])],
+  machineStop: (name) => ['machine', 'stop', ...(name ? [name] : [])],
+  info: () => ['info', '--format', 'json'],
+};
+
+// ---------- 設定驗證（由 svc.validateService 呼叫） ----------
+/** 驗證並標準化容器／compose 專屬欄位；回傳要合併進服務物件的欄位。 */
+export function validateContainerFields(input, kind, services, key) {
+  const out = { kind };
+  const same = (field, v) => { for (const [k, s] of Object.entries(services)) if (k !== key && s[field] === v) throw new Error(`${field === 'container' ? '容器名稱' : 'compose 專案名稱'}與服務 ${k} 重複：${v}`); };
+  if (kind === 'container') {
+    const name = typeof input.container === 'string' ? input.container.trim() : '';
+    if (!isSafeName(name)) throw new Error('容器名稱只能用英數、底線、點、連字號（不可以 - 開頭，最長 128 字）');
+    same('container', name);
+    out.container = name;
+    const image = (input.image ?? '').trim();
+    if (image) { if (!isImageRef(image)) throw new Error('image 格式無效（不可含空白，也不可以 - 開頭）'); out.image = image; }
+    if (input.createArgs !== undefined && input.createArgs !== null) {
+      if (!Array.isArray(input.createArgs) || !input.createArgs.every((a) => typeof a === 'string' && a.trim())) throw new Error('createArgs 必須是文字陣列（每個參數一項，不可空白）');
+      if (input.createArgs.length) out.createArgs = input.createArgs.map((a) => a.trim());
+      if (out.createArgs && !image) throw new Error('設了 createArgs 就要有 image（只在容器不存在時用來建立）');
+    }
+    const readyCmd = (input.readyCmd ?? '').trim();
+    if (readyCmd) out.readyCmd = readyCmd;
+  } else {
+    const project = typeof input.project === 'string' ? input.project.trim() : '';
+    if (!isSafeName(project)) throw new Error('compose 專案名稱只能用英數、底線、點、連字號（不可以 - 開頭，最長 128 字）');
+    same('project', project);
+    out.project = project;
+    const file = (input.composeFile ?? '').trim();
+    const repo = (input.repo ?? '').trim();
+    if (!file) throw new Error('composeFile 不可空白');
+    if (repo ? !isSafeRelPath(file) : !path.isAbsolute(file)) throw new Error(repo ? 'composeFile 必須是 worktree 內的相對路徑（不可含 ..）' : '沒有選專案時，composeFile 必須是絕對路徑');
+    out.composeFile = file;
+  }
+  return out;
+}
+
+// ---------- 輸出解析 ----------
+const lc = (s) => String(s ?? '').toLowerCase();
+
+/** 由 `inspect` 的 JSON 取出狀態（不存在時 exists=false）。 */
+export function parseInspect(text) {
+  let a;
+  try { a = JSON.parse(text); } catch { throw new Error('inspect 輸出不是 JSON'); }
+  const c = Array.isArray(a) ? a[0] : a;
+  if (!c) return { exists: false, state: 'missing', health: null, hasHealthcheck: false, startedAt: null };
+  const st = c.State || {};
+  const state = st.Running ? (st.Paused ? 'paused' : 'running') : 'stopped';
+  const h = lc(st.Health?.Status ?? st.Healthcheck?.Status);
+  const test = c.Config?.Healthcheck?.Test;
+  const hasHealthcheck = !!h || (Array.isArray(test) && test.length > 0 && test[0] !== 'NONE');
+  const t = st.Running && st.StartedAt && !String(st.StartedAt).startsWith('0001') ? Date.parse(st.StartedAt) : NaN;
+  return { exists: true, state, health: ['healthy', 'unhealthy', 'starting'].includes(h) ? h : null, hasHealthcheck, startedAt: Number.isFinite(t) ? t : null };
+}
+
+const parseLabels = (l) => (l && typeof l === 'object' ? l : Object.fromEntries(String(l || '').split(',').filter(Boolean).map((p) => { const i = p.indexOf('='); return [p.slice(0, i), p.slice(i + 1)]; })));
+const hostPorts = (p) => (Array.isArray(p) ? p.map((x) => x.host_port).filter(Number.isInteger) : [...String(p || '').matchAll(/:(\d+)->/g)].map((m) => Number(m[1])));
+
+/** 解析 `ps -a --format json`（podman 為 JSON 陣列、docker 為逐行 JSON）。 */
+export function parsePs(text) {
+  const t = String(text).trim();
+  if (!t) return [];
+  let rows;
+  try { rows = t.startsWith('[') ? JSON.parse(t) : t.split('\n').map((l) => JSON.parse(l)); } catch { throw new Error('ps 輸出不是 JSON'); }
+  return rows.map((r) => {
+    const m = /\((?:health: )?(healthy|unhealthy|starting)\)/.exec(r.Status || '');
+    const state = lc(r.State);
+    return {
+      names: Array.isArray(r.Names) ? r.Names : String(r.Names || '').split(',').filter(Boolean),
+      image: r.Image || '', state, status: r.Status || '', health: m ? m[1] : null,
+      startedAt: state === 'running' && r.StartedAt > 0 ? r.StartedAt * 1000 : null,
+      labels: parseLabels(r.Labels), ports: hostPorts(r.Ports),
+    };
+  });
+}
+
+/** compose 專案的成員（以 compose 標籤比對，podman-compose 與 docker-compose 的標籤都認）。 */
+export const composeMembers = (entries, project) => entries.filter((e) => e.labels['com.docker.compose.project'] === project || e.labels['io.podman.compose.project'] === project);
+
+/**
+ * 單一容器的服務狀態。running＋port 還沒通或健康檢查中 → starting。
+ * @returns {{status:'running'|'starting'|'stopped', health:string|null, startedAt:number|null, exists:boolean}}
+ */
+export function containerStatus(entry, { portUp = true } = {}) {
+  if (!entry) return { status: 'stopped', health: null, startedAt: null, exists: false };
+  const up = entry.state === 'running' || entry.state === 'paused';
+  if (!up) return { status: 'stopped', health: null, startedAt: null, exists: true };
+  return { status: entry.health === 'starting' || !portUp ? 'starting' : 'running', health: entry.health, startedAt: entry.startedAt, exists: true };
+}
+
+/** compose 專案的彙總狀態：全部執行 running、部分 partial（n/m）、無 stopped。 */
+export function composeStatus(members, { portUp = true } = {}) {
+  const up = members.filter((m) => m.state === 'running' || m.state === 'paused');
+  const total = members.length;
+  const starts = up.map((m) => m.startedAt).filter(Boolean);
+  const startedAt = starts.length ? Math.min(...starts) : null;
+  const health = up.some((m) => m.health === 'unhealthy') ? 'unhealthy' : null;
+  if (!up.length) return { status: 'stopped', health: null, startedAt: null, members: { running: 0, total } };
+  if (up.length < total) return { status: 'partial', health, startedAt, members: { running: up.length, total } };
+  return { status: up.some((m) => m.health === 'starting') || !portUp ? 'starting' : 'running', health, startedAt, members: { running: up.length, total } };
+}
+
+/** podman machine list 輸出 → [{name, running, starting}]；解析失敗回傳空陣列（視為沒有 machine 概念）。 */
+export function parseMachines(text) {
+  try { return JSON.parse(text).map((m) => ({ name: String(m.Name).replace(/\*$/, ''), running: !!m.Running, starting: !!m.Starting })); } catch { return []; }
+}
+
+/** 單一容器就緒判斷（依序：存在、執行中、健康檢查、port、readyCmd；readyOk 為惰性函式，最後才執行）。 */
+export async function evaluateReady({ info, port, portUp, readyOk }) {
+  if (!info.exists) return { fatal: '容器不存在' };
+  if (info.state !== 'running') return { fatal: '容器啟動後結束，請看 Log' };
+  if (info.hasHealthcheck && info.health !== 'healthy') return { ok: false, why: `健康檢查 ${info.health || 'starting'}` };
+  if (port && !portUp) return { ok: false, why: `port ${port} 尚未監聽` };
+  if (readyOk && !(await readyOk())) return { ok: false, why: 'readyCmd 尚未通過' };
+  return { ok: true };
+}
+
+/** compose 就緒判斷：成員全部執行、沒有健康檢查進行中或失敗、port（若設定）已監聽。 */
+export function evaluateComposeReady({ members, port, portUp }) {
+  if (!members.length) return { fatal: '找不到 compose 成員容器' };
+  const up = members.filter((m) => m.state === 'running');
+  if (up.length < members.length) return { ok: false, why: `${up.length}/${members.length} 執行中` };
+  const bad = members.find((m) => m.health && m.health !== 'healthy');
+  if (bad) return { ok: false, why: `${bad.names[0]} 健康檢查 ${bad.health}` };
+  if (port && !portUp) return { ok: false, why: `port ${port} 尚未監聽` };
+  return { ok: true };
+}
+
+/** 輪詢 check() 直到就緒；fatal 立即丟錯，逾時丟出最後一次的原因。 */
+export async function waitReady({ check, timeoutSec, label, sleep, now = Date.now, pollMs = 500 }) {
+  const end = now() + timeoutSec * 1000;
+  let why = '';
+  for (;;) {
+    const r = await check();
+    if (r.fatal) throw new Error(`${label}：${r.fatal}`);
+    if (r.ok) return;
+    why = r.why || why;
+    if (now() >= end) break;
+    await sleep(pollMs);
+  }
+  throw new Error(`${label} 在 ${timeoutSec} 秒內未就緒${why ? `（${why}）` : ''}`);
+}
+
+/**
+ * 停止容器：`stop -t N` 單一總期限；ctl.force 被設成 true 時改用 `kill`（stop 隨即返回）。
+ * @param {{exec:Function, names:string[], timeoutSec:number, ctl:{force:boolean}, pollMs?:number}} o
+ */
+export async function stopContainers({ exec, names, timeoutSec, ctl = { force: false }, pollMs = 200 }) {
+  let killed = false;
+  const stopP = exec(A.stop(names, timeoutSec), { timeout: (timeoutSec + 30) * 1000 });
+  const iv = setInterval(() => { if (ctl.force && !killed) { killed = true; exec(A.kill(names), { timeout: 30_000 }).catch(() => {}); } }, pollMs);
+  try { await stopP; } catch (e) { if (!killed) throw e; } finally { clearInterval(iv); }
+  return { forced: killed };
+}
+
+/**
+ * 容器管理器。exec(engine, args, {timeout, cwd}) 回傳 {stdout}，失敗丟含原因的 Error；其餘 I/O 皆可注入，便於 mock 測試。
+ * 快取一份 `ps -a` 快照（預設 2 秒），多個服務、多個分頁輪詢只會呼叫一次引擎。
+ */
+export function createContainerManager({ exec, getConfig, isListening, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, ttlMs = 2000, machineTimeoutMs = 180_000 }) {
+  const engine = () => resolveEngine(getConfig());
+  const x = (args, o) => exec(engine(), args, o);
+  const readyAt = new Map(); // 容器名稱 → readyCmd 已通過的那次啟動時間
+  let snap = null, snapAt = 0, snapP = null, mach = null, machAt = 0, machP = null, busy = null, ensureP = null;
+
+  /** machine 清單（僅 podman；沒有 machine 概念、或 podman 不存在時回傳空陣列）。 */
+  async function machines(force = false) {
+    if (engine() !== 'podman') return [];
+    if (!force && mach && now() - machAt < ttlMs) return mach;
+    machP ??= x(A.machineList(), { timeout: 15_000 }).then((r) => parseMachines(r.stdout), () => []).then((m) => { mach = m; machAt = now(); return m; }).finally(() => { machP = null; });
+    return machP;
+  }
+  /** 目前使用的 machine（預設取第一個）；沒有則 null。 */
+  async function machine(force = false) {
+    const m = (await machines(force))[0];
+    return m ? { ...m, busy } : null;
+  }
+  const invalidate = () => { snap = null; mach = null; };
+
+  /** `ps -a` 快照；machine 沒在執行就不呼叫引擎（會卡住或報連線錯誤）。 */
+  async function snapshot(force = false) {
+    if (!force && snap && now() - snapAt < ttlMs) return snap;
+    snapP ??= (async () => {
+      const m = (await machines(force))[0];
+      if (m && !m.running) return { up: false, entries: [] };
+      try { return { up: true, entries: parsePs((await x(A.ps(), { timeout: 15_000 })).stdout) }; } catch (e) { return { up: false, entries: [], error: e.message }; }
+    })().then((s) => { snap = s; snapAt = now(); return s; }).finally(() => { snapP = null; });
+    return snapP;
+  }
+
+  /** 服務目前狀態（由快照＋port 探測推導）。 */
+  async function statusOf(svc) {
+    const s = await snapshot();
+    const portUp = svc.port ? await isListening(svc.port) : true;
+    if (svc.kind === 'compose') return { ...composeStatus(composeMembers(s.entries, svc.project), { portUp }), engineError: s.error };
+    const cs = containerStatus(s.entries.find((e) => e.names.includes(svc.container)), { portUp });
+    const cmd = splitCommand(svc.readyCmd);
+    if (cs.status === 'running' && cmd.length) { // readyCmd 沒通過前顯示「啟動中」；通過後記住這次啟動，不必每次輪詢都執行
+      if (readyAt.get(svc.container) !== cs.startedAt) {
+        const ok = await x(A.exec(svc.container, cmd), { timeout: 15_000 }).then(() => true, () => false);
+        if (ok) readyAt.set(svc.container, cs.startedAt); else cs.status = 'starting';
+      }
+    }
+    return { ...cs, engineError: s.error };
+  }
+
+  /** 啟動 machine 並等引擎就緒；失敗丟錯（含原因）。 */
+  async function startMachine() {
+    const [m] = await machines(true);
+    if (!m || m.running) return { started: false };
+    busy = 'starting';
+    try {
+      try { await x(A.machineStart(m.name), { timeout: machineTimeoutMs }); } catch (e) { throw new Error(`podman machine 啟動失敗：${e.message}`); }
+      const end = now() + machineTimeoutMs;
+      for (;;) {
+        try { await x(A.info(), { timeout: 15_000 }); break; } catch (e) { if (now() >= end) throw new Error(`podman machine 已啟動，但引擎在 ${machineTimeoutMs / 1000} 秒內未就緒：${e.message}`); await sleep(1000); }
+      }
+      return { started: true };
+    } finally { busy = null; invalidate(); }
+  }
+  /** 啟動容器前呼叫：machine 沒在執行就自動啟動（同時多個呼叫共用同一次啟動）。 */
+  const ensureMachine = () => (ensureP ??= startMachine().finally(() => { ensureP = null; }));
+
+  async function stopMachine() {
+    const [m] = await machines(true);
+    if (!m) throw new Error('沒有 podman machine');
+    if (!m.running) return { stopped: false };
+    busy = 'stopping';
+    try { await x(A.machineStop(m.name), { timeout: machineTimeoutMs }); } finally { busy = null; invalidate(); }
+    return { stopped: true };
+  }
+
+  const inspect = async (name) => {
+    try { return parseInspect((await x(A.inspect(name), { timeout: 15_000 })).stdout); }
+    catch (e) { if (/no such|not found|does not exist/i.test(e.message)) return parseInspect('[]'); throw e; }
+  };
+
+  /** 啟動服務：container 已存在就 start，不存在且有 image 才 run 建立；compose 執行 up -d。 */
+  async function start(svc, { composeFile, cwd } = {}) {
+    await ensureMachine();
+    try {
+      if (svc.kind === 'compose') { await x(A.composeUp(svc.project, composeFile), { cwd, timeout: 15 * 60_000 }); return; }
+      const info = await inspect(svc.container);
+      if (info.state === 'running') return;
+      if (info.exists) await x(A.start(svc.container), { timeout: 60_000 });
+      else if (svc.image) await x(A.run(svc.container, svc.image, svc.createArgs), { timeout: 15 * 60_000 }); // 含拉取映像，給較長時間
+      else throw new Error(`容器 ${svc.container} 不存在，且服務沒有設定 image，無法建立`);
+    } finally { invalidate(); }
+  }
+
+  /** 停止服務（compose 以成員容器名稱停止，不需要 compose 檔）；回傳是否被強制停止。 */
+  async function stop(svc, { timeoutSec, ctl }) {
+    const s = await snapshot(true);
+    const names = svc.kind === 'compose' ? composeMembers(s.entries, svc.project).filter((e) => e.state === 'running').map((e) => e.names[0]) : [svc.container];
+    if (!names.length) return { forced: false };
+    try { return await stopContainers({ exec: (a, o) => x(a, o), names, timeoutSec, ctl }); } finally { invalidate(); }
+  }
+
+  /** 等服務就緒（port／健康檢查／readyCmd，逾時秒數由呼叫端給）。 */
+  function ready(svc, label, timeoutSec) {
+    const check = async () => {
+      const portUp = svc.port ? await isListening(svc.port) : true;
+      if (svc.kind === 'compose') return evaluateComposeReady({ members: composeMembers((await snapshot(true)).entries, svc.project), port: svc.port, portUp });
+      const cmd = splitCommand(svc.readyCmd);
+      return evaluateReady({ info: await inspect(svc.container), port: svc.port, portUp, readyOk: cmd.length ? () => x(A.exec(svc.container, cmd), { timeout: 15_000 }).then(() => true, () => false) : null });
+    };
+    return waitReady({ check, timeoutSec, label, sleep, now });
+  }
+
+  /** Log 串流用的指令（由呼叫端 spawn）。 */
+  const logCommand = (svc, tail, composeFile) => ({ cmd: engine(), args: svc.kind === 'compose' ? A.composeLogs(svc.project, composeFile, tail) : A.logs(svc.container, tail) });
+
+  /** 一次性取得 Log 文字（CLI 用；stdout 與 stderr 合併）。 */
+  async function logsOnce(svc, { tail, since, composeFile, cwd }) {
+    const args = svc.kind === 'compose' ? A.composeLogsOnce(svc.project, composeFile, tail, since) : A.logsOnce(svc.container, tail, since);
+    const r = await x(args, { cwd, timeout: 30_000 });
+    return `${r.stdout || ''}${r.stderr || ''}`;
+  }
+
+  return { engine, logsOnce, machine, snapshot, statusOf, startMachine, ensureMachine, stopMachine, start, stop, ready, logCommand, invalidate, inspect };
+}

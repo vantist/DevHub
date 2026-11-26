@@ -83,8 +83,6 @@ h2 .n{font:600 14px var(--mono);color:var(--accent);display:block;margin-bottom:
 .card .shot{margin-top:auto;box-shadow:none}
 .card .shot img{aspect-ratio:16/9;object-fit:cover;object-position:top}
 .card pre{margin:auto 0 0;font-size:12.5px}
-.soon{font:600 12px var(--mono);color:var(--warn);border:1px dashed var(--warn);border-radius:99px;padding:1px 10px}
-.card.is-soon{border-style:dashed}
 
 /* diagram */
 .diagram{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;overflow-x:auto}
@@ -185,12 +183,11 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
 
 <section id="features" class="wrap" aria-labelledby="h-feat">
   <h2 id="h-feat"><span class="n">02 / 功能</span>devhub 做了什麼</h2>
-  <p class="sub">標示「即將推出」的項目尚未合併進 main。</p>
   <div class="feat">
     <article class="card wide">
       <h3>服務矩陣</h3>
       <p>每個服務一列，看得到狀態、port 與 worktree，可啟動、停止、重啟與看 Log；同專案的服務收在專案列底下。</p>
-      <figure class="shot"><img src="img/screenshot.png" width="977" height="920" loading="lazy" alt="服務矩陣：acme-shop 三個服務全部執行中，billing 一個執行中、一個停止。"></figure>
+      <figure class="shot"><img src="img/screenshot.png" width="977" height="700" loading="lazy" alt="服務矩陣：acme-shop 全部執行中，billing 部分執行；資料庫容器與 compose 專案以 🐳 標示，與程序服務同列。"></figure>
     </article>
     <article class="card wide">
       <h3>組合一鍵啟動與衝突保護</h3>
@@ -229,9 +226,10 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
       <p>agent 在 worktree 目錄執行 <code>devhub restart --here</code> 就能重啟該專案的服務並等到 port 就緒，<code>--json</code> 與明確的 exit code 方便程式判讀。多個 agent 先 claim 再操作，不會互相切走服務；所有操作都記錄 actor 並可在「活動紀錄」查看，服務列顯示保留者與最近的 agent 操作。</p>
       <figure class="shot"><img src="img/audit-panel.png" width="977" height="640" loading="lazy" alt="活動紀錄面板停靠在畫面下方，列出 agent 與介面的操作；失敗的操作標紅並說明原因。"></figure>
     </article>
-    <article class="card is-soon">
-      <h3>Podman 容器 <span class="soon">即將推出</span></h3>
-      <p>把資料庫等容器也納入同一個矩陣與組合，一起啟停。</p>
+    <article class="card wide">
+      <h3>Podman／Docker 容器</h3>
+      <p>既有容器與 compose 專案和程序服務同列，一起放進組合依序啟動（例如資料庫排在 API 前面），可等 port、健康檢查或 <code>readyCmd</code> 就緒。podman machine 沒在執行時會自動啟動；頁首可啟停 machine，停止前會列出受影響的容器。Log、停止期限與強制停止、CLI 與活動紀錄都支援；不會刪除容器或 volume。</p>
+      <figure class="shot"><img src="img/container-editor.png" width="977" height="680" loading="lazy" alt="新增容器服務：填容器名稱、選填 image 與建立參數、就緒指令與 port；也可從現有容器匯入。"></figure>
     </article>
   </div>
 </section>
@@ -242,7 +240,7 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
   <div class="diagram">
     <svg viewBox="0 0 880 400" role="img" aria-labelledby="dg-t dg-d">
       <title id="dg-t">devhub 架構圖</title>
-      <desc id="dg-d">瀏覽器經 HTTPS 進入 devhub 的代理，依路徑前綴轉送到各服務；管理 API 與程序管理員從 Orca 取得 worktree 並啟動各服務；agent 以 CLI 呼叫管理 API；Podman 容器為即將推出。</desc>
+      <desc id="dg-d">瀏覽器經 HTTPS 進入 devhub 的代理，依路徑前綴轉送到各服務；管理 API 與程序管理員從 Orca 取得 worktree 並啟動各服務；agent 以 CLI 呼叫管理 API；Podman 或 Docker 容器與 compose 專案由引擎 CLI 啟停。</desc>
       <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="arrow" d="M0 0L10 5L0 10z"/></marker></defs>
 
       <rect class="box" x="10" y="40" width="150" height="64" rx="10"/>
@@ -267,18 +265,18 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
       <text class="m" x="755" y="146" text-anchor="middle">… 來自所選 worktree</text>
       <rect class="box" x="640" y="200" width="230" height="64" rx="10"/>
       <text class="t" x="755" y="228" text-anchor="middle">Orca</text><text class="m" x="755" y="248" text-anchor="middle">worktree 清單</text>
-      <rect class="box" x="640" y="290" width="230" height="64" rx="10" stroke-dasharray="5 4"/>
-      <text class="t" x="755" y="318" text-anchor="middle">Podman 容器</text><text class="m" x="755" y="338" text-anchor="middle">即將推出</text>
+      <rect class="box" x="640" y="290" width="230" height="64" rx="10"/>
+      <text class="t" x="755" y="318" text-anchor="middle">Podman／Docker 容器</text><text class="m" x="755" y="338" text-anchor="middle">既有容器・compose</text>
 
       <path class="ln flow" d="M160 72H250" marker-end="url(#ah)"/>
       <path class="ln" d="M160 282H230V182H250" marker-end="url(#ah)"/>
       <path class="ln flow" d="M520 96H600V80H640" marker-end="url(#ah)"/>
       <path class="ln" d="M520 268H570V122H640" marker-end="url(#ah)"/>
       <path class="ln" d="M640 232H580V182H520" marker-end="url(#ah)"/>
-      <path class="ln" d="M520 290H600V322H640" marker-end="url(#ah)" stroke-dasharray="5 4"/>
+      <path class="ln" d="M520 290H600V322H640" marker-end="url(#ah)"/>
     </svg>
   </div>
-  <p class="legend">藍色流動線是請求路徑；虛線是尚未合併進 main 的部分（Podman 容器）。</p>
+  <p class="legend">藍色流動線是請求路徑。</p>
 </section>
 
 <section id="start" class="wrap" aria-labelledby="h-start">
@@ -317,7 +315,7 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
       <tr><th scope="row">網頁 UI</th><td class="me">有</td><td>有</td><td>有</td><td>終端機 UI（TUI）</td><td>有（Tilt UI）</td><td>內建沒有，有第三方儀表板</td></tr>
       <tr><th scope="row">agent 介面（MCP／CLI）</th><td class="me">CLI（<code>devhub</code>）加 skill；不做 MCP</td><td>MCP</td><td>MCP、CLI</td><td>MCP</td><td>CLI（<code>tilt</code>）</td><td>MCP（不負責啟動服務）、CLI</td></tr>
       <tr><th scope="row">HTTPS 加路徑前綴</th><td class="me">有，Let's Encrypt，依路徑前綴轉送</td><td>—</td><td>文件有 Caddy 搭配 HTTPS 的做法</td><td>—</td><td>—</td><td>HTTPS 有；以 <code>.localhost</code> 子網域區分，未描述路徑前綴</td></tr>
-      <tr><th scope="row">容器</th><td class="me">Podman 即將推出</td><td>—</td><td>—</td><td>定位為非容器應用</td><td>有（容器與 Kubernetes）</td><td>可為 Docker Compose 建立路由</td></tr>
+      <tr><th scope="row">容器</th><td class="me">有，Podman／Docker：既有容器與 compose 專案，可放進組合</td><td>—</td><td>—</td><td>定位為非容器應用</td><td>有（容器與 Kubernetes）</td><td>可為 Docker Compose 建立路由</td></tr>
       <tr><th scope="row">組合／依賴</th><td class="me">組合依序啟動，可巢狀</td><td>—</td><td>—</td><td>有，程序依賴與啟動順序</td><td>—</td><td>—</td></tr>
     </tbody>
   </table>

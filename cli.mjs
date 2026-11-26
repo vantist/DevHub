@@ -279,7 +279,7 @@ async function serviceOps(ctx, op, names, st, tgt) {
     if (s.status === 'occupied' && !o.takeover) { fail(`port ${s.port} 被 devhub 以外的程序占用；確定要${op === 'stop' ? '停止' : '接管'}請加 --takeover`); break; }
     const up = s.status === 'running' || s.status === 'starting';
     if (op === 'start' && up) {
-      if (!tgt || s.runningWorktree === tgt.path) { Object.assign(res, { ok: true, action: 'skipped', reason: '已在執行', status: s.status, port: s.port, worktree: s.runningWorktree }); continue; }
+      if (!tgt || isCtr(s) || s.runningWorktree === tgt.path) { Object.assign(res, { ok: true, action: 'skipped', reason: '已在執行', status: s.status, port: s.port, worktree: s.runningWorktree }); continue; }
       fail(`已在 ${branchOf(st, s.runningWorktree)} 執行；要切換 worktree 請用 restart`); break;
     }
     try {
@@ -379,14 +379,16 @@ function withClaim(r, claimed) {
 }
 
 // ----- 唯讀 -----
+const isCtr = (s) => s.kind === 'container' || s.kind === 'compose'; // 容器服務沒有 worktree／pid
 const lastOpText = (l) => (l ? `${l.actor.replace(':', '：')} ${l.op} · ${formatElapsed(Date.now() - l.at)} 前` : '');
 
 function statusRow(st, s) {
   return {
-    key: s.key, label: s.label, project: s.project, repo: s.repo, path: s.path, port: s.port, status: s.status,
+    key: s.key, kind: s.kind || 'process', label: s.label, project: s.project, repo: s.repo, path: s.path ?? null, port: s.port ?? null, status: s.status,
+    ...(s.kind && s.kind !== 'process' ? { health: s.health ?? null, members: s.members ?? null } : {}), // 容器／compose：健康檢查與成員數
     external: s.status === 'occupied', protectedBy: s.protectedBy || null, pid: s.pid ?? null,
     startedAt: s.startedAt ?? null, uptimeSec: s.startedAt ? Math.floor((Date.now() - s.startedAt) / 1000) : null,
-    worktree: s.runningWorktree || null, worktreeBranch: branchOf(st, s.runningWorktree) || null, selectedWorktree: s.selected || null,
+    worktree: isCtr(s) ? null : s.runningWorktree || null, worktreeBranch: isCtr(s) ? null : branchOf(st, s.runningWorktree) || null, selectedWorktree: s.selected || null,
     busy: s.busy, lastOp: s.lastOp,
   };
 }
@@ -406,7 +408,7 @@ async function cmdStatus(ctx, [name]) {
     else if (stk) { stack = { name, members: stk.members, active: stk.active, ...(stk.error ? { error: stk.error } : {}) }; rows = rows.filter((r) => stk.members.includes(r.key)); }
     else throw new CliError(`找不到服務或組合：${name}`);
   }
-  const text = table(rows, [['服務', (r) => r.key], ['狀態', (r) => (r.external ? 'occupied（外部）' : r.status)], ['port', (r) => r.port], ['worktree', (r) => r.worktreeBranch || '-'], ['pid', (r) => r.pid ?? '-'], ['執行時間', (r) => (r.uptimeSec == null ? '-' : formatElapsed(r.uptimeSec * 1000))], ['最近操作', (r) => lastOpText(r.lastOp)]]);
+  const text = table(rows, [['服務', (r) => r.key], ['類型', (r) => r.kind], ['狀態', (r) => (r.external ? 'occupied（外部）' : r.members ? `${r.status} ${r.members.running}/${r.members.total}` : r.status)], ['port', (r) => r.port ?? '-'], ['worktree', (r) => r.worktreeBranch || '-'], ['pid', (r) => r.pid ?? '-'], ['執行時間', (r) => (r.uptimeSec == null ? '-' : formatElapsed(r.uptimeSec * 1000))], ['最近操作', (r) => lastOpText(r.lastOp)]]);
   return { ok: true, json: { ok: true, services: rows, ...(stack ? { stack } : {}), orcaError: st.orcaError }, text: (stack ? `組合 ${name}（${stack.active ? '執行中' : '未啟動'}）\n` : '') + text };
 }
 
@@ -468,8 +470,8 @@ async function cmdStack(ctx, [sub, name]) {
 async function cmdService(ctx, [sub, key]) {
   const st = await getState(ctx);
   const need = () => { if (!key) throw usage(`用法：devhub service ${sub} <key>`); };
-  const row = (s) => ({ key: s.key, label: s.label, project: s.project, repo: s.repo, role: s.role, path: s.path, port: s.port, configured: s.configured, status: s.status });
-  if (sub === 'list') { const rows = st.services.map(row); return { ok: true, json: { ok: true, services: rows }, text: table(rows, [['key', (r) => r.key], ['專案', (r) => r.project], ['角色', (r) => r.role || '-'], ['path', (r) => r.path], ['port', (r) => r.port], ['狀態', (r) => r.status]]) }; }
+  const row = (s) => ({ key: s.key, kind: s.kind || 'process', label: s.label, project: s.project, repo: s.repo, role: s.role, path: s.path, port: s.port, configured: s.configured, status: s.status });
+  if (sub === 'list') { const rows = st.services.map(row); return { ok: true, json: { ok: true, services: rows }, text: table(rows, [['key', (r) => r.key], ['專案', (r) => r.project], ['角色', (r) => r.role || '-'], ['path', (r) => r.path ?? '-'], ['port', (r) => r.port ?? '-'], ['狀態', (r) => r.status]]) }; }
   if (sub === 'show') { need(); const s = svcOf(st, key); if (!s) throw new CliError(`找不到服務：${key}`); return { ok: true, json: { ok: true, ...row(s), conf: s.conf }, text: JSON.stringify(s.conf, null, 2) }; }
   if (sub === 'add') { const r = await ctx.client.request('POST', '/api/services', await readInput(ctx)); return { ok: true, json: { ok: true, ...r }, text: `✔ 已新增服務 ${r.key}` }; }
   if (sub === 'update') { need(); const r = await ctx.client.request('PUT', `/api/services/${enc(key)}`, await readInput(ctx)); return { ok: true, json: { ok: true, ...r }, text: `✔ 已更新服務 ${r.key}（下次啟動生效）` }; }

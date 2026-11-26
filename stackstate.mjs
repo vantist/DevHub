@@ -3,7 +3,7 @@
 /**
  * 依成員的實際狀態推導組合狀態，不看「是不是由組合啟動」。
  * - 全部成員執行中（含被外部程序占用）→ 'all'；部分 → 'partial'；沒有 → 'none'
- * - 成員執行中但 worktree 與卡片選擇不同 → 列入 mismatched（燈仍算執行中）
+ * - 成員執行中但 worktree 與卡片選擇不同 → 列入 mismatched（燈仍算執行中）；容器／compose 沒有 worktree 之分，不比較
  * - canStop：只要有成員由本工具啟動（有 runningWorktree）即可停止
  * @param {{key:string, status:string, runningWorktree?:string}[]} members 依組合順序的成員狀態
  * @param {Record<string,string>} want 卡片上各成員選定的 worktree（key → path）
@@ -13,7 +13,7 @@ export function stackStatus(members, want = {}) {
   const up = members.filter((m) => m.status === 'running' || m.status === 'occupied');
   const state = members.length && up.length === members.length ? 'all' : up.length ? 'partial' : 'none';
   const mismatched = up
-    .filter((m) => m.runningWorktree && want[m.key] && m.runningWorktree !== want[m.key])
+    .filter((m) => (m.kind ?? 'process') === 'process' && m.runningWorktree && want[m.key] && m.runningWorktree !== want[m.key])
     .map((m) => ({ key: m.key, current: m.runningWorktree }));
   const missing = members.filter((m) => !up.includes(m) && m.configured !== false).length;
   return { state, running: up.length, total: members.length, missing, canStop: members.some((m) => m.runningWorktree), mismatched };

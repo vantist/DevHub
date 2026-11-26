@@ -18,7 +18,7 @@ button{cursor:pointer}button:hover:not(:disabled){border-color:var(--acc)}button
 button.p{background:var(--acc);border-color:var(--acc);color:#fff}button.d:hover:not(:disabled){border-color:var(--bad);color:var(--bad)}
 select{max-width:280px;text-overflow:ellipsis}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:baseline;background:var(--mut)}
-.dot.running{background:var(--ok)}.dot.starting{background:var(--warn)}.dot.occupied{background:var(--warn);outline:2px solid color-mix(in srgb,var(--warn) 35%,transparent)}.dot.half{background:var(--warn)}.dot.building{background:var(--acc);animation:pulse 1s infinite alternate}@keyframes pulse{to{opacity:.3}}.dot.stopped{background:transparent;border:1.5px solid var(--mut)}
+.dot.running{background:var(--ok)}.dot.starting{background:var(--warn)}.dot.occupied{background:var(--warn);outline:2px solid color-mix(in srgb,var(--warn) 35%,transparent)}.dot.half,.dot.partial{background:var(--warn)}.ctr{margin-right:4px}#machine{display:inline-flex;gap:6px;align-items:center}.dot.building{background:var(--acc);animation:pulse 1s infinite alternate}@keyframes pulse{to{opacity:.3}}.dot.stopped{background:transparent;border:1.5px solid var(--mut)}
 .spacer{flex:1}
 
 .wrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
@@ -53,7 +53,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--acc)}header.logging{box-s
 <body>
 <header>
   <h1><img src="favicon.svg" width="22" height="22" alt="" style="vertical-align:-4px;margin-right:6px">devhub</h1>
-  <span id="proxy"></span>
+  <span id="proxy"></span><span id="machine" hidden></span>
   <button data-px="renew" id="pxRenew">續期</button><button data-px="rebind" id="pxRebind" hidden>重新綁定</button><button data-pxlog>Log</button><button data-audit>活動紀錄</button><button data-px="settings" id="pxSettings">設定</button>
   <span class="spacer"></span>
   <button id="refresh">重新整理 worktree</button>
@@ -74,6 +74,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--acc)}header.logging{box-s
 <div class="modal" id="sedit"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="seTitle"><h3 id="seTitle"></h3><div id="seBody"></div></div></div>
 <div class="modal" id="claimDlg"><div class="dlg" role="alertdialog" aria-modal="true"><div id="cdMsg"></div><div class="foot"><button id="cdNo">取消</button><button class="p d" id="cdYes">仍要操作</button></div></div></div>
 <div class="toast" id="toast"><button class="x" onclick="this.parentNode.style.display='none'">✕</button><span id="toastMsg"></span><details id="toastDetail" hidden><summary>明細</summary><div id="toastLines"></div></details></div>
+<div class="modal" id="mconfirm"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="mcTitle"><h3 id="mcTitle">停止 podman machine</h3><div id="mcBody"></div></div></div>
 <div class="modal" id="tls"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="tlTitle"><h3 id="tlTitle">代理與憑證設定</h3><div id="tlBody"></div></div></div>
 
 <script type="module">
@@ -140,7 +141,7 @@ function announceOps() {
 }
 const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { if (e.cancelled) return; toast(e.message); if (e.data?.prestartFailed) openLog(`/api/logs/${encodeURIComponent(e.data.key)}`, e.data.key, e.data.key); } finally { load(); } };
 
-function wtLabel(repo, p) { const w = S.worktrees[repo]?.find((x) => x.path === p); return w ? w.branch : p ? p.split('/').pop() : ''; }
+function wtLabel(repo, p) { if (p === '(container)') return '容器'; const w = S.worktrees[repo]?.find((x) => x.path === p); return w ? w.branch : p ? p.split('/').pop() : ''; }
 function wtOptions(repo, cur, extra = '') {
   const opts = S.orcaError ? (S.worktrees[repo] || []).map((w) => ({ path: w.path, label: w.branch + (w.isMain ? '（主）' : '') })) : wtOptionList(S.worktrees[repo] || [], cur);
   return extra + opts.map((o) => `<option value="${esc(o.path)}" ${o.path === cur ? 'selected' : ''}>${esc(o.label)}</option>`).join('');
@@ -167,7 +168,31 @@ function renderProxy() {
   $('#pxRebind').hidden = p.phase !== 'error';
 }
 
-const STATUS_TEXT = { running: '執行中', starting: '啟動中', building: '建置中', occupied: '佔用', stopping: '停止中', stopped: '停止' };
+/** 頁首 podman machine：狀態與啟停；停止前在頁面內確認並列出會受影響的容器。沒有容器服務時整塊隱藏。 */
+function renderMachine() {
+  const m = S.machine, el = $('#machine');
+  el.hidden = !m;
+  if (!m) return;
+  const dot = m.busy ? 'building' : m.running ? 'running' : 'stopped';
+  const state = m.busy === 'starting' ? '啟動中…' : m.busy === 'stopping' ? '停止中…' : m.running ? '執行中' : '未執行';
+  const btn = !m.managed ? '' : m.running ? `<button class="d" data-mc="stop" ${m.busy ? 'disabled' : ''}>停止</button>` : `<button data-mc="start" ${m.busy ? 'disabled' : ''}>啟動</button>`;
+  el.innerHTML = `🐳 ${esc(m.managed ? `${m.engine} machine` : m.engine || '容器引擎')} <span class="dot ${dot}" style="margin:0"></span>${state}${m.error && !m.busy ? ` <span class="stale">${esc(m.error)}</span>` : ''}${btn}`;
+  if ($('#mconfirm').classList.contains('open')) renderMachineConfirm();
+}
+function renderMachineConfirm() {
+  const names = S.machine?.containers || [];
+  $('#mcBody').innerHTML = `<div class="note">停止 machine 會一併停止裡面所有執行中的容器${names.length ? `（${names.length} 個）` : ''}，其中的資料庫等服務會中斷連線。</div>
+    ${names.length ? `<div class="chips">${names.map((n) => `<span class="chip">${esc(n)}</span>`).join('')}</div>` : '<div class="na">目前沒有執行中的容器。</div>'}
+    <div class="foot"><button data-mcc="cancel">取消</button><button class="d" data-mcc="ok" ${S.machine?.busy ? 'disabled' : ''}>確定停止 machine</button></div>`;
+}
+$('#mconfirm').addEventListener('click', (e) => {
+  if (e.target.id === 'mconfirm') return $('#mconfirm').classList.remove('open');
+  const b = e.target.closest('button[data-mcc]'); if (!b) return;
+  $('#mconfirm').classList.remove('open');
+  if (b.dataset.mcc === 'ok') guard(async () => { toast('正在停止 podman machine…', true); await call('POST', '/api/machine/stop', { confirm: true }); toast('podman machine 已停止', true); })();
+});
+const STATUS_TEXT = { running: '執行中', starting: '啟動中', building: '建置中', occupied: '佔用', stopping: '停止中', stopped: '停止', partial: '部分執行' };
+const isCtr = (s) => s.kind === 'container' || s.kind === 'compose';
 let collapsed = new Set();
 try { collapsed = new Set(JSON.parse(localStorage.getItem('devhub.collapsed') || '[]')); } catch { /* 無法讀取就全部展開 */ }
 function saveCollapsed() { try { localStorage.setItem('devhub.collapsed', JSON.stringify([...collapsed])); } catch { /* 不影響功能 */ } }
@@ -181,28 +206,31 @@ function opLines(s) {
   return (lock ? `<div class="op">${lock}</div>` : '') + (o ? `<div class="op"><button data-a="auditsvc" title="看這個服務的活動紀錄">${esc(actorLabel(o.actor))} · <span data-since="${o.at}">${formatElapsed(Date.now() - o.at)}</span> 前</button></div>` : '');
 }
 function svcRow(s, child) {
-  const st = s.status === 'stopping' ? `<span data-since="${s.stoppingSince}" data-fmt="s" data-pre="停止中 ">停止中 ${formatSeconds(Date.now() - s.stoppingSince)}</span>` : s.protectedBy ? `被系統程序占用（${esc(s.protectedBy)}）` : s.status === 'building' && s.building ? `建置中（${s.building.i + 1}/${s.building.n}）` : STATUS_TEXT[s.status];
+  const ct = isCtr(s);
+  const st = s.status === 'stopping' ? `<span data-since="${s.stoppingSince}" data-fmt="s" data-pre="停止中 ">停止中 ${formatSeconds(Date.now() - s.stoppingSince)}</span>` : s.protectedBy ? `被系統程序占用（${esc(s.protectedBy)}）` : s.status === 'building' && s.building ? `建置中（${s.building.i + 1}/${s.building.n}）` : s.status === 'partial' && s.members ? `${s.members.running}/${s.members.total} 執行中` : STATUS_TEXT[s.status];
+  const kindMark = ct ? `<span class="ctr" title="${s.kind === 'compose' ? 'compose 專案' : '容器'}（${esc(S.machine?.engine || 'podman')}）">🐳</span>` : '';
+  const health = ct && s.health === 'unhealthy' ? ' <span class="stale">unhealthy</span>' : '';
   const wt = selectedWt(s);
-  const stale = s.status === 'running' && s.runningWorktree && wt && s.runningWorktree !== wt ? '<span class="stale">需重啟</span>' : '';
+  const stale = !ct && s.status === 'running' && s.runningWorktree && wt && s.runningWorktree !== wt ? '<span class="stale">需重啟</span>' : '';
   const off = !s.configured;
   const dis = s.busy || off ? 'disabled' : '';
   const lock = s.protectedBy ? 'disabled title="系統程序占用，不可接管"' : '';
   const acts = off ? '<span class="na">未設定</span>' : [
-    s.status === 'stopped' ? `<button class="p" data-a="start" ${dis}>啟動</button>` : '',
+    s.status === 'stopped' || s.status === 'partial' ? `<button class="p" data-a="start" ${dis}>${s.status === 'partial' ? '啟動其餘' : '啟動'}</button>` : '',
     s.status === 'occupied' ? `<button class="p" data-a="takeover" ${dis || lock}>接管</button>` : '',
-    s.status === 'running' || s.status === 'starting' ? `<button data-a="restart" ${dis}>重啟</button>` : '',
+    s.status === 'running' || s.status === 'starting' || s.status === 'partial' ? `<button data-a="restart" ${dis}>重啟</button>` : '',
     s.status === 'stopping' ? `<button class="d" data-a="forcestop">強制停止</button>` : '',
     s.status !== 'stopped' && s.status !== 'stopping' ? `<button class="d" data-a="stop" ${s.busy || s.protectedBy ? 'disabled' : ''} ${lock ? 'title="系統程序占用，不可停止"' : ''}>停止</button>` : '',
   ].join('');
   const bdis = s.busy || s.status === 'building' ? 'disabled' : '';
   const extra = [s.prestart && !off ? `<button data-a="rebuild" ${bdis}>重新建置</button>` : '', `<button data-sv="edit">編輯</button>`, `<button class="d" data-sv="del" ${bdis}>刪除</button>`].join('');
   const sd = ui.sdel[s.key], rb = ui.rb[s.key];
-  const panel = sd ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf">${sd.referrers ? `<b>無法刪除：被組合引用</b> ${sd.referrers.map(esc).join('、')} <button data-sv="delcancel">關閉</button>` : `<b>確定刪除服務「${esc(s.label)}」？</b> 只會移除設定，不會動程式碼。 <button class="d" data-sv="delok">確定刪除</button> <button data-sv="delcancel">取消</button>`}</div></td></tr>`
+  const panel = sd ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf">${sd.referrers ? `<b>無法刪除：被組合引用</b> ${sd.referrers.map(esc).join('、')} <button data-sv="delcancel">關閉</button>` : `<b>確定刪除服務「${esc(s.label)}」？</b> ${ct ? '只會移除設定，不會停止或刪除容器與 volume。' : '只會移除設定，不會動程式碼。'} <button class="d" data-sv="delok">確定刪除</button> <button data-sv="delcancel">取消</button>`}</div></td></tr>`
     : rb ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf"><b>${s.status === 'occupied' ? '服務由 devhub 以外啟動。' : '服務執行中。'}</b>建置完成後要${s.status === 'occupied' ? '接管並' : ''}重啟嗎？ <button class="p" data-a="rebuild-restart">${s.status === 'occupied' ? '建置並接管重啟' : '建置並重啟'}</button> <button data-a="rebuild-only">${s.status === 'occupied' ? '只建置' : '只建置不重啟'}</button> <button data-a="rebuild-cancel">取消</button></div></td></tr>` : '';
   return `<tr data-k="${esc(s.key)}" class="${child ? 'child' : ''}">
-    <td class="n ${child ? 'ch' : ''}">${esc(child ? (s.role || s.label) : s.label)}</td><td class="m">${esc(s.path)}</td><td class="m">${s.port}</td>
-    <td>${off ? '<span class="na">—</span>' : `<select data-sel>${wtOptions(s.repo, wt)}</select>${stale}`}</td>
-    <td><span class="dot ${s.status}"></span>${st}${s.status === 'running' && s.startedAt ? ` · <span data-since="${s.startedAt}">${formatElapsed(Date.now() - s.startedAt)}</span>` : ''}${opLines(s)}</td>
+    <td class="n ${child ? 'ch' : ''}">${esc(child ? (s.role || s.label) : s.label)}</td><td class="m">${esc(s.path || '—')}</td><td class="m">${s.port ?? '—'}</td>
+    <td>${off || (ct && !s.repo) ? '<span class="na">—</span>' : `<select data-sel>${wtOptions(s.repo, wt)}</select>${stale}`}</td>
+    <td>${kindMark}<span class="dot ${s.status}"></span>${st}${health}${(s.status === 'running' || s.status === 'partial') && s.startedAt ? ` · <span data-since="${s.startedAt}">${formatElapsed(Date.now() - s.startedAt)}</span>` : ''}${opLines(s)}</td>
     <td class="act">${acts}<button data-a="log">Log</button>${extra}</td></tr>${panel}`;
 }
 
@@ -249,7 +277,7 @@ function renderStacks() {
   const by = Object.fromEntries(S.services.map((s) => [s.key, s]));
   $('#stacks').innerHTML = Object.entries(S.stacks).map(([name, st]) => {
     const members = st.members.map((k) => by[k]).filter(Boolean);
-    const repos = [...new Set(members.filter((m) => m.configured).map((m) => m.repo))];
+    const repos = [...new Set(members.filter((m) => m.configured && m.repo).map((m) => m.repo))];
     const job = S.jobs[name];
     const conf = ui.conflicts[name];
     const wantOf = (m) => ui.overrides[m.key] || ui.repoWt[m.repo] || members.find((x) => x.repo === m.repo && x.selected)?.selected || S.worktrees[m.repo]?.find((w) => w.isMain)?.path;
@@ -263,7 +291,7 @@ function renderStacks() {
       const cur = ui.repoWt[r] ?? members.find((m) => m.repo === r && selectedWt(m))?.selected ?? S.worktrees[r]?.find((w) => w.isMain)?.path;
       return `<div class="row"><label title="${esc(S.projects[r] || r)}">${esc(S.projects[r] || r)}</label><select data-repo="${esc(r)}">${wtOptions(r, cur)}</select></div>`;
     }).join('');
-    const ov = members.filter((m) => m.configured).map((m) =>
+    const ov = members.filter((m) => m.configured && m.repo).map((m) =>
       `<div class="row"><label title="${esc(m.label)}">${esc(m.label)}</label><select data-ov="${esc(m.key)}">${wtOptions(m.repo, ui.overrides[m.key] ?? '', '<option value="">跟隨</option>')}</select></div>`).join('');
     return `<div class="stack" data-s="${esc(name)}">
       <div class="hd"><span class="dot ${{ all: 'running', partial: 'half', none: 'stopped' }[ss.state]}"></span><b title="${esc(name)}">${esc(name)}</b>${ss.state === 'partial' ? `<span class="frac">${ss.running}/${ss.total}</span>` : ''}
@@ -285,7 +313,7 @@ function render() {
   const ae = document.activeElement;
   if (!render.force && ae && (ae.tagName === 'SELECT' || ae.tagName === 'INPUT')) return;
   last = sig; render.force = false;
-  renderConfigNote(); renderProxy(); renderRows(); renderStacks(); markLogRow();
+  renderConfigNote(); renderProxy(); renderMachine(); renderRows(); renderStacks(); markLogRow();
 }
 
 async function load(refresh) { try { S = await call('GET', '/api/state' + (refresh ? '?refresh=1' : '')); announceJobs(); announceOps(); render(); } catch (e) { toast(e.message); } }
@@ -323,6 +351,8 @@ $('#rows').addEventListener('click', (e) => {
     delete ui.unclaim[key];
     return guard(async () => { await call('POST', `/api/claims/${encodeURIComponent(key)}/release`, {}); toast('已解除保留', true); render.force = true; })();
   }
+  const sv0 = S.services.find((x) => x.key === key);
+  if (S.machine && !S.machine.running && S.machine.managed && sv0 && isCtr(sv0) && ['start', 'restart'].includes(a)) toast('podman machine 未執行，正在啟動，完成後才會啟動容器…', true);
   guard(() => call('POST', `/api/services/${encodeURIComponent(key)}/${a}`, { worktree: tr.querySelector('[data-sel]')?.value }))();
 });
 $('#rows').addEventListener('change', (e) => {
@@ -374,6 +404,8 @@ document.querySelector('header').addEventListener('click', (e) => {
   }
   if (b.dataset.px === 'rebind') guard(async () => { await call('POST', '/api/proxy/rebind'); toast('已重新綁定', true); })();
   if (b.dataset.px === 'settings') openTls();
+  if (b.dataset.mc === 'start') guard(async () => { toast('正在啟動 podman machine…', true); await call('POST', '/api/machine/start'); toast('podman machine 已啟動', true); })();
+  if (b.dataset.mc === 'stop') { renderMachineConfirm(); $('#mconfirm').classList.add('open'); }
   if ('pxlog' in b.dataset) openLog('/api/proxy/logs', 'Proxy', null);
   if ('audit' in b.dataset) openAudit();
   if (b.id === 'refresh') load(true);
@@ -434,6 +466,7 @@ $('#editor').addEventListener('dragover', (e) => { const m = e.target.closest('.
 $('#editor').addEventListener('drop', (e) => { const m = e.target.closest('.mem'); if (!m || !ed || ed.dragFrom === null) return; e.preventDefault(); edMove(ed.dragFrom, Number(m.dataset.i)); ed.dragFrom = null; renderEditor(); });
 $('#editor').addEventListener('dragend', () => { if (ed) { ed.dragFrom = null; $('#edList')?.querySelectorAll('.over').forEach((x) => x.classList.remove('over')); } });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && ed) closeEditor(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#mconfirm').classList.remove('open'); });
 
 // ---------- 服務編輯器與 prestart ----------
 let sv = null; // { isNew, key, f:{...}, env:[[k,v]], steps:[...], error }
@@ -462,56 +495,71 @@ function doRebuild(key, restart) {
 document.addEventListener('click', (e) => { const b = e.target.closest('button[data-sv="new"]'); if (b && b.closest('h2')) serviceAction('new'); });
 
 function openServiceEditor(key) {
-  const c = key ? S.services.find((x) => x.key === key).conf : {};
+  const cur = key ? S.services.find((x) => x.key === key) : null, c = cur?.conf || {};
   sv = {
-    isNew: !key, key: key || '', remote: c.remote, status: key ? S.services.find((x) => x.key === key).status : 'stopped', error: '',
-    f: { repo: c.repo || '', role: c.role || '', label: c.label || '', cwd: c.cwd ?? '', cmd: c.cmd || '', path: c.path || '/', port: c.port ?? '', stripPrefix: !!c.stripPrefix, stopTimeoutSec: c.stopTimeoutSec ?? '',
-      rewrite: c.rewriteHeaders ? JSON.stringify(c.rewriteHeaders, null, 2) : '' },
+    isNew: !key, key: key || '', remote: c.remote, status: cur?.status || 'stopped', error: '', imp: null,
+    f: { kind: c.kind || 'process', repo: c.repo || '', role: c.role || '', label: c.label || '', cwd: c.cwd ?? '', cmd: c.cmd || '', path: c.path || (c.kind && c.kind !== 'process' ? '' : '/'), port: c.port ?? '', stripPrefix: !!c.stripPrefix, stopTimeoutSec: c.stopTimeoutSec ?? '',
+      rewrite: c.rewriteHeaders ? JSON.stringify(c.rewriteHeaders, null, 2) : '',
+      container: c.container || '', image: c.image || '', createArgs: (c.createArgs || []).join('\n'), readyCmd: c.readyCmd || '', project: c.project || '', composeFile: c.composeFile || '' },
     env: Object.entries(c.env || {}),
     steps: (c.prestart || []).map((p) => ({ cmd: p.cmd, cwd: p.cwd || '', when: p.when, watch: (p.watch || []).join('\n') })),
   };
-  $('#seTitle').textContent = key ? `編輯服務：${S.services.find((x) => x.key === key).label}` : '新增服務';
+  $('#seTitle').textContent = key ? `編輯服務：${cur.label}` : '新增服務';
   $('#sedit').classList.add('open'); renderServiceEditor();
 }
 function closeServiceEditor() { sv = null; $('#sedit').classList.remove('open'); }
 
 function renderServiceEditor() {
-  const f = sv.f, inp = (id, v, ph = '', extra = '') => `<input type="text" id="${id}" value="${esc(v)}" placeholder="${esc(ph)}" ${extra}>`;
-  const running = ['running', 'starting', 'building'].includes(sv.status);
+  const f = sv.f, k = f.kind, isP = k === 'process', isC = k === 'compose', inp = (id, v, ph = '', extra = '') => `<input type="text" id="${id}" value="${esc(v)}" placeholder="${esc(ph)}" ${extra}>`;
+  const running = ['running', 'starting', 'building', 'partial'].includes(sv.status);
+  const repoSel = `<div><label class="l" for="sf-repo">專案（Orca repo）${isC ? '：compose 檔相對於其 worktree' : ''}</label><select id="sf-repo"><option value="">（無）</option>${S.repos.map((r) => `<option ${r === f.repo ? 'selected' : ''} value="${esc(r)}">${esc(S.projects[r] ? `${S.projects[r]}（${r}）` : r)}</option>`).join('')}</select></div>`;
+  const imp = sv.imp ? `<select id="sf-imp"><option value="">選擇容器…</option>${sv.imp.map((c, i) => `<option value="${i}">${esc(c.name)}（${esc(c.state)}${c.port ? `，port ${c.port}` : ''}）</option>`).join('')}</select>` : '';
   $('#seBody').innerHTML = `
     ${running ? '<div class="note">此服務執行中；變更會在下次啟動才生效，不會自動重啟。</div>' : ''}
-    <div class="g2"><div><label class="l" for="sf-key">key（唯一，建立後不可改）</label>${inp('sf-key', sv.key, 'myService', sv.isNew ? '' : 'readonly')}</div>
-      <div><label class="l" for="sf-repo">專案（Orca repo）</label><select id="sf-repo"><option value="">（無）</option>${S.repos.map((r) => `<option ${r === f.repo ? 'selected' : ''} value="${esc(r)}">${esc(S.projects[r] ? `${S.projects[r]}（${r}）` : r)}</option>`).join('')}</select></div></div>
-    <div class="g2"><div><label class="l" for="sf-role">角色</label>${inp('sf-role', f.role, '後端、前端或自訂', 'list="roles"')}<datalist id="roles"><option value="後端"><option value="前端"></datalist></div>
+    <div class="g2"><div><label class="l" for="sf-kind">類型</label><select id="sf-kind" ${sv.isNew ? '' : 'disabled'}><option value="process" ${isP ? 'selected' : ''}>程序（啟動指令）</option><option value="container" ${k === 'container' ? 'selected' : ''}>容器（既有 ${esc(S.machine?.engine || 'podman')} 容器）</option><option value="compose" ${isC ? 'selected' : ''}>compose 專案</option></select></div>
+      <div><label class="l" for="sf-key">key（唯一，建立後不可改）</label>${inp('sf-key', sv.key, 'myService', sv.isNew ? '' : 'readonly')}</div></div>
+    <div class="g2">${isP || isC ? repoSel : ''}<div><label class="l" for="sf-role">角色</label>${inp('sf-role', f.role, '後端、前端或自訂', 'list="roles"')}<datalist id="roles"><option value="後端"><option value="前端"></datalist></div>
       <div><label class="l" for="sf-label">顯示名稱覆寫（選填）</label>${inp('sf-label', f.label)}</div></div>
-    <div class="g2"><div><label class="l" for="sf-cwd">子目錄 cwd（相對於 worktree）</label>${inp('sf-cwd', f.cwd, 'src/backend/Api')}</div>
+    ${isP ? `<div class="g2"><div><label class="l" for="sf-cwd">子目錄 cwd（相對於 worktree）</label>${inp('sf-cwd', f.cwd, 'src/backend/Api')}</div>
       <div><label class="l" for="sf-cmd">啟動指令 cmd</label>${inp('sf-cmd', f.cmd, 'dotnet10 run --launch-profile X')}</div></div>
     <h4>環境變數</h4>
-    ${sv.env.map(([k, v], i) => `<div class="kv"><input type="text" data-ek="${i}" value="${esc(k)}" placeholder="KEY"><input type="text" data-ev="${i}" value="${esc(v)}" placeholder="value"><button data-se="envrm" data-i="${i}" aria-label="移除">✕</button></div>`).join('')}
-    <button data-se="envadd">新增環境變數</button>
-    <h4>代理路由</h4>
-    <div class="g3"><div><label class="l" for="sf-path">path</label>${inp('sf-path', f.path, '/myservice')}</div><div><label class="l" for="sf-port">port</label>${inp('sf-port', f.port, '5000')}</div>
+    ${sv.env.map(([ek, v], i) => `<div class="kv"><input type="text" data-ek="${i}" value="${esc(ek)}" placeholder="KEY"><input type="text" data-ev="${i}" value="${esc(v)}" placeholder="value"><button data-se="envrm" data-i="${i}" aria-label="移除">✕</button></div>`).join('')}
+    <button data-se="envadd">新增環境變數</button>` : ''}
+    ${k === 'container' ? `<h4>容器${sv.isNew ? ' <button data-se="import">從現有容器匯入</button>' : ''} ${imp}</h4>
+    <div class="g2"><div><label class="l" for="sf-container">容器名稱</label>${inp('sf-container', f.container, 'some-postgres')}</div>
+      <div><label class="l" for="sf-image">image（選填：容器不存在時才用來建立）</label>${inp('sf-image', f.image, 'docker.io/library/postgres:latest')}</div></div>
+    <label class="l" for="sf-cargs">建立參數 createArgs（每行一個參數，例如 <code>-p</code> 換行 <code>5432:5432</code>；只在建立時使用）</label><textarea id="sf-cargs" rows="3">${esc(f.createArgs)}</textarea>
+    <label class="l" for="sf-ready">就緒指令 readyCmd（選填，在容器內執行，成功才算就緒；以空白分隔，不經 shell）</label>${inp('sf-ready', f.readyCmd, 'pg_isready -h 127.0.0.1 -p 5432')}` : ''}
+    ${isC ? `<h4>compose 專案</h4><div class="g2"><div><label class="l" for="sf-project">專案名稱（-p）</label>${inp('sf-project', f.project, 'myapp')}</div>
+      <div><label class="l" for="sf-cfile">compose 檔（${f.repo ? '相對於 worktree' : '絕對路徑'}）</label>${inp('sf-cfile', f.composeFile, f.repo ? 'docker-compose.yml' : '/path/to/compose.yml')}</div></div>
+    <div class="note">只會 up／stop，不會刪除容器或 volume。</div>` : ''}
+    <h4>${isP ? '代理路由' : '代理路由與 port（選填；TCP 服務如資料庫只填 port）'}</h4>
+    <div class="g3"><div><label class="l" for="sf-path">path</label>${inp('sf-path', f.path, isP ? '/myservice' : '（不設）')}</div><div><label class="l" for="sf-port">port</label>${inp('sf-port', f.port, '5000')}</div>
       <label style="padding-bottom:6px"><input type="checkbox" id="sf-strip" ${f.stripPrefix ? 'checked' : ''}> 剝除前綴</label></div>
     <div class="g3"><div><label class="l" for="sf-stopt">停止逾時（秒，預設 10）</label>${inp('sf-stopt', f.stopTimeoutSec, '10')}</div></div>
     <details ${f.rewrite ? 'open' : ''}><summary>回應標頭改寫（進階，JSON）</summary>
       <textarea id="sf-rewrite" rows="4" placeholder='{"Content-Security-Policy":[{"from":"...","to":"..."}]}'>${esc(f.rewrite)}</textarea></details>
-    <h4>prestart（啟動前執行，例如 build）</h4>
+    ${isP ? `<h4>prestart（啟動前執行，例如 build）</h4>
     ${sv.steps.map((st, i) => `<div class="step"><div class="g2"><div><label class="l">cmd</label><input type="text" data-sc="${i}" value="${esc(st.cmd)}" placeholder="npm run build"></div>
       <div><label class="l">cwd（相對 worktree，選填）</label><input type="text" data-sw="${i}" value="${esc(st.cwd)}"></div></div>
       <div class="g2"><div><label class="l">when</label><select data-sn="${i}"><option value="always" ${st.when === 'always' ? 'selected' : ''}>always：每次啟動</option><option value="changed" ${st.when === 'changed' ? 'selected' : ''}>changed：watch 有變動才跑</option></select></div>
       <div><label class="l">watch（每行一個路徑或 glob，changed 必填）</label><textarea data-sg="${i}" rows="2">${esc(st.watch)}</textarea></div></div>
       <button class="d" data-se="steprm" data-i="${i}">移除此步驟</button></div>`).join('')}
-    <button data-se="stepadd">新增步驟</button>
+    <button data-se="stepadd">新增步驟</button>` : ''}
     ${sv.error ? `<div class="err" role="alert">${esc(sv.error)}</div>` : ''}
     <div class="foot"><button data-se="cancel">取消</button><button class="p" data-se="save">儲存</button></div>`;
 }
 
 /** 把表單目前的值收回 sv（新增／移除列之前呼叫，避免重畫時遺失輸入）。 */
 function collectService() {
-  const v = (id) => $(id).value;
-  sv.key = v('#sf-key').trim(); sv.f = { repo: v('#sf-repo'), role: v('#sf-role'), label: v('#sf-label'), cwd: v('#sf-cwd'), cmd: v('#sf-cmd'), path: v('#sf-path'), port: v('#sf-port'), stripPrefix: $('#sf-strip').checked, stopTimeoutSec: v('#sf-stopt'), rewrite: v('#sf-rewrite') };
-  sv.env = [...document.querySelectorAll('[data-ek]')].map((el) => [el.value, document.querySelector(`[data-ev="${el.dataset.ek}"]`).value]);
-  sv.steps = [...document.querySelectorAll('[data-sc]')].map((el) => { const i = el.dataset.sc; return { cmd: el.value, cwd: document.querySelector(`[data-sw="${i}"]`).value, when: document.querySelector(`[data-sn="${i}"]`).value, watch: document.querySelector(`[data-sg="${i}"]`).value }; });
+  const v = (id) => document.querySelector(id)?.value; // 不同類型的欄位不一定存在；不存在就保留原值
+  const set = (name, id, fb) => { const x = v(id); sv.f[name] = x === undefined ? fb : x; };
+  sv.key = (v('#sf-key') ?? sv.key).trim();
+  sv.f.kind = v('#sf-kind') ?? sv.f.kind;
+  for (const [n, id] of [['repo', '#sf-repo'], ['role', '#sf-role'], ['label', '#sf-label'], ['cwd', '#sf-cwd'], ['cmd', '#sf-cmd'], ['path', '#sf-path'], ['port', '#sf-port'], ['stopTimeoutSec', '#sf-stopt'], ['rewrite', '#sf-rewrite'], ['container', '#sf-container'], ['image', '#sf-image'], ['createArgs', '#sf-cargs'], ['readyCmd', '#sf-ready'], ['project', '#sf-project'], ['composeFile', '#sf-cfile']]) set(n, id, sv.f[n]);
+  if ($('#sf-strip')) sv.f.stripPrefix = $('#sf-strip').checked;
+  if (document.querySelector('[data-ek]') || sv.f.kind === 'process') sv.env = [...document.querySelectorAll('[data-ek]')].map((el) => [el.value, document.querySelector(`[data-ev="${el.dataset.ek}"]`).value]);
+  if (sv.f.kind === 'process') sv.steps = [...document.querySelectorAll('[data-sc]')].map((el) => { const i = el.dataset.sc; return { cmd: el.value, cwd: document.querySelector(`[data-sw="${i}"]`).value, when: document.querySelector(`[data-sn="${i}"]`).value, watch: document.querySelector(`[data-sg="${i}"]`).value }; });
 }
 
 $('#sedit').addEventListener('click', (e) => {
@@ -522,17 +570,42 @@ $('#sedit').addEventListener('click', (e) => {
   else if (a === 'envrm') sv.env.splice(i, 1);
   else if (a === 'stepadd') sv.steps.push({ cmd: '', cwd: '', when: 'changed', watch: '' });
   else if (a === 'steprm') sv.steps.splice(i, 1);
+  else if (a === 'import') return importContainers();
   else if (a === 'cancel') return closeServiceEditor();
   else if (a === 'save') return saveServiceEditor();
   renderServiceEditor();
 });
 
+$('#sedit').addEventListener('change', (e) => {
+  if (!sv) return;
+  if (e.target.id === 'sf-kind') { // 程序服務預設 path 為 /；容器的路由選填，預設留空
+    collectService(); sv.error = ''; sv.imp = null;
+    if (sv.f.kind === 'process' ? sv.f.path === '' : sv.f.path === '/') sv.f.path = sv.f.kind === 'process' ? '/' : '';
+    renderServiceEditor();
+  }
+  if (e.target.id === 'sf-imp' && e.target.value !== '') { // 預填名稱與 port，key 沒填就由容器名稱推一個
+    collectService(); const c = sv.imp[Number(e.target.value)];
+    sv.f.container = c.name; if (c.image && !sv.f.image) sv.f.image = c.image; if (c.port) sv.f.port = String(c.port);
+    if (!sv.key) sv.key = c.name.replace(/[^A-Za-z0-9_-]/g, '-').replace(/^[^A-Za-z]+/, '') || 'container';
+    renderServiceEditor();
+  }
+});
+/** 「從現有容器匯入」：列出引擎上的全部容器（含已停止），選一個預填欄位。 */
+async function importContainers() {
+  try { sv.imp = (await call('GET', '/api/containers')).containers; } catch (e) { sv.error = e.message; }
+  if (sv.imp && !sv.imp.length) { sv.imp = null; sv.error = '引擎上沒有任何容器'; }
+  renderServiceEditor();
+}
+
 function saveServiceEditor() {
   let rewriteHeaders;
   if (sv.f.rewrite.trim()) { try { rewriteHeaders = JSON.parse(sv.f.rewrite); } catch (err) { sv.error = `回應標頭改寫不是有效的 JSON：${err.message}`; return renderServiceEditor(); } }
   const env = {}; for (const [k, val] of sv.env) if (k.trim()) env[k.trim()] = val;
-  const body = { key: sv.key, repo: sv.f.repo, role: sv.f.role, label: sv.f.label, cwd: sv.f.cwd, cmd: sv.f.cmd, path: sv.f.path, port: sv.f.port === '' ? NaN : Number(sv.f.port), stripPrefix: sv.f.stripPrefix, stopTimeoutSec: sv.f.stopTimeoutSec === '' ? undefined : Number(sv.f.stopTimeoutSec), env, rewriteHeaders, remote: sv.remote,
-    prestart: sv.steps.map((st) => ({ cmd: st.cmd, cwd: st.cwd, when: st.when, watch: st.watch.split('\n') })) };
+  const f = sv.f, kind = f.kind, isP = kind === 'process';
+  const body = { key: sv.key, kind, repo: f.repo, role: f.role, label: f.label, path: f.path, port: f.port === '' ? (isP ? NaN : undefined) : Number(f.port), stripPrefix: f.stripPrefix, stopTimeoutSec: f.stopTimeoutSec === '' ? undefined : Number(f.stopTimeoutSec), rewriteHeaders, remote: sv.remote };
+  if (isP) Object.assign(body, { cwd: f.cwd, cmd: f.cmd, env, prestart: sv.steps.map((st) => ({ cmd: st.cmd, cwd: st.cwd, when: st.when, watch: st.watch.split('\n') })) });
+  else if (kind === 'container') Object.assign(body, { container: f.container, image: f.image, readyCmd: f.readyCmd, createArgs: f.createArgs.split('\n').map((x) => x.trim()).filter(Boolean) });
+  else Object.assign(body, { project: f.project, composeFile: f.composeFile });
   (sv.isNew ? call('POST', '/api/services', body) : call('PUT', `/api/services/${enc(sv.key)}`, body))
     .then(() => { closeServiceEditor(); render.force = true; load(); })
     .catch((err) => { sv.error = err.message; renderServiceEditor(); });

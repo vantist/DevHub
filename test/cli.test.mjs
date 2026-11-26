@@ -153,7 +153,7 @@ test('status --json：格式與欄位；未知名稱 exit 1', async () => {
   assert.equal(api.port, ports[0]);
   assert.equal(api.external, false);
   assert.equal(api.pid, null);
-  assert.deepEqual(Object.keys(api).sort(), ['busy', 'external', 'key', 'label', 'lastOp', 'path', 'pid', 'port', 'project', 'protectedBy', 'repo', 'selectedWorktree', 'startedAt', 'status', 'uptimeSec', 'worktree', 'worktreeBranch'].sort());
+  assert.deepEqual(Object.keys(api).sort(), ['busy', 'external', 'key', 'kind', 'label', 'lastOp', 'path', 'pid', 'port', 'project', 'protectedBy', 'repo', 'selectedWorktree', 'startedAt', 'status', 'uptimeSec', 'worktree', 'worktreeBranch'].sort());
   const stack = await cj(['status', 'S']);
   assert.deepEqual(stack.json.services.map((s) => s.key), ['api', 'web']);
   assert.equal(stack.json.stack.name, 'S');

@@ -32,6 +32,9 @@ test('describeOp：唯讀與下拉選擇不記；操作只留白名單欄位，�
   assert.equal(describeOp('POST', ['groups', 'P', 'start'], { restart: true, repoWorktrees: { r: '/w' } }).action, 'group.restart');
   assert.equal(describeOp('POST', ['stacks', 'S', 'start'], {}).action, 'stack.start');
   assert.equal(describeOp('POST', ['proxy', 'renew']).action, 'proxy.renew');
+  assert.equal(describeOp('POST', ['machine', 'start']).action, 'machine.start');
+  assert.deepEqual(describeOp('POST', ['machine', 'stop'], { confirm: true }), { action: 'machine.stop' });
+  assert.equal(describeOp('POST', ['services', 'postgres', 'restart'], {}).action, 'restart'); // 容器服務與程序服務同一套動作
   assert.equal(describeOp('POST', ['services', 'a', 'rebuild'], { restart: true }).params.restart, true);
 });
 

@@ -12,6 +12,7 @@
 ## 功能
 
 - **服務矩陣**：每個服務一列，顯示狀態（● 執行中／● 佔用／○ 停止）、port、worktree，可啟動、停止、重啟、看 Log；同一專案的服務收在專案列底下，可一次套用 worktree 或全部啟停；專案列的按鈕隨子服務狀態切換（全部啟動／啟動其餘（n）／已全部執行加全部重啟），畫面上 acme-shop 為全部執行、billing 為部分執行。
+- **Podman／Docker 容器**：既有容器與 compose 專案和程序服務同列、可放進組合依序啟動（例如資料庫排在 API 前面），podman machine 沒開會自動啟動，頁首可啟停 machine；見「Podman / Docker 容器」。
 - **切換 worktree**：每個服務各自選擇要從哪個 worktree 執行；換 worktree 後按「重啟」即停舊、從新 worktree 以同一 port 啟動。
 - **組合（stacks）**：一組服務依順序啟動，等前一個 port 就緒才起下一個；組合可巢狀引用，共用成員只跑一份。卡片按鈕隨成員狀態切換（啟動／啟動其餘／全部重啟），結果以摘要提示。
 - **內建反向代理加 HTTPS**：同一個程序監聽 443／80，依路徑前綴把請求轉送到各服務，並用 Let's Encrypt 憑證（DNS-01）自動申請與續期。不需要另外裝 Caddy、nginx。
@@ -278,6 +279,55 @@ HTTPS_PROXY=http://proxy.corp.example:8080 NO_PROXY=.corp.example node devhub.mj
 
 管理介面的 `index.html` 與 `.mjs` 模組每次載入都會向伺服器驗證（`Cache-Control: no-cache` 加 `ETag`），更新 devhub 後重新整理即取得新版，不會出現新舊檔案混用；圖片類才使用長快取。
 
+## Podman / Docker 容器
+
+部分服務（例如 PostgreSQL）跑在容器裡時，可以和程序服務一起管理。全部透過引擎的 CLI 呼叫（`podman start`、`stop -t`、`kill`、`inspect`、`logs -f`、`compose -p … up -d`），指令一律用參數陣列、不經 shell，不引入任何依賴。
+
+![新增容器服務](docs/container-editor.png)
+
+### 設定
+
+服務多一個 `kind`：`process`（預設，原本的行為）、`container`、`compose`。引擎預設 `podman`，要改用 Docker 在頂層設 `"containerEngine": "docker"`。
+
+```jsonc
+{
+  "services": {
+    "postgres": {
+      "kind": "container",
+      "container": "some-postgres",        // 既有容器的名稱（只允許 A-Za-z0-9_.-）
+      "port": 5432,                        // 選填；有 port 就等它監聽才算就緒
+      "readyCmd": "pg_isready -h 127.0.0.1 -p 5432",  // 選填；在容器內執行，成功才算就緒（空白分隔，不經 shell）
+      "stopTimeoutSec": 20,
+      "image": "docker.io/library/postgres:16",       // 選填；容器不存在時才用來建立
+      "createArgs": ["-p", "5432:5432", "-e", "POSTGRES_PASSWORD=change-me"]  // 選填；只在建立時用，每個參數一項
+    },
+    "billing-mq": {
+      "kind": "compose",
+      "project": "billing-mq",             // compose 專案名稱（-p）
+      "repo": "billing",                   // 選填；有 repo 時 composeFile 相對於所選 worktree，沒有則要絕對路徑
+      "composeFile": "deploy/compose.yml",
+      "port": 15673
+    }
+  },
+  "stacks": { "Demo API": ["postgres", "demoapi"] }   // 容器照順序先啟動
+}
+```
+
+- `path` 與 `port` 都是選填：TCP 服務（資料庫）不設 `path`，只顯示 port；設了 `path` 才會有代理路由。
+- 同一個容器名稱或 compose 專案名稱不能被兩個服務使用。
+
+### 行為
+
+- **狀態**：以 `ps -a` 一次取得全部容器（2 秒快取）。容器 running 但 port、健康檢查或 `readyCmd` 還沒通過時顯示「啟動中」；compose 依成員彙總成 `n/m 執行中`（部分執行時按鈕為「啟動其餘」）。狀態欄以 🐳 標示，執行時間取容器的 `StartedAt`。
+- **就緒**：有 port 就等 port；容器有 healthcheck 就等 healthy；設了 `readyCmd` 就等它成功；逾時沿用 `stackTimeoutSec`。
+- **停止**：`stop -t <stopTimeoutSec>`，停止中顯示倒數，「強制停止」改用 `kill`。重啟＝停止再啟動。compose 只做 `up -d` 與 `stop`。
+- **組合**：容器可以加入組合並依順序啟動；狀態推導、「全部重啟」與衝突保護都支援（容器沒有 worktree 之分，不比較 worktree）。
+- **podman machine**：頁首 Proxy 列旁顯示 machine 狀態與啟停按鈕；啟動容器時若 machine 沒在執行，會先自動 `podman machine start` 並等引擎就緒，失敗就中止並顯示原因。停止 machine 前會在頁面內確認，並列出會一併停止的容器。Linux 或 Docker 沒有 machine 概念時不顯示這些按鈕。
+- **Log**：`podman logs -f --tail 200`（compose 為 `podman compose logs -f`）串接到 Log 停靠視窗；容器停止後串流會結束，重新開啟即可。
+- **從現有容器匯入**：新增服務選「容器」後按「從現有容器匯入」，列出 `podman ps -a`，選一個就預填名稱、image 與 port。
+- **CLI 與活動紀錄**：`devhub status／start／stop／restart／logs` 支援容器服務（status 多一欄類型，容器不顯示 worktree 與 pid）；容器操作與 machine 啟停（`machine.start`／`machine.stop`）都會寫進活動紀錄。
+- **不會刪除**：devhub 不提供 `podman rm`、`compose down`，也不會動 volume，避免資料遺失；介面的「刪除」只移除設定。
+
 ## 給 agent 使用
 
 Claude Code、Codex 等 agent 在實作階段要重啟伺服器測試時，直接呼叫 `devhub` CLI，不必請人去介面操作。CLI 只是管理 API 的薄 client（零依賴，只連本機），所有驗證與衝突保護都在伺服器。
@@ -385,6 +435,7 @@ $ devhub status shopApi --json
 - worktree 清單只來自 Orca CLI；沒有 Orca 就無法選擇 worktree、無法啟動服務。
 - 代理只支援 HTTP/1.1，不做壓縮，沒有 HTTP/2、HTTP/3。
 - 需要 `lsof` 與 `ps`（macOS、Linux）。
+- 容器：Docker 引擎不提供容器啟動時間，執行時間欄不顯示；compose 的一次性容器（執行完就結束的初始化工作）也算成員，會讓專案顯示為「部分執行」；`createArgs` 只在容器不存在時用於建立，之後要改請在引擎上自行處理。
 
 ## 開發
 
