@@ -31,7 +31,7 @@ test('validateService：key、path、port、cmd 驗證', () => {
   assert.throws(() => v({ cwd: '/etc' }), /cwd/);
   assert.throws(() => v({ env: { 'bad key': '1' } }), /環境變數名稱無效/);
   assert.throws(() => v({ env: { A: 1 } }), /必須是文字/);
-  assert.throws(() => v({ repo: 'nope' }), /Orca 沒有這個專案/);
+  assert.throws(() => v({ repo: 'nope' }), /找不到這個專案/);
   assert.throws(() => v({ rewriteHeaders: { H: [{ from: '', to: 'x' }] } }), /rewriteHeaders/);
 });
 

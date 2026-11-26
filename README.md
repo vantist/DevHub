@@ -4,14 +4,16 @@
 
 ![devhub](docs/screenshot.png)
 
-**介紹首頁**：[`site/index.html`](site/index.html)（單一靜態頁，CSS／JS 內嵌，無外部資源）。
+**介紹首頁**：[`site/index.html`](site/index.html)（單一靜態頁，無外部資源；共用設計 tokens 在 [`ui/tokens.css`](ui/tokens.css)，設計規則見 [`design-system/devhub/MASTER.md`](design-system/devhub/MASTER.md)）。
 
 - **本機預覽**：直接用瀏覽器開啟 `site/index.html`，或 `python3 -m http.server -d site 8000` 後開 <http://127.0.0.1:8000>。
-- **GitLab Pages**：`.gitlab-ci.yml` 的 `pages` job 會在預設分支把 `site/` 發佈為 `public/`。私有 GitLab 不一定有開啟 Pages，需由管理員啟用；未啟用時 job 不會產生網站，請用上面的本機預覽。
+- **線上首頁**：<https://devhub.vantist.dev>（Cloudflare Workers 靜態資產，Worker 名稱 `devhub`，公開、無 Access）。
+- **更新首頁**：先 `npx wrangler login`（只需一次），再 `npm run deploy:site`。腳本把 `site/` 展開（含 symlink 的 `ui/`）到暫存目錄，確認無 symlink、`preview/`、`package.json`、`*.mjs`、`design-system`、`test`、敏感資訊後，用暫存的 wrangler 設定部署（自訂網域 `devhub.vantist.dev`，`workers_dev` 關閉）；加 `-- --dry-run` 只檢查並列出檔案。**不要在 repo 根目錄放 `wrangler.jsonc` 或執行 `wrangler deploy`／`wrangler pages`**，否則整個 repo 會被當資產上傳。
+- **GitLab Pages 未啟用**：自架 GitLab 不支援 Cloudflare Git 連動，因此改用上述 wrangler 上傳。
 
 ## 功能
 
-- **服務矩陣**：每個服務一列，顯示狀態（● 執行中／● 佔用／○ 停止）、port、worktree，可啟動、停止、重啟、看 Log；同一專案的服務收在專案列底下，可一次套用 worktree 或全部啟停；專案列的按鈕隨子服務狀態切換（全部啟動／啟動其餘（n）／已全部執行加全部重啟），畫面上 acme-shop 為全部執行、billing 為部分執行。
+- **服務矩陣**：每個服務一列，顯示狀態（● 執行中／● 佔用／○ 停止）、port、worktree，可啟動、停止、重啟、看 Log；同一專案的服務收在專案列底下（點 ▾ 或專案列的空白處即可收合／展開，記在瀏覽器 localStorage；點到下拉、按鈕或正在選取文字時不切換），可一次套用 worktree 或全部啟停；專案列的按鈕隨子服務狀態切換（全部啟動／啟動其餘（n）／已全部執行加全部重啟），畫面上 acme-shop 為全部執行、billing 為部分執行。
 - **Podman／Docker 容器**：既有容器與 compose 專案和程序服務同列、可放進組合依序啟動（例如資料庫排在 API 前面），podman machine 沒開會自動啟動，頁首可啟停 machine；見「Podman / Docker 容器」。
 - **切換 worktree**：每個服務各自選擇要從哪個 worktree 執行；換 worktree 後按「重啟」即停舊、從新 worktree 以同一 port 啟動。
 - **組合（stacks）**：一組服務依順序啟動，等前一個 port 就緒才起下一個；組合可巢狀引用，共用成員只跑一份。卡片按鈕隨成員狀態切換（啟動／啟動其餘／全部重啟），結果以摘要提示。
@@ -28,12 +30,14 @@
 | 項目 | 說明 |
 |---|---|
 | Node.js | 20 以上（開發環境為 Node 26）。要經公司 proxy 對外連線（`HTTPS_PROXY`）需 **Node 24.5 以上（或 22.21 以上）**，見「公司 proxy」 |
-| 作業系統 | macOS、Linux。需要 `lsof`、`ps`、`sh`。Windows 未支援 |
-| Orca CLI | 用 `orca worktree list` 與 `orca repo list` 取得各專案的 worktree，需在 `PATH` 中，或以 `ORCA_CLI_COMMAND` 指定。**必要**：沒有 Orca 時管理介面仍能開啟與編輯設定，頁首會顯示無法執行 Orca CLI 的訊息，但沒有 worktree 可選，服務無法啟動（見下方「限制」） |
+| 作業系統 | macOS、Linux（需要 `lsof`、`ps`、`sh`）；Windows 10／11 原生執行（不需 WSL，見「Windows」） |
+| Orca CLI | 優先用 `orca worktree list` 與 `orca repo list` 取得各專案的 worktree，需在 `PATH` 中，或以 `ORCA_CLI_COMMAND` 指定。**選用**：沒有 Orca 時改用設定檔的 `repos` 以 `git worktree list` 取得（見「沒有 Orca 時：repos」）；兩者都沒有時管理介面仍能開啟與編輯設定，頁首會說明沒有 worktree 來源，服務無法啟動 |
 | glab | 選用。用來向 GitLab 查專案顯示名稱；沒有或查詢失敗時退回 origin 路徑名 |
 | 網域與 DNS 供應商 | 只在需要 HTTPS 代理時才要：自備網域託管在 Cloudflare（見「HTTPS 設定」），或沒有網域時用免費的 DuckDNS（見「使用 DuckDNS」）。不設 `proxy.host` 就不啟用代理，其餘功能照常 |
 
-**macOS 綁定 443／80**：macOS 允許一般使用者綁定「全部介面」的低號 port，但不能只綁 127.0.0.1。devhub 因此監聽全部介面，並在連線層拒絕非本機來源，不需要 sudo。Linux 一般使用者通常不能綁 1024 以下的 port，可改用 `DEVHUB_HTTPS_PORT`／`DEVHUB_HTTP_PORT`，或自行用 `setcap`／port 轉發處理。
+**macOS 綁定 443／80**：macOS 允許一般使用者綁定「全部介面」的低號 port，但不能只綁 127.0.0.1。devhub 因此監聽全部介面，並在連線層拒絕非本機來源，不需要 sudo。
+
+**Linux 綁定 443／80**：一般使用者通常不能綁 1024 以下的 port。擇一處理：`sudo setcap cap_net_bind_service=+ep $(which node)`（只授權這個 node），或 `sudo sysctl net.ipv4.ip_unprivileged_port_start=80`（系統全域放寬，重開機後失效，要永久請寫進 `/etc/sysctl.d/`）；也可改用 `DEVHUB_HTTPS_PORT`／`DEVHUB_HTTP_PORT`。綁定失敗時，介面的 Proxy 膠囊與 `devhub proxy status` 都會顯示這兩個做法。
 
 ## 安裝與啟動
 
@@ -46,15 +50,69 @@ node devhub.mjs
 
 - 管理介面：<http://127.0.0.1:4999>（只綁定本機）。
 - 設定了 `proxy.host` 且 HTTPS 就緒時，也可從 `https://<your-domain>/devhub/` 進入。
-- **備用入口**：443 綁定失敗（被占用、權限不足）或憑證申請失敗時，`http://127.0.0.1:4999` 仍可使用，頁首 Proxy 列會顯示原因並提供「重新綁定」。
+- **備用入口**：443 綁定失敗（被占用、權限不足）或憑證申請失敗時，`http://127.0.0.1:4999` 仍可使用，頁首的 Proxy 膠囊會轉為「Proxy 異常」，點開看原因並可「重新綁定」。
+
+## Windows
+
+devhub 可在 Windows 10／11 原生執行，不需要 WSL。
+
+> 目前在真實 Windows 上的驗證尚未完成：Windows 分支以 mock 測試（解析輸出、指令參數、路徑），行為細節請先小範圍試用並回報。逐步驗收與回報格式見 [docs/windows-acceptance.md](docs/windows-acceptance.md)。
+
+**需求**
+
+- Node.js 20 以上（與其他平台相同；經公司 proxy 連線需 24.5 以上，見「公司 proxy」）。
+- Git（`git` 要在 `PATH`；用 `repos` 取得 worktree 與讀取 remote 都靠它）。
+- 選用：[Podman Desktop](https://podman-desktop.io/)（容器服務用；`podman machine` 走 WSL 後端，需先啟用 WSL2）。用 Docker 則設 `"containerEngine": "docker"`。
+- 選用：Orca。沒有就用 `repos`（見下）。
+
+**安裝與啟動**（PowerShell 或 cmd 皆可）
+
+```powershell
+git clone <repo-url> devhub
+cd devhub
+npm ci
+node devhub.mjs
+npm link        # 選用：安裝 devhub 指令（會產生 devhub.cmd，從 cmd／PowerShell 直接輸入 devhub）
+```
+
+開啟 `http://127.0.0.1:4999`。服務的 `cmd` 以 `cmd.exe /d /s /c` 執行，請寫成 cmd 語法（例如 `npm run dev`、`set PORT=3000 && node server.js`）。
+
+**設定檔位置**：`%APPDATA%\devhub\services.json`；憑證、稽核紀錄、claims、token 檔都在同一個目錄，可用 `DEVHUB_CONFIG` 覆寫。這個目錄與 token 檔會以 `icacls` 限制為只有目前使用者可讀；若失敗只顯示警告，不會中斷，請自行確認權限。路徑比對（worktree、`--here`）不分大小寫與磁碟代號大小寫。
+
+**沒有 Orca 時：repos**：在設定檔加入各專案的主 checkout，devhub 用 `git worktree list --porcelain` 取得所有 worktree：
+
+```jsonc
+{
+  "repos": {
+    "my-app": "C:\\Users\\me\\code\\my-app",
+    "my-api": "C:\\Users\\me\\code\\my-api"
+  }
+}
+```
+
+名稱就是服務的 `repo` 欄位。有 Orca 時以 Orca 為準，`repos` 只補 Orca 沒有的專案；頁首會說明目前使用哪一種來源。新增 worktree 請用 `git worktree add`，30 秒內自動出現，或按「重新整理 worktree」。
+
+**443／80 與防火牆**：Windows 一般使用者可以綁定 443／80，不需要系統管理員。devhub 在 Windows 只綁 `127.0.0.1`（不對區網開放），所以通常不會跳防火牆提示；若仍跳出，選「取消」或只允許私人網路皆可，因為沒有對外監聽。
+
+**IIS／HTTP.sys 占用 443／80**：Windows 上常見的占用者是 `System`（PID 4，HTTP.sys）、`svchost` 與 IIS 的 `w3wp`。Proxy 膠囊會明確顯示原因與解法，devhub 不會自動停止 IIS，也不會接管這些系統程序。處理方式擇一：
+
+1. 以系統管理員停止 IIS：`net stop w3svc`（要永久停用，到「服務」把 World Wide Web Publishing Service 改為手動或停用）。
+2. 把 IIS 網站的繫結改到其他 port。
+3. 用 `netsh http show servicestate` 與 `netsh http show urlacl` 查是誰註冊了該 port，再決定怎麼處理。
+
+也可以改用 `DEVHUB_HTTPS_PORT`／`DEVHUB_HTTP_PORT` 避開。
+
+**優雅停止的限制**：Windows 沒有 SIGTERM。devhub 停止服務時先對根程序執行 `taskkill /PID <pid> /T`（不加 `/F`，連子程序一起）；這只對有視窗的程式有效，**對沒有視窗的主控台程式（絕大多數 Node、.NET 服務）無法送達，也不會觸發它們的 Ctrl+C／SIGINT 清理流程**。devhub 偵測到優雅停止送不到時，會略過 `stopTimeoutSec` 的等待，直接 `taskkill /PID <pid> /T /F` 強制結束程序樹。因此：需要在結束前存檔、關閉連線的服務，在 Windows 上沒有可靠的優雅停止（不使用 `GenerateConsoleCtrlEvent`，因為服務與 devhub 不共用主控台）；「強制停止」按鈕則一律是 `/T /F`。容器的 `stop -t` 由引擎處理，不受影響。
+
+**已知差異**：服務程序沒有獨立的程序群組，devhub 記錄根程序 pid 並以程序樹處理；若服務自行脫離程序樹（例如 `start` 另開視窗），停止時只能靠 port 監聽者補殺。`stopTimeoutSec` 在 Windows 只對「優雅停止成功送達」的情況有意義。
 
 ## 首次設定
 
 ### 設定檔位置
 
-個人設定不放在 repo 內，預設是 `~/.config/devhub/services.json`，可用環境變數 `DEVHUB_CONFIG` 指定其他路徑。
+個人設定不放在 repo 內，預設是 `~/.config/devhub/services.json`（Windows 為 `%APPDATA%\devhub\services.json`），可用環境變數 `DEVHUB_CONFIG` 指定其他路徑。憑證、稽核紀錄、claims 與 token 檔都放在同一個目錄（`certs/`、`audit.jsonl`、`claims.json`、`cf.env`）。
 
-首次啟動時若設定檔不存在，devhub 會把 repo 內的 `services.example.json` 複製過去（目錄 700、檔案 600），並在介面頂端提示。你也可以先自己建立：
+首次啟動時若設定檔不存在，devhub 會把 repo 內的 `services.example.json` 複製過去（目錄 700、檔案 600；Windows 以 `icacls` 限制只有目前使用者可讀），並在介面頂端提示。你也可以先自己建立：
 
 ```sh
 mkdir -p ~/.config/devhub
@@ -68,6 +126,7 @@ cp services.example.json ~/.config/devhub/services.json
 ```jsonc
 {
   "stackTimeoutSec": 120,              // 組合啟動時，等每個成員 port 就緒的逾時秒數
+  "repos": { "my-app": "~/code/my-app" },  // 選用：沒有 Orca 時，以 git 取得 worktree（名稱 → 主 checkout 路徑）
   "proxy": {
     "host": "dev.example.com",         // 你的開發網域；空字串＝不啟用代理
     "cfEnvFile": "~/.config/devhub/cf.env",   // 放 CLOUDFLARE_API_TOKEN 的檔案
@@ -204,14 +263,14 @@ cp services.example.json ~/.config/devhub/services.json
    "tls": { "dnsProvider": "duckdns" }
    ```
 
-   `proxy.host` 必須是單層的 `<name>.duckdns.org`，否則 Proxy 列會顯示原因。`tls.duckdnsEnvFile` 可改 env 檔位置，`tls.duckdnsSetIp` 見上。
+   `proxy.host` 必須是單層的 `<name>.duckdns.org`，否則 Proxy 膠囊的 popover 會顯示原因。`tls.duckdnsEnvFile` 可改 env 檔位置，`tls.duckdnsSetIp` 見上。
 5. **首次啟動**：`node devhub.mjs`。devhub 會設定 DuckDNS 的 TXT 紀錄，等公開 DNS（1.1.1.1、8.8.8.8）查得到才通知 Let's Encrypt 驗證，通常數十秒；最多等約 3 分鐘，逾時會在 Proxy 列顯示錯誤。完成後以 `https://<name>.duckdns.org/<path>` 存取。若打不開，見疑難排解的 `/etc/hosts`。
 
 **限制與安全**：DuckDNS 一個網域只能有一筆 TXT 紀錄，所以同一個網域不要同時有兩個 devhub 在申請憑證。token 只在申請與續期時讀取，Log、介面、錯誤訊息與請求網址（Proxy Log 內的記錄）一律以 `token=***` 遮蔽。
 
 ## 代理與憑證設定面板
 
-頁首 Proxy 列的「設定」按鈕開啟面板，不用手改 `services.json` 就能調整 `proxy.host`、`tls.dnsProvider`、各供應商的 env 檔路徑、token、`tls.txtResolvers`、`tls.duckdnsSetIp` 與憑證目錄。
+頁首右側的「設定」圖示按鈕開啟面板，不用手改 `services.json` 就能調整 `proxy.host`、`tls.dnsProvider`、各供應商的 env 檔路徑、token、`tls.txtResolvers`、`tls.duckdnsSetIp` 與憑證目錄。
 
 ![設定面板](docs/tls-panel.png)
 
@@ -263,7 +322,7 @@ HTTPS_PROXY=http://proxy.corp.example:8080 NO_PROXY=.corp.example node devhub.mj
 - 開啟後 Log 停靠在頁面下方，預設佔視窗高度的 45%（`45vh`）；拖曳頂端的把手可調整，範圍 120px 到 80vh，雙擊把手回到預設。每次重新開啟都回到預設高度。
 - 被點擊的那一列會保持在可見範圍並以左側色條標示；列被 Log 蓋住時，頁面會自動捲到列仍可見的位置。
 - 滾輪與鍵盤（PageUp／PageDown、方向鍵、空白）作用在 Log 上，不會帶動上方頁面。
-- 按 `Esc` 或「關閉」收起，焦點回到原本的按鈕（有對話框開著時 `Esc` 只關對話框）。頁首的 Log 按鈕看的是 Proxy Log。
+- 按 `Esc` 或「關閉」收起，焦點回到原本的按鈕（有對話框開著時 `Esc` 只關對話框）。Proxy Log 從頁首 Proxy 膠囊的 popover 開啟，關閉後焦點回到該膠囊。
 
 ### 服務與組合編輯器
 
@@ -275,9 +334,23 @@ HTTPS_PROXY=http://proxy.corp.example:8080 NO_PROXY=.corp.example node devhub.mj
 
 組合編輯器的成員可以是服務或其他組合（標示「組合」），依順序啟動。
 
+### 頁首
+
+頁首永遠一列：左側品牌，中間是狀態膠囊，右側是圖示按鈕；窄版（≤ 640px）膠囊只剩圖形，點開仍有完整資訊。
+
+| 項目 | 內容 |
+|---|---|
+| Proxy 膠囊 | 443／80 監聽狀態、`https://<host>/devhub/` 網址、Proxy Log、重新綁定（僅在異常時出現） |
+| 憑證膠囊 | 到期日與剩餘天數、續期（需二次確認）；剩 14 天以下轉警告色、3 天以下轉異常色 |
+| Podman／Docker 膠囊 | machine 狀態與啟動／停止（停止前列出受影響的容器）；沒有容器服務時不顯示 |
+| 活動紀錄、設定 | 右側圖示按鈕（有 tooltip 與 `aria-label`） |
+| 「更多」選單 | 重新整理 worktree（清單本來就每 30 秒自動更新，這裡只是手動立即更新） |
+
+膠囊的狀態一律是「形狀加文字」：圓點＝正常、菱形＝注意、方形＝異常、空心圓＝未啟用。點開 popover 後可用 `Esc` 關閉（焦點回到膠囊）、點外面關閉，並有 `aria-expanded`。設計規則與 tokens 見 [`design-system/devhub/`](design-system/devhub/MASTER.md) 與 [`ui/tokens.css`](ui/tokens.css)。
+
 ### 更新後重新整理
 
-管理介面的 `index.html` 與 `.mjs` 模組每次載入都會向伺服器驗證（`Cache-Control: no-cache` 加 `ETag`），更新 devhub 後重新整理即取得新版，不會出現新舊檔案混用；圖片類才使用長快取。
+管理介面的 `index.html`、`.mjs` 模組與 `ui/tokens.css` 每次載入都會向伺服器驗證（`Cache-Control: no-cache` 加 `ETag`），更新 devhub 後重新整理即取得新版，不會出現新舊檔案混用；圖片類才使用長快取。
 
 ## Podman / Docker 容器
 
@@ -318,11 +391,11 @@ HTTPS_PROXY=http://proxy.corp.example:8080 NO_PROXY=.corp.example node devhub.mj
 
 ### 行為
 
-- **狀態**：以 `ps -a` 一次取得全部容器（2 秒快取）。容器 running 但 port、健康檢查或 `readyCmd` 還沒通過時顯示「啟動中」；compose 依成員彙總成 `n/m 執行中`（部分執行時按鈕為「啟動其餘」）。狀態欄以 🐳 標示，執行時間取容器的 `StartedAt`。
+- **狀態**：以 `ps -a` 一次取得全部容器（2 秒快取）。容器 running 但 port、健康檢查或 `readyCmd` 還沒通過時顯示「啟動中」；compose 依成員彙總成 `n/m 執行中`（部分執行時按鈕為「啟動其餘」）。狀態欄以容器圖示標示，執行時間取容器的 `StartedAt`。
 - **就緒**：有 port 就等 port；容器有 healthcheck 就等 healthy；設了 `readyCmd` 就等它成功；逾時沿用 `stackTimeoutSec`。
 - **停止**：`stop -t <stopTimeoutSec>`，停止中顯示倒數，「強制停止」改用 `kill`。重啟＝停止再啟動。compose 只做 `up -d` 與 `stop`。
 - **組合**：容器可以加入組合並依順序啟動；狀態推導、「全部重啟」與衝突保護都支援（容器沒有 worktree 之分，不比較 worktree）。
-- **podman machine**：頁首 Proxy 列旁顯示 machine 狀態與啟停按鈕；啟動容器時若 machine 沒在執行，會先自動 `podman machine start` 並等引擎就緒，失敗就中止並顯示原因。停止 machine 前會在頁面內確認，並列出會一併停止的容器。Linux 或 Docker 沒有 machine 概念時不顯示這些按鈕。
+- **podman machine**：頁首的 Podman 膠囊顯示 machine 狀態，點開可啟動或停止；啟動容器時若 machine 沒在執行，會先自動 `podman machine start` 並等引擎就緒，失敗就中止並顯示原因。停止 machine 前會在頁面內確認，並列出會一併停止的容器。Linux 或 Docker 沒有 machine 概念時不顯示這些按鈕。
 - **Log**：`podman logs -f --tail 200`（compose 為 `podman compose logs -f`）串接到 Log 停靠視窗；容器停止後串流會結束，重新開啟即可。
 - **從現有容器匯入**：新增服務選「容器」後按「從現有容器匯入」，列出 `podman ps -a`，選一個就預填名稱、image 與 port。
 - **CLI 與活動紀錄**：`devhub status／start／stop／restart／logs` 支援容器服務（status 多一欄類型，容器不顯示 worktree 與 pid）；容器操作與 machine 啟停（`machine.start`／`machine.stop`）都會寫進活動紀錄。
@@ -390,7 +463,7 @@ $ devhub status shopApi --json
 
 多個 agent 各在自己的 worktree 工作時，用 claim 避免互相切走同一服務：`devhub restart --here` 預設先保留該 repo 的服務（`--no-claim` 關閉），保留到 TTL（預設 30 分鐘，`--ttl` 可指定，上限 4 小時）或 `devhub release`；持有者可 `devhub claim renew` 延長。被保留的服務，其他 session 不能停止、重啟或切換 worktree（回傳 409，CLI exit 5，說明持有者與到期時間）；同 worktree 的 start 不受影響。session 預設由 actor 與 worktree 推導，可用 `--session` 或 `DEVHUB_SESSION` 指定。資料存在設定檔旁的 `claims.json`，到期自動失效。
 
-介面的人工操作不受限，但會先在頁面內確認「此服務被 agent：X 保留至 hh:mm，仍要操作？」，確認後該保留失效並寫入稽核。服務列顯示 🔒 與到期倒數，點擊兩次可手動解除。
+介面的人工操作不受限，但會先在頁面內確認「此服務被 agent：X 保留至 hh:mm，仍要操作？」，確認後該保留失效並寫入稽核。服務列顯示鎖頭圖示與到期倒數，點擊兩次可手動解除。
 
 ### 活動紀錄
 
@@ -419,11 +492,12 @@ $ devhub status shopApi --json
 
 | 症狀 | 處理 |
 |---|---|
-| 443／80 綁定失敗，Proxy 列顯示「已被占用」 | 先確認占用者：`lsof -nP -iTCP:443 -sTCP:LISTEN`。常見是舊的反向代理（Caddy、nginx）或另一個 devhub。停掉後務必確認程序真的結束（例如 Caddy `stop` 後可能進入 graceful shutdown，仍占著 port 與瀏覽器連線：用 `pgrep -l caddy` 檢查，必要時 `kill` 該 pid），再按「重新綁定」。綁不到時 `http://127.0.0.1:4999` 仍可用 |
+| 443／80 綁定失敗，Proxy 膠囊顯示「Proxy 異常」，popover 內是「已被占用」 | 先確認占用者：`lsof -nP -iTCP:443 -sTCP:LISTEN`。常見是舊的反向代理（Caddy、nginx）或另一個 devhub。停掉後務必確認程序真的結束（例如 Caddy `stop` 後可能進入 graceful shutdown，仍占著 port 與瀏覽器連線：用 `pgrep -l caddy` 檢查，必要時 `kill` 該 pid），再按「重新綁定」。綁不到時 `http://127.0.0.1:4999` 仍可用 |
 | 啟動或接管時 port 被系統程序占用 | devhub 拒絕接管系統程序。典型例子是 macOS 的 `ControlCenter`（AirPlay 接收器）占用 5000：系統設定 → 一般 → AirDrop 與 Handoff → 關閉「AirPlay 接收器」，或改用其他 port |
-| 憑證申請失敗 | 看 Proxy 列的錯誤與 Proxy Log。常見原因：找不到 `CLOUDFLARE_API_TOKEN`（檢查 cf.env 路徑與格式）、token 權限不足（需 Zone:Read 與 DNS:Edit，且涵蓋該網域的 zone）、網域不在該 Cloudflare 帳號、Let's Encrypt 速率限制。先用 `DEVHUB_ACME_ENV=staging` 驗證流程，確認可行再改回 production |
+| 憑證申請失敗 | 看 Proxy／憑證膠囊 popover 的錯誤與 Proxy Log。常見原因：找不到 `CLOUDFLARE_API_TOKEN`（檢查 cf.env 路徑與格式）、token 權限不足（需 Zone:Read 與 DNS:Edit，且涵蓋該網域的 zone）、網域不在該 Cloudflare 帳號、Let's Encrypt 速率限制。先用 `DEVHUB_ACME_ENV=staging` 驗證流程，確認可行再改回 production |
 | 瀏覽器顯示憑證不受信任 | 確認不是在 `DEVHUB_ACME_ENV=staging` 下；staging 憑證瀏覽器本來就不信任 |
-| 頁首顯示「無法執行 Orca CLI」 | Orca 沒裝或不在 `PATH`，或 Orca 沒在執行。修正後按「重新整理 worktree」 |
+| 頁首顯示「沒有可用的 worktree 來源」 | Orca 沒裝、不在 `PATH` 或沒在執行，且設定檔沒有 `repos`。裝好 Orca，或在設定檔加 `repos`（見「沒有 Orca 時：repos」）。修正後到頁首「更多」選單按「重新整理 worktree」 |
+| 頁首顯示「worktree 來源：git」 | 不是錯誤：Orca 不可用，目前改用設定檔 `repos` 以 `git worktree list` 取得。要用 Orca 就裝好並啟動它 |
 | 顯示的是路徑名而非 GitLab 專案名 | 正常。`glab` 查不到（沒安裝、沒登入或連不上）會退回 origin 路徑名（逾時 5 秒），修好後按「重新整理 worktree」即更新；結果快取在 `.devhub/gitlab-names.json` |
 | 瀏覽器連不到 `dev.example.com`／`<name>.duckdns.org`（公開網址解析到 127.0.0.1 被擋） | 路由器、公司 DNS 或瀏覽器的 DNS rebinding 防護會擋下解析到私有 IP 的公開網域。最直接的解法：在 `/etc/hosts` 加一行 `127.0.0.1 <your-domain>`（例如 `127.0.0.1 <name>.duckdns.org`）。同時確認 DNS 的 A 記錄確實是 `127.0.0.1` |
 | 公司網路下憑證申請連不出去 | 啟動時帶 `HTTPS_PROXY`（及必要的 `NO_PROXY`），並確認 Node 為 24.5 以上（或 22.21 以上），見「公司 proxy」。啟動時若印出「不支援 HTTPS_PROXY」就是 Node 太舊 |
@@ -432,9 +506,9 @@ $ devhub status shopApi --json
 ## 限制
 
 - 憑證申請目前支援的 DNS 供應商：Cloudflare、DuckDNS（DNS-01）。其他供應商需自行在 `dnsproviders.mjs` 新增（只要實作 `setTxt`、`removeTxt`）。
-- worktree 清單只來自 Orca CLI；沒有 Orca 就無法選擇 worktree、無法啟動服務。
+- worktree 清單來自 Orca CLI，沒有 Orca 時來自設定檔 `repos` 的 `git worktree list`；兩者都沒有就無法選擇 worktree、無法啟動服務。git 來源不含 Orca 的「封存」概念，`git worktree prune` 之後才會消失。
 - 代理只支援 HTTP/1.1，不做壓縮，沒有 HTTP/2、HTTP/3。
-- 需要 `lsof` 與 `ps`（macOS、Linux）。
+- macOS／Linux 需要 `lsof` 與 `ps`；Windows 用內建的 `netstat`、`tasklist`、`taskkill`、`icacls`。Windows 的限制見「Windows」。
 - 容器：Docker 引擎不提供容器啟動時間，執行時間欄不顯示；compose 的一次性容器（執行完就結束的初始化工作）也算成員，會讓專案顯示為「部分執行」；`createArgs` 只在容器不存在時用於建立，之後要改請在引擎上自行處理。
 
 ## 開發
@@ -448,6 +522,8 @@ node --test test/    # 執行測試
 |---|---|
 | `devhub.mjs` | 主程式：HTTP 服務、管理 API、程序管理、組合、Proxy 啟動順序 |
 | `index.html` | 管理介面（單檔，無建置步驟） |
+| `platform.mjs` | 平台層：集中 port 監聽者、程序名稱、啟動／停止、路徑、檔案權限、綁定位址的作業系統差異（POSIX／Windows） |
+| `worktrees.mjs` | 沒有 Orca 時，以設定的 `repos` 經 `git worktree list --porcelain` 取得 worktree |
 | `proxy.mjs` | 內建反向代理：路由比對、HTTP／WebSocket 轉送 |
 | `certs.mjs` | Let's Encrypt（DNS-01）憑證申請、儲存與續期；Cloudflare 供應商 |
 | `dnsproviders.mjs` | DNS 供應商選擇與 DuckDNS 實作（設定／清除 TXT、等傳播） |

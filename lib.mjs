@@ -358,6 +358,21 @@ export function decideRebuildRestart({ restart, hasProc, listening, protectedBy 
  * @param {string|undefined} ifNoneMatch 請求的 If-None-Match 標頭
  * @returns {{status: number, headers: Record<string,string>}} 命中 ETag 時 status 為 304
  */
+/**
+ * 管理介面提供的靜態檔：請求路徑 → [專案內檔案, Content-Type]。頁面以相對路徑引用，
+ * 所以 127.0.0.1:PORT 與 https://<host>/devhub/ 兩個入口都用同一張表（後者先剝掉 /devhub 前綴）。
+ * 其餘路徑一律 404，不會把專案其他檔案（設定、token 路徑等）served 出去。
+ */
+export const ADMIN_ASSETS = {
+  '/stackstate.mjs': ['stackstate.mjs', 'text/javascript; charset=utf-8'],
+  '/logdock.mjs': ['logdock.mjs', 'text/javascript; charset=utf-8'],
+  '/uptime.mjs': ['uptime.mjs', 'text/javascript; charset=utf-8'],
+  '/headerstate.mjs': ['headerstate.mjs', 'text/javascript; charset=utf-8'],
+  '/ui/tokens.css': ['ui/tokens.css', 'text/css; charset=utf-8'],
+  '/favicon.svg': ['icon.svg', 'image/svg+xml'],
+  '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'],
+};
+
 export function staticResponse(type, body, ifNoneMatch) {
   const etag = `"${createHash('sha1').update(body).digest('hex')}"`;
   const isImage = /^image\//.test(type);

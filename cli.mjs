@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { formatElapsed } from './uptime.mjs';
+import { plat } from './platform.mjs';
 
 /** exit code：0 成功；1 操作失敗或伺服器回錯；2 用法錯誤；3 衝突（需 --force-switch）；4 連不到 devhub；5 服務被其他 session 保留（不可用 --force-switch 覆寫）。 */
 export const EXIT = { OK: 0, FAIL: 1, USAGE: 2, CONFLICT: 3, DOWN: 4, CLAIMED: 5 };
@@ -25,17 +26,17 @@ const safeReal = (p) => { try { return fs.realpathSync(p); } catch { return path
 
 /**
  * 由目前目錄找出所屬的 Orca worktree：cwd 等於或位於 worktree 之下（子目錄也算）；巢狀時取最深的。
- * 兩邊都先 realpath（macOS 的 /var → /private/var、symlink 都能對上）。找不到回傳 null。
+ * 兩邊都先 realpath（macOS 的 /var → /private/var、symlink 都能對上），再以 plat.pathKey 比對（Windows 不分磁碟代號與路徑大小寫、分隔符號）。找不到回傳 null。
  * @param {Record<string,{path:string, branch:string}[]>} worktrees repo → worktree 清單（/api/state 的 worktrees）
  * @returns {{repo:string, path:string, branch:string}|null}
  */
-export function findWorktree(worktrees, cwd, real = safeReal) {
-  const here = real(cwd);
+export function findWorktree(worktrees, cwd, real = safeReal, p = plat) {
+  const here = p.pathKey(real(cwd));
   let best = null, bestLen = -1;
   for (const [repo, list] of Object.entries(worktrees || {})) {
     for (const w of list) {
-      const p = real(w.path);
-      if ((here === p || here.startsWith(p.endsWith(path.sep) ? p : p + path.sep)) && p.length > bestLen) { best = { repo, path: w.path, branch: w.branch }; bestLen = p.length; }
+      const wp = p.pathKey(real(w.path));
+      if ((here === wp || here.startsWith(wp.endsWith(p.path.sep) ? wp : wp + p.path.sep)) && wp.length > bestLen) { best = { repo, path: w.path, branch: w.branch }; bestLen = wp.length; }
     }
   }
   return best;
@@ -54,7 +55,7 @@ export function actorHeader(name) {
 export function defaultSession(actor, cwd, git = (d) => execFileSync('git', ['-C', d, 'rev-parse', '--show-toplevel'], { timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()) {
   let top;
   try { top = git(cwd); } catch { top = path.resolve(cwd); } // 不在 git 目錄內就以 cwd 區分
-  return `s-${createHash('sha1').update(`${actor}|${safeReal(top)}`).digest('hex').slice(0, 10)}`;
+  return `s-${createHash('sha1').update(`${actor}|${plat.pathKey(safeReal(top))}`).digest('hex').slice(0, 10)}`;
 }
 
 /** ttl 參數：`90`（秒）、`30m`、`2h`；回傳秒數。 */
@@ -409,7 +410,7 @@ async function cmdStatus(ctx, [name]) {
     else throw new CliError(`找不到服務或組合：${name}`);
   }
   const text = table(rows, [['服務', (r) => r.key], ['類型', (r) => r.kind], ['狀態', (r) => (r.external ? 'occupied（外部）' : r.members ? `${r.status} ${r.members.running}/${r.members.total}` : r.status)], ['port', (r) => r.port ?? '-'], ['worktree', (r) => r.worktreeBranch || '-'], ['pid', (r) => r.pid ?? '-'], ['執行時間', (r) => (r.uptimeSec == null ? '-' : formatElapsed(r.uptimeSec * 1000))], ['最近操作', (r) => lastOpText(r.lastOp)]]);
-  return { ok: true, json: { ok: true, services: rows, ...(stack ? { stack } : {}), orcaError: st.orcaError }, text: (stack ? `組合 ${name}（${stack.active ? '執行中' : '未啟動'}）\n` : '') + text };
+  return { ok: true, json: { ok: true, services: rows, ...(stack ? { stack } : {}), orcaError: st.orcaError, worktreeSource: st.worktreeSource }, text: (stack ? `組合 ${name}（${stack.active ? '執行中' : '未啟動'}）\n` : '') + text };
 }
 
 async function cmdLogs(ctx, [name]) {
@@ -483,7 +484,7 @@ async function cmdWorktrees(ctx) {
   const st = await getState(ctx), repo = ctx.opts.repo;
   if (repo && !st.worktrees[repo]) throw new CliError(`找不到 repo：${repo}（已知：${Object.keys(st.worktrees).join('、') || '無'}）`);
   const wts = Object.fromEntries(Object.entries(st.worktrees).filter(([r]) => !repo || r === repo));
-  return { ok: true, json: { ok: true, worktrees: wts, orcaError: st.orcaError }, text: Object.entries(wts).map(([r, l]) => `${r}\n${l.map((w) => `  ${w.branch}${w.isMain ? '（主）' : ''}  ${w.path}`).join('\n')}`).join('\n') };
+  return { ok: true, json: { ok: true, worktrees: wts, orcaError: st.orcaError, worktreeSource: st.worktreeSource }, text: Object.entries(wts).map(([r, l]) => `${r}\n${l.map((w) => `  ${w.branch}${w.isMain ? '（主）' : ''}  ${w.path}`).join('\n')}`).join('\n') };
 }
 
 async function cmdProxy(ctx, [sub]) {

@@ -6,6 +6,7 @@ import net from 'node:net';
 import path from 'node:path';
 import dnsPromises from 'node:dns/promises';
 import { expandHome } from './config.mjs';
+import { plat } from './platform.mjs';
 import { parseEnvFile, cloudflareProbe, loadCloudflareToken, ensurePrivateDir } from './certs.mjs';
 import { PROVIDERS, providerName, validateTls, duckdnsDns, loadDuckdnsToken, maskSecret } from './dnsproviders.mjs';
 
@@ -26,9 +27,9 @@ export function resolveRuntime(cfg, env = process.env, home = os.homedir()) {
   return {
     host: proxy.host || '',
     tls,
-    cfEnvFile: expandHome(env.DEVHUB_CF_ENV || proxy.cfEnvFile || '~/.config/devhub/cf.env', home),
-    duckdnsEnvFile: expandHome(env.DEVHUB_DUCKDNS_ENV || tls.duckdnsEnvFile || '~/.config/devhub/duckdns.env', home),
-    certRoot: expandHome(env.DEVHUB_CERT_ROOT || proxy.certDir || '~/.config/devhub/certs', home),
+    cfEnvFile: expandHome(env.DEVHUB_CF_ENV || proxy.cfEnvFile || plat.userPath('cf.env'), home),
+    duckdnsEnvFile: expandHome(env.DEVHUB_DUCKDNS_ENV || tls.duckdnsEnvFile || plat.userPath('duckdns.env'), home),
+    certRoot: expandHome(env.DEVHUB_CERT_ROOT || proxy.certDir || plat.userPath('certs'), home),
   };
 }
 
@@ -42,16 +43,16 @@ export function checkHomePath(p, home = os.homedir()) {
   if (raw.includes('\0')) throw new PanelError(400, '路徑含不合法字元');
   if (raw.split(/[\\/]+/).includes('..')) throw new PanelError(400, `路徑不可含 ..：${raw}`);
   const abs = expandHome(raw, home);
-  if (!path.isAbsolute(abs)) throw new PanelError(400, `路徑必須是絕對路徑或以 ~/ 開頭：${raw}`);
-  const norm = path.normalize(abs);
-  if (!norm.startsWith(home + path.sep) || norm === home + path.sep) throw new PanelError(400, `路徑必須在家目錄（${home}）底下：${raw}`);
+  if (!plat.path.isAbsolute(abs)) throw new PanelError(400, `路徑必須是絕對路徑或以 ~/ 開頭：${raw}`);
+  const norm = plat.path.normalize(abs);
+  if (!plat.isUnder(norm, home)) throw new PanelError(400, `路徑必須在家目錄（${home}）底下：${raw}`);
   return norm;
 }
 
 /** env 檔另外要求：所在目錄不能是家目錄本身（目錄會被設為 700）。 */
 function checkEnvFilePath(p, home) {
   const abs = checkHomePath(p, home);
-  if (path.dirname(abs) === home) throw new PanelError(400, `env 檔不可直接放在家目錄（所在目錄會被設為 700），請放進子目錄：${p}`);
+  if (plat.samePath(plat.path.dirname(abs), home)) throw new PanelError(400, `env 檔不可直接放在家目錄（所在目錄會被設為 700），請放進子目錄：${p}`);
   return abs;
 }
 
@@ -92,8 +93,8 @@ export function currentSettings(cfg) {
   const proxy = cfg.proxy || {}, tls = cfg.tls || {};
   return {
     host: proxy.host || '', dnsProvider: tls.dnsProvider || 'cloudflare',
-    cfEnvFile: proxy.cfEnvFile || '~/.config/devhub/cf.env', duckdnsEnvFile: tls.duckdnsEnvFile || '~/.config/devhub/duckdns.env',
-    certDir: proxy.certDir || '~/.config/devhub/certs', duckdnsSetIp: !!tls.duckdnsSetIp, txtResolvers: tls.txtResolvers || {},
+    cfEnvFile: proxy.cfEnvFile || plat.userPath('cf.env'), duckdnsEnvFile: tls.duckdnsEnvFile || plat.userPath('duckdns.env'),
+    certDir: proxy.certDir || plat.userPath('certs'), duckdnsSetIp: !!tls.duckdnsSetIp, txtResolvers: tls.txtResolvers || {},
   };
 }
 
@@ -129,7 +130,7 @@ function writeFileAtomic600(file, text) {
   const tmp = `${file}.tmp-${process.pid}`;
   try {
     fs.writeFileSync(tmp, text, { mode: 0o600 });
-    fs.chmodSync(tmp, 0o600);
+    plat.chmod(tmp, 0o600);
     fs.renameSync(tmp, file);
   } catch (e) { try { fs.unlinkSync(tmp); } catch { /* 暫存檔可能不存在 */ } throw e; }
 }

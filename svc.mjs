@@ -65,7 +65,7 @@ export function validateService(services, input, { isNew, orcaRepos = null }) {
   const cmd = typeof input.cmd === 'string' ? input.cmd.trim() : '';
   if (isProc && !cmd) throw new Error('cmd 不可空白');
   const repo = (input.repo ?? '').trim();
-  if (repo && orcaRepos && !orcaRepos.includes(repo)) throw new Error(`Orca 沒有這個專案：${repo}`);
+  if (repo && orcaRepos && !orcaRepos.includes(repo)) throw new Error(`找不到這個專案（Orca 沒有，設定的 repos 也沒有）：${repo}`);
   const cwd = (input.cwd ?? '').trim();
   if (isProc && !isSafeRelPath(cwd)) throw new Error('cwd 必須是 worktree 內的相對路徑（不可含 ..）');
 

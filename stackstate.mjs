@@ -94,3 +94,12 @@ export function wtOptionList(list, cur) {
   if (cur && !list.some((w) => w.path === cur)) opts.push({ path: cur, label: `${cur.split('/').pop()}（已不存在）`, missing: true });
   return opts;
 }
+
+/**
+ * 點專案列時是否該切換展開／收合：點到互動元素（或其內部）、或使用者正在選取文字時不切換。
+ * @param {{closest:(sel:string)=>unknown}|null} target 事件目標
+ * @param {string} selection 目前選取的文字
+ */
+export function shouldToggleRow(target, selection = '') {
+  return !!target && !selection && !target.closest('button,select,a,input,label,[data-no-toggle]');
+}

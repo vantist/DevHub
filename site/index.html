@@ -7,132 +7,137 @@
 <meta name="description" content="一個頁面管好本機所有開發伺服器、worktree 與 HTTPS 網址。">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="ui/tokens.css">
 <style>
-:root{
-  --bg:#f6f3ec; --surface:#fffdf8; --surface2:#efeadf; --ink:#1b1a17; --muted:#5d5a52;
-  --line:#d9d3c4; --accent:#1f5eff; --accent-ink:#fff; --ok:#0f7b4a; --warn:#9a5b00;
-  --code-bg:#1b1a17; --code-ink:#f1ece0; --shadow:0 18px 40px -18px rgba(40,30,10,.35);
-  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
-  --sans:system-ui,-apple-system,"Segoe UI","PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
-  color-scheme:light;
-}
-@media (prefers-color-scheme:dark){:root{
-  --bg:#12130f; --surface:#1b1c17; --surface2:#23251e; --ink:#f0ede3; --muted:#a9a698;
-  --line:#34362c; --accent:#7ba2ff; --accent-ink:#0b1020; --ok:#4fd08b; --warn:#f0b250;
-  --code-bg:#0a0b08; --code-ink:#e9e4d6; --shadow:0 18px 40px -18px rgba(0,0,0,.8); color-scheme:dark;}}
 *{box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 var(--sans);overflow-x:hidden}
-body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.5;
-  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
-  background-size:48px 48px;mask-image:linear-gradient(#000,transparent 70%);-webkit-mask-image:linear-gradient(#000,transparent 70%)}
-img,svg{max-width:100%;height:auto}
-a{color:var(--accent)}
-a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:4px}
-.skip{position:absolute;left:-999px;top:8px;background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:6px;z-index:10}
+html{scroll-behavior:smooth;scroll-padding-top:72px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:var(--text-base)/var(--lead-body) var(--font-sans);letter-spacing:var(--track-body);overflow-x:hidden;-webkit-font-smoothing:antialiased}
+/* 頂部一道冷色光暈取代格線底，內容往下捲時自然退場 */
+body::before{content:"";position:absolute;inset:0 0 auto;height:640px;z-index:-1;pointer-events:none;
+  background:radial-gradient(60% 100% at 78% 0,color-mix(in srgb,var(--accent) 16%,transparent),transparent 70%)}
+img,svg{max-width:100%}
+img{height:auto}
+a{color:var(--accent);text-underline-offset:.2em}
+:focus-visible{outline:2px solid var(--focus);outline-offset:3px;border-radius:var(--radius-xs)}
+.skip{position:absolute;left:-999px;top:8px;background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:var(--radius-sm);z-index:10}
 .skip:focus{left:8px}
-.wrap{max-width:1120px;margin:0 auto;padding-inline:20px}
-code,kbd{font-family:var(--mono);font-size:.9em}
-:not(pre)>code{background:var(--surface2);border:1px solid var(--line);padding:.05em .4em;border-radius:5px;overflow-wrap:anywhere}
-pre{background:var(--code-bg);color:var(--code-ink);padding:14px 16px;border-radius:10px;overflow-x:auto;margin:12px 0;font:13.5px/1.6 var(--mono)}
-pre .c{color:#8f8a7a}
+.wrap{max-width:72rem;margin-inline:auto;padding-inline:var(--gutter)}
+code,kbd{font-family:var(--font-mono);font-size:.88em;letter-spacing:0}
+:not(pre)>code{background:var(--surface-2);border:1px solid var(--line);padding:.05em .4em;border-radius:var(--radius-xs);overflow-wrap:anywhere}
+pre{background:var(--code-bg);color:var(--code-ink);padding:14px 16px;border-radius:var(--radius-sm);overflow-x:auto;margin:12px 0;font:13.5px/1.6 var(--font-mono)}
 
-/* header */
-header.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-.bar{display:flex;align-items:center;gap:16px;min-height:56px;flex-wrap:wrap;padding-block:6px}
-.brand{display:flex;align-items:center;gap:10px;font:700 18px var(--mono);color:var(--ink);text-decoration:none}
-.brand img{width:26px;height:26px;border-radius:6px}
-nav{margin-left:auto;display:flex;gap:4px 18px;flex-wrap:wrap;font-size:14px}
-nav a{color:var(--muted);text-decoration:none;padding:4px 2px}
-nav a:hover{color:var(--ink)}
+/* 頂欄：半透明材質，內容在下方滑過 */
+header.top{position:sticky;top:0;z-index:5;background:var(--glass);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);box-shadow:0 1px 0 var(--line)}
+.bar{display:flex;align-items:center;gap:var(--space-4);min-height:56px;flex-wrap:wrap;padding-block:6px}
+.brand{display:flex;align-items:center;gap:10px;font:600 1.0625rem var(--font-mono);letter-spacing:-.01em;color:var(--ink);text-decoration:none}
+.brand img{width:26px;height:26px;border-radius:7px;box-shadow:var(--shadow-1)}
+nav{margin-left:auto;display:flex;gap:2px;flex-wrap:wrap;font-size:var(--text-sm)}
+nav a{color:var(--ink-2);text-decoration:none;padding:6px 12px;border-radius:var(--radius-pill);transition:background var(--dur-fast) var(--ease-out),color var(--dur-fast) var(--ease-out)}
+nav a:hover{color:var(--ink);background:var(--surface-2)}
+
+/* 按鈕：按下當下就有回饋 */
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 24px;border-radius:var(--radius-pill);font-weight:600;font-size:.9375rem;text-decoration:none;color:var(--ink);background:var(--surface);box-shadow:var(--shadow-1),inset 0 0 0 1px var(--line),var(--edge-top);transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out)}
+.btn:hover{box-shadow:var(--shadow-2),inset 0 0 0 1px var(--line-strong),var(--edge-top)}
+.btn:active{transform:scale(var(--press-scale));transition-duration:var(--dur-instant)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);box-shadow:var(--shadow-2),inset 0 1px 0 rgb(255 255 255 / .25)}
 
 /* hero */
-.hero{padding-block:64px 40px;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:40px;align-items:center}
-.eyebrow{font:600 13px var(--mono);color:var(--ok);letter-spacing:.04em;margin:0 0 14px}
-h1{font-size:clamp(30px,5vw,50px);line-height:1.2;margin:0 0 18px;letter-spacing:-.01em}
-h1 em{font-style:normal;background:linear-gradient(transparent 62%,color-mix(in srgb,var(--accent) 30%,transparent) 62%)}
-.lead{color:var(--muted);font-size:18px;margin:0 0 26px;max-width:34em}
-.cta{display:flex;gap:12px;flex-wrap:wrap}
-.btn{display:inline-flex;align-items:center;min-height:46px;padding:0 22px;border-radius:10px;font-weight:600;text-decoration:none;border:1px solid var(--line);color:var(--ink);background:var(--surface);transition:transform .15s}
-.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-.btn:hover{transform:translateY(-2px)}
-.shot{margin:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface);box-shadow:var(--shadow)}
+.hero{padding-block:var(--space-8) var(--space-7);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:var(--space-7);align-items:center}
+h1{font:700 var(--text-hero)/var(--lead-display) var(--font-display);letter-spacing:var(--track-display);margin:0 0 var(--space-5);text-wrap:balance}
+/* 以片語為單位換行，避免「本／機」這類詞中斷行 */
+h1 span{display:inline-block;white-space:nowrap}
+.lead{color:var(--ink-2);font-size:var(--text-lg);margin:0 0 var(--space-5);max-width:var(--measure)}
+.cta{display:flex;gap:var(--space-3);flex-wrap:wrap;align-items:center}
+.vpn{color:var(--ink-3);font-size:var(--text-sm)}
+/* 路由表：整頁最有辨識度的元素——本機網址如何對到各服務 */
+.routes{margin:var(--space-6) 0 0;padding:6px;list-style:none;background:var(--code-bg);color:var(--code-ink);border-radius:var(--radius-md);box-shadow:var(--shadow-2),inset 0 0 0 1px rgb(255 255 255 / .06);font:var(--text-sm)/1.4 var(--font-mono);max-width:30rem}
+.routes li{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:var(--radius-sm);flex-wrap:wrap}
+.routes li+li{box-shadow:0 -1px 0 rgb(255 255 255 / .07)}
+.routes b{font-weight:500;color:var(--code-mute);overflow-wrap:anywhere}
+.routes u{text-decoration:none;color:#fff;font-weight:600}
+.routes span:last-child{margin-left:auto;color:var(--code-mute)}
+.dot{width:8px;height:8px;border-radius:50%;background:#54d89a;box-shadow:0 0 0 3px rgb(84 216 154 / .18);flex:none}
+
+/* 螢幕截圖：視窗質感，大面積用較深的陰影 */
+.shot{margin:0;border-radius:var(--radius-md);overflow:hidden;background:var(--surface);box-shadow:var(--shadow-2),inset 0 0 0 1px var(--line)}
 .shot img{display:block;width:100%}
-.hero .shot{transform:rotate(1.2deg)}
-.routes{margin:22px 0 0;font:13px/1.8 var(--mono);color:var(--muted);padding:0;list-style:none}
-.routes b{color:var(--ink);font-weight:600}
-.routes i{font-style:normal;color:var(--ok)}
+.chrome{display:flex;gap:6px;padding:9px 12px;background:var(--surface-2);box-shadow:0 1px 0 var(--line)}
+.chrome i{width:9px;height:9px;border-radius:50%;background:var(--line-strong)}
+.hero .shot{box-shadow:var(--shadow-3),inset 0 0 0 1px var(--line);border-radius:var(--radius-lg)}
 
-section{padding-block:56px}
-h2{font-size:clamp(24px,3.4vw,34px);line-height:1.3;margin:0 0 10px}
-h2 .n{font:600 14px var(--mono);color:var(--accent);display:block;margin-bottom:6px}
-.sub{color:var(--muted);margin:0 0 28px;max-width:40em}
+section{padding-block:var(--space-8)}
+h2{font:700 var(--text-2xl)/var(--lead-title) var(--font-display);letter-spacing:var(--track-title);margin:0 0 var(--space-2);text-wrap:balance}
+.sub{color:var(--ink-2);margin:0 0 var(--space-6);max-width:var(--measure)}
+.ic{flex:none}
 
-/* pain */
-.pain{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:14px;padding:0;margin:0;list-style:none}
-.pain li{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px}
-.pain strong{display:block;margin-bottom:6px}
-.pain span{color:var(--muted);font-size:15px}
+/* pain：一組分組列表，而非五張一樣的卡片 */
+.pain{margin:0;padding:0;list-style:none;background:var(--surface);border-radius:var(--radius-lg);box-shadow:var(--shadow-1),inset 0 0 0 1px var(--line);overflow:hidden}
+.pain li{display:flex;gap:var(--space-4);align-items:flex-start;padding:var(--space-4) var(--space-5)}
+.pain li+li{box-shadow:inset 0 1px 0 var(--line)}
+.pain .ic{color:var(--accent);margin-top:2px}
+.pain strong{display:block;font-size:1.0625rem;letter-spacing:var(--track-title)}
+.pain span{color:var(--ink-2);font-size:.9375rem}
+.pain>li>div{min-width:0}
 
 /* features */
-.feat{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}
-.card{grid-column:span 2;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.feat{align-items:start;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--space-4)}
+.card{grid-column:span 2;background:var(--surface);border-radius:var(--radius-lg);padding:var(--space-5);display:flex;flex-direction:column;gap:var(--space-3);min-width:0;box-shadow:var(--shadow-1),inset 0 0 0 1px var(--line),var(--edge-top)}
 .card.wide{grid-column:span 3}
-.card h3{margin:0;font-size:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.card p{margin:0;color:var(--muted);font-size:15px}
-.card .shot{margin-top:auto;box-shadow:none}
+.card h3{margin:0;font:600 1.125rem/var(--lead-title) var(--font-display);letter-spacing:var(--track-title);display:flex;gap:var(--space-3);align-items:center;flex-wrap:wrap}
+.tile{display:grid;place-items:center;width:36px;height:36px;border-radius:var(--radius-sm);background:var(--accent-soft);color:var(--accent)}
+.card p{margin:0;color:var(--ink-2);font-size:.9375rem;line-height:var(--lead-dense)}
+.card .shot{margin-top:auto;box-shadow:inset 0 0 0 1px var(--line);border-radius:var(--radius-sm)}
+.card .chrome{padding:7px 10px}
 .card .shot img{aspect-ratio:16/9;object-fit:cover;object-position:top}
-.card pre{margin:auto 0 0;font-size:12.5px}
 
 /* diagram */
-.diagram{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;overflow-x:auto}
-.diagram svg{display:block;min-width:640px;width:100%}
-.diagram .box{fill:var(--surface2);stroke:var(--line);stroke-width:1.5}
-.diagram .hub{fill:color-mix(in srgb,var(--accent) 14%,var(--surface));stroke:var(--accent);stroke-width:2}
-.diagram .dash{stroke-dasharray:5 4;opacity:.9}
-.diagram text{fill:var(--ink);font:13px var(--sans)}
+.diagram{background:var(--surface);border-radius:var(--radius-lg);padding:var(--space-4);overflow-x:auto;box-shadow:var(--shadow-1),inset 0 0 0 1px var(--line)}
+.diagram svg{display:block;min-width:640px;width:100%;height:auto}
+.diagram .box{fill:var(--surface-2);stroke:var(--line);stroke-width:1.5}
+.diagram .hub{fill:color-mix(in srgb,var(--accent) 10%,var(--surface));stroke:var(--accent);stroke-width:2}
+.diagram text{fill:var(--ink);font:13px var(--font-sans)}
 .diagram .t{font-weight:700}
-.diagram .m{fill:var(--muted);font:12px var(--mono)}
-.diagram .ln{stroke:var(--muted);stroke-width:1.6;fill:none}
-.diagram .arrow{fill:var(--muted)}
+.diagram .m{fill:var(--ink-3);font:12px var(--font-mono)}
+.diagram .ln{stroke:var(--ink-3);stroke-width:1.6;fill:none}
+.diagram .arrow{fill:var(--ink-3)}
 .diagram .flow{stroke:var(--accent);stroke-dasharray:6 6;animation:dash 1.4s linear infinite}
 @keyframes dash{to{stroke-dashoffset:-12}}
-.legend{margin:12px 0 0;color:var(--muted);font-size:14px}
+.legend{margin:var(--space-3) 0 0;color:var(--ink-3);font-size:var(--text-sm)}
 
-/* steps */
-.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:16px}
-.step{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;min-width:0}
-.step h3{margin:0 0 8px;font-size:17px}
-.step ol{margin:0;padding-left:1.3em;font-size:15px}
-.step li{margin:4px 0}
-.step p{margin:12px 0 0;font-size:14px}
+/* steps：安裝流程是有順序的，這裡的編號是內容的一部分 */
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15.5rem),1fr));gap:var(--space-4);counter-reset:s}
+.step{counter-increment:s;background:var(--surface);border-radius:var(--radius-lg);padding:var(--space-5);min-width:0;box-shadow:var(--shadow-1),inset 0 0 0 1px var(--line),var(--edge-top)}
+.step h3{margin:0 0 var(--space-3);font:600 1.0625rem var(--font-display);letter-spacing:var(--track-title);display:flex;align-items:center;gap:10px}
+.step h3::before{content:counter(s);display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font:600 .8125rem var(--font-mono)}
+.step ol{margin:0;padding-left:1.3em;font-size:.9375rem;line-height:var(--lead-dense)}
+.step li{margin:6px 0}
+.step p{margin:var(--space-3) 0 0;font-size:var(--text-sm)}
 
 /* table */
-.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
-table{border-collapse:collapse;width:100%;min-width:760px;font-size:14.5px}
-caption{text-align:left;padding:12px 14px;color:var(--muted);font-size:14px}
-th,td{padding:10px 12px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
-thead th{background:var(--surface2);border-top:0;position:sticky;top:0}
+.tablewrap{overflow-x:auto;border-radius:var(--radius-lg);background:var(--surface);box-shadow:var(--shadow-1),inset 0 0 0 1px var(--line)}
+table{border-collapse:collapse;width:100%;min-width:760px;font-size:.90625rem;line-height:var(--lead-dense)}
+caption{text-align:left;padding:var(--space-3) var(--space-4);color:var(--ink-3);font-size:var(--text-sm)}
+th,td{padding:12px 14px;box-shadow:inset 0 1px 0 var(--line);text-align:left;vertical-align:top}
+thead th{background:var(--surface-2);box-shadow:none}
 tbody th{font-weight:600;white-space:nowrap}
-td.me,th.me{background:color-mix(in srgb,var(--accent) 9%,transparent)}
-.lim{margin-top:22px;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:10px;padding:16px 20px}
-.lim h3{margin:0 0 6px;font-size:16px}
-.lim ul{margin:0;padding-left:1.2em;color:var(--muted)}
-.note{color:var(--muted);font-size:13.5px;margin-top:12px}
+td.me,th.me{background:var(--accent-soft)}
+.lim{margin-top:var(--space-5);background:var(--surface);border-radius:var(--radius-md);padding:var(--space-4) var(--space-5);box-shadow:inset 3px 0 0 var(--warn),inset 0 0 0 1px var(--line)}
+.lim h3{margin:0 0 6px;font-size:1rem}
+.lim ul{margin:0;padding-left:1.2em;color:var(--ink-2)}
+.note{color:var(--ink-3);font-size:var(--text-sm);margin-top:var(--space-3)}
 
-footer{border-top:1px solid var(--line);padding-block:32px;color:var(--muted);font-size:14px}
+footer{box-shadow:inset 0 1px 0 var(--line);padding-block:var(--space-6);color:var(--ink-3);font-size:var(--text-sm)}
 footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-between}
 
 @media (max-width:860px){
-  .hero{grid-template-columns:minmax(0,1fr);padding-block:36px 20px}
-  .hero .shot{transform:none}
+  .hero{grid-template-columns:minmax(0,1fr);padding-block:var(--space-6) var(--space-5);gap:var(--space-6)}
   .card,.card.wide{grid-column:span 6}
-  nav{margin-left:0}
+  nav{margin-left:-12px}
+  section{padding-block:var(--space-7)}
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   *,*::before,*::after{animation:none!important;transition:none!important}
-  .hero .shot{transform:none}
 }
 </style>
 </head>
@@ -151,91 +156,90 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
 <main id="main">
 <div class="wrap hero" id="top">
   <div>
-    <p class="eyebrow">LOCAL DEV CONTROL PANEL</p>
-    <h1>一個頁面管好本機<em>所有開發伺服器</em>、worktree 與 HTTPS 網址</h1>
+    <h1><span>一個頁面管好</span><span>本機所有開發伺服器、</span><span>worktree 與 HTTPS 網址</span></h1>
     <p class="lead">devhub 是跑在你電腦上的 Node 程式：在網頁上啟停各專案的服務、替每個服務挑選 worktree，並用內建反向代理把全部服務放到同一個 HTTPS 網域下。</p>
     <div class="cta">
       <a class="btn primary" href="#start">快速開始</a>
       <a class="btn" href="https://github.com/vantist/DevHub">查看原始碼</a>
-    </div>
+          </div>
     <ul class="routes" aria-label="路徑前綴範例">
-      <li><b>https://dev.example.com/shop</b> <i>→</i> :5602 前端</li>
-      <li><b>https://dev.example.com/shop-api</b> <i>→</i> :5601 後端</li>
-      <li><b>https://dev.example.com/devhub</b> <i>→</i> 管理介面</li>
+      <li><span class="dot" aria-hidden="true"></span><b>dev.example.com<u>/shop</u></b><span>:5602 前端</span></li>
+      <li><span class="dot" aria-hidden="true"></span><b>dev.example.com<u>/shop-api</u></b><span>:5601 後端</span></li>
+      <li><span class="dot" aria-hidden="true"></span><b>dev.example.com<u>/devhub</u></b><span>管理介面</span></li>
     </ul>
   </div>
-  <figure class="shot">
-    <img src="img/screenshot.png" width="977" height="920" alt="devhub 主畫面：上方是組合卡片，下方的服務矩陣列出各服務的路徑、port、worktree 與執行狀態。">
+  <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div>
+    <img src="img/screenshot.png" width="977" height="700" alt="devhub 主畫面：上方是組合卡片，下方的服務矩陣列出各服務的路徑、port、worktree 與執行狀態。">
   </figure>
 </div>
 
 <section id="pain" class="wrap" aria-labelledby="h-pain">
-  <h2 id="h-pain"><span class="n">01 / 痛點</span>本機開發的五個麻煩</h2>
+  <h2 id="h-pain">本機開發的五個麻煩</h2>
   <p class="sub">這些事情單獨看都不難，加在一起每天都在浪費時間。</p>
   <ul class="pain">
-    <li><strong>服務多，啟動麻煩</strong><span>幾個專案、每個前後端各一個終端機，還要記得順序與指令。</span></li>
-    <li><strong>要從不同 worktree 測試</strong><span>想用另一個分支跑起來，得自己停舊的、換目錄、再啟動。</span></li>
-    <li><strong>port 與路徑要和正式環境一致</strong><span>正式環境（IIS）用固定路徑前綴，本機跑成 localhost:隨便一個 port 就測不到同樣的問題。</span></li>
-    <li><strong>需要 HTTPS</strong><span>Cookie、CSP、iframe 嵌入的行為在 HTTP 下不一樣。</span></li>
-    <li><strong>agent 需要自己重啟伺服器</strong><span>讓 agent 改完程式後自己驗證，不必每次回頭請你手動重啟。</span></li>
+    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l5 5-5 5M12 18h8"/></svg><div><strong>服務多，啟動麻煩</strong><span>幾個專案、每個前後端各一個終端機，還要記得順序與指令。</span></div></li>
+    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 5-12 2-12 6.6"/></svg><div><strong>要從不同 worktree 測試</strong><span>想用另一個分支跑起來，得自己停舊的、換目錄、再啟動。</span></div></li>
+    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M14 7l5 5-5 5"/></svg><div><strong>port 與路徑要和正式環境一致</strong><span>正式環境（IIS）用固定路徑前綴，本機跑成 localhost:隨便一個 port 就測不到同樣的問題。</span></div></li>
+    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><div><strong>需要 HTTPS</strong><span>Cookie、CSP、iframe 嵌入的行為在 HTTP 下不一樣。</span></div></li>
+    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5"/></svg><div><strong>agent 需要自己重啟伺服器</strong><span>讓 agent 改完程式後自己驗證，不必每次回頭請你手動重啟。</span></div></li>
   </ul>
 </section>
 
 <section id="features" class="wrap" aria-labelledby="h-feat">
-  <h2 id="h-feat"><span class="n">02 / 功能</span>devhub 做了什麼</h2>
-  <div class="feat">
+  <h2 id="h-feat">devhub 做了什麼</h2>
+    <div class="feat">
     <article class="card wide">
-      <h3>服務矩陣</h3>
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/></svg></span><span>服務矩陣</span></h3>
       <p>每個服務一列，看得到狀態、port 與 worktree，可啟動、停止、重啟與看 Log；同專案的服務收在專案列底下。</p>
-      <figure class="shot"><img src="img/screenshot.png" width="977" height="700" loading="lazy" alt="服務矩陣：acme-shop 全部執行中，billing 部分執行；資料庫容器與 compose 專案以 🐳 標示，與程序服務同列。"></figure>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/screenshot.png" width="977" height="700" loading="lazy" alt="服務矩陣：acme-shop 全部執行中，billing 部分執行；資料庫容器與程序服務同列，以容器圖示標示；頁首是 Proxy、憑證與 Podman 狀態膠囊。"></figure>
     </article>
     <article class="card wide">
-      <h3>組合一鍵啟動與衝突保護</h3>
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg></span><span>組合一鍵啟動與衝突保護</span></h3>
       <p>一組服務依序啟動，等前一個 port 就緒才起下一個；組合可巢狀引用，共用成員只跑一份，worktree 不同時會列出衝突讓你選。</p>
-      <figure class="shot"><img src="img/stack-editor.png" width="980" height="900" loading="lazy" alt="組合編輯器：Everything 組合依序包含 Shop、Billing 兩個組合與 Docs Site 服務，可拖曳調整順序。"></figure>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/stack-editor.png" width="980" height="900" loading="lazy" alt="組合編輯器：Everything 組合依序包含 Shop、Billing 兩個組合與 Docs Site 服務，可拖曳調整順序。"></figure>
     </article>
     <article class="card">
-      <h3>worktree 切換與自動偵測</h3>
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 5-12 2-12 6.6"/></svg></span><span>worktree 切換與自動偵測</span></h3>
       <p>每個服務各自選 worktree，換完按「重啟」就在同一個 port 從新目錄起來。清單從 Orca 取得，每 30 秒背景更新。</p>
     </article>
     <article class="card">
-      <h3>prestart 與重新建置</h3>
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></span><span>prestart 與重新建置</span></h3>
       <p>啟動前自動跑 <code>npm ci</code>、build；可設成相關檔案有變動才跑。「重新建置」可強制重跑，失敗不會動到現有服務。</p>
     </article>
     <article class="card">
-      <h3>Log 停靠</h3>
-      <p>Log 停在頁面下方，不遮住列表；被點擊的那一列保持可見並加上標示。</p>
-      <figure class="shot"><img src="img/log-dock.png" width="980" height="700" loading="lazy" alt="Log 停靠在畫面下方，上方的服務列表仍可看見。"></figure>
-    </article>
-    <article class="card wide">
-      <h3>內建反向代理與 Let's Encrypt</h3>
-      <p>同一程序監聽 443／80，依路徑前綴轉送到各服務，憑證以 DNS-01 自動申請與續期，支援 Cloudflare 與 DuckDNS（沒有網域也能用）。不必另裝 Caddy 或 nginx。</p>
-      <figure class="shot"><img src="img/tls-panel.png" width="980" height="760" loading="lazy" alt="代理與憑證設定面板：可選 DNS 供應商、設定 token 與測試連線。"></figure>
-    </article>
-    <article class="card wide">
-      <h3>介面編輯服務與組合</h3>
-      <p>服務與組合都能在頁面上新增、編輯、刪除，儲存前驗證 path、port 不衝突，直接寫回設定檔。</p>
-      <figure class="shot"><img src="img/service-editor.png" width="980" height="900" loading="lazy" alt="服務編輯器：設定專案、啟動指令、代理路由、停止逾時與 prestart 步驟。"></figure>
-    </article>
-    <article class="card">
-      <h3>設定面板</h3>
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span><span>設定面板</span></h3>
       <p>頁首「設定」不必手改 JSON 就能調整網域、DNS 供應商與 token。token 只寫不讀，畫面與 Log 都不會出現。</p>
     </article>
     <article class="card wide">
-      <h3>給 agent 用的 CLI、claim 與稽核</h3>
-      <p>agent 在 worktree 目錄執行 <code>devhub restart --here</code> 就能重啟該專案的服務並等到 port 就緒，<code>--json</code> 與明確的 exit code 方便程式判讀。多個 agent 先 claim 再操作，不會互相切走服務；所有操作都記錄 actor 並可在「活動紀錄」查看，服務列顯示保留者與最近的 agent 操作。</p>
-      <figure class="shot"><img src="img/audit-panel.png" width="977" height="640" loading="lazy" alt="活動紀錄面板停靠在畫面下方，列出 agent 與介面的操作；失敗的操作標紅並說明原因。"></figure>
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l5 5-5 5M12 18h8"/></svg></span><span>Log 停靠</span></h3>
+      <p>Log 停在頁面下方，不遮住列表；被點擊的那一列保持可見並加上標示。</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/log-dock.png" width="980" height="700" loading="lazy" alt="Log 停靠在畫面下方，上方的服務列表仍可看見。"></figure>
     </article>
     <article class="card wide">
-      <h3>Podman／Docker 容器</h3>
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><span>內建反向代理與 Let's Encrypt</span></h3>
+      <p>同一程序監聽 443／80，依路徑前綴轉送到各服務，憑證以 DNS-01 自動申請與續期，支援 Cloudflare 與 DuckDNS（沒有網域也能用）。不必另裝 Caddy 或 nginx。</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/tls-panel.png" width="980" height="760" loading="lazy" alt="代理與憑證設定面板：可選 DNS 供應商、設定 token 與測試連線。"></figure>
+    </article>
+    <article class="card wide">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/></svg></span><span>介面編輯服務與組合</span></h3>
+      <p>服務與組合都能在頁面上新增、編輯、刪除，儲存前驗證 path、port 不衝突，直接寫回設定檔。</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/service-editor.png" width="980" height="900" loading="lazy" alt="服務編輯器：設定專案、啟動指令、代理路由、停止逾時與 prestart 步驟。"></figure>
+    </article>
+    <article class="card wide">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5"/></svg></span><span>給 agent 用的 CLI、claim 與稽核</span></h3>
+      <p>agent 在 worktree 目錄執行 <code>devhub restart --here</code> 就能重啟該專案的服務並等到 port 就緒，<code>--json</code> 與明確的 exit code 方便程式判讀。多個 agent 先 claim 再操作，不會互相切走服務；所有操作都記錄 actor 並可在「活動紀錄」查看，服務列顯示保留者與最近的 agent 操作。</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/audit-panel.png" width="977" height="640" loading="lazy" alt="活動紀錄面板停靠在畫面下方，列出 agent 與介面的操作；失敗的操作標紅並說明原因。"></figure>
+    </article>
+    <article class="card wide">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg></span><span>Podman／Docker 容器</span></h3>
       <p>既有容器與 compose 專案和程序服務同列，一起放進組合依序啟動（例如資料庫排在 API 前面），可等 port、健康檢查或 <code>readyCmd</code> 就緒。podman machine 沒在執行時會自動啟動；頁首可啟停 machine，停止前會列出受影響的容器。Log、停止期限與強制停止、CLI 與活動紀錄都支援；不會刪除容器或 volume。</p>
-      <figure class="shot"><img src="img/container-editor.png" width="977" height="680" loading="lazy" alt="新增容器服務：填容器名稱、選填 image 與建立參數、就緒指令與 port；也可從現有容器匯入。"></figure>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/container-editor.png" width="977" height="680" loading="lazy" alt="新增容器服務：填容器名稱、選填 image 與建立參數、就緒指令與 port；也可從現有容器匯入。"></figure>
     </article>
   </div>
 </section>
 
 <section id="how" class="wrap" aria-labelledby="h-how">
-  <h2 id="h-how"><span class="n">03 / 運作方式</span>一個程序，三個職責</h2>
+  <h2 id="h-how">一個程序，三個職責</h2>
   <p class="sub">devhub 同時是反向代理、管理 API 與程序管理員；你的服務仍是普通的子程序，輸出寫入檔案，重啟 devhub 不會中斷它們。</p>
   <div class="diagram">
     <svg viewBox="0 0 880 400" role="img" aria-labelledby="dg-t dg-d">
@@ -280,14 +284,14 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
 </section>
 
 <section id="start" class="wrap" aria-labelledby="h-start">
-  <h2 id="h-start"><span class="n">04 / 快速開始</span>四段設定，細節在 README</h2>
-  <p class="sub">需要 Node.js 20 以上、macOS 或 Linux，以及 Orca CLI。</p>
+  <h2 id="h-start">四段設定，細節在 README</h2>
+  <p class="sub">需要 Node.js 20 以上與 Git，支援 macOS、Linux 與 Windows（原生，不需 WSL）。Orca CLI 選用，沒有 Orca 時改用設定檔的 <code>repos</code> 以 git 取得 worktree。</p>
   <div class="steps">
     <div class="step"><h3>安裝</h3>
       <ol><li>Clone repo 並進入資料夾</li><li><code>npm ci</code></li><li><code>node devhub.mjs</code></li><li>開啟 <code>http://127.0.0.1:4999</code></li></ol>
       <p><a href="https://github.com/vantist/DevHub/blob/main/README.md#安裝與啟動">README：安裝與啟動</a></p></div>
     <div class="step"><h3>首次設定</h3>
-      <ol><li>第一次啟動會把範例複製到 <code>~/.config/devhub/services.json</code></li><li>在頁面按「新增服務」，填專案、<code>cmd</code>、path 與 port</li><li>需要時建立組合</li></ol>
+      <ol><li>第一次啟動會把範例複製到 <code>~/.config/devhub/services.json</code>（Windows：<code>%APPDATA%\devhub</code>）</li><li>在頁面按「新增服務」，填專案、<code>cmd</code>、path 與 port</li><li>需要時建立組合</li></ol>
       <p><a href="https://github.com/vantist/DevHub/blob/main/README.md#首次設定">README：首次設定</a></p></div>
     <div class="step"><h3>HTTPS</h3>
       <ol><li>準備網域，A 記錄指到 <code>127.0.0.1</code></li><li>建立 Cloudflare token，或改用免費的 DuckDNS</li><li>在頁首「設定」填入網域與 token</li><li>等待憑證申請完成，改用 <code>https://網域/路徑</code></li></ol>
@@ -299,7 +303,7 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
 </section>
 
 <section id="compare" class="wrap" aria-labelledby="h-cmp">
-  <h2 id="h-cmp"><span class="n">05 / 比較</span>與類似工具的差異</h2>
+  <h2 id="h-cmp">與類似工具的差異</h2>
   <p class="sub">每個工具的出發點不同，下表只列各自官網或 README 寫明的事實；「—」代表來源沒有提到，不代表一定沒有。</p>
   <div class="tablewrap" tabindex="0" role="region" aria-label="工具比較表，可左右捲動">
   <table>
@@ -323,8 +327,8 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
   <div class="lim">
     <h3>devhub 目前的限制</h3>
     <ul>
-      <li>只支援 macOS 與 Linux，需要 <code>lsof</code> 與 <code>ps</code>，Windows 未支援。</li>
-      <li>worktree 清單只來自 Orca CLI；沒有 Orca 就無法選 worktree、無法啟動服務。</li>
+      <li>macOS、Linux、Windows 皆可執行；Windows 沒有 SIGTERM，沒有視窗的主控台服務無法優雅停止，一律以 <code>taskkill /T /F</code> 結束程序樹，且尚待在真實 Windows 上完整驗證。Windows 上 IIS／HTTP.sys 可能占用 443／80，devhub 會說明原因但不會自動停止 IIS。</li>
+      <li>worktree 清單優先來自 Orca CLI；沒有 Orca 時來自設定檔 <code>repos</code> 的 <code>git worktree list</code>，兩者都沒有就無法選 worktree、無法啟動服務。</li>
       <li>還沒有 MCP server。</li>
       <li>代理只支援 HTTP/1.1，沒有 HTTP/2、HTTP/3。</li>
     </ul>

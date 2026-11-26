@@ -30,3 +30,12 @@ test('wtOptionList：選定的 worktree 已刪除 → 補「已不存在」選�
   assert.deepEqual(o[2], { path: '/gone/old-wt', label: 'old-wt（已不存在）', missing: true });
   assert.equal(wtOptionList(list, '').length, 2);
 });
+
+import { shouldToggleRow } from '../stackstate.mjs';
+test('shouldToggleRow：空白處切換；互動元素與選取文字不切換', () => {
+  const el = (hit) => ({ closest: (sel) => (hit && sel.includes(hit) ? {} : null) });
+  assert.equal(shouldToggleRow(el(null)), true);
+  for (const t of ['button', 'select', 'a', 'input', 'label', '[data-no-toggle]']) assert.equal(shouldToggleRow(el(t)), false, t);
+  assert.equal(shouldToggleRow(el(null), '選到的文字'), false);
+  assert.equal(shouldToggleRow(null), false);
+});

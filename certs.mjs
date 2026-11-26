@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { X509Certificate } from 'node:crypto';
+import { plat } from './platform.mjs';
 
 export const DIRECTORY = {
   production: 'https://acme-v02.api.letsencrypt.org/directory',
@@ -87,11 +88,11 @@ export async function cloudflareProbe({ token, host, fetch: f = fetch }) {
 /** 確保目錄存在且權限為 700（含 ~/.config/devhub）。 */
 export function ensurePrivateDir(dir) {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  fs.chmodSync(dir, 0o700);
+  plat.chmod(dir, 0o700);
   // 一併收緊上層的 certs／devhub 目錄
-  for (let p = path.dirname(dir), i = 0; i < 2 && ['certs', 'devhub'].includes(path.basename(p)); p = path.dirname(p), i++) fs.chmodSync(p, 0o700);
+  for (let p = path.dirname(dir), i = 0; i < 2 && ['certs', 'devhub'].includes(path.basename(p)); p = path.dirname(p), i++) plat.chmod(p, 0o700);
 }
-const writeSecret = (file, data) => { fs.writeFileSync(file, data, { mode: 0o600 }); fs.chmodSync(file, 0o600); };
+const writeSecret = (file, data) => { fs.writeFileSync(file, data, { mode: 0o600 }); plat.chmod(file, 0o600); };
 
 /**
  * 向 Let's Encrypt 申請憑證（DNS-01）。acme 與 dns 可注入；propagateMs 為建立 TXT 後的等待。
@@ -142,5 +143,5 @@ export async function ensureCert({ dir, host, now = new Date(), force = false, i
   return { key, cert, notAfter, renewed: true };
 }
 
-/** 憑證根目錄：~/.config/devhub/certs，staging 另放子目錄避免混用。 */
-export const certDir = (acmeEnv, root = path.join(os.homedir(), '.config/devhub/certs')) => (acmeEnv === 'staging' ? path.join(root, 'staging') : root);
+/** 憑證根目錄：設定目錄下的 certs（POSIX ~/.config/devhub/certs、Windows %APPDATA%\devhub\certs），staging 另放子目錄避免混用。 */
+export const certDir = (acmeEnv, root = plat.isWin ? plat.path.join(plat.configDir(), 'certs') : path.join(os.homedir(), '.config/devhub/certs')) => (acmeEnv === 'staging' ? path.join(root, 'staging') : root);

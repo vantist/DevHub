@@ -3,14 +3,15 @@
 import http from 'node:http';
 import net from 'node:net';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { spawn, execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import https from 'node:https';
-import { decideRebuildRestart, staticResponse } from './lib.mjs';
+import { decideRebuildRestart, staticResponse, ADMIN_ASSETS } from './lib.mjs';
 import { terminate } from './stop.mjs';
-import { createSwr, expandStack, planStart, runStart, planRestart, runRestart, planStop, runStop, protectedHolder, projectNameFromRemote, serviceLabel, fetchGitlabName, resolveProjectName, compareServices, groupServices, applyStackEdit, deleteStack, writeJsonAtomic, selectLogLines } from './lib.mjs';
+import { plat } from './platform.mjs';
+import { gitWorktrees, normalizeRepos } from './worktrees.mjs';
+import { createSwr, expandStack, planStart, runStart, planRestart, runRestart, planStop, runStop, projectNameFromRemote, serviceLabel, fetchGitlabName, resolveProjectName, compareServices, groupServices, applyStackEdit, deleteStack, writeJsonAtomic, selectLogLines } from './lib.mjs';
 import { validateService, serviceReferrers, runPrestart, normalizePrestart, newestMtime } from './svc.mjs';
 import { checkAdminRequest, parseActor } from './security.mjs';
 import { configPath, ensureConfig } from './config.mjs';
@@ -34,7 +35,7 @@ const ORCA = process.env.ORCA_CLI_COMMAND || 'orca';
 const STATE_DIR = process.env.DEVHUB_STATE_DIR || path.join(ROOT, '.devhub');
 const STATE_FILE = path.join(STATE_DIR, 'state.json');
 const LOG_DIR = path.join(STATE_DIR, 'logs');
-// 使用者設定在 repo 外（~/.config/devhub/services.json，可用 DEVHUB_CONFIG 覆寫）；首次啟動從範例複製
+// 使用者設定在 repo 外（POSIX ~/.config/devhub/services.json、Windows %APPDATA%\devhub\services.json，可用 DEVHUB_CONFIG 覆寫）；首次啟動從範例複製
 const SERVICES_FILE = configPath(process.env);
 const AUDIT = createAudit({ file: process.env.DEVHUB_AUDIT || path.join(path.dirname(SERVICES_FILE), 'audit.jsonl') }); // 稽核紀錄放在設定檔旁（repo 外）
 const CLAIMS = createClaims({ file: process.env.DEVHUB_CLAIMS || path.join(path.dirname(SERVICES_FILE), 'claims.json') });
@@ -57,14 +58,7 @@ class HttpError extends Error {
 }
 
 /** 執行外部指令（一律設 timeout），失敗時丟出含 stderr 的錯誤。 */
-function run(cmd, args, { timeout = 15_000, cwd, env } = {}) {
-  return new Promise((resolve, reject) => {
-    execFile(cmd, args, { timeout, cwd, env, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
-      if (err) { err.message = `${cmd} ${args.join(' ')} 失敗：${(stderr || err.message).trim()}`; err.stdout = stdout; reject(err); }
-      else resolve({ stdout, stderr });
-    });
-  });
-}
+const run = plat.run;
 
 function isListening(port, timeout = 400) {
   return new Promise((resolve) => {
@@ -76,9 +70,7 @@ function isListening(port, timeout = 400) {
   });
 }
 
-function pidAlive(pid) {
-  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
-}
+const pidAlive = plat.pidAlive;
 
 // ---------- 設定與狀態 ----------
 function loadConfig() {
@@ -153,19 +145,18 @@ async function refreshGitlabNames(all = true) {
 // ---------- Worktree ----------
 let repoKeys = {}; // Orca repo 名 → origin canonicalKey
 let orcaError = null; // orca CLI 無法使用時的原因；沿用舊清單（沒有舊清單則為空），介面仍可開啟與編輯設定
+let worktreeSource = 'none'; // worktree 來源：orca／orca+git（Orca 加上設定的 repos）／git（只有設定的 repos）／none（兩者都沒有）
+let repoErrors = []; // 設定的 repos 讀取失敗的原因
 const WT_TTL_MS = 30_000;
 const namesTried = new Set(); // 已查過 GitLab 名稱的 remote key；worktree 自動更新只查新出現的
 
-async function fetchWorktrees() {
-  let wt, repos;
-  try {
-    [wt, repos] = await Promise.all([run(ORCA, ['worktree', 'list', '--json']), run(ORCA, ['repo', 'list', '--json'])]);
-  } catch (e) { orcaError = e.message; return wtSwr.peek() ?? {}; }
-  orcaError = null;
+/** Orca 的 worktree 與 repo 清單；失敗丟錯。 */
+async function orcaWorktrees() {
+  const [wt, repos] = await Promise.all([run(ORCA, ['worktree', 'list', '--json']), run(ORCA, ['repo', 'list', '--json'])]);
   const repoList = JSON.parse(repos.stdout).result.repos;
   const names = new Map(repoList.map((r) => [r.id, r.displayName]));
   // 只取 canonicalKey，不碰含認證資訊的 remoteUrl
-  repoKeys = Object.fromEntries(repoList.map((r) => [r.displayName, r.gitRemoteIdentity?.canonicalKey]).filter(([, v]) => v));
+  const keys = Object.fromEntries(repoList.map((r) => [r.displayName, r.gitRemoteIdentity?.canonicalKey]).filter(([, v]) => v));
   const groups = {};
   for (const w of JSON.parse(wt.stdout).result.worktrees) {
     if (w.isArchived) continue;
@@ -177,6 +168,22 @@ async function fetchWorktrees() {
       isMain: !!w.isMainWorktree,
     });
   }
+  return { groups, keys };
+}
+
+/** worktree 來源：優先 Orca；Orca 沒有的 repo（或 Orca 不可用時全部）改用設定檔 repos 以 git 取得。 */
+async function fetchWorktrees() {
+  let orca = null;
+  try { orca = await orcaWorktrees(); orcaError = null; } catch (e) { orcaError = e.message; }
+  const { ok: configured, errors: cfgErrors } = normalizeRepos(loadConfig().repos);
+  const wanted = Object.fromEntries(Object.entries(configured).filter(([n]) => !orca?.groups[n]));
+  const git = Object.keys(wanted).length ? await gitWorktrees({ repos: wanted, run }) : { groups: {}, remotes: {}, errors: [] };
+  repoErrors = [...cfgErrors, ...git.errors];
+  const hasGit = Object.keys(git.groups).length > 0;
+  worktreeSource = orca ? (hasGit ? 'orca+git' : 'orca') : hasGit ? 'git' : 'none';
+  if (!orca && !hasGit) return wtSwr.peek() ?? {};
+  repoKeys = { ...(orca?.keys ?? {}), ...git.remotes };
+  const groups = { ...(orca?.groups ?? (wtSwr.peek() ?? {})), ...git.groups };
   for (const g of Object.values(groups)) g.sort((a, b) => b.isMain - a.isMain || a.branch.localeCompare(b.branch));
   refreshGitlabNames(false).catch((e) => console.error('更新 GitLab 專案名稱失敗：', e.message)); // 只查新 repo，不阻塞
   return groups;
@@ -188,7 +195,7 @@ const loadWorktrees = (force = false) => (force ? wtSwr.refresh() : wtSwr.get())
 /** 只接受 orca 列出的 worktree 路徑；找不到時重抓一次再判定。 */
 async function resolveWorktree(repo, wtPath) {
   for (const force of [false, true]) {
-    const found = (await loadWorktrees(force))[repo]?.find((w) => w.path === wtPath);
+    const found = (await loadWorktrees(force))[repo]?.find((w) => plat.samePath(w.path, wtPath)); // Windows 路徑不分大小寫
     if (found) return found;
   }
   throw new HttpError(400, `不是 ${repo} 的有效 worktree：${wtPath}`);
@@ -207,21 +214,13 @@ function liveProc(key) {
   return null;
 }
 
-async function listenerPids(port) {
-  try {
-    const { stdout } = await run('lsof', ['-ti', `tcp:${port}`, '-sTCP:LISTEN'], { timeout: 5000 });
-    return stdout.split('\n').filter(Boolean).map(Number);
-  } catch (e) {
-    if (e.code === 1) return []; // lsof 查無結果
-    throw e;
-  }
-}
+const listenerPids = plat.listenerPids;
 
 /** port 的監聽者若是受保護的系統程序，回傳其名稱，否則 null。 */
 async function portProtectedHolder(port) {
   const comms = [];
-  for (const pid of await listenerPids(port)) comms.push((await run('ps', ['-p', String(pid), '-o', 'comm='], { timeout: 5000 })).stdout.trim());
-  return protectedHolder(comms);
+  for (const pid of await listenerPids(port)) comms.push(await plat.processName(pid));
+  return plat.protectedHolder(comms);
 }
 
 /** 砍監聽者前的保護：port 被系統程序占用時拒絕接管。 */
@@ -275,14 +274,14 @@ async function startContainerService(key, svc, wtPath) {
 
 const building = new Map(); // 服務 key → { i, n }：正在跑 prestart
 
-/** 服務子程序的環境：把 ~/.local/bin（使用者自行安裝的 CLI 常放這裡）補進 PATH。 */
-const svcEnv = (svc) => ({ ...process.env, PATH: `${path.join(os.homedir(), '.local/bin')}:${process.env.PATH}`, FORCE_COLOR: '0', ...svc.env });
+/** 服務子程序的環境：POSIX 把 ~/.local/bin（使用者自行安裝的 CLI 常放這裡）補進 PATH；Windows 不補，且 Path 大小寫不分。 */
+const svcEnv = (svc) => plat.svcEnv(process.env, svc.env);
 
-/** 在 fd（Log）上執行一個 shell 指令並等它結束；逾時砍整個 process group。回傳 exit code。 */
+/** 在 fd（Log）上執行一個 shell 指令並等它結束；逾時砍整個 process group（Windows 為程序樹）。回傳 exit code。 */
 function runLogged(cmd, { cwd, env, fd, timeoutMs = 30 * 60_000 }) {
   return new Promise((resolve, reject) => {
-    const child = spawn('/bin/sh', ['-c', cmd], { cwd, env, detached: true, stdio: ['ignore', fd, fd] });
-    const timer = setTimeout(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* 已結束 */ } }, timeoutMs);
+    const child = plat.spawnShell(cmd, { cwd, env, fd });
+    const timer = setTimeout(() => plat.signalGroup(child.pid, 'KILL'), timeoutMs);
     child.once('error', (e) => { clearTimeout(timer); reject(e); });
     child.once('exit', (code, sig) => { clearTimeout(timer); resolve(code ?? (sig ? 128 : 1)); });
   });
@@ -338,8 +337,8 @@ async function startService(key, wtPath, { skipPrestart = false } = {}) {
   try {
     fs.writeSync(fd, `[devhub] ${new Date().toISOString()} 啟動 ${key}\n[devhub] cwd=${cwd}\n[devhub] cmd=${svc.cmd}\n`);
     if (!skipPrestart) await runServicePrestart(key, svc, wt, fd, false); // 失敗即中止啟動，Log 保留
-    // detached 讓子孫程序同屬一個 process group
-    const child = spawn('/bin/sh', ['-c', svc.cmd], { cwd, env: svcEnv(svc), detached: true, stdio: ['ignore', fd, fd] });
+    // POSIX 以 detached 讓子孫程序同屬一個 process group；Windows 記錄根 pid，停止時以 taskkill /T 處理程序樹
+    const child = plat.spawnShell(svc.cmd, { cwd, env: svcEnv(svc), fd });
     child.unref();
     child.once('error', (e) => fs.appendFileSync(logFile(key), `[devhub] 無法啟動：${e.message}\n`));
     child.once('exit', (code, sig) => fs.appendFileSync(logFile(key), `[devhub] 結束 code=${code} signal=${sig}\n`));
@@ -466,7 +465,7 @@ async function fullState(refresh) {
     try { stacks[name] = { raw: cfg.stacks[name], members: expandStack(cfg.stacks, name), active: name in liveStacks(cfg, running) }; }
     catch (e) { stacks[name] = { raw: cfg.stacks[name], error: e.message, members: [], active: false }; }
   }
-  return { services, groups: groupServices(services), worktrees, repos: Object.keys(worktrees).sort(), config: { file: SERVICES_FILE, createdFromExample: CONFIG_CREATED }, orcaError, projects, proxy: proxyStatus(), machine: await machineInfo(cfg), stacks, jobs };
+  return { services, groups: groupServices(services), worktrees, repos: Object.keys(worktrees).sort(), config: { file: SERVICES_FILE, createdFromExample: CONFIG_CREATED }, orcaError, worktreeSource, repoErrors, projects, proxy: proxyStatus(), machine: await machineInfo(cfg), stacks, jobs };
 }
 
 // ---------- 組合 ----------
@@ -722,21 +721,22 @@ function obtainCert(force) {
   return certBusy;
 }
 
-/** 綁定失敗時盡量說明是誰占用（例如其他反向代理還在跑）。 */
+/** 綁定失敗時盡量說明是誰占用（例如其他反向代理、Windows 的 HTTP.sys／IIS 還在跑），並附上解法。 */
 async function bindError(port, e) {
-  if (e.code !== 'EADDRINUSE') return `${port} 綁定失敗：${e.code || e.message}${e.code === 'EACCES' ? '（沒有權限綁定此 port）' : ''}`;
-  let who = '';
-  try { who = (await Promise.all((await listenerPids(port)).map(async (pid) => `${(await run('ps', ['-p', String(pid), '-o', 'comm='], { timeout: 5000 })).stdout.trim().split('/').pop()}(pid ${pid})`))).join('、'); } catch { /* 查不到就不指名 */ }
-  return `${port} 已被占用${who ? `：${who}` : ''}（是否有其他反向代理，例如 Caddy、nginx，還在執行？）`;
+  let holders = [];
+  if (e.code === 'EADDRINUSE') {
+    try { holders = await Promise.all((await listenerPids(port)).map(async (pid) => `${(await plat.processName(pid)).split('/').pop()}(pid ${pid})`)); } catch { /* 查不到就不指名 */ }
+  }
+  return plat.bindError(port, e, holders);
 }
 
-// macOS 只允許一般使用者綁定「全部介面」的低號 port（綁 127.0.0.1:443 會 EACCES），所以不指定位址；
-// 改在連線層擋掉所有非本機來源，避免開發中的服務暴露到區網。
+// macOS 只允許一般使用者綁定「全部介面」的低號 port（綁 127.0.0.1:443 會 EACCES），所以不指定位址（plat.bindHost 回傳 undefined）；
+// 改在連線層擋掉所有非本機來源，避免開發中的服務暴露到區網。Windows 可直接綁 127.0.0.1，同時避免防火牆提示。
 const isLoopback = (a) => ['127.0.0.1', '::1'].includes(cleanIp(a));
 const listen = (server, port) => new Promise((resolve, reject) => {
   server.on('connection', (sock) => { if (!isLoopback(sock.remoteAddress)) sock.destroy(); });
   server.once('error', reject);
-  server.listen(port, () => { server.off('error', reject); resolve(); });
+  server.listen(port, plat.bindHost(), () => { server.off('error', reject); resolve(); });
 });
 const closeServer = (s) => new Promise((r) => (s ? s.close(() => r()) : r()));
 
@@ -1052,7 +1052,7 @@ async function admin(req, res, viaProxy = false) {
       url.pathname = url.pathname.slice('/devhub'.length) || '/';
     }
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
-    const asset = { '/stackstate.mjs': ['stackstate.mjs', 'text/javascript; charset=utf-8'], '/logdock.mjs': ['logdock.mjs', 'text/javascript; charset=utf-8'], '/uptime.mjs': ['uptime.mjs', 'text/javascript; charset=utf-8'], '/favicon.svg': ['icon.svg', 'image/svg+xml'], '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'] }[url.pathname];
+    const asset = ADMIN_ASSETS[url.pathname];
     const file = asset ? asset : url.pathname === '/' ? ['index.html', 'text/html; charset=utf-8'] : null;
     if (req.method === 'GET' && file) {
       const body = fs.readFileSync(path.join(ROOT, file[0]));
