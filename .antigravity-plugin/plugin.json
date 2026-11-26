@@ -1,0 +1,8 @@
+{
+  "name": "devhub",
+  "displayName": "devhub",
+  "description": "用 devhub CLI 重啟、查詢、保留本機 dev server",
+  "version": "0.3.2",
+  "homepage": "https://github.com/vantist/DevHub",
+  "keywords": ["devhub", "dev-server"]
+}

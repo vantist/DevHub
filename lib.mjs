@@ -420,3 +420,67 @@ export function selectLogLines(text, { tail = 50, since = null, mtimeMs = 0 } = 
   }
   return tail > 0 ? lines.slice(-tail) : lines;
 }
+
+/**
+ * 外部指令失敗的指數退避：失敗後 baseMs、2×、4×…（上限 maxMs）內 blocked() 為 true，呼叫端應沿用上次成功的快取、不再呼叫外部指令；成功即重置。
+ */
+export function createBackoff({ baseMs = 30_000, maxMs = 300_000, now = Date.now } = {}) {
+  let fails = 0, until = 0;
+  return {
+    blocked: () => now() < until,
+    ok() { fails = 0; until = 0; },
+    fail() { fails++; until = now() + Math.min(maxMs, baseMs * 2 ** (fails - 1)); },
+    fails: () => fails,
+  };
+}
+
+/**
+ * 狀態快照：背景算好一份，讀取者直接拿，不在請求中計算。
+ * 同一時間只有一個 compute 在跑；跑的當中又被要求更新，只會排一次接續的更新。
+ * invalidate()（操作前後呼叫）讓之後的 get() 等到「操作之後才開始」的那次計算，避免讀到操作前的舊狀態。
+ * compute 失敗時 get() 丟出該錯誤（例如設定檔壞掉），下一次成功即恢復。
+ * @param {{compute:(refresh:boolean)=>Promise<any>, intervalMs?:number, idleMs?:number}} o idleMs 內沒人讀取就停止定時更新（分頁隱藏／無人使用時不耗 CPU）
+ */
+export function createSnapshotter({ compute, intervalMs = 2500, idleMs = 15_000, now = Date.now }) {
+  let value = null, error = null, running = null, queued = null, queuedRefresh = false, waitFor = null, timer = null, lastRead = 0;
+  const run = (arg) => {
+    return (running = (async () => { try { value = await compute(arg); error = null; } catch (e) { error = e; } })().finally(() => { running = null; }));
+  };
+  /** 要求一次新計算；refresh=true 表示連 worktree 等快取一併重抓。回傳的 Promise 在「呼叫之後才開始」的那次計算完成時 resolve。 */
+  const refresh = (arg = false) => {
+    if (!running) return run(arg);
+    queuedRefresh ||= arg;
+    queued ??= running.then(() => { const a = queuedRefresh; queued = null; queuedRefresh = false; return run(a); });
+    return queued;
+  };
+  const tick = () => { if (!running && now() - lastRead < idleMs) run(false); };
+  return {
+    refresh,
+    invalidate: () => { const p = (waitFor = refresh()); p.finally(() => { if (waitFor === p) waitFor = null; }); return p; },
+    async get() {
+      lastRead = now();
+      if (waitFor) await waitFor; else if (value === null && error === null) await (running ?? refresh());
+      if (error) throw error;
+      return value;
+    },
+    start() { timer ??= setInterval(tick, intervalMs); timer.unref?.(); },
+    stop() { clearInterval(timer); timer = null; },
+    tick,
+  };
+}
+
+/**
+ * 一次查出全部 port 監聽者的快取：TTL 內共用同一份，同時間只查一次（single-flight）。
+ * @param {()=>Promise<Map<number,number[]>>} load
+ */
+export function createListenerCache({ load, ttlMs = 3000, now = Date.now }) {
+  let map = null, at = 0, pending = null;
+  return {
+    async get() {
+      if (map && now() - at < ttlMs) return map;
+      pending ??= load().then((m) => { map = m; at = now(); return m; }).finally(() => { pending = null; });
+      return pending;
+    },
+    invalidate() { map = null; },
+  };
+}

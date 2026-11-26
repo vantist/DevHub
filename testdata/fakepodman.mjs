@@ -2,6 +2,12 @@
 // 假 podman：給測試放在 PATH 上取代真的引擎，狀態存在 FAKE_PODMAN_STATE（JSON）。只實作 devhub 會呼叫的子命令，並把每次呼叫記到 calls。
 import fs from 'node:fs';
 const file = process.env.FAKE_PODMAN_STATE;
+// 背景輪詢會讓多個 podman 同時執行：以目錄鎖序列化「讀—改—寫」，避免互相覆蓋狀態
+const lock = `${file}.lock`;
+for (let i = 0; ; i++) {
+  try { fs.mkdirSync(lock); break; } catch (e) { if (e.code !== 'EEXIST' || i > 2000) throw e; if (i > 500) { try { fs.rmdirSync(lock); } catch { /* 殘留的鎖 */ } } Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5); }
+}
+process.on('exit', () => { try { fs.rmdirSync(lock); } catch { /* 已釋放 */ } });
 const st = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { machine: true, containers: {}, calls: [] };
 const args = process.argv.slice(2);
 st.calls.push(args);

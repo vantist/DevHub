@@ -1,3 +1,5 @@
+[← 回 README](../README.md)｜[文件導覽](README.md)
+
 # Windows 驗收清單
 
 devhub 的 Windows 支援目前只在 macOS 上以 mock 測試過，沒有在真實 Windows 驗證。請依序照做，每步回報「通過」或「失敗＋要附的資訊」。
@@ -18,6 +20,8 @@ devhub 的 Windows 支援目前只在 macOS 上以 mock 測試過，沒有在真
 | `.cmd` shim（`orca`、`glab`、`devhub`） | 經 shell 執行與字元拒絕規則 |
 | `podman machine`（WSL 後端） | 啟停、容器 Log 串流 |
 | 路徑比對 | 磁碟代號與路徑大小寫（worktree、`--here`） |
+| `server start` 以 WMI（`Invoke-CimMethod Win32_Process Create`）脫離 agent 的 Job Object | session 關閉後伺服器是否仍在；環境變數是否完整傳入（見步驟 11） |
+| 執行期複本在長路徑下的複製與清理 | `%APPDATA%\devhub\runtime\…` 超過 260 字元、防毒軟體鎖檔時的改名 |
 | `git worktree list --porcelain` 的 `C:/…` 路徑 | 轉成 `C:\…` 後與其他路徑比對一致 |
 
 ## 驗收步驟
@@ -92,7 +96,7 @@ icacls $env:APPDATA\devhub
 
 ### 7. 80／443 與 HTTPS
 
-在設定檔設 `proxy.host` 與 DNS 供應商（見 README「HTTPS 設定」），重啟 devhub。
+在設定檔設 `proxy.host` 與 DNS 供應商（見 [https-proxy.md](https-proxy.md)），重啟 devhub。
 
 - 預期：Proxy 膠囊為「執行中」；瀏覽器開 `https://<host>/devhub/` 成功；全程沒有 Windows 防火牆提示（devhub 只綁 `127.0.0.1`）。
 - 失敗時回報：Proxy 膠囊 popover 全文、`.devhub\proxy.log` 最後 20 行（先確認不含敏感資料）、是否跳防火牆提示。
@@ -104,7 +108,7 @@ icacls $env:APPDATA\devhub
 
 ### 9. 容器（有 Podman Desktop 與 WSL2 時）
 
-新增一個 container 服務與一個 compose 服務（見 README「Podman / Docker 容器」）。
+新增一個 container 服務與一個 compose 服務（見 [containers.md](containers.md)）。
 
 - 預期：頁首 Podman 膠囊顯示 machine 狀態；machine 停止時啟動容器會自動 `podman machine start`；容器啟停、Log 串流正常。
 - 失敗時回報：`podman machine list`、`podman info` 摘要、頁首膠囊 popover 全文、devhub 終端機輸出。
@@ -123,3 +127,33 @@ devhub restart --here
 
 - 預期：`devhub` 指令可執行（npm 產生 `devhub.cmd`）；`status`、`worktrees` 輸出正常；`--here` 能對到所屬 worktree，與路徑大小寫、磁碟代號大小寫無關。
 - 失敗時回報：指令與完整輸出、`where devhub`、`npm prefix -g`。
+
+### 11. 伺服器不隨 agent session 結束（server start 的 Job Object 脫離）
+
+Claude Code 在 Windows 可能把 session 的程序放進 Job Object（關閉時一併結束）。`server start` 因此優先用 WMI 建立伺服器程序（父程序不在該 Job 內），失敗才退回 detached spawn。
+
+1. 先停掉其他 devhub：`devhub server stop`（或確認 4999 沒有程序：`netstat -ano | findstr :4999`）。
+2. 在 Claude Code（已安裝 devhub plugin）的 session 內執行 `/devhub:start`，或請 agent 執行 `devhub server start --json`。
+3. 看啟動方式與複本：
+
+   ```powershell
+   Get-Content $env:APPDATA\devhub\server.log -Tail 5
+   devhub server status
+   dir $env:APPDATA\devhub\runtime
+   ```
+
+   預期：`server.log` 的最後一段**沒有**「WMI 脫離啟動失敗，改用 detached spawn」；`status` 顯示 `sourceRoot`（plugin 目錄）與 `runtimeRoot`（`%APPDATA%\devhub\runtime\<version>-<雜湊>`），`runtime` 下只有一或兩個版本資料夾。
+4. **完全關閉** Claude Code（結束整個視窗與程序，不是只開新對話），等 10 秒，再用新的 PowerShell 檢查：
+
+   ```powershell
+   devhub server status
+   curl.exe -s -H "X-Devhub: 1" http://127.0.0.1:4999/api/server
+   tasklist /FI "IMAGENAME eq node.exe"
+   ```
+
+   預期：伺服器仍在執行（`status` 為執行中、pid 與關閉前相同；`/api/server` 回 JSON，含 `sourceRoot`、`runtimeRoot`）。
+5. 在伺服器管理的服務也試一次：啟動一個服務後重做步驟 4，預期服務仍在（服務由 devhub 啟動，與 session 的 Job 無關）。
+6. 收尾：`devhub server stop`。
+
+- 退回路徑：若步驟 3 的 log 出現「WMI 脫離啟動失敗…」，步驟 4 可能失敗（伺服器被一起結束）；請回報 log 該行的原因。
+- 失敗時回報：`server.log` 最後 20 行、`devhub server status` 輸出、Claude Code 版本（`claude --version`）、步驟 4 之後 `tasklist` 輸出、`powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Select ProcessId,ParentProcessId,CommandLine"`（確認 node 的父程序不是 Claude Code）。

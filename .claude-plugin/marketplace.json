@@ -1,0 +1,12 @@
+{
+  "name": "devhub",
+  "owner": { "name": "devhub" },
+  "description": "devhub：本機 dev server 管理工具的 agent plugin",
+  "plugins": [
+    {
+      "name": "devhub",
+      "source": "./",
+      "description": "用 devhub CLI 重啟、查詢、保留本機 dev server（skill 加 /devhub:restart、status、logs 指令）"
+    }
+  ]
+}

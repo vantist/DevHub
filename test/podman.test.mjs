@@ -23,7 +23,7 @@ const raw = (method, p, body) => new Promise((resolve, reject) => {
   const req = http.request({ hostname: '127.0.0.1', port, path: p, method, headers: { 'X-Devhub': '1', 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } }, (res) => { let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(b || '{}') })); });
   req.on('error', reject); req.end(data);
 });
-const svc = async (k) => (await raw('GET', '/api/state')).body.services.find((s) => s.key === k);
+const svc = async (k) => (await raw('GET', '/api/state?refresh=1')).body.services.find((s) => s.key === k);
 function cli(args) {
   return new Promise((resolve) => {
     const c = spawn(process.execPath, [path.join(ROOT, 'bin/devhub.mjs'), ...args, '--json'], { cwd: tmp, env });

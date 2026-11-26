@@ -201,17 +201,18 @@ export async function stopContainers({ exec, names, timeoutSec, ctl = { force: f
  * 容器管理器。exec(engine, args, {timeout, cwd}) 回傳 {stdout}，失敗丟含原因的 Error；其餘 I/O 皆可注入，便於 mock 測試。
  * 快取一份 `ps -a` 快照（預設 2 秒），多個服務、多個分頁輪詢只會呼叫一次引擎。
  */
-export function createContainerManager({ exec, getConfig, isListening, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, ttlMs = 2000, machineTimeoutMs = 180_000 }) {
+export function createContainerManager({ exec, getConfig, isListening, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, ttlMs = 2000, errorTtlMs = 15_000, machineTimeoutMs = 180_000 }) {
   const engine = () => resolveEngine(getConfig());
   const x = (args, o) => exec(engine(), args, o);
   const readyAt = new Map(); // 容器名稱 → readyCmd 已通過的那次啟動時間
-  let snap = null, snapAt = 0, snapP = null, mach = null, machAt = 0, machP = null, busy = null, ensureP = null;
+  let snap = null, snapAt = 0, snapTtl = ttlMs, snapP = null, mach = null, machAt = 0, machTtl = ttlMs, machP = null, busy = null, ensureP = null;
 
   /** machine 清單（僅 podman；沒有 machine 概念、或 podman 不存在時回傳空陣列）。 */
   async function machines(force = false) {
     if (engine() !== 'podman') return [];
-    if (!force && mach && now() - machAt < ttlMs) return mach;
-    machP ??= x(A.machineList(), { timeout: 15_000 }).then((r) => parseMachines(r.stdout), () => []).then((m) => { mach = m; machAt = now(); return m; }).finally(() => { machP = null; });
+    if (!force && mach && now() - machAt < machTtl) return mach;
+    let failed = false; // 引擎不存在／出錯時快取久一點，輪詢不會反覆 spawn
+    machP ??= x(A.machineList(), { timeout: 15_000 }).then((r) => parseMachines(r.stdout), () => { failed = true; return []; }).then((m) => { mach = m; machAt = now(); machTtl = failed ? errorTtlMs : ttlMs; return m; }).finally(() => { machP = null; });
     return machP;
   }
   /** 目前使用的 machine（預設取第一個）；沒有則 null。 */
@@ -223,12 +224,12 @@ export function createContainerManager({ exec, getConfig, isListening, sleep = (
 
   /** `ps -a` 快照；machine 沒在執行就不呼叫引擎（會卡住或報連線錯誤）。 */
   async function snapshot(force = false) {
-    if (!force && snap && now() - snapAt < ttlMs) return snap;
+    if (!force && snap && now() - snapAt < snapTtl) return snap;
     snapP ??= (async () => {
       const m = (await machines(force))[0];
       if (m && !m.running) return { up: false, entries: [] };
       try { return { up: true, entries: parsePs((await x(A.ps(), { timeout: 15_000 })).stdout) }; } catch (e) { return { up: false, entries: [], error: e.message }; }
-    })().then((s) => { snap = s; snapAt = now(); return s; }).finally(() => { snapP = null; });
+    })().then((s) => { snap = s; snapAt = now(); snapTtl = s.error ? errorTtlMs : ttlMs; return s; }).finally(() => { snapP = null; });
     return snapP;
   }
 

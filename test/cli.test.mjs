@@ -9,7 +9,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { findWorktree, actorHeader, conflictLines, defaultSession, parseTtl } from '../cli.mjs';
+import { findWorktree, actorHeader, conflictLines, defaultSession, parseTtl, resolveService } from '../cli.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BIN = path.join(ROOT, 'bin/devhub.mjs');
@@ -79,7 +79,7 @@ const rawAs = (actor, session, method, p, body) => new Promise((resolve, reject)
   const req = http.request({ hostname: '127.0.0.1', port, path: p, method, headers: { 'X-Devhub': '1', 'X-Devhub-Actor': actor, 'X-Devhub-Session': session, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } }, (res) => { let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => resolve(JSON.parse(b))); });
   req.on('error', reject); req.end(data);
 });
-const state = () => raw('GET', '/api/state');
+const state = () => raw('GET', '/api/state?refresh=1');
 const svc = async (k) => (await state()).services.find((s) => s.key === k);
 
 before(async () => {
@@ -285,7 +285,7 @@ test('worktrees／proxy status／service list／stack list', async () => {
   assert.deepEqual(w.json.worktrees.repoA.map((x) => x.branch), ['main', 'feat']);
   assert.equal((await cli(['worktrees', '--repo', 'zzz'])).code, 1);
   assert.equal((await cj(['proxy', 'status'])).json.proxy.enabled, false);
-  assert.equal((await cli(['proxy', 'renew'])).code, 2); // TLS／憑證操作不開放給 CLI
+  assert.equal((await cli(['proxy', 'renew'])).code, 8); // 續期要 --yes（非互動不詢問）
   assert.deepEqual((await cj(['service', 'list'])).json.services.map((s) => s.key).sort(), ['api', 'bad', 'other', 'web']);
   assert.deepEqual((await cj(['stack', 'list'])).json.stacks[0].expanded, ['api', 'web']);
 });
@@ -307,9 +307,11 @@ test('service add／update／delete：以 stdin／--file 輸入 JSON，驗證與
 
   assert.equal((await cj(['stack', 'create'], { input: JSON.stringify({ name: 'T', members: ['extra'] }) })).code, 0);
   assert.equal((await cj(['stack', 'update', 'T'], { input: JSON.stringify({ members: ['extra', 'other'] }) })).json.members.length, 2);
-  assert.equal((await cj(['service', 'delete', 'extra'])).code, 1); // 被組合引用
-  assert.equal((await cj(['stack', 'delete', 'T'])).code, 0);
-  assert.equal((await cj(['service', 'delete', 'extra'])).code, 0);
+  assert.equal((await cj(['service', 'delete', 'extra', '--yes'])).code, 1); // 被組合引用
+  assert.equal((await cj(['stack', 'delete', 'T'])).code, 8); // 沒有 --yes
+  assert.equal((await cj(['stack', 'delete', 'T', '--yes'])).code, 0);
+  assert.equal((await cj(['service', 'delete', 'extra'])).code, 8);
+  assert.equal((await cj(['service', 'delete', 'extra', '--yes'])).code, 0);
 });
 
 
@@ -453,4 +455,50 @@ test('/api/audit：沿用 X-Devhub 之外的檢查（Host），參數不合法�
   assert.equal(bad, 400);
   const evil = await new Promise((resolve) => { http.get({ hostname: '127.0.0.1', port, path: '/api/audit', headers: { Host: 'evil.example' } }, (res) => { res.resume(); resolve(res.statusCode); }); });
   assert.equal(evil, 403);
+});
+
+// ---------- 服務參數解析：key／port／:port／路徑／名稱 ----------
+const SVCS = [
+  { key: 'demoapi', label: 'Demo API', path: '/demoapi', port: 5411 },
+  { key: 'bbApi', label: 'Web · 後端', path: '/webApi', port: 6422 },
+  { key: 'ctr', label: 'Postgres', port: 5432 }, // 容器：沒有路徑
+  { key: 'dupA', label: 'Same', path: '/a', port: 7001 },
+  { key: 'dupB', label: 'same', path: '/b', port: 7001 },
+];
+
+test('resolveService：key、port、:port、路徑、名稱（不分大小寫）', () => {
+  assert.equal(resolveService(SVCS, 'demoapi'), 'demoapi');
+  assert.equal(resolveService(SVCS, '5411'), 'demoapi');
+  assert.equal(resolveService(SVCS, ':5411'), 'demoapi');
+  assert.equal(resolveService(SVCS, '/DemoApi'), 'demoapi');
+  assert.equal(resolveService(SVCS, '/webapi/'), 'bbApi');
+  assert.equal(resolveService(SVCS, 'demo api'), 'demoapi');
+  assert.equal(resolveService(SVCS, 'web · 後端'), 'bbApi');
+  assert.equal(resolveService(SVCS, '5432'), 'ctr'); // 容器服務只有 port
+});
+
+test('resolveService：模稜兩可與找不到都丟錯並列出候選（exit 1）', () => {
+  for (const bad of ['7001', 'same']) assert.throws(() => resolveService(SVCS, bad), (e) => e.code === 1 && /多個服務/.test(e.message) && /dupA/.test(e.message) && /dupB/.test(e.message));
+  assert.throws(() => resolveService(SVCS, '9999'), (e) => e.code === 1 && /port 9999 不屬於任何已設定服務/.test(e.message) && /demoapi/.test(e.message));
+  assert.throws(() => resolveService(SVCS, '/nope'), (e) => e.code === 1 && /找不到服務/.test(e.message) && /bbApi/.test(e.message));
+  assert.throws(() => resolveService(SVCS, 'nope'), (e) => e.code === 1 && /找不到服務/.test(e.message));
+});
+
+test('CLI：以 port、:port、路徑指定服務；與 --here 合併；找不到 exit 1', async () => {
+  const s = await cj(['status', String(ports[0])]);
+  assert.equal(s.code, 0);
+  assert.deepEqual(s.json.services.map((x) => x.key), ['api']);
+  assert.deepEqual((await cj(['status', `:${ports[1]}`])).json.services.map((x) => x.key), ['web']);
+  assert.deepEqual((await cj(['status', '/WEB'])).json.services.map((x) => x.key), ['web']);
+
+  const r = await cj(['restart', String(ports[0]), '--here'], { cwd: wt.feat });
+  assert.equal(r.code, 0, r.stdout);
+  assert.equal(r.json.results[0].service, 'api');
+  assert.equal((await svc('api')).runningWorktree, wt.feat);
+  assert.equal((await cj(['stop', '/api'])).code, 0);
+
+  const miss = await cj(['status', '9']);
+  assert.equal(miss.code, 1);
+  assert.match(miss.json.error, /port 9 不屬於任何已設定服務/);
+  assert.equal((await cj(['logs', '/nope'])).code, 1);
 });

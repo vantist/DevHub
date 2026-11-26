@@ -145,7 +145,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 <div class="modal" id="claimDlg"><div class="dlg" role="alertdialog" aria-modal="true"><div id="cdMsg"></div><div class="foot"><button id="cdNo">取消</button><button class="p d" id="cdYes">仍要操作</button></div></div></div>
 <div class="toast" id="toast"><button class="x" onclick="this.parentNode.style.display='none'">✕</button><span id="toastMsg"></span><details id="toastDetail" hidden><summary>明細</summary><div id="toastLines"></div></details></div>
 <div class="modal" id="mconfirm"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="mcTitle"><h3 id="mcTitle">停止 podman machine</h3><div id="mcBody"></div></div></div>
-<div class="modal" id="tls"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="tlTitle"><h3 id="tlTitle">代理與憑證設定</h3><div id="tlBody"></div></div></div>
+<div class="modal" id="tls"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="tlTitle"><h3 id="tlTitle">設定</h3><div id="tlBody"></div></div></div>
 
 <script type="module">
 import { stackStatus, startButton, jobSummary, groupButtons, wtOptionList, shouldToggleRow } from './stackstate.mjs';
@@ -225,6 +225,7 @@ function renderConfigNote() {
   try { dismissed = localStorage.getItem('devhub.cfgNoteDismissed') === S.config.file; } catch { /* 不影響功能 */ }
   const bad = (S.repoErrors || []).map((e) => `<br>${esc(e)}`).join('');
   if (S.worktreeSource === 'none') { el.hidden = false; el.innerHTML = `沒有可用的 worktree 來源，服務無法啟動。Orca CLI 無法使用${S.orcaError ? `：<code>${esc(S.orcaError)}</code>` : ''}；設定檔也沒有 <code>repos</code>（名稱 → 主 checkout 路徑）可改用 git 取得 worktree。${bad}`; return; }
+  if (S.orcaStale) { el.hidden = false; el.innerHTML = `worktree 清單可能過期：<code>${esc(S.orcaStale)}</code>${bad}`; return; }
   if (S.worktreeSource === 'git' || S.repoErrors?.length) { el.hidden = false; el.innerHTML = `${S.worktreeSource === 'git' ? `worktree 來源：git（設定的 <code>repos</code>）。Orca CLI 無法使用${S.orcaError ? `：<code>${esc(S.orcaError)}</code>` : ''}` : '設定的 <code>repos</code> 有問題'}${bad}`; return; }
   el.hidden = !S.config.createdFromExample || dismissed;
   if (!el.hidden) el.innerHTML = `首次啟動：已從 services.example.json 建立設定檔 <code>${esc(S.config.file)}</code>，請依你的環境編輯（服務、專案、proxy.host 等）。 <button id="cfgDismiss">知道了</button>`;
@@ -755,6 +756,7 @@ function renderTls() {
   };
   const duck = f.dnsProvider === 'duckdns';
   $('#tlBody').innerHTML = `
+    <label class="l"><input type="checkbox" data-as ${info.autoStart ? 'checked' : ''}> agent session 開始時自動啟動 devhub（立即生效）</label>
     ${field('host', '主機名稱', 'dev.example.com')}
     <label class="l" for="tl-dnsProvider">DNS 供應商</label><select id="tl-dnsProvider" data-f="dnsProvider" ${lock('dnsProvider')}><option value="cloudflare" ${duck ? '' : 'selected'}>cloudflare</option><option value="duckdns" ${duck ? 'selected' : ''}>duckdns</option></select>
     ${duck ? `${field('duckdnsEnvFile', 'DuckDNS env 檔路徑')}${tokenBox('duckdns', 'DuckDNS')}
@@ -775,6 +777,13 @@ $('#tlBody').addEventListener('input', (e) => {
   if (d.f) tl.f[d.f] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
   if (d.tok) tl.tok[d.tok] = e.target.value;
   if (d.f === 'dnsProvider') { tl.checks = null; renderTls(); }
+});
+// 自動啟動開關不屬於「套用」流程：勾選即寫入設定，失敗時還原勾選
+$('#tlBody').addEventListener('change', async (e) => {
+  if (e.target.dataset.as === undefined || !tl) return;
+  const box = e.target, enabled = box.checked;
+  try { await call('POST', '/api/server/autostart', { enabled }); tl.info.autoStart = enabled; toast(enabled ? '已開啟自動啟動' : '已關閉自動啟動', true); }
+  catch (err) { box.checked = !enabled; toast(err.message); }
 });
 async function tlRun(path, extra) {
   const tokens = {}, p = tl.f.dnsProvider;
@@ -858,7 +867,7 @@ function closeLog() {
   logOpener = null; o?.focus({ preventScroll: true });
 }
 // ---------- 活動紀錄（沿用 Log 停靠版型） ----------
-const ACTION_TEXT = { ...OP_TEXT, 'group.start': '專案啟動', 'group.restart': '專案重啟', 'group.stop': '專案停止', 'stack.start': '組合啟動', 'stack.restart': '組合重啟', 'stack.stop': '組合停止', 'stack.create': '新增組合', 'stack.update': '修改組合', 'stack.delete': '刪除組合', 'service.add': '新增服務', 'service.update': '修改服務', 'service.delete': '刪除服務', 'proxy.renew': '憑證續期', 'proxy.rebind': '重新綁定', 'tls.apply': '套用代理設定', claim: '保留', 'claim.renew': '延長保留', 'claim.release': '解除保留', 'claim.override': '覆寫保留', 'claim.expire': '保留到期' };
+const ACTION_TEXT = { ...OP_TEXT, 'group.start': '專案啟動', 'group.restart': '專案重啟', 'group.stop': '專案停止', 'stack.start': '組合啟動', 'stack.restart': '組合重啟', 'stack.stop': '組合停止', 'stack.create': '新增組合', 'stack.update': '修改組合', 'stack.delete': '刪除組合', 'service.add': '新增服務', 'service.update': '修改服務', 'service.delete': '刪除服務', 'proxy.renew': '憑證續期', 'proxy.rebind': '重新綁定', 'tls.apply': '套用代理設定', 'server.autostart': '自動啟動設定', claim: '保留', 'claim.renew': '延長保留', 'claim.release': '解除保留', 'claim.override': '覆寫保留', 'claim.expire': '保留到期' };
 let auditTimer = null, auditOn = false;
 function leaveAudit() {
   clearInterval(auditTimer); auditTimer = null; auditOn = false;
@@ -907,7 +916,9 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#drawer').clas
 $('#clearLog').onclick = () => { $('#log').textContent = ''; };
 
 load();
-setInterval(load, 3000);
+// 分頁隱藏時不輪詢（伺服器也會在無人讀取後暫停背景更新）；上一次尚未回來也不疊送
+let polling = false;
+setInterval(async () => { if (document.hidden || polling) return; polling = true; try { await load(); } finally { polling = false; } }, 3000);
 // 執行時間／「停止中 Ns」只更新文字節點，不重繪；分頁隱藏時暫停，切回立即補一次
 let tickTimer = null;
 function tickStart() { tickElapsed(document); if (!tickTimer) tickTimer = setInterval(() => tickElapsed(document), 1000); }
@@ -916,6 +927,7 @@ let visTimer = null, lastVisLoad = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { clearInterval(tickTimer); tickTimer = null; clearTimeout(visTimer); return; }
   tickStart();
+  load(); // 切回分頁立即補一次（隱藏期間沒有輪詢）
   clearTimeout(visTimer);
   visTimer = setTimeout(() => { if (Date.now() - lastVisLoad >= 30000) { lastVisLoad = Date.now(); load(true); } }, 500);
 });

@@ -6,19 +6,18 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { formatElapsed } from './uptime.mjs';
 import { plat } from './platform.mjs';
+import { hashSource } from './runtime.mjs';
+import { EXIT, CliError, usage, enc, intOpt, table, applySets, confirm } from './cliutil.mjs';
+import { renderHelp, renderCommandHelp, COMMAND_DOCS } from './clihelp.mjs';
+import { cmdProxy, cmdTls, cmdMachine, cmdConfig } from './cli-admin.mjs';
+import { ROOT as CLI_ROOT, ServerError, serverPaths, managementPort, inspect as inspectServer, startServer, stopServer, updateInfo, compareSemver, readVersion, unknownMessage, readAutoStart, setAutoStart } from './serverctl.mjs';
 
-/** exit code：0 成功；1 操作失敗或伺服器回錯；2 用法錯誤；3 衝突（需 --force-switch）；4 連不到 devhub；5 服務被其他 session 保留（不可用 --force-switch 覆寫）。 */
-export const EXIT = { OK: 0, FAIL: 1, USAGE: 2, CONFLICT: 3, DOWN: 4, CLAIMED: 5 };
-const ROOT = path.dirname(fileURLToPath(import.meta.url));
+export { EXIT, CliError, applySets, COMMAND_DOCS };
+const ROOT = CLI_ROOT;
 const DEFAULT_URL = 'http://127.0.0.1:4999';
 
-export class CliError extends Error {
-  constructor(message, code = EXIT.FAIL, extra = {}) { super(message); this.code = code; this.extra = extra; }
-}
-const usage = (m) => new CliError(m, EXIT.USAGE);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- 純函式（有測試） ----------
@@ -70,13 +69,40 @@ export function conflictLines(conflicts, branchOf = (p) => p) {
   return conflicts.map((c) => `${c.key}：組合 ${c.usedBy.join('、')} 正在使用 ${branchOf(c.current)}，要換成 ${branchOf(c.wanted)}`);
 }
 
+/**
+ * 把使用者給的服務參數解析成服務 key。寫法：key、port（`5411` 或 `:5411`，純數字一律視為 port）、代理路徑（`/demoapi`）、顯示名稱（label）；
+ * 路徑與名稱不分大小寫（路徑與代理的比對規則一致）。找不到或對應多個時丟 CliError（exit 1）並列出候選。
+ * @param {{key:string,label?:string,path?:string,port?:number}[]} services /api/state 的 services
+ * @returns {string} 服務 key
+ */
+export function resolveService(services, token) {
+  const t = String(token).trim(), low = t.toLowerCase();
+  const desc = (s) => `${s.key}（${s.label || s.key}${s.port ? `，port ${s.port}` : ''}${s.path ? `，${s.path}` : ''}）`;
+  const list = (xs) => xs.map((s) => `  ${desc(s)}`).join('\n');
+  const m = /^:?(\d+)$/.exec(t);
+  let hits;
+  if (m) {
+    hits = services.filter((s) => s.port === Number(m[1]));
+    if (!hits.length) throw new CliError(`port ${m[1]} 不屬於任何已設定服務（不會自動停止占用的程序）。已設定的服務：\n${list(services)}`);
+  } else if (t.startsWith('/')) {
+    const r = low.replace(/\/+$/, '');
+    hits = services.filter((s) => s.path && s.path.toLowerCase().replace(/\/+$/, '') === r);
+  } else {
+    hits = services.filter((s) => s.key === t);
+    if (!hits.length) hits = services.filter((s) => s.key.toLowerCase() === low || (s.label || '').toLowerCase() === low);
+  }
+  if (hits.length === 1) return hits[0].key;
+  if (hits.length > 1) throw new CliError(`「${t}」對應到多個服務，請改用 key：\n${list(hits)}`);
+  throw new CliError(`找不到服務：${t}。已設定的服務：\n${list(services)}`);
+}
+
 // ---------- HTTP ----------
 /** 只連本機的 http client；非 2xx 轉成 CliError（409 且含 conflicts → CONFLICT），連不上 → DOWN。 */
 export function createClient({ url, actor, session }) {
   let u;
   try { u = new URL(url); } catch { throw usage(`DEVHUB_URL 格式錯誤：${url}`); }
   if (u.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(u.hostname)) throw usage(`DEVHUB_URL 只能是本機 http 位址（127.0.0.1 或 localhost）：${url}`);
-  const down = () => new CliError(`無法連到 devhub（${url}）。請先啟動：cd ${ROOT} && nohup node devhub.mjs > .devhub/devhub.log 2>&1 &（位址不同時用 DEVHUB_URL 指定）`, EXIT.DOWN);
+  const down = () => new CliError(`無法連到 devhub（${url}）。請先啟動：devhub server start（從 clone 啟動則 cd ${ROOT} && nohup node devhub.mjs > .devhub/devhub.log 2>&1 &；位址不同時用 DEVHUB_URL 指定）`, EXIT.DOWN);
   const opts = (method, p, extra = {}) => ({ hostname: u.hostname, port: u.port || 80, path: p, method, headers: { 'X-Devhub': '1', 'X-Devhub-Actor': actor, ...(session ? { 'X-Devhub-Session': session } : {}), ...extra } });
   const netErr = (e) => (['ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH'].includes(e.code) ? down() : new CliError(`連線失敗：${e.message}`));
 
@@ -129,30 +155,11 @@ export function createClient({ url, actor, session }) {
 const OPTIONS = {
   json: { type: 'boolean' }, actor: { type: 'string' }, here: { type: 'boolean' }, worktree: { type: 'string' },
   wait: { type: 'boolean', default: true }, timeout: { type: 'string' }, rebuild: { type: 'boolean' }, takeover: { type: 'boolean' },
-  'force-switch': { type: 'boolean' }, restart: { type: 'boolean' }, tail: { type: 'string' }, follow: { type: 'boolean' }, since: { type: 'string' },
-  file: { type: 'string' }, session: { type: 'string' }, ttl: { type: 'string' }, claim: { type: 'boolean', default: true }, repo: { type: 'string' }, service: { type: 'string' }, limit: { type: 'string' }, help: { type: 'boolean' },
+  'force-switch': { type: 'boolean' }, 'force-older': { type: 'boolean' }, restart: { type: 'boolean' }, tail: { type: 'string' }, follow: { type: 'boolean' }, since: { type: 'string' },
+  file: { type: 'string' }, session: { type: 'string' }, ttl: { type: 'string' }, claim: { type: 'boolean', default: true }, repo: { type: 'string' }, service: { type: 'string' }, limit: { type: 'string' }, help: { type: 'boolean' }, copy: { type: 'boolean', default: true },
+  yes: { type: 'boolean' }, force: { type: 'boolean' }, override: { type: 'boolean' }, set: { type: 'string', multiple: true }, 'token-stdin': { type: 'boolean' }, 'token-file': { type: 'string' }, 'clear-token': { type: 'boolean' }, reissue: { type: 'boolean' },
+  members: { type: 'string' }, 'from-running': { type: 'boolean' }, 'keep-existing': { type: 'boolean' }, switch: { type: 'boolean' }, refresh: { type: 'boolean' }, key: { type: 'string' },
 };
-
-const HELP = `devhub — 控制本機 devhub（預設 http://127.0.0.1:4999，可用 DEVHUB_URL 覆寫）
-
-  status [服務|組合]                         服務狀態、port、worktree、pid、執行時間
-  start|stop|restart [服務...]               --worktree <路徑> | --here  --no-wait  --timeout <秒>
-                                             --rebuild  --takeover  --force-switch
-  restart --here                             重啟目前 worktree 所屬 repo 的全部服務（依角色順序）
-  logs <服務>                                --tail N（預設 50）  --since <ISO>  --follow
-  rebuild <服務>                             --restart  --worktree|--here
-  stack list|show|start|stop|restart|create|update|delete [名稱]
-  service list|show|add|update|delete [key]  add／update 以 JSON 輸入：--file <路徑>（或 stdin）
-  claim <服務...|--here> [--ttl 30m] [--session id]    保留服務（預設 30 分鐘，上限 4 小時），其他 session 不能停止／重啟／切換
-  claim renew <服務...> [--ttl]   release [服務...|--here]   claims
-                                             restart／start --here 預設自動先保留（--no-claim 關閉）
-  worktrees [--repo <名稱>]   proxy status
-  audit                                      --actor ui|agent|agent:名稱  --service <key>  --since <ISO>  --limit N
-
-通用：--json 輸出 JSON；--actor <名稱>（或 DEVHUB_ACTOR）標示呼叫者，預設 agent。
-exit code：0 成功、1 失敗、2 用法錯誤、3 衝突（加 --force-switch 覆寫）、4 連不到 devhub、5 被其他 session 保留（不可覆寫，回報使用者）。`;
-
-const intOpt = (v, name, min) => { const n = Number(v); if (!Number.isInteger(n) || n < min) throw usage(`--${name} 必須是 ≥ ${min} 的整數`); return n; };
 
 /** 取得 JSON 輸入：--file（`-` 為 stdin），否則讀 stdin（互動終端機不讀，直接報用法）。 */
 async function readInput(ctx) {
@@ -167,8 +174,7 @@ async function readInput(ctx) {
   catch (e) { throw usage(`JSON 輸入無效：${e.message}`); }
 }
 
-const getState = (ctx) => ctx.client.get('/api/state');
-const enc = encodeURIComponent;
+const getState = (ctx, refresh = false) => ctx.client.get(`/api/state${refresh ? '?refresh=1' : ''}`);
 const svcOf = (st, key) => st.services.find((s) => s.key === key);
 const branchOf = (st, p) => (p ? Object.values(st.worktrees).flat().find((w) => w.path === p)?.branch || path.basename(p) : '');
 
@@ -194,19 +200,27 @@ async function logTail(ctx, key, n = 50) {
 }
 const logBlock = (key, lines) => (lines?.length ? `--- ${key} Log 最後 ${lines.length} 行 ---\n${lines.join('\n')}` : '');
 
-/** 組合／專案啟動：先照原樣送；同 worktree 的衝突（只是重啟自己）自動以 switch 重試；worktree 不同的衝突不覆寫，除非 --force-switch。 */
+/**
+ * 組合／專案啟動：先照原樣送；同 worktree 的衝突（只是重啟自己）自動以 switch 重試。
+ * worktree 不同的衝突：--switch／--force-switch 切換、--keep-existing 沿用現有，都沒給就 exit 3。
+ */
 async function launchResolved(ctx, st, post, keys) {
-  const sw = (ks) => Object.fromEntries(ks.map((k) => [k, 'switch']));
-  const conflict = (e, cs) => new CliError(`${e.message}：\n  ${conflictLines(cs, (p) => branchOf(st, p)).join('\n  ')}\n確定要切換請加 --force-switch`, EXIT.CONFLICT, { conflicts: cs });
-  const force = !!ctx.opts['force-switch'];
-  try { return await post(force ? sw(keys) : {}); } catch (e) {
+  const o = ctx.opts, sw = !!(o.switch || o['force-switch']), keep = !!o['keep-existing'];
+  if (sw && keep) throw usage('--switch 與 --keep-existing 不能同時使用');
+  const all = (v) => Object.fromEntries(keys.map((k) => [k, v]));
+  const conflict = (e, cs) => new CliError(`${e.message}：\n  ${conflictLines(cs, (p) => branchOf(st, p)).join('\n  ')}\n要切換加 --switch，要沿用現有加 --keep-existing`, EXIT.CONFLICT, { conflicts: cs });
+  const asKeep = (cs) => Object.fromEntries(cs.map((c) => [c.key, 'keep']));
+  try { return await post(sw ? all('switch') : {}); } catch (e) {
     const cs = e.extra?.data?.conflicts;
     if (e.code !== EXIT.CONFLICT || !cs) throw e;
     const same = cs.filter((c) => c.current === c.wanted).map((c) => c.key);
-    if (!same.length) throw conflict(e, cs);
-    try { return await post(sw(same)); } catch (e2) {
+    const only = (ks) => Object.fromEntries(ks.map((k) => [k, 'switch']));
+    if (!same.length) { if (keep) return post(asKeep(cs)); throw conflict(e, cs); }
+    try { return await post(only(same)); } catch (e2) {
       const cs2 = e2.extra?.data?.conflicts;
-      throw e2.code === EXIT.CONFLICT && cs2 ? conflict(e2, cs2) : e2;
+      if (e2.code !== EXIT.CONFLICT || !cs2) throw e2;
+      if (keep) return post({ ...only(same), ...asKeep(cs2) });
+      throw conflict(e2, cs2);
     }
   }
 }
@@ -244,27 +258,32 @@ async function jobResult(ctx, st, job) {
   return { ok, json: { ok, state: job.state, steps, ...(job.error ? { error: job.error } : {}), ...(failed.length ? { logTail: logs } : {}) }, text };
 }
 
-/** 專案（群組）層級：start／restart／stop 目前 worktree 所屬 repo 的全部服務。 */
-async function groupOp(ctx, op, st, tgt) {
-  if (!tgt?.repo) throw usage('不指定服務時需要 --here（以目前 worktree 所屬 repo 為範圍）');
-  const mine = st.services.filter((s) => s.repo === tgt.repo && s.configured);
-  if (!mine.length) throw new CliError(`repo ${tgt.repo} 沒有已設定啟動方式的服務`);
+/** 專案列層級：對 projects 內每個專案的全部已設定服務 start／restart／stop。 */
+async function projectOp(ctx, op, st, projects, tgt) {
   const results = [];
-  for (const project of [...new Set(mine.map((s) => s.project))]) {
+  for (const project of projects) {
     const keys = st.services.filter((s) => s.project === project && s.configured).map((s) => s.key);
     if (op === 'stop') {
       const r = await ctx.client.request('POST', `/api/groups/${enc(project)}/stop`, {});
       results.push({ ok: r.ok, json: { ok: r.ok, project, failed: r.failed }, text: r.ok ? `✔ ${project}：已停止` : `✘ ${project}：停止失敗 ${r.failed.map((f) => `${f.key}（${f.error}）`).join('、')}` });
       continue;
     }
-    const r = await launchResolved(ctx, st, (resolutions) => ctx.client.request('POST', `/api/groups/${enc(project)}/start`, { restart: op === 'restart', repoWorktrees: { [tgt.repo]: tgt.path }, resolutions }), keys);
+    const r = await launchResolved(ctx, st, (resolutions) => ctx.client.request('POST', `/api/groups/${enc(project)}/start`, { restart: op === 'restart', repoWorktrees: tgt?.repo ? { [tgt.repo]: tgt.path } : undefined, resolutions }), keys);
     if (!ctx.opts.wait) { results.push({ ok: true, json: { ok: true, project, accepted: true, steps: r.steps.map((s) => ({ service: s.key, action: s.action })) }, text: `已受理 ${project}（--no-wait，不等待）` }); continue; }
     const { st: st2, job } = await waitJob(ctx, `專案：${project}`, r.jobId, ctx.timeoutSec * Math.max(1, r.steps.length));
     const jr = await jobResult(ctx, st2, job);
     results.push({ ...jr, json: { project, ...jr.json } });
   }
   const ok = results.every((r) => r.ok);
-  return { ok, json: results.length === 1 ? results[0].json : { ok, projects: results.map((r) => r.json) }, text: results.map((r) => r.text).join('\n'), worktree: tgt.path };
+  return { ok, json: results.length === 1 ? results[0].json : { ok, projects: results.map((r) => r.json) }, text: results.map((r) => r.text).join('\n'), ...(tgt ? { worktree: tgt.path } : {}) };
+}
+
+/** --here：目前 worktree 所屬 repo 的全部專案列。 */
+async function groupOp(ctx, op, st, tgt) {
+  if (!tgt?.repo) throw usage('不指定服務時需要 --here（以目前 worktree 所屬 repo 為範圍）');
+  const mine = st.services.filter((s) => s.repo === tgt.repo && s.configured);
+  if (!mine.length) throw new CliError(`repo ${tgt.repo} 沒有已設定啟動方式的服務`);
+  return projectOp(ctx, op, st, [...new Set(mine.map((s) => s.project))], tgt);
 }
 
 /** 指定服務：逐一處理，第一個失敗就停止。 */
@@ -286,10 +305,11 @@ async function serviceOps(ctx, op, names, st, tgt) {
     try {
       if (o.rebuild && op !== 'stop' && s.prestart) await ctx.client.request('POST', `/api/services/${enc(name)}/rebuild`, { worktree: tgt?.path, restart: false });
       if (op === 'stop') await ctx.client.request('POST', `/api/services/${enc(name)}/stop`, {});
-      else await ctx.client.request('POST', `/api/services/${enc(name)}/${op === 'start' && s.status === 'stopped' ? 'start' : 'restart'}`, { worktree: tgt?.path, guardStack: !o['force-switch'] });
+      else await ctx.client.request('POST', `/api/services/${enc(name)}/${o.takeover && s.status === 'occupied' && !isCtr(s) ? 'takeover' : op === 'start' && s.status === 'stopped' ? 'start' : 'restart'}`, { worktree: tgt?.path, guardStack: !(o.switch || o['force-switch']) });
     } catch (e) {
       if (e.code === EXIT.CLAIMED) throw e;
-      if (e.code === EXIT.CONFLICT) throw new CliError(`${e.message}：\n  ${conflictLines(e.extra.data.conflicts, (p) => branchOf(st, p)).join('\n  ')}\n確定要切換請加 --force-switch`, EXIT.CONFLICT, { conflicts: e.extra.data.conflicts });
+      if (e.code === EXIT.CONFLICT && o['keep-existing']) { Object.assign(res, { ok: true, action: 'skipped', reason: '沿用現有 worktree（--keep-existing）', status: s.status, port: s.port, worktree: s.runningWorktree }); continue; }
+      if (e.code === EXIT.CONFLICT) throw new CliError(`${e.message}：\n  ${conflictLines(e.extra.data.conflicts, (p) => branchOf(st, p)).join('\n  ')}\n要切換加 --switch（或 --force-switch）`, EXIT.CONFLICT, { conflicts: e.extra.data.conflicts });
       fail(e.message);
       if (e.extra?.data?.prestartFailed) res.logTail = await logTail(ctx, name);
       break;
@@ -332,23 +352,24 @@ const claimText = (claims) => `已保留 ${claims.map((c) => c.service).join('�
 async function cmdClaim(ctx, rest) {
   const st = await getState(ctx), tgt = await resolveTarget(ctx, st);
   if (rest[0] === 'renew') {
-    const names = rest.slice(1);
+    const names = rest.slice(1).map((n) => resolveService(st.services, n));
     if (!names.length) throw usage('用法：devhub claim renew <服務...> [--ttl 30m]');
     const ttlSec = ctx.opts.ttl === undefined ? undefined : parseTtl(ctx.opts.ttl), claims = [];
     for (const k of names) claims.push((await ctx.client.request('POST', `/api/claims/${enc(k)}/renew`, { ttlSec })).claim);
     return { ok: true, json: { ok: true, session: ctx.session, claims }, text: `已延長：${claimText(claims)}` };
   }
-  const claims = await claimServices(ctx, rest, st, tgt);
+  const claims = await claimServices(ctx, rest.map((n) => resolveService(st.services, n)), st, tgt);
   return { ok: true, json: { ok: true, session: ctx.session, claims }, text: claimText(claims) };
 }
 
 async function cmdRelease(ctx, names) {
-  const st = await getState(ctx), tgt = await resolveTarget(ctx, st);
-  const keys = names.length ? names : tgt ? st.services.filter((s) => s.repo === tgt.repo).map((s) => s.key) : [];
+  const st = await getState(ctx), tgt = await resolveTarget(ctx, st), override = !!ctx.opts.override;
+  const keys = names.length ? names.map((n) => resolveService(st.services, n)) : tgt ? st.services.filter((s) => s.repo === tgt.repo).map((s) => s.key) : [];
   if (!keys.length) throw usage('用法：devhub release <服務...> 或 devhub release --here');
+  if (override) await confirm(ctx, `--override 會解除其他 session 對 ${keys.join('、')} 的保留（寫入稽核紀錄）`);
   const released = [];
-  for (const k of keys) if ((await ctx.client.request('POST', `/api/claims/${enc(k)}/release`, {})).released) released.push(k);
-  return { ok: true, json: { ok: true, released }, text: released.length ? `已解除：${released.join('、')}` : '沒有需要解除的保留' };
+  for (const k of keys) if ((await ctx.client.request('POST', `/api/claims/${enc(k)}/release`, override ? { override: true } : {})).released) released.push(k);
+  return { ok: true, json: { ok: true, released, ...(override ? { override: true } : {}) }, text: released.length ? `已解除${override ? '（覆寫）' : ''}：${released.join('、')}` : '沒有需要解除的保留' };
 }
 
 async function cmdClaims(ctx) {
@@ -357,16 +378,30 @@ async function cmdClaims(ctx) {
   return { ok: true, json: { ok: true, session: ctx.session, claims: rows }, text: rows.length ? table(rows, [['服務', (r) => r.service], ['持有者', (r) => r.actor + (r.mine ? '（我）' : '')], ['worktree', (r) => r.branch], ['到期', (r) => `${hhmm(r.expiresAt)}（剩 ${formatElapsed(r.expiresAt - Date.now())}）`]]) : '沒有任何保留' };
 }
 
+/** stop --force：強制結束「正在停止中」的服務（等同介面的強制停止）。 */
+async function forceStop(ctx, names) {
+  if (!names.length) throw usage('用法：devhub stop <服務...> --force');
+  const st = await getState(ctx), results = [];
+  for (const n of names.map((x) => resolveService(st.services, x))) {
+    try { await ctx.client.request('POST', `/api/services/${enc(n)}/forcestop`, {}); results.push({ service: n, ok: true, action: 'forcestop' }); }
+    catch (e) { if (e.code === EXIT.CLAIMED) throw e; results.push({ service: n, ok: false, error: e.message }); break; }
+  }
+  const ok = results.every((r) => r.ok);
+  return { ok, json: { ok, results, ...(ok ? {} : { error: results.find((r) => !r.ok).error }) }, text: results.map((r) => (r.ok ? `✔ ${r.service}：已強制結束` : `✘ ${r.service}：${r.error}`)).join('\n') };
+}
+
 async function cmdOp(ctx, op, names) {
+  if (ctx.opts.force && op !== 'stop') throw usage('--force 只用於 stop');
+  if (ctx.opts.force) return forceStop(ctx, names);
   const st = await getState(ctx), tgt = await resolveTarget(ctx, st);
   if (!names.length) {
     if (!ctx.opts.here) throw usage(`用法：devhub ${op} <服務...> [--here|--worktree <路徑>]，或 devhub ${op} --here（目前 worktree 所屬 repo 全部服務）`);
     const claimed = ctx.opts.here && op !== 'stop' && ctx.opts.claim ? await claimServices(ctx, [], st, tgt) : null;
     return withClaim(await groupOp(ctx, op, st, tgt), claimed);
   }
+  names = names.map((n) => resolveService(st.services, n));
   for (const n of names) {
     const s = svcOf(st, n);
-    if (!s) throw new CliError(`找不到服務：${n}（已知：${st.services.map((x) => x.key).join('、')}）`);
     if (tgt?.repo && s.repo !== tgt.repo) throw new CliError(`服務 ${n} 屬於 repo ${s.repo}，不是 ${tgt.repo}（${tgt.path}）`);
   }
   const claimed = ctx.opts.here && op !== 'stop' && ctx.opts.claim ? await claimServices(ctx, names, st, tgt) : null;
@@ -394,17 +429,13 @@ function statusRow(st, s) {
   };
 }
 
-function table(rows, cols) {
-  const w = cols.map(([h, f]) => Math.max(h.length, ...rows.map((r) => String(f(r)).length)));
-  const line = (cells) => cells.map((c, i) => String(c).padEnd(w[i])).join('  ').trimEnd();
-  return [line(cols.map(([h]) => h)), ...rows.map((r) => line(cols.map(([, f]) => f(r))))].join('\n');
-}
-
-async function cmdStatus(ctx, [name]) {
+async function cmdStatus(ctx, [arg]) {
+  let name = arg;
   const st = await getState(ctx);
   let rows = st.services.map((s) => statusRow(st, s)), stack = null;
   if (name) {
     const stk = st.stacks[name];
+    if (!svcOf(st, name) && !stk) { try { name = resolveService(st.services, name); } catch (e) { throw new CliError(e.message.replace('找不到服務：', '找不到服務或組合：')); } } // 找不到時列出候選
     if (svcOf(st, name)) rows = rows.filter((r) => r.key === name);
     else if (stk) { stack = { name, members: stk.members, active: stk.active, ...(stk.error ? { error: stk.error } : {}) }; rows = rows.filter((r) => stk.members.includes(r.key)); }
     else throw new CliError(`找不到服務或組合：${name}`);
@@ -413,8 +444,9 @@ async function cmdStatus(ctx, [name]) {
   return { ok: true, json: { ok: true, services: rows, ...(stack ? { stack } : {}), orcaError: st.orcaError, worktreeSource: st.worktreeSource }, text: (stack ? `組合 ${name}（${stack.active ? '執行中' : '未啟動'}）\n` : '') + text };
 }
 
-async function cmdLogs(ctx, [name]) {
-  if (!name) throw usage('用法：devhub logs <服務> [--tail N] [--since <ISO>] [--follow]');
+async function cmdLogs(ctx, [arg]) {
+  if (!arg) throw usage('用法：devhub logs <服務> [--tail N] [--since <ISO>] [--follow]');
+  const name = resolveService((await getState(ctx)).services, arg);
   const tail = ctx.opts.tail === undefined ? 50 : intOpt(ctx.opts.tail, 'tail', 0);
   const q = new URLSearchParams({ tail: String(tail) });
   if (ctx.opts.since) q.set('since', ctx.opts.since);
@@ -427,10 +459,10 @@ async function cmdLogs(ctx, [name]) {
   return { ok: true, quiet: true };
 }
 
-async function cmdRebuild(ctx, [name]) {
-  if (!name) throw usage('用法：devhub rebuild <服務> [--restart] [--worktree <路徑>|--here]');
+async function cmdRebuild(ctx, [arg]) {
+  if (!arg) throw usage('用法：devhub rebuild <服務> [--restart] [--worktree <路徑>|--here]');
   const st = await getState(ctx), tgt = await resolveTarget(ctx, st);
-  if (!svcOf(st, name)) throw new CliError(`找不到服務：${name}`);
+  const name = resolveService(st.services, arg);
   try {
     const r = await ctx.client.request('POST', `/api/services/${enc(name)}/rebuild`, { worktree: tgt?.path, restart: !!ctx.opts.restart });
     const d = r.outcome?.action;
@@ -441,7 +473,10 @@ async function cmdRebuild(ctx, [name]) {
   }
 }
 
-async function cmdStack(ctx, [sub, name]) {
+/** `a,b, c` → ['a','b','c']。 */
+const splitList = (v) => String(v).split(',').map((x) => x.trim()).filter(Boolean);
+
+async function cmdStack(ctx, [sub, name, extra]) {
   const st = await getState(ctx);
   const need = () => { if (!name) throw usage(`用法：devhub stack ${sub} <名稱>`); };
   if (sub === 'list') { const stacks = Object.entries(st.stacks).map(([n, s]) => ({ name: n, members: s.raw, expanded: s.members, active: s.active })); return { ok: true, json: { ok: true, stacks }, text: table(stacks, [['組合', (s) => s.name], ['狀態', (s) => (s.active ? '執行中' : '-')], ['成員', (s) => s.members.join(', ')]]) }; }
@@ -450,9 +485,30 @@ async function cmdStack(ctx, [sub, name]) {
     const rows = st.services.filter((x) => s.members.includes(x.key)).map((x) => statusRow(st, x));
     return { ok: true, json: { ok: true, name, members: s.raw, expanded: s.members, active: s.active, services: rows }, text: `組合 ${name}（${s.active ? '執行中' : '未啟動'}）：${s.raw.join(', ')}\n${table(rows, [['服務', (r) => r.key], ['狀態', (r) => r.status], ['port', (r) => r.port], ['worktree', (r) => r.worktreeBranch || '-']])}` };
   }
-  if (sub === 'create') { const r = await ctx.client.request('POST', '/api/stacks', await readInput(ctx)); return { ok: true, json: { ok: true, ...r }, text: `✔ 已建立組合 ${r.name}：${r.members.join(', ')}` }; }
-  if (sub === 'update') { need(); const body = await readInput(ctx); const r = await ctx.client.request('PUT', `/api/stacks/${enc(name)}`, { name, ...body }); return { ok: true, json: { ok: true, ...r }, text: `✔ 已更新組合 ${r.name}：${r.members.join(', ')}` }; }
-  if (sub === 'delete') { need(); await ctx.client.request('DELETE', `/api/stacks/${enc(name)}`); return { ok: true, json: { ok: true, name }, text: `✔ 已刪除組合 ${name}` }; }
+  if (sub === 'create') {
+    const o = ctx.opts, body = o['from-running'] ? {} : o.members ? {} : await readInput(ctx);
+    if (name) body.name = name;
+    if (o['from-running'] && o.members) throw usage('--from-running 與 --members 不能同時使用');
+    if (o.members) body.members = splitList(o.members);
+    if (!body.name) throw usage('用法：devhub stack create <名稱> [--members a,b | --from-running | --file <路徑>]');
+    const r = await ctx.client.request('POST', '/api/stacks', body); // 只給 name＝把目前執行中的服務存成組合（伺服器端行為）
+    return { ok: true, json: { ok: true, ...r }, text: `✔ 已建立組合 ${r.name}：${r.members.join(', ')}` };
+  }
+  if (sub === 'update') {
+    need(); const body = ctx.opts.members ? { members: splitList(ctx.opts.members) } : await readInput(ctx);
+    const r = await ctx.client.request('PUT', `/api/stacks/${enc(name)}`, { name, ...body });
+    return { ok: true, json: { ok: true, ...r }, text: `✔ 已更新組合 ${r.name}：${r.members.join(', ')}` };
+  }
+  if (sub === 'rename') {
+    need(); if (!extra) throw usage('用法：devhub stack rename <舊名> <新名>');
+    const cur = st.stacks[name]; if (!cur) throw new CliError(`找不到組合：${name}`);
+    const r = await ctx.client.request('PUT', `/api/stacks/${enc(name)}`, { name: extra, members: cur.raw });
+    return { ok: true, json: { ok: true, from: name, ...r }, text: `✔ 已將組合 ${name} 改名為 ${r.name}` };
+  }
+  if (sub === 'delete') {
+    need(); await confirm(ctx, `刪除組合 ${name}`);
+    await ctx.client.request('DELETE', `/api/stacks/${enc(name)}`); return { ok: true, json: { ok: true, name }, text: `✔ 已刪除組合 ${name}` };
+  }
   if (sub === 'stop') {
     need(); const r = await ctx.client.request('POST', `/api/stacks/${enc(name)}/stop`, {});
     return { ok: r.ok, json: { ok: r.ok, ...r }, text: `${r.ok ? '✔' : '✘'} 停止 ${name}：${r.stopped.join('、') || '（無）'}${r.kept.length ? `；保留（其他組合使用中）：${r.kept.map((k) => k.key).join('、')}` : ''}${r.failed.length ? `；失敗：${r.failed.map((f) => `${f.key}（${f.error}）`).join('、')}` : ''}` };
@@ -465,32 +521,75 @@ async function cmdStack(ctx, [sub, name]) {
     const { st: st2, job } = await waitJob(ctx, name, r.jobId, ctx.timeoutSec * Math.max(1, r.steps.length));
     return jobResult(ctx, st2, job);
   }
-  throw usage('用法：devhub stack list|show|start|stop|restart|create|update|delete [名稱]');
+  throw usage('用法：devhub stack list|show|create|update|rename|delete|start|stop|restart [名稱]（devhub stack --help）');
 }
 
+/** 容器名稱 → 服務 key（英數底線連字號、英文字母開頭）。 */
+const keyFromName = (n) => n.replace(/[^A-Za-z0-9_-]/g, '-').replace(/^[^A-Za-z]+/, '') || 'container';
+
 async function cmdService(ctx, [sub, key]) {
-  const st = await getState(ctx);
-  const need = () => { if (!key) throw usage(`用法：devhub service ${sub} <key>`); };
+  const st = await getState(ctx), o = ctx.opts;
+  const need = () => { if (!key) throw usage(`用法：devhub service ${sub} <服務>`); };
   const row = (s) => ({ key: s.key, kind: s.kind || 'process', label: s.label, project: s.project, repo: s.repo, role: s.role, path: s.path, port: s.port, configured: s.configured, status: s.status });
+  /** 服務參數可用 key／port／路徑／名稱；找不到時列出候選。 */
+  const target = () => { need(); return resolveService(st.services, key); };
+  /** JSON 輸入（--file／stdin）；只給 --set 時不讀 stdin。 */
+  const input = async () => (o.file || !o.set?.length ? readInput(ctx) : {});
   if (sub === 'list') { const rows = st.services.map(row); return { ok: true, json: { ok: true, services: rows }, text: table(rows, [['key', (r) => r.key], ['專案', (r) => r.project], ['角色', (r) => r.role || '-'], ['path', (r) => r.path ?? '-'], ['port', (r) => r.port ?? '-'], ['狀態', (r) => r.status]]) }; }
-  if (sub === 'show') { need(); const s = svcOf(st, key); if (!s) throw new CliError(`找不到服務：${key}`); return { ok: true, json: { ok: true, ...row(s), conf: s.conf }, text: JSON.stringify(s.conf, null, 2) }; }
-  if (sub === 'add') { const r = await ctx.client.request('POST', '/api/services', await readInput(ctx)); return { ok: true, json: { ok: true, ...r }, text: `✔ 已新增服務 ${r.key}` }; }
-  if (sub === 'update') { need(); const r = await ctx.client.request('PUT', `/api/services/${enc(key)}`, await readInput(ctx)); return { ok: true, json: { ok: true, ...r }, text: `✔ 已更新服務 ${r.key}（下次啟動生效）` }; }
-  if (sub === 'delete') { need(); await ctx.client.request('DELETE', `/api/services/${enc(key)}`); return { ok: true, json: { ok: true, key }, text: `✔ 已刪除服務 ${key}` }; }
-  throw usage('用法：devhub service list|show|add|update|delete [key]');
+  if (sub === 'show') {
+    const k = target(), s = svcOf(st, k), sr = statusRow(st, s);
+    return { ok: true, json: { ok: true, ...row(s), runtime: sr, conf: s.conf }, text: `${k}：${sr.status}${sr.port ? `，port ${sr.port}` : ''}${sr.pid ? `，pid ${sr.pid}` : ''}${sr.worktreeBranch ? `，worktree ${sr.worktreeBranch}` : ''}${sr.selectedWorktree ? `（選擇：${branchOf(st, sr.selectedWorktree)}）` : ''}\n${JSON.stringify(s.conf, null, 2)}` };
+  }
+  if (sub === 'add') { const r = await ctx.client.request('POST', '/api/services', applySets(await input(), o.set)); return { ok: true, json: { ok: true, ...r }, text: `✔ 已新增服務 ${r.key}` }; }
+  if (sub === 'update') {
+    const k = target(), base = o.file || !o.set?.length ? await readInput(ctx) : { ...svcOf(st, k).conf };
+    const r = await ctx.client.request('PUT', `/api/services/${enc(k)}`, applySets(base, o.set));
+    return { ok: true, json: { ok: true, ...r }, text: `✔ 已更新服務 ${r.key}（下次啟動生效）` };
+  }
+  if (sub === 'delete') { const k = target(); await confirm(ctx, `刪除服務 ${k}（從設定檔移除）`); await ctx.client.request('DELETE', `/api/services/${enc(k)}`); return { ok: true, json: { ok: true, key: k }, text: `✔ 已刪除服務 ${k}` }; }
+  if (sub === 'select') {
+    const k = target(), tgt = await resolveTarget(ctx, st);
+    if (!tgt) throw usage('用法：devhub service select <服務> (--worktree <路徑> | --here)');
+    await ctx.client.request('POST', `/api/services/${enc(k)}/select`, { worktree: tgt.path });
+    return { ok: true, json: { ok: true, key: k, worktree: tgt.path }, text: `✔ ${k} 已選擇 ${tgt.branch}（不啟停；下次 start／restart 使用）` };
+  }
+  if (sub === 'containers') {
+    const { containers } = await ctx.client.get('/api/containers');
+    return { ok: true, json: { ok: true, containers }, text: containers.length ? table(containers, [['名稱', (c) => c.name], ['映像', (c) => c.image], ['狀態', (c) => c.state], ['port', (c) => c.port ?? '-'], ['專案', (c) => c.project ?? '-']]) : '引擎上沒有任何容器' };
+  }
+  if (sub === 'import-container') {
+    if (!key) throw usage('用法：devhub service import-container <容器名稱> [--key <key>] [--set key=value ...]');
+    const { containers } = await ctx.client.get('/api/containers'), c = containers.find((x) => x.name === key);
+    if (!c) throw new CliError(`引擎上找不到容器：${key}（devhub service containers 列出全部）`);
+    const body = applySets({ key: o.key || keyFromName(c.name), kind: 'container', container: c.name, image: c.image, ...(c.port ? { port: c.port } : {}) }, o.set);
+    const r = await ctx.client.request('POST', '/api/services', body);
+    return { ok: true, json: { ok: true, ...r }, text: `✔ 已匯入容器 ${c.name} 為服務 ${r.key}` };
+  }
+  throw usage('用法：devhub service list|show|add|update|delete|select|containers|import-container（devhub service --help）');
+}
+
+/** 專案列：list／start／restart／stop。專案名稱或 repo 都可（repo 涵蓋其下全部專案列）。 */
+async function cmdProject(ctx, [sub, arg]) {
+  const st = await getState(ctx);
+  const names = [...new Set(st.services.map((s) => s.project))];
+  if (sub === 'list') {
+    const rows = names.map((p) => { const ss = st.services.filter((s) => s.project === p); return { project: p, repo: ss[0].repo, services: ss.map((s) => s.key), running: ss.filter((s) => s.status === 'running').length }; });
+    return { ok: true, json: { ok: true, projects: rows }, text: table(rows, [['專案', (r) => r.project], ['repo', (r) => r.repo ?? '-'], ['執行中', (r) => `${r.running}/${r.services.length}`], ['服務', (r) => r.services.join(', ')]]) };
+  }
+  if (!['start', 'restart', 'stop'].includes(sub) || !arg) throw usage('用法：devhub project list|start|restart|stop <專案|repo>（devhub project --help）');
+  const low = arg.toLowerCase();
+  let hit = names.filter((p) => p.toLowerCase() === low);
+  if (!hit.length) hit = [...new Set(st.services.filter((s) => (s.repo || '').toLowerCase() === low).map((s) => s.project))];
+  if (!hit.length) throw new CliError(`找不到專案或 repo：${arg}。已知專案：${names.join('、')}`);
+  const tgt = await resolveTarget(ctx, st);
+  return projectOp(ctx, sub, st, hit, tgt);
 }
 
 async function cmdWorktrees(ctx) {
-  const st = await getState(ctx), repo = ctx.opts.repo;
+  const st = await getState(ctx, !!ctx.opts.refresh), repo = ctx.opts.repo;
   if (repo && !st.worktrees[repo]) throw new CliError(`找不到 repo：${repo}（已知：${Object.keys(st.worktrees).join('、') || '無'}）`);
   const wts = Object.fromEntries(Object.entries(st.worktrees).filter(([r]) => !repo || r === repo));
   return { ok: true, json: { ok: true, worktrees: wts, orcaError: st.orcaError, worktreeSource: st.worktreeSource }, text: Object.entries(wts).map(([r, l]) => `${r}\n${l.map((w) => `  ${w.branch}${w.isMain ? '（主）' : ''}  ${w.path}`).join('\n')}`).join('\n') };
-}
-
-async function cmdProxy(ctx, [sub]) {
-  if (sub !== 'status') throw usage('用法：devhub proxy status（TLS 設定只能在介面上操作）');
-  const p = (await getState(ctx)).proxy;
-  return { ok: true, json: { ok: true, proxy: p }, text: p.enabled ? `Proxy ${p.phase}：https ${p.httpsPort} ${p.https.listening ? '監聽中' : p.https.error || '未監聽'}；http ${p.httpPort} ${p.http.listening ? '監聽中' : p.http.error || '未監聽'}${p.cert ? `；憑證剩 ${p.cert.daysLeft} 天` : ''}` : `Proxy 已停用${p.disabledReason ? `（${p.disabledReason}）` : ''}` };
 }
 
 async function cmdAudit(ctx) {
@@ -502,8 +601,68 @@ async function cmdAudit(ctx) {
   return { ok: true, json: { ok: true, entries }, text: entries.map((e) => `${e.ts}  ${e.actor}  ${e.action}${e.target || e.services?.length ? ` ${e.target || e.services.join(',')}` : ''}${e.worktree ? ` @${path.basename(e.worktree)}` : ''}  ${e.result === 'ok' ? 'ok' : `FAIL ${e.error || ''}`}  ${e.ms}ms`).join('\n') };
 }
 
+// ----- devhub 伺服器本身（server 指令；不經管理 API，伺服器沒在執行時也能用） -----
+const serverCtx = (ctx) => ({ port: managementPort(ctx.env), paths: serverPaths(ctx.env), p: plat });
+const cliInfo = () => ({ root: ROOT, version: readVersion(ROOT), hash: (() => { try { return hashSource(ROOT); } catch { return null; } })() });
+/** 本 CLI 相對執行中伺服器的版本關係（newer／same／older／unknown）。 */
+const relationOf = (st, cli) => { const c = st.version ? compareSemver(cli.version, st.version) : null; return c == null ? 'unknown' : c > 0 ? 'newer' : c < 0 ? 'older' : 'same'; };
+const serverErr = (e) => (e instanceof ServerError ? new CliError(e.message, e.kind === 'busy' ? EXIT.BUSY : e.kind === 'unknown' ? EXIT.UNKNOWN : e.kind === 'down' ? EXIT.DOWN : EXIT.FAIL) : e);
+const via = (managed) => (managed ? '' : '（非 server 指令啟動）');
+
+async function serverStatus(ctx) {
+  const sc = serverCtx(ctx), st = await inspectServer({ port: sc.port, file: sc.paths.file, p: sc.p, runtimeDir: sc.paths.runtime, roots: [ROOT] }), cli = cliInfo(), autoStart = readAutoStart(sc.paths.config);
+  if (st.unknown) throw new CliError(unknownMessage(st), EXIT.UNKNOWN);
+  if (st.occupied) throw new CliError(`port ${sc.port} 被非 devhub 的程序占用${st.pid ? `（pid ${st.pid}${st.holder ? `，${st.holder}` : ''}）` : ''}`, EXIT.BUSY);
+  if (!st.running) {
+    const hint = autoStart ? '' : '；啟動：devhub server start';
+    return { ok: false, code: EXIT.DOWN, json: { ok: false, running: false, port: sc.port, autoStart, error: `devhub 未在執行（127.0.0.1:${sc.port}）` }, text: `devhub 未在執行（127.0.0.1:${sc.port}）${hint}` };
+  }
+  const info = updateInfo(st, cli, plat), hint = info?.message, uptimeSec = st.startedAt ? Math.floor((Date.now() - st.startedAt) / 1000) : null;
+  const text = [`devhub 執行中${via(st.managed)}`, `pid      ${st.pid ?? '未知'}`, `sourceRoot  ${st.sourceRoot ?? st.root ?? '未知'}`, `runtimeRoot ${st.runtimeRoot ?? st.root ?? '未知'}`, `version  ${st.version ?? '未知'}`, `uptime   ${uptimeSec == null ? '未知' : formatElapsed(uptimeSec * 1000)}`, `autoStart ${autoStart ? 'on' : 'off'}`, ...(hint ? [`提示：${hint}`] : [])].join('\n');
+  return { ok: true, json: { ok: true, running: true, managed: st.managed, port: sc.port, pid: st.pid, root: st.root, sourceRoot: st.sourceRoot, runtimeRoot: st.runtimeRoot, version: st.version, startedAt: st.startedAt, uptimeSec, autoStart, cli, updateAvailable: !!info?.restart, ...(info ? { relation: info.relation, hint } : { relation: relationOf(st, cli) }) }, text };
+}
+
+const startText = (r) => [r.already ? `✔ devhub 已在執行${via(r.managed)}：pid ${r.pid ?? '未知'}，root ${r.root ?? '未知'}，version ${r.version ?? '未知'}` : `✔ 已啟動 devhub：pid ${r.pid}，http://127.0.0.1:${r.port}（log：${r.log}${r.runtimeRoot && r.sourceRoot && r.runtimeRoot !== r.sourceRoot ? `；執行複本：${r.runtimeRoot}` : ''}）`, ...r.notes.map((n) => `⚠ ${n}（管理 API 仍可使用）`)].join('\n');
+
+async function serverStart(ctx) {
+  const sc = serverCtx(ctx);
+  const r = await startServer({ ...sc, env: ctx.env, copy: ctx.opts.copy !== false, timeoutMs: ctx.opts.timeout === undefined ? undefined : ctx.timeoutSec * 1000 }).catch((e) => { throw serverErr(e); });
+  const info = r.already ? updateInfo({ running: true, managed: r.managed, root: r.root, sourceRoot: r.sourceRoot, runtimeRoot: r.runtimeRoot, version: r.version }, cliInfo(), plat) : null;
+  return { ok: true, json: { ok: true, ...r, ...(info ? { relation: info.relation, hint: info.message } : {}) }, text: startText(r) + (info ? `\n提示：${info.message}` : '') };
+}
+
+async function serverStop(ctx) {
+  const sc = serverCtx(ctx);
+  const r = await stopServer(sc).catch((e) => { throw serverErr(e); });
+  return { ok: true, json: { ok: true, ...r }, text: r.stopped ? `✔ 已停止 devhub（pid ${r.pid}${r.forced ? '，強制結束' : ''}）；它管理的服務維持原狀` : 'devhub 未在執行' };
+}
+
+async function serverRestart(ctx) {
+  // 用比執行中舊的 CLI 重啟會把伺服器降版（例如 clone 的舊版 CLI 蓋掉 plugin 新版），預設拒絕
+  if (!ctx.opts['force-older']) {
+    const sc = serverCtx(ctx), st = await inspectServer({ port: sc.port, file: sc.paths.file, p: sc.p, runtimeDir: sc.paths.runtime, roots: [ROOT] }).catch(() => null);
+    if (st?.running && relationOf(st, cliInfo()) === 'older') throw new CliError(`本 CLI（${readVersion(ROOT)}，${ROOT}）比執行中的 devhub（${st.version}）舊，restart 會把伺服器降版，已拒絕；確定要降版才加 --force-older`, EXIT.FAIL);
+  }
+  const stopped = await serverStop(ctx), started = await serverStart(ctx);
+  return { ok: true, json: { ...started.json, restarted: stopped.json.stopped }, text: `${stopped.text}\n${started.text}` };
+}
+
+async function serverAutostart(ctx, [v]) {
+  const { paths } = serverCtx(ctx);
+  if (v === undefined) { const on = readAutoStart(paths.config); return { ok: true, json: { ok: true, autoStart: on }, text: `autoStart ${on ? 'on' : 'off'}` }; }
+  if (!['on', 'off'].includes(v)) throw usage('用法：devhub server autostart [on|off]');
+  try { setAutoStart(paths.config, v === 'on'); } catch (e) { throw serverErr(e); }
+  return { ok: true, json: { ok: true, autoStart: v === 'on' }, text: v === 'on' ? '✔ autoStart 已開啟：plugin 的 SessionStart hook 會在 agent session 開始、devhub 未執行時自動啟動它' : '✔ autoStart 已關閉：只提示，不自動啟動' };
+}
+
+async function cmdServer(ctx, [sub, ...rest]) {
+  const subs = { status: serverStatus, start: serverStart, stop: serverStop, restart: serverRestart, autostart: (c) => serverAutostart(c, rest) };
+  if (!subs[sub]) throw usage('用法：devhub server start|stop|restart|status|autostart [on|off]');
+  return subs[sub](ctx);
+}
+
 const COMMANDS = {
-  status: cmdStatus, claim: cmdClaim, release: cmdRelease, claims: cmdClaims, logs: cmdLogs, rebuild: cmdRebuild, stack: cmdStack, service: cmdService, worktrees: cmdWorktrees, proxy: cmdProxy, audit: cmdAudit,
+  status: cmdStatus, claim: cmdClaim, release: cmdRelease, claims: cmdClaims, logs: cmdLogs, rebuild: cmdRebuild, stack: cmdStack, service: cmdService, worktrees: cmdWorktrees, proxy: cmdProxy, audit: cmdAudit, server: cmdServer, project: cmdProject, tls: cmdTls, machine: cmdMachine, config: cmdConfig,
   start: (c, a) => cmdOp(c, 'start', a), stop: (c, a) => cmdOp(c, 'stop', a), restart: (c, a) => cmdOp(c, 'restart', a),
 };
 
@@ -514,19 +673,22 @@ const COMMANDS = {
 export async function main(argv, { env = process.env, cwd = process.cwd(), stdin = process.stdin, stdout = process.stdout, stderr = process.stderr } = {}) {
   const json = argv.includes('--json');
   try {
+    // token 只能經 stdin／檔案（--token-stdin、--token-file）；命令列參數會進 shell 歷史與程序清單，一律拒絕（不回顯值）
+    if (argv.some((a) => a === '--token' || a.startsWith('--token='))) throw usage('token 不接受命令列參數：請用 --token-stdin 或 --token-file <路徑>');
     let parsed;
     try { parsed = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, allowNegative: true, strict: true }); }
     catch (e) { throw usage(e.message); }
     const { values: opts, positionals } = parsed;
     const [cmd, ...rest] = positionals;
-    if (opts.help || cmd === 'help') { stdout.write(HELP + '\n'); return EXIT.OK; }
-    if (!cmd) { stderr.write(HELP + '\n'); return EXIT.USAGE; }
+    if (cmd === 'help' && rest[0] && !renderCommandHelp(rest[0])) throw usage(`未知指令：${rest[0]}（devhub --help 看用法）`);
+    if (opts.help || cmd === 'help') { stdout.write((renderCommandHelp(cmd === 'help' ? rest[0] : cmd) ?? renderHelp()) + '\n'); return EXIT.OK; }
+    if (!cmd) { stderr.write(renderHelp() + '\n'); return EXIT.USAGE; }
     if (!COMMANDS[cmd]) throw usage(`未知指令：${cmd}（devhub --help 看用法）`);
     // audit 的 --actor 是篩選條件，呼叫者身分只能由 DEVHUB_ACTOR 指定
     const actor = actorHeader(cmd === 'audit' ? env.DEVHUB_ACTOR : opts.actor ?? env.DEVHUB_ACTOR);
     const session = opts.session ?? env.DEVHUB_SESSION ?? defaultSession(actor, cwd);
     const ctx = {
-      opts, json, cwd, stdin, pollMs: 300,
+      opts, json, cwd, stdin, stderr, env, pollMs: 300,
       timeoutSec: opts.timeout === undefined ? 120 : intOpt(opts.timeout, 'timeout', 1),
       session, client: createClient({ url: env.DEVHUB_URL || DEFAULT_URL, actor, session }),
       print: (s) => stdout.write(s + '\n'), write: (s) => stdout.write(s),
@@ -535,7 +697,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), stdin
     if (r.quiet) return EXIT.OK;
     if (json) stdout.write(JSON.stringify(r.json) + '\n');
     else if (r.text) (r.ok ? stdout : stderr).write(r.text + '\n');
-    return r.ok ? EXIT.OK : EXIT.FAIL;
+    return r.ok ? EXIT.OK : r.code ?? EXIT.FAIL;
   } catch (e) {
     const ce = e instanceof CliError ? e : new CliError(e.message);
     if (json) stdout.write(JSON.stringify({ ok: false, error: ce.message, ...(ce.extra.conflicts ? { conflicts: ce.extra.conflicts } : {}), ...(ce.extra.claims ? { claims: ce.extra.claims } : {}), ...(ce.extra.logTail ? { logTail: ce.extra.logTail } : {}) }) + '\n');

@@ -25,3 +25,16 @@ export function ensureConfig({ file, example }) {
   plat.chmod(file, 0o600);
   return { created: true };
 }
+
+const SECRET_KEY_RE = /token|secret|passw(or)?d|api[-_]?key|credential|private[-_]?key|auth/i;
+
+/**
+ * 匯出用：遞迴把名稱像秘密（token、secret、password、api key、credential、private key、auth）的欄位值換成 `***`，
+ * 包含服務 env 的各個變數。只改複本，不動原物件；結構與其他欄位原樣保留。
+ * @param {any} v 設定檔內容
+ */
+export function redactConfig(v) {
+  if (Array.isArray(v)) return v.map(redactConfig);
+  if (!v || typeof v !== 'object') return v;
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, SECRET_KEY_RE.test(k) && typeof x === 'string' && x ? '***' : redactConfig(x)]));
+}

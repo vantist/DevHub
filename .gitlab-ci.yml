@@ -1,4 +1,4 @@
-# GitLab Pages 未啟用，介紹首頁改用 Cloudflare Workers 靜態資產發佈（見 README「更新首頁」：npm run deploy:site）。
+# GitLab Pages 未啟用，介紹首頁改用 Cloudflare Workers 靜態資產發佈（見 docs/development.md「部署首頁」：npm run deploy:site）。
 # 保留 pages job 僅供日後管理員啟用 Pages 時使用；site/ui 是指向 ../ui 的 symlink，用 cp -rL 展開。
 pages:
   stage: deploy

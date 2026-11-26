@@ -1,0 +1,83 @@
+[← 回 README](../README.md)｜[文件導覽](README.md)
+
+# Windows
+
+devhub 可在 Windows 10／11 原生執行，不需要 WSL。
+
+> 目前在真實 Windows 上的驗證尚未完成：Windows 分支以 mock 測試（解析輸出、指令參數、路徑），行為細節請先小範圍試用並回報。逐步驗收與回報格式見 [windows-acceptance.md](windows-acceptance.md)。
+
+目錄：[需求](#需求)・[安裝與啟動](#安裝與啟動)・[設定檔位置](#設定檔位置)・[沒有 Orca 時使用 repos](#沒有-orca-時使用-repos)・[443 與 80 及防火牆](#443-與-80-及防火牆)・[IIS 占用 443 與 80](#iis-占用-443-與-80)・[伺服器與 agent session 的關係](#伺服器與-agent-session-的關係)・[優雅停止的限制](#優雅停止的限制)・[已知差異](#已知差異)
+
+## 需求
+
+- Node.js：版本需求與其他平台相同，見 [getting-started.md](getting-started.md#需求)（經公司 proxy 連線需 22.21 以上或 24.5 以上，見 [https-proxy.md](https-proxy.md#公司-proxy)）。
+- Git（`git` 要在 `PATH`；用 `repos` 取得 worktree 與讀取 remote 都靠它）。
+- 選用：[Podman Desktop](https://podman-desktop.io/)（容器服務用；`podman machine` 走 WSL 後端，需先啟用 WSL2）。用 Docker 則設 `"containerEngine": "docker"`，見 [containers.md](containers.md)。
+- 選用：Orca。沒有就用 `repos`（見下）。
+
+## 安裝與啟動
+
+PowerShell 或 cmd 皆可：
+
+```powershell
+git clone <repo-url> devhub
+cd devhub
+npm ci
+node devhub.mjs
+npm link        # 選用：安裝 devhub 指令（會產生 devhub.cmd，從 cmd／PowerShell 直接輸入 devhub）
+```
+
+開啟 `http://127.0.0.1:4999`。服務的 `cmd` 以 `cmd.exe /d /s /c` 執行，請寫成 cmd 語法（例如 `npm run dev`、`set PORT=3000 && node server.js`）。
+
+## 設定檔位置
+
+`%APPDATA%\devhub\services.json`；憑證、稽核紀錄、claims、token 檔都在同一個目錄，可用 `DEVHUB_CONFIG` 覆寫。這個目錄與 token 檔會以 `icacls` 限制為只有目前使用者可讀；若失敗只顯示警告，不會中斷，請自行確認權限。路徑比對（worktree、`--here`）不分大小寫與磁碟代號大小寫。
+
+## 沒有 Orca 時使用 repos
+
+在設定檔加入各專案的主 checkout，devhub 用 `git worktree list --porcelain` 取得所有 worktree：
+
+```jsonc
+{
+  "repos": {
+    "my-app": "C:\\Users\\me\\code\\my-app",
+    "my-api": "C:\\Users\\me\\code\\my-api"
+  }
+}
+```
+
+通則見 [getting-started.md](getting-started.md#沒有-orca-時使用-repos)。
+
+## 443 與 80 及防火牆
+
+Windows 一般使用者可以綁定 443／80，不需要系統管理員。devhub 在 Windows 只綁 `127.0.0.1`（不對區網開放），所以通常不會跳防火牆提示；若仍跳出，選「取消」或只允許私人網路皆可，因為沒有對外監聽。
+
+## IIS 占用 443 與 80
+
+Windows 上常見的占用者是 `System`（PID 4，HTTP.sys）、`svchost` 與 IIS 的 `w3wp`。Proxy 膠囊會明確顯示原因與解法，devhub 不會自動停止 IIS，也不會接管這些系統程序。處理方式擇一：
+
+1. 以系統管理員停止 IIS：`net stop w3svc`（要永久停用，到「服務」把 World Wide Web Publishing Service 改為手動或停用）。
+2. 把 IIS 網站的繫結改到其他 port。
+3. 用 `netsh http show servicestate` 與 `netsh http show urlacl` 查是誰註冊了該 port，再決定怎麼處理。
+
+也可以改用 `DEVHUB_HTTPS_PORT`／`DEVHUB_HTTP_PORT` 避開。
+
+## 伺服器與 agent session 的關係
+
+Windows 的子程序預設留在父程序的 Job Object 內；agent 若以 kill-on-job-close 建立 Job，session 結束時 Job 內所有程序都會被結束。Node 的 `detached: true` 在 Windows 只設「不附著主控台、新程序群組」，是否脫離 Job 取決於 Job 是否允許 breakaway，不可靠。
+
+所以 `devhub server start` 在 Windows 改用 WMI 建立伺服器：`powershell -NoProfile -EncodedCommand`（`Invoke-CimMethod -ClassName Win32_Process -MethodName Create`）。WMI 建立的程序父程序是 WmiPrvSE 服務，不在呼叫者的 Job 內。不選的方案：`Start-Process` 仍在同一個 Job；`schtasks` 要建立並清理工作且可能需要權限；`wmic` 已在新版 Windows 移除。
+
+- WMI 建立的程序不繼承環境變數，所以命令列內以 `set` 傳入白名單（`PATH` 等系統變數與全部 `DEVHUB_*`），輸出以 `>>` 附加到 `server.log`。值含 `%`、`^`、`&` 等 cmd.exe 特殊字元時無法安全轉義。
+- PowerShell 或 WMI 不可用、參數不安全時，退回一般 detached spawn（`server.log` 會記一行原因）；此時伺服器可能隨 agent 的 Job 一起結束。
+- 驗收步驟見 [windows-acceptance.md](windows-acceptance.md#11-伺服器不隨-agent-session-結束server-start-的-job-object-脫離)。
+
+## 優雅停止的限制
+
+Windows 沒有 SIGTERM。devhub 停止服務時先對根程序執行 `taskkill /PID <pid> /T`（不加 `/F`，連子程序一起）；這只對有視窗的程式有效，**對沒有視窗的主控台程式（絕大多數 Node、.NET 服務）無法送達，也不會觸發它們的 Ctrl+C／SIGINT 清理流程**。devhub 偵測到優雅停止送不到時，會略過 `stopTimeoutSec` 的等待，直接 `taskkill /PID <pid> /T /F` 強制結束程序樹。因此：需要在結束前存檔、關閉連線的服務，在 Windows 上沒有可靠的優雅停止（不使用 `GenerateConsoleCtrlEvent`，因為服務與 devhub 不共用主控台）；「強制停止」按鈕則一律是 `/T /F`。容器的 `stop -t` 由引擎處理，不受影響。
+
+## 已知差異
+
+服務程序沒有獨立的程序群組，devhub 記錄根程序 pid 並以程序樹處理；若服務自行脫離程序樹（例如 `start` 另開視窗），停止時只能靠 port 監聽者補殺。`stopTimeoutSec` 在 Windows 只對「優雅停止成功送達」的情況有意義。
+
+驗收清單見 [windows-acceptance.md](windows-acceptance.md)。

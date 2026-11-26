@@ -29,6 +29,34 @@ export function parseNetstatListeners(text, port) {
   return [...pids];
 }
 
+/** 解析 `netstat -ano` 輸出中所有 TCP 監聽者：Map<port, pid[]>（判斷規則同 parseNetstatListeners，一次掃完全部 port）。 */
+export function parseNetstatAll(text) {
+  const out = new Map();
+  for (const line of String(text).split(/\r?\n/)) {
+    const f = line.trim().split(/\s+/);
+    if (f.length < 5 || f[0].toUpperCase() !== 'TCP' || !/:0$/.test(f[2])) continue;
+    const port = Number(f[1].slice(f[1].lastIndexOf(':') + 1)), pid = Number(f[f.length - 1]);
+    if (!Number.isInteger(port) || !Number.isInteger(pid) || pid < 0) continue;
+    const l = out.get(port) ?? []; if (!l.includes(pid)) l.push(pid); out.set(port, l);
+  }
+  return out;
+}
+
+/** 解析 `lsof -nP -iTCP -sTCP:LISTEN -F pn` 輸出（p＝pid 行、n＝位址行，如 `*:3000`、`127.0.0.1:80`、`[::1]:80`）：Map<port, pid[]>。 */
+export function parseLsofListeners(text) {
+  const out = new Map();
+  let pid = null;
+  for (const line of String(text).split('\n')) {
+    if (line[0] === 'p') pid = Number(line.slice(1));
+    else if (line[0] === 'n' && Number.isInteger(pid)) {
+      const port = Number(line.slice(line.lastIndexOf(':') + 1));
+      if (!Number.isInteger(port)) continue;
+      const l = out.get(port) ?? []; if (!l.includes(pid)) l.push(pid); out.set(port, l);
+    }
+  }
+  return out;
+}
+
 /** 解析 `tasklist /FO CSV /NH` 的第一列映像名稱（去掉 .exe）；沒有符合的程序回傳 ''。 */
 export function parseTasklistName(text) {
   const m = /^"([^"]+)"/m.exec(String(text));
@@ -85,10 +113,23 @@ export function createPlatform({
     }
   }
 
+  /** 全部 TCP 監聽者一次查完（POSIX 一次 lsof、Windows 一次 netstat）：Map<port, pid[]>。狀態彙整用，不必逐 port 各跑一次。 */
+  async function listenerMap() {
+    if (isWin) return parseNetstatAll((await run('netstat', ['-ano'], { timeout: 10_000 })).stdout);
+    try { return parseLsofListeners((await run('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN', '-F', 'pn'], { timeout: 10_000 })).stdout); }
+    catch (e) { if (e.code === 1) return new Map(); throw e; } // lsof 查無結果（exit 1，可能同時有無害的 stderr 警告）
+  }
+
   /** PID 的程序名稱。POSIX 為 ps 的 comm（可能含路徑）；Windows 為映像名稱（無 .exe）。 */
   async function processName(pid) {
     if (isWin) return parseTasklistName((await run('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { timeout: 10_000 })).stdout) || (pid === 4 ? 'System' : '');
     return (await run('ps', ['-p', String(pid), '-o', 'comm='], { timeout: 5000 })).stdout.trim();
+  }
+
+  /** PID 的完整命令列（POSIX 用 ps；Windows 不查，回傳空字串，只靠 server.json 的 pid 比對）。 */
+  async function processCommand(pid) {
+    if (isWin) return '';
+    return (await run('ps', ['-p', String(pid), '-o', 'command='], { timeout: 5000 })).stdout.trim();
   }
 
   /** 受保護程序名稱（找不到回傳 null）。 */
@@ -124,6 +165,36 @@ export function createPlatform({
   /** 對單一程序（外部佔用者）送停止訊號；Windows 同樣連子程序一起處理。 */
   const signalPid = (pid, sig) => (isWin ? taskkill(pid, sig === 'KILL') : posixKill(pid, sig === 'KILL' ? 'SIGKILL' : 'SIGTERM'));
 
+  /** 只對單一程序送停止訊號（Windows 不加 /T）：停 devhub 本身時不可連帶結束它啟動的服務程序（Windows 沒有程序群組）。 */
+  const signalProcess = (pid, sig) => {
+    if (!isWin) return posixKill(pid, sig === 'KILL' ? 'SIGKILL' : 'SIGTERM');
+    try { efs('taskkill', ['/PID', String(pid), ...(sig === 'KILL' ? ['/F'] : [])], { timeout: 15_000, windowsHide: true, stdio: 'ignore' }); return true; } catch { return false; }
+  };
+
+  /**
+   * 啟動「不隨 agent session 結束」的背景程序（僅 Windows 用，POSIX 的 detached spawn 已脫離 session）。
+   * Windows 的子程序預設留在父程序的 Job Object 內，agent 以 kill-on-job-close 結束 session 時會一起被殺；
+   * Node 的 detached 只設 DETACHED_PROCESS／新程序群組，是否脫離 job 取決於 job 是否允許 breakaway，不可靠。
+   * 改由 WMI（Win32_Process.Create）建立：新程序的父程序是 WmiPrvSE 服務，不在呼叫者的 job 內。
+   * wmic 已在新版 Windows 移除，故用 PowerShell 的 Invoke-CimMethod。WMI 建立的程序不繼承呼叫者的環境變數，
+   * 所以改經 cmd.exe 在命令列內 set；輸出以 >> 附加到 logFile。參數含 cmd 特殊字元時丟錯，由呼叫端退回 detached spawn。
+   * @returns {Promise<{pid:number}>} pid 是 cmd.exe 的（node 是它的子程序）；以管理 API 回報的 pid 為準。
+   */
+  async function launchBreakaway({ node, args, cwd, env: e, logFile }) {
+    const all = [node, ...args, cwd, logFile, ...Object.entries(e).flat()];
+    if (all.some((a) => WIN_UNSAFE.test(String(a)))) throw new Error('參數含 cmd.exe 不允許的字元');
+    const sets = Object.entries(e).map(([k, v]) => `set "${k}=${v}"`).join('&& ');
+    const cmdline = `cmd.exe /d /s /c "${sets}&& "${node}" ${args.map((a) => `"${a}"`).join(' ')} >> "${logFile}" 2>&1"`;
+    if (cmdline.length > 8000) throw new Error('命令列超過 cmd.exe 長度上限（環境變數太長）');
+    const q1 = (s) => s.replace(/'/g, "''");
+    const script = `$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '${q1(cmdline)}'; CurrentDirectory = '${q1(cwd)}' }; if ($r.ReturnValue -ne 0) { Write-Error "Win32_Process.Create 回傳 $($r.ReturnValue)"; exit 1 }; [Console]::Out.Write($r.ProcessId)`;
+    const encoded = Buffer.from(script, 'utf16le').toString('base64');
+    const { stdout } = await run('powershell', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], { timeout: 30_000 });
+    const pid = Number(String(stdout).trim());
+    if (!Number.isInteger(pid) || pid <= 0) throw new Error(`Win32_Process.Create 沒有回傳 pid：${stdout}`);
+    return { pid };
+  }
+
   const pidAlive = (pid) => { try { kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
   /** 群組內是否還有存活程序（含 EPERM 視為存活）；Windows 沒有群組，只看根程序，子孫由 port 檢查補足。 */
   const groupAlive = (pgid) => { try { kill(isWin ? pgid : -pgid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
@@ -154,6 +225,13 @@ export function createPlatform({
     const [c, pa] = [pathKey(child), pathKey(parent)];
     return c.startsWith(pa + P.sep) && c !== pa + P.sep;
   }
+  /** 超過 MAX_PATH（260）的 Windows 路徑要加 \\?\ 前綴（UNC 為 \\?\UNC\）才能存取；POSIX 與短路徑原樣。 */
+  const longPath = (p) => {
+    if (!isWin || p.startsWith('\\\\?\\')) return p;
+    const abs = P.resolve(p);
+    if (abs.length < 240) return abs;
+    return abs.startsWith('\\\\') ? `\\\\?\\UNC\\${abs.slice(2)}` : `\\\\?\\${abs}`;
+  };
   /** git 回報的路徑（Windows 為 C:/a/b）轉成本機寫法。 */
   const nativePath = (p) => (isWin ? P.normalize(p) : p);
 
@@ -185,7 +263,7 @@ export function createPlatform({
     return `${port} 綁定失敗：${e.code || e.message}${hint}`;
   }
 
-  return { platform, isWin, path: P, run, cmdSpec, listenerPids, processName, protectedHolder, spawnShell, signalGroup, signalPid, pidAlive, groupAlive, svcEnv, configDir, userPath, expandHome, pathKey, samePath, isUnder, nativePath, chmod, bindHost, bindError };
+  return { platform, isWin, path: P, run, cmdSpec, listenerPids, listenerMap, processName, processCommand, protectedHolder, spawnShell, signalGroup, signalPid, signalProcess, pidAlive, groupAlive, svcEnv, configDir, userPath, expandHome, pathKey, samePath, isUnder, nativePath, longPath, launchBreakaway, chmod, bindHost, bindError };
 }
 
 export const plat = createPlatform();

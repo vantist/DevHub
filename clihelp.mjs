@@ -1,0 +1,51 @@
+// CLI 說明文字（純資料）：`devhub --help` 依類別分組，`devhub <指令> --help` 顯示該指令的子說明。
+// subs 同時是 test/cli-parity.test.mjs 驗證「對照表的 CLI 指令真的存在」的依據。
+
+export const GROUPS = ['服務操作', '專案與組合', '服務設定', '觀察', '保留（claim）', '代理與憑證', '容器引擎', 'devhub 本身'];
+
+/** @type {Record<string,{group:string, summary:string, usage:string[], notes?:string[], subs?:string[]}>} */
+export const COMMAND_DOCS = {
+  status: { group: '觀察', summary: '服務狀態、port、worktree、pid、執行時間', usage: ['status [服務|組合]'] },
+  logs: { group: '觀察', summary: '服務 Log（尾端、自某時間起、持續追蹤）', usage: ['logs <服務> [--tail N] [--since <ISO>] [--follow]'], notes: ['Log 檔由 devhub 或引擎維護，CLI 沒有「清除」：介面的「清除」只清空畫面，不動 Log 檔。'] },
+  worktrees: { group: '觀察', summary: 'Orca 登錄的 worktree 清單', usage: ['worktrees [--repo <名稱>] [--refresh]'], notes: ['--refresh：略過快取，立即重新向 Orca 取得（等同介面的重新整理）。'] },
+  audit: { group: '觀察', summary: '稽核紀錄查詢', usage: ['audit [--actor ui|agent|agent:名稱] [--service <key>] [--since <ISO>] [--limit N]'] },
+  start: { group: '服務操作', summary: '啟動服務', usage: ['start <服務...> [--here | --worktree <路徑>] [--no-wait] [--timeout <秒>] [--rebuild] [--takeover] [--switch | --keep-existing]', 'start --here   # 目前 worktree 所屬 repo 的全部服務'], notes: ['--takeover：port 被外部程序占用時接管（先停掉占用者）。', '--switch（或 --force-switch）：組合正在用另一個 worktree 時改切換；--keep-existing：沿用現有 worktree、不切換。兩者都不加遇衝突 exit 3。'] },
+  stop: { group: '服務操作', summary: '停止服務', usage: ['stop <服務...> [--takeover] [--force]', 'stop --here'], notes: ['--force：對「正在停止中」的服務強制結束（等同介面的強制停止）；沒有停止中的程序時失敗。'] },
+  restart: { group: '服務操作', summary: '重啟服務', usage: ['restart <服務...> [--here | --worktree <路徑>] [--no-wait] [--timeout <秒>] [--rebuild] [--takeover] [--switch | --keep-existing]', 'restart --here   # 目前 repo 全部服務（依角色順序）'] },
+  rebuild: { group: '服務操作', summary: '只執行 prestart 建置', usage: ['rebuild <服務> [--restart] [--worktree <路徑> | --here]'] },
+  project: { group: '專案與組合', summary: '專案列（同一專案的全部服務）整批操作', subs: ['list', 'start', 'restart', 'stop'], usage: ['project list', 'project start|restart <專案|repo> [--worktree <路徑> | --here] [--no-wait] [--switch | --keep-existing]', 'project stop <專案|repo>'], notes: ['專案 = 介面上的專案列（服務的 label／repo）；寫 repo 名稱則涵蓋該 repo 的全部專案列。'] },
+  stack: { group: '專案與組合', summary: '組合（一組服務）管理與啟停', subs: ['list', 'show', 'create', 'update', 'rename', 'delete', 'start', 'stop', 'restart'], usage: ['stack list', 'stack show <名稱>', 'stack create <名稱> [--members a,b,@其他組合 | --from-running | --file <路徑>]', 'stack update <名稱> [--members a,b | --file <路徑>]', 'stack rename <舊名> <新名>', 'stack delete <名稱> --yes', 'stack start|restart <名稱> [--worktree <路徑> | --here] [--no-wait] [--switch | --keep-existing]', 'stack stop <名稱>'], notes: ['--from-running：把目前由 devhub 啟動、執行中的服務（依啟動順序）存成新組合。'] },
+  service: { group: '服務設定', summary: '服務設定：查看、新增、修改、刪除、worktree 選擇、匯入容器', subs: ['list', 'show', 'add', 'update', 'delete', 'select', 'containers', 'import-container'], usage: ['service list', 'service show <服務>   # 狀態與完整設定', 'service add [--file <路徑>|stdin] [--set key=value ...]', 'service update <服務> [--file <路徑>|stdin] [--set key=value ...]', 'service delete <服務> --yes', 'service select <服務> (--worktree <路徑> | --here)   # 只改選擇，不啟停', 'service containers   # 引擎上的全部容器', 'service import-container <容器名稱> [--key <key>] [--set key=value ...]'], notes: ['--set 可重複，欄位可用 a.b 指到巢狀（env.PORT=3000）；值能解析成 JSON 就用 JSON，否則當文字，env.* 一律文字。', 'update：只給 --set 時以目前設定為底合併；給 JSON（--file／stdin）時整份取代，再套 --set。', '修改在下次啟動才生效；服務被組合引用或執行中時不能刪除。'] },
+  claim: { group: '保留（claim）', summary: '保留服務，避免其他 session 切走', usage: ['claim <服務...|--here> [--ttl 30m] [--worktree <路徑>]', 'claim renew <服務...> [--ttl 30m]'], notes: ['預設 30 分鐘，上限 4 小時。'] },
+  release: { group: '保留（claim）', summary: '解除自己的保留；--override 解除他人的', usage: ['release [服務...|--here]', 'release <服務...> --override --yes'], notes: ['--override：人工解除其他 session 的保留（等同介面的解除），需要 --yes，並寫入稽核紀錄。只在使用者明說時使用。'] },
+  claims: { group: '保留（claim）', summary: '目前所有保留', usage: ['claims'] },
+  proxy: { group: '代理與憑證', summary: '內建 HTTPS 代理：狀態、重新綁定、憑證續期、Log', subs: ['status', 'rebind', 'renew', 'logs'], usage: ['proxy status', 'proxy rebind', 'proxy renew --yes', 'proxy logs [--tail N] [--since <ISO>] [--follow]'], notes: ['renew 會向 Let\'s Encrypt 申請憑證，有次數限制（每週 5 張重複憑證），必須 --yes。'] },
+  tls: { group: '代理與憑證', summary: '代理與憑證設定面板：查看、測試連線、套用', subs: ['show', 'test', 'apply'], usage: ['tls show', 'tls test [--set key=value ...] [--token-stdin | --token-file <路徑>]', 'tls apply --yes [--set key=value ...] [--token-stdin | --token-file <路徑> | --clear-token] [--reissue]'], notes: ['可設欄位：host、dnsProvider、cfEnvFile、duckdnsEnvFile、certDir、duckdnsSetIp、txtResolvers（JSON）。', 'token 只能從 stdin（--token-stdin）或檔案（--token-file）寫入，不接受命令列參數，也不會輸出；show 只顯示「已設定／未設定」。--clear-token 清除目前供應商的 token。', '主機名稱或 DNS 供應商變更會重新申請憑證：另加 --reissue 才執行，否則 exit 8。'] },
+  machine: { group: '容器引擎', summary: 'Podman machine：狀態、啟動、停止', subs: ['status', 'start', 'stop'], usage: ['machine status', 'machine start', 'machine stop --yes'], notes: ['stop 會停掉 machine 內所有容器；先列出受影響的容器，必須 --yes。'] },
+  server: { group: 'devhub 本身', summary: 'devhub 伺服器：啟動、停止、重啟、狀態、自動啟動', subs: ['start', 'stop', 'restart', 'status', 'autostart'], usage: ['server start|stop|restart|status [--no-copy] [--force-older]', 'server autostart [on|off]'], notes: ['start／restart 預設先複製到設定目錄的 runtime/；--no-copy 直接從這份目錄執行。', 'restart 用比執行中舊的 CLI 會被拒絕，確定要降版才加 --force-older。', 'autostart：agent session 開始時自動啟動 devhub（預設 off）。'] },
+  config: { group: 'devhub 本身', summary: '設定檔路徑與匯出（不含秘密）', subs: ['path', 'export'], usage: ['config path', 'config export'], notes: ['export 會把名稱含 token／secret／password／key／credential／auth 的欄位值遮成 ***；啟動指令字串（cmd）裡手寫的秘密無法偵測，轉貼前自行檢查。'] },
+};
+
+const INTRO = `devhub — 控制本機 devhub（預設 http://127.0.0.1:4999，可用 DEVHUB_URL 覆寫）
+
+  <服務> 可寫：key（demoapi）、port（5411 或 :5411）、代理路徑（/demoapi，不分大小寫）、顯示名稱（"Demo API"，不分大小寫）
+  純數字一律視為 port；找不到或對應多個服務時列出候選（exit 1）。例：devhub restart 3000 --here`;
+
+const OUTRO = `通用：--json 輸出單一 JSON（失敗為 {ok:false,error}）；--actor <名稱>（或 DEVHUB_ACTOR）標示呼叫者，預設 agent。
+破壞性或對外的操作（刪除、續期、停止 machine、覆寫他人 claim、套用 TLS 設定）必須 --yes；非互動模式沒有 --yes 一律拒絕（exit 8）。
+exit code：0 成功、1 失敗、2 用法錯誤、3 衝突、4 連不到 devhub、5 被其他 session 保留（回報使用者）、6 管理 API 的 port 被非 devhub 的程序占用、7 無法確認 port 上是不是 devhub（稍後重試）、8 需要確認（缺 --yes／--reissue）。
+詳細說明：devhub <指令> --help`;
+
+/** `devhub --help`：依類別分組。 */
+export function renderHelp() {
+  const w = Math.max(...Object.keys(COMMAND_DOCS).map((n) => n.length));
+  const body = GROUPS.map((g) => `${g}\n${Object.entries(COMMAND_DOCS).filter(([, d]) => d.group === g).map(([n, d]) => `  ${n.padEnd(w)}  ${d.summary}`).join('\n')}`).join('\n\n');
+  return `${INTRO}\n\n${body}\n\n${OUTRO}`;
+}
+
+/** `devhub <指令> --help`；未知指令回傳 null。 */
+export function renderCommandHelp(name) {
+  const d = COMMAND_DOCS[name];
+  if (!d) return null;
+  return [`devhub ${name} — ${d.summary}`, '', ...d.usage.map((u) => `  devhub ${u}`), ...(d.notes?.length ? ['', ...d.notes.map((n) => `  ${n}`)] : [])].join('\n');
+}

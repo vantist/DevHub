@@ -11,10 +11,10 @@ import { decideRebuildRestart, staticResponse, ADMIN_ASSETS } from './lib.mjs';
 import { terminate } from './stop.mjs';
 import { plat } from './platform.mjs';
 import { gitWorktrees, normalizeRepos } from './worktrees.mjs';
-import { createSwr, expandStack, planStart, runStart, planRestart, runRestart, planStop, runStop, projectNameFromRemote, serviceLabel, fetchGitlabName, resolveProjectName, compareServices, groupServices, applyStackEdit, deleteStack, writeJsonAtomic, selectLogLines } from './lib.mjs';
+import { createSwr, expandStack, planStart, runStart, planRestart, runRestart, planStop, runStop, projectNameFromRemote, serviceLabel, fetchGitlabName, resolveProjectName, compareServices, groupServices, createSnapshotter, createListenerCache, createBackoff, applyStackEdit, deleteStack, writeJsonAtomic, selectLogLines } from './lib.mjs';
 import { validateService, serviceReferrers, runPrestart, normalizePrestart, newestMtime } from './svc.mjs';
 import { checkAdminRequest, parseActor } from './security.mjs';
-import { configPath, ensureConfig } from './config.mjs';
+import { configPath, ensureConfig, redactConfig } from './config.mjs';
 import { createAudit, describeOp } from './audit.mjs';
 import { createClaims, ClaimError, publicClaim, describeClaim, CLAIM_DEFAULT_TTL_MS } from './claims.mjs';
 import { buildTable, createProxy, httpsRedirectLocation, cleanIp } from './proxy.mjs';
@@ -22,10 +22,14 @@ import { certDir, ensureCert, issueWithAcme, ensurePrivateDir, DIRECTORY } from 
 import { createDnsProvider, validateTls } from './dnsproviders.mjs';
 import { enableEnvProxy } from './netproxy.mjs';
 import { createContainerManager, isContainerKind, CONTAINER_WT } from './container.mjs';
+import { sanitizeEnv, readEnvPassthrough } from './cleanenv.mjs';
+import { autoStartOf, withAutoStart, readVersion } from './serverctl.mjs';
 import { resolveRuntime, currentSettings, tokenStatus, testConnection, applyTlsChange, PanelError } from './tlspanel.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.DEVHUB_PORT || 4999);
+const VERSION = readVersion(ROOT);
+const STARTED_AT = Date.now();
 const HOST = '127.0.0.1';
 const HTTPS_PORT = Number(process.env.DEVHUB_HTTPS_PORT || 443);
 const HTTP_PORT = Number(process.env.DEVHUB_HTTP_PORT || 80);
@@ -57,8 +61,21 @@ class HttpError extends Error {
   constructor(status, message, extra = {}) { super(message); this.status = status; this.extra = extra; }
 }
 
+/** DEVHUB_PROFILE=1：外部指令與 fullState 子步驟的耗時寫到 stderr，並週期回報 event loop 延遲。 */
+const PROFILE = process.env.DEVHUB_PROFILE === '1';
+const timed = PROFILE ? async (label, p) => { const t = performance.now(); try { return await p; } finally { console.error(`[profile] ${label} ${(performance.now() - t).toFixed(0)}ms`); } } : (_l, p) => p;
+if (PROFILE) {
+  let last = performance.now();
+  setInterval(() => { const now = performance.now(), lag = now - last - 1000; last = now; if (lag > 50) console.error(`[profile] event-loop lag ${lag.toFixed(0)}ms`); }, 1000).unref();
+}
+
 /** 執行外部指令（一律設 timeout），失敗時丟出含 stderr 的錯誤。 */
-const run = plat.run;
+/** 子程序（外部指令、服務、prestart、容器）一律用清理過的環境：不帶 agent session 的 token 與過期的 session 變數；server.envPassthrough 可放行。 */
+const cleanEnv = (base = process.env) => sanitizeEnv(base, { passthrough: readEnvPassthrough(SERVICES_FILE, (f) => fs.readFileSync(f, 'utf8')) });
+const run = (cmd, args, o = {}) => {
+  const p = plat.run(cmd, args, { ...o, env: o.env ?? cleanEnv() });
+  return PROFILE ? timed(`exec ${cmd} ${args.slice(0, 3).join(' ')}`, p) : p;
+};
 
 function isListening(port, timeout = 400) {
   return new Promise((resolve) => {
@@ -103,9 +120,9 @@ function loadRoutes(cfg) {
 
 // ---------- 容器引擎（Podman／Docker） ----------
 // 關掉 podman 呼叫外部 compose provider 時印的警告（含 ANSI 色碼），免得塞滿 Log 與錯誤訊息
-const COMPOSE_ENV = { ...process.env, PODMAN_COMPOSE_WARNING_LOGS: 'false' };
+const composeEnv = () => ({ ...cleanEnv(), PODMAN_COMPOSE_WARNING_LOGS: 'false' });
 const ctr = createContainerManager({
-  exec: (engine, args, o) => run(engine, args, { ...o, env: COMPOSE_ENV }),
+  exec: (engine, args, o) => run(engine, args, { ...o, env: composeEnv() }),
   getConfig: loadConfig, isListening,
 });
 const hasContainers = (cfg) => Object.values(cfg.services).some(isContainerKind);
@@ -133,10 +150,13 @@ const serviceRemote = (svc) => (svc?.repo && repoKeys[svc.repo]) || svc?.remote 
 const serviceProject = (svc) => { const k = serviceRemote(svc); return k ? resolveProjectName(k, gitlabNames) : null; };
 
 /** 更新用得到的 remote 的名稱快取；失敗的保留舊值，永不丟錯。 */
+const glabBackoff = createBackoff(); // glab 逾時／失敗（例如連不上 GitLab）時退避，不因輪詢或重新整理反覆呼叫（每次最多等 5 秒）
 async function refreshGitlabNames(all = true) {
+  if (glabBackoff.blocked()) return;
   const keys = [...new Set(Object.values(loadConfig().services).map(serviceRemote).filter(Boolean))].filter((k) => all || !namesTried.has(k));
   keys.forEach((k) => namesTried.add(k));
   const results = await Promise.all(keys.map(async (k) => [k, await fetchGitlabName(k, glabApi)]));
+  if (results.some(([, name]) => !name)) glabBackoff.fail(); else glabBackoff.ok();
   let changed = false;
   for (const [k, name] of results) if (name && gitlabNames[k] !== name) { gitlabNames[k] = name; changed = true; }
   if (changed) fs.writeFileSync(NAMES_FILE, JSON.stringify(gitlabNames, null, 2));
@@ -145,14 +165,19 @@ async function refreshGitlabNames(all = true) {
 // ---------- Worktree ----------
 let repoKeys = {}; // Orca repo 名 → origin canonicalKey
 let orcaError = null; // orca CLI 無法使用時的原因；沿用舊清單（沒有舊清單則為空），介面仍可開啟與編輯設定
+let orcaStale = null; // orca 這次失敗、沿用上次成功的清單時的原因（清單可能過期）；null＝清單是新的
+let lastOrca = null; // 上一次成功取得的 orca 清單 { groups, keys }
 let worktreeSource = 'none'; // worktree 來源：orca／orca+git（Orca 加上設定的 repos）／git（只有設定的 repos）／none（兩者都沒有）
 let repoErrors = []; // 設定的 repos 讀取失敗的原因
 const WT_TTL_MS = 30_000;
+const orcaBackoff = createBackoff({ baseMs: WT_TTL_MS }); // orca 失敗（例如繼承過期的 session 變數）：30s→60s→…上限 5 分鐘，期間沿用上次成功的清單，resolveWorktree 的強制重抓也受限
 const namesTried = new Set(); // 已查過 GitLab 名稱的 remote key；worktree 自動更新只查新出現的
 
 /** Orca 的 worktree 與 repo 清單；失敗丟錯。 */
 async function orcaWorktrees() {
-  const [wt, repos] = await Promise.all([run(ORCA, ['worktree', 'list', '--json']), run(ORCA, ['repo', 'list', '--json'])]);
+  // 循序執行：worktree list 失敗就不再跑 repo list（orca CLI 是 Node 程式，每次要 0.3–0.8 秒 CPU）
+  const wt = await run(ORCA, ['worktree', 'list', '--json']);
+  const repos = await run(ORCA, ['repo', 'list', '--json']);
   const repoList = JSON.parse(repos.stdout).result.repos;
   const names = new Map(repoList.map((r) => [r.id, r.displayName]));
   // 只取 canonicalKey，不碰含認證資訊的 remoteUrl
@@ -174,7 +199,11 @@ async function orcaWorktrees() {
 /** worktree 來源：優先 Orca；Orca 沒有的 repo（或 Orca 不可用時全部）改用設定檔 repos 以 git 取得。 */
 async function fetchWorktrees() {
   let orca = null;
-  try { orca = await orcaWorktrees(); orcaError = null; } catch (e) { orcaError = e.message; }
+  if (!orcaBackoff.blocked()) {
+    // 失敗不在這裡立即重試（重試由退避機制 30s 後進行）：有舊清單就沿用並標示過期，不讓服務因此失去 worktree 來源
+    try { orca = await orcaWorktrees(); lastOrca = orca; orcaError = null; orcaStale = null; orcaBackoff.ok(); }
+    catch (e) { orcaBackoff.fail(); if (lastOrca) { orca = lastOrca; orcaError = null; orcaStale = e.message; } else orcaError = e.message; }
+  } else if (lastOrca) orca = lastOrca; // 退避中：不呼叫 orca，沿用上次成功的清單（orcaStale／orcaError 維持上次失敗的原因）
   const { ok: configured, errors: cfgErrors } = normalizeRepos(loadConfig().repos);
   const wanted = Object.fromEntries(Object.entries(configured).filter(([n]) => !orca?.groups[n]));
   const git = Object.keys(wanted).length ? await gitWorktrees({ repos: wanted, run }) : { groups: {}, remotes: {}, errors: [] };
@@ -182,7 +211,7 @@ async function fetchWorktrees() {
   const hasGit = Object.keys(git.groups).length > 0;
   worktreeSource = orca ? (hasGit ? 'orca+git' : 'orca') : hasGit ? 'git' : 'none';
   if (!orca && !hasGit) return wtSwr.peek() ?? {};
-  repoKeys = { ...(orca?.keys ?? {}), ...git.remotes };
+  repoKeys = { ...(orca?.keys ?? repoKeys), ...git.remotes }; // orca 失敗／退避中沿用上次的 remote 對照
   const groups = { ...(orca?.groups ?? (wtSwr.peek() ?? {})), ...git.groups };
   for (const g of Object.values(groups)) g.sort((a, b) => b.isMain - a.isMain || a.branch.localeCompare(b.branch));
   refreshGitlabNames(false).catch((e) => console.error('更新 GitLab 專案名稱失敗：', e.message)); // 只查新 repo，不阻塞
@@ -216,11 +245,23 @@ function liveProc(key) {
 
 const listenerPids = plat.listenerPids;
 
-/** port 的監聽者若是受保護的系統程序，回傳其名稱，否則 null。 */
-async function portProtectedHolder(port) {
-  const comms = [];
-  for (const pid of await listenerPids(port)) comms.push(await plat.processName(pid));
-  return plat.protectedHolder(comms);
+// 狀態彙整用：全部 port 的監聽者一次查完（POSIX 一次 lsof、Windows 一次 netstat），TTL 內共用；停止／接管等要精確的路徑仍逐 port 即時查
+const LISTENERS = createListenerCache({ load: () => timed('listenerMap', plat.listenerMap()) });
+const pidNames = new Map(); // pid → { name, at }：程序名稱短期快取，避免每次輪詢都跑 ps
+const PID_NAME_TTL_MS = 30_000;
+async function cachedProcessName(pid) {
+  const hit = pidNames.get(pid);
+  if (hit && Date.now() - hit.at < PID_NAME_TTL_MS) return hit.name;
+  const name = await plat.processName(pid);
+  pidNames.set(pid, { name, at: Date.now() });
+  if (pidNames.size > 500) for (const [k, v] of pidNames) if (Date.now() - v.at >= PID_NAME_TTL_MS) pidNames.delete(k);
+  return name;
+}
+
+/** port 的監聽者若是受保護的系統程序，回傳其名稱，否則 null。cached=true 用於狀態彙整（共用快取的監聽者清單）；預設即時逐 port 查。 */
+async function portProtectedHolder(port, cached = false) {
+  const pids = cached ? ((await LISTENERS.get()).get(port) ?? []) : await listenerPids(port);
+  return plat.protectedHolder(await Promise.all(pids.map(cached ? cachedProcessName : plat.processName)));
 }
 
 /** 砍監聽者前的保護：port 被系統程序占用時拒絕接管。 */
@@ -275,7 +316,7 @@ async function startContainerService(key, svc, wtPath) {
 const building = new Map(); // 服務 key → { i, n }：正在跑 prestart
 
 /** 服務子程序的環境：POSIX 把 ~/.local/bin（使用者自行安裝的 CLI 常放這裡）補進 PATH；Windows 不補，且 Path 大小寫不分。 */
-const svcEnv = (svc) => plat.svcEnv(process.env, svc.env);
+const svcEnv = (svc) => plat.svcEnv(cleanEnv(), svc.env);
 
 /** 在 fd（Log）上執行一個 shell 指令並等它結束；逾時砍整個 process group（Windows 為程序樹）。回傳 exit code。 */
 function runLogged(cmd, { cwd, env, fd, timeoutMs = 30 * 60_000 }) {
@@ -398,7 +439,7 @@ async function serviceStatuses(cfg, routes) {
   return Promise.all(routes.map(async (r) => {
     const svc = cfg.services[r.key];
     if (isContainerKind(svc)) {
-      const cs = await ctr.statusOf(svc);
+      const cs = await timed(`ctr.statusOf ${r.key}`, ctr.statusOf(svc));
       return {
         key: r.key, kind: svc.kind, path: r.path, port: r.port, repo: svc.repo || '', configured: true,
         status: stopping.has(r.key) ? 'stopping' : cs.status, health: cs.health, members: cs.members, engineError: cs.engineError, protectedBy: null, busy: busy.has(r.key),
@@ -407,10 +448,10 @@ async function serviceStatuses(cfg, routes) {
       };
     }
     const proc = liveProc(r.key);
-    const up = await isListening(r.port);
+    const up = await timed(`isListening ${r.key}`, isListening(r.port));
     const status = stopping.has(r.key) ? 'stopping' : building.has(r.key) && !proc ? 'building' : proc ? (building.has(r.key) ? 'building' : up ? 'running' : 'starting') : up ? 'occupied' : 'stopped';
     // 受保護的系統程序占用：UI 不提供接管／停止；查詢失敗時視為可接管，後端 killPids 仍會再擋一次
-    const protectedBy = status === 'occupied' ? await portProtectedHolder(r.port).catch(() => null) : null;
+    const protectedBy = status === 'occupied' ? await timed(`protectedHolder ${r.key}`, portProtectedHolder(r.port, true).catch(() => null)) : null;
     return {
       key: r.key, kind: 'process', path: r.path, port: r.port, repo: svc?.repo || '', configured: !!(svc?.cmd && svc.repo),
       status, protectedBy, busy: busy.has(r.key), stoppingSince: stopping.get(r.key)?.since, stopTimeoutSec: stopping.get(r.key)?.timeoutSec, pid: proc?.pid, startedAt: proc?.startedAt,
@@ -447,15 +488,15 @@ function decorate(services, cfg) {
 async function machineInfo(cfg) {
   if (!hasContainers(cfg)) return null;
   try {
-    const [m, s] = [await ctr.machine(), await ctr.snapshot()];
+    const [m, s] = await Promise.all([ctr.machine(), ctr.snapshot()]);
     return { engine: ctr.engine(), name: m?.name ?? null, managed: !!m, running: m ? m.running : s.up, busy: m?.busy ?? null, error: s.error ?? null, containers: s.entries.filter((e) => e.state === 'running').map((e) => e.names[0]) };
   } catch (e) { return { engine: null, name: null, managed: false, running: false, busy: null, error: e.message, containers: [] }; }
 }
 
-async function fullState(refresh) {
+async function computeState(refresh) {
   const cfg = loadConfig();
   const routes = loadRoutes(cfg);
-  const [services, worktrees] = await Promise.all([serviceStatuses(cfg, routes), loadWorktrees(refresh)]);
+  const [services, worktrees] = await Promise.all([timed('serviceStatuses', serviceStatuses(cfg, routes)), timed('loadWorktrees', loadWorktrees(refresh))]);
   if (refresh) await refreshGitlabNames();
   decorate(services, cfg);
   const projects = Object.fromEntries([...new Set(services.map((s) => s.repo).filter(Boolean))].map((r) => [r, serviceProject({ repo: r })]));
@@ -465,8 +506,12 @@ async function fullState(refresh) {
     try { stacks[name] = { raw: cfg.stacks[name], members: expandStack(cfg.stacks, name), active: name in liveStacks(cfg, running) }; }
     catch (e) { stacks[name] = { raw: cfg.stacks[name], error: e.message, members: [], active: false }; }
   }
-  return { services, groups: groupServices(services), worktrees, repos: Object.keys(worktrees).sort(), config: { file: SERVICES_FILE, createdFromExample: CONFIG_CREATED }, orcaError, worktreeSource, repoErrors, projects, proxy: proxyStatus(), machine: await machineInfo(cfg), stacks, jobs };
+  return { services, groups: groupServices(services), worktrees, repos: Object.keys(worktrees).sort(), config: { file: SERVICES_FILE, createdFromExample: CONFIG_CREATED }, orcaError, orcaStale, worktreeSource, repoErrors, projects, proxy: proxyStatus(), machine: await timed('machineInfo', machineInfo(cfg)), stacks, jobs };
 }
+
+// 狀態快照：背景每 2.5 秒更新一份（無人讀取 15 秒後暫停），GET /api/state 直接回傳，不在請求中計算
+const SNAP = createSnapshotter({ compute: computeState });
+const fullState = (refresh) => (refresh ? SNAP.refresh(true).then(() => SNAP.get()) : SNAP.get());
 
 // ---------- 組合 ----------
 /**
@@ -788,7 +833,7 @@ function tlsInfo() {
     settings: currentSettings(raw),
     tokens: { cloudflare: tokenStatus('cloudflare', RT.cfEnvFile), duckdns: tokenStatus('duckdns', RT.duckdnsEnvFile) },
     envLocked: Object.fromEntries(Object.entries(LOCK_ENVS).filter(([, v]) => process.env[v]).map(([k, v]) => [k, v])),
-    acmeEnv: ACME_ENV, busy: tlsBusy || !!certBusy,
+    acmeEnv: ACME_ENV, busy: tlsBusy || !!certBusy, autoStart: autoStartOf(raw),
   };
 }
 
@@ -855,7 +900,7 @@ function sseTail(req, res, file, initial = true) {
 function sseCommand(req, res, cmd, args, { cwd } = {}) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
   const send = (text) => text && res.write(`data: ${JSON.stringify(text)}\n\n`);
-  const child = spawn(cmd, args, { cwd, env: COMPOSE_ENV, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(cmd, args, { cwd, env: composeEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
   for (const out of [child.stdout, child.stderr]) { out.setEncoding('utf8'); out.on('data', send); }
   child.once('error', (e) => send(`[devhub] 無法執行 ${cmd}：${e.message}\n`));
   child.once('exit', (code) => send(`[devhub] ${cmd} 已結束 code=${code}（容器停止或 machine 未執行時會結束，重新開啟 Log 即可再接）\n`));
@@ -895,14 +940,30 @@ async function api(req, res, url) {
   const session = String(req.headers['x-devhub-session'] ?? '').trim();
   const op = { req, actor: parseActor(req.headers['x-devhub-actor']), session: /^[\w.:@-]{1,64}$/.test(session) ? session : null, t0: Date.now(), deferred: false, services: null, worktree: null };
   op.finish = (ok, error) => {
+    if (req.method !== 'GET') { LISTENERS.invalidate(); SNAP.invalidate(); } // 操作完成立即重算快照（組合啟動的 finish 在流程結束時才呼叫）
     try {
       const d = describeOp(req.method, route, req.parsedBody || {});
       if (!d) return;
-      AUDIT.append({ ts: new Date().toISOString(), actor: op.actor, source: op.actor === 'ui' ? 'ui' : 'cli', action: d.action, target: d.target, worktree: op.worktree || d.worktree, services: op.services || d.services, params: d.params, result: ok ? 'ok' : 'fail', error: ok ? undefined : String(error).slice(0, 300), ms: Date.now() - op.t0 });
+      AUDIT.append({ ts: new Date().toISOString(), actor: op.actor, source: op.actor === 'ui' ? 'ui' : 'cli', action: d.action, target: d.target, worktree: op.worktree || d.worktree, services: op.services || d.services, params: op.params ? { ...d.params, ...op.params } : d.params, result: ok ? 'ok' : 'fail', error: ok ? undefined : String(error).slice(0, 300), ms: Date.now() - op.t0 });
     } catch (e) { console.error('寫入稽核紀錄失敗：', e.message); } // 稽核失敗不影響操作本身
   };
+  if (req.method !== 'GET') SNAP.invalidate(); // 操作開始即標記快照過期：之後的讀取會等到操作後的新計算
   try { await apiRoutes(req, res, url, op); if (!op.deferred) op.finish(true); }
   catch (e) { op.finish(false, e.message); throw e; }
+}
+
+/** 讀 Log 檔尾端（最多 4MB）並依 tail／since 查詢參數取行；檔案不存在回空。 */
+function tailLines(file, q) {
+  const tail = Number(q.get('tail') ?? 50), since = q.get('since');
+  if (!Number.isInteger(tail) || tail < 0) throw new HttpError(400, 'tail 必須是非負整數');
+  if (since && Number.isNaN(Date.parse(since))) throw new HttpError(400, 'since 必須是 ISO 時間');
+  let text = '', mtimeMs = 0;
+  try {
+    const st = fs.statSync(file), start = Math.max(0, st.size - 4 * 1024 * 1024), fd = fs.openSync(file, 'r');
+    try { const buf = Buffer.alloc(st.size - start); fs.readSync(fd, buf, 0, buf.length, start); text = buf.toString('utf8'); } finally { fs.closeSync(fd); }
+    mtimeMs = st.mtimeMs;
+  } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  return selectLogLines(text, { tail, since: since ? Date.parse(since) : null, mtimeMs });
 }
 
 async function apiRoutes(req, res, url, op) {
@@ -918,6 +979,14 @@ async function apiRoutes(req, res, url, op) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new HttpError(400, 'limit 必須是 1–1000 的整數');
     if (q.get('since') && Number.isNaN(Date.parse(q.get('since')))) throw new HttpError(400, 'since 必須是 ISO 時間');
     return json({ entries: AUDIT.query({ limit, actor: q.get('actor') || undefined, target: q.get('target') || undefined, since: q.get('since') || undefined }) });
+  }
+  // devhub 本身：CLI 的 server 指令靠它辨識執行中的實例（pid、root、version）與讀寫 autoStart
+  if (req.method === 'GET' && a === 'server' && !b) return json({ devhub: true, pid: process.pid, root: ROOT, sourceRoot: process.env.DEVHUB_SOURCE_ROOT || ROOT, runtimeRoot: ROOT, version: VERSION, startedAt: STARTED_AT, autoStart: autoStartOf(loadConfig()) });
+  if (post && a === 'server' && b === 'autostart') {
+    const { enabled } = await readJson(req);
+    if (typeof enabled !== 'boolean') throw new HttpError(400, 'enabled 必須是 true 或 false');
+    writeJsonAtomic(SERVICES_FILE, withAutoStart(JSON.parse(fs.readFileSync(SERVICES_FILE, 'utf8')), enabled), { mode: 0o600 });
+    return json({ ok: true, autoStart: enabled });
   }
   if (req.method === 'GET' && a === 'claims') { sweepClaims(); return json({ claims: CLAIMS.list().map(publicClaim) }); }
   if (post && a === 'claims' && !b) {
@@ -942,8 +1011,11 @@ async function apiRoutes(req, res, url, op) {
     sweepClaims();
     try {
       if (c === 'renew') return json({ claim: publicClaim(CLAIMS.renew({ service: b, session: op.session, ttlMs: body.ttlSec === undefined ? CLAIM_DEFAULT_TTL_MS : Number(body.ttlSec) * 1000 })) });
-      const r = CLAIMS.release({ service: b, session: op.session, force: op.actor === 'ui' }); // 介面的人工解除可解除他人的
+      // 介面的人工解除可解除他人的；CLI 要明確帶 override（並由稽核紀錄標出被解除的持有者）
+      const override = body.override === true && op.actor !== 'ui';
+      const r = CLAIMS.release({ service: b, session: op.session, force: op.actor === 'ui' || override });
       op.worktree = r?.worktree;
+      if (override && r && r.session !== op.session) op.params = { override: true, heldBy: r.actor };
       return json({ ok: true, released: !!r });
     } catch (e) { throw claimHttp(e); }
   }
@@ -959,13 +1031,7 @@ async function apiRoutes(req, res, url, op) {
       const text = await ctr.logsOnce(csvc, { tail: tail || 1000, since, composeFile: cf.file, cwd: cf.cwd }).catch((e) => { throw new HttpError(502, e.message); });
       return json({ lines: selectLogLines(text, { tail, since: null }) });
     }
-    let text = '', mtimeMs = 0;
-    try {
-      const st = fs.statSync(file), start = Math.max(0, st.size - 4 * 1024 * 1024), fd = fs.openSync(file, 'r');
-      try { const buf = Buffer.alloc(st.size - start); fs.readSync(fd, buf, 0, buf.length, start); text = buf.toString('utf8'); } finally { fs.closeSync(fd); }
-      mtimeMs = st.mtimeMs;
-    } catch (e) { if (e.code !== 'ENOENT') throw e; }
-    return json({ lines: selectLogLines(text, { tail, since: since ? Date.parse(since) : null, mtimeMs }) });
+    return json({ lines: tailLines(file, url.searchParams) });
   }
   if (req.method === 'GET' && a === 'logs' && b) {
     knownService(b);
@@ -983,7 +1049,9 @@ async function apiRoutes(req, res, url, op) {
     await ctr.stopMachine().catch((e) => { throw new HttpError(502, e.message); });
     return json({ ok: true });
   }
-  if (req.method === 'GET' && a === 'proxy' && b === 'logs') return sseTail(req, res, PROXY_LOG);
+  if (req.method === 'GET' && a === 'proxy' && b === 'logs' && c === 'text') return json({ lines: tailLines(PROXY_LOG, url.searchParams) });
+  if (req.method === 'GET' && a === 'proxy' && b === 'logs') return sseTail(req, res, PROXY_LOG, url.searchParams.get('initial') !== '0');
+  if (req.method === 'GET' && a === 'config') return json({ file: SERVICES_FILE, config: redactConfig(JSON.parse(fs.readFileSync(SERVICES_FILE, 'utf8'))) }); // 匯出：不含秘密
   if (post && a === 'proxy' && b === 'renew') { const r = await renewCert(true).catch((e) => { throw new HttpError(502, e.message); }); return json({ ok: true, notAfter: r.notAfter }); }
   if (req.method === 'GET' && a === 'tls' && !b) return json(tlsInfo());
   if (post && a === 'tls' && b === 'test') {
@@ -1000,32 +1068,32 @@ async function apiRoutes(req, res, url, op) {
   if (post && a === 'services' && b && c === 'rebuild') { const body = await readJson(req); const key = knownService(b); if (body.restart) enforceClaims(op, [{ key, action: 'restart' }]);
  noteOp([key], 'rebuild', actor); op.worktree = body.worktree || state.selected[key]; return json(await exclusive(key, () => rebuildService(key, body.worktree || state.selected[key], !!body.restart)).then((outcome) => ({ ok: true, outcome }))); }
 
-  if (post && a === 'services' && b && c) {
-    const key = knownService(b);
-    const body = await readJson(req);
-    const cfg = loadConfig();
-    const svc = cfg.services[key];
-    if (c === 'select') { // 只記錄下拉選擇，不啟停
-      await resolveWorktree(svc?.repo, body.worktree);
-      state.selected[key] = body.worktree; saveState(); return json({ ok: true });
-    }
-    if (c === 'forcestop') { const st = stopping.get(key); if (!st) throw new HttpError(409, `${key} 不在停止中`); enforceClaims(op, [{ key, action: 'stop' }]); noteOp([key], 'forcestop', actor); st.ctl.force = true; return json({ ok: true }); }
-    if (c === 'stop') { enforceClaims(op, [{ key, action: 'stop' }]); noteOp([key], 'stop', actor); await exclusive(key, () => stopService(key)); return json({ ok: true }); }
-    if (c === 'takeover' && isContainerKind(svc)) throw new HttpError(400, '容器服務沒有接管，請直接啟動');
-    if (['start', 'restart', 'takeover'].includes(c)) {
-      const wt = body.worktree || state.selected[key];
-      if (!wt && !isContainerKind(svc)) throw new HttpError(400, '請先選擇 worktree');
-      op.worktree = wt;
-      enforceClaims(op, [{ key, action: c === 'start' ? 'start' : 'restart', wanted: wt }]);
-      if (body.guardStack) guardStackSwitch(cfg, key, wt); // CLI 專用：不靜默切換執行中組合正在用的 worktree
-      noteOp([key], c, actor);
-      await exclusive(key, async () => {
-        // restart / takeover 先停再起；start 遇占用會被 startService 拒絕
-        if (c !== 'start') await stopService(key);
-        await startService(key, wt);
-      });
-      return json({ ok: true });
-    }
+  // 單一服務的動作：每條路由各自一個 if（test/cli-parity.test.mjs 逐行解析這些條件，新增路由務必沿用 `a === … && b && c === …` 的寫法）
+  if (post && a === 'services' && b && c === 'select') { // 只記錄下拉選擇，不啟停
+    const key = knownService(b), body = await readJson(req);
+    await resolveWorktree(loadConfig().services[key]?.repo, body.worktree);
+    state.selected[key] = body.worktree; saveState(); return json({ ok: true });
+  }
+  if (post && a === 'services' && b && c === 'forcestop') {
+    const key = knownService(b); await readJson(req);
+    const st = stopping.get(key); if (!st) throw new HttpError(409, `${key} 不在停止中`); enforceClaims(op, [{ key, action: 'stop' }]); noteOp([key], 'forcestop', actor); st.ctl.force = true; return json({ ok: true });
+  }
+  if (post && a === 'services' && b && c === 'stop') { const key = knownService(b); await readJson(req); enforceClaims(op, [{ key, action: 'stop' }]); noteOp([key], 'stop', actor); await exclusive(key, () => stopService(key)); return json({ ok: true }); }
+  if (post && a === 'services' && b && c === 'takeover' && isContainerKind(loadConfig().services[knownService(b)])) throw new HttpError(400, '容器服務沒有接管，請直接啟動');
+  if (post && a === 'services' && b && ['start', 'restart', 'takeover'].includes(c)) {
+    const key = knownService(b), body = await readJson(req), cfg = loadConfig(), svc = cfg.services[key];
+    const wt = body.worktree || state.selected[key];
+    if (!wt && !isContainerKind(svc)) throw new HttpError(400, '請先選擇 worktree');
+    op.worktree = wt;
+    enforceClaims(op, [{ key, action: c === 'start' ? 'start' : 'restart', wanted: wt }]);
+    if (body.guardStack) guardStackSwitch(cfg, key, wt); // CLI 專用：不靜默切換執行中組合正在用的 worktree
+    noteOp([key], c, actor);
+    await exclusive(key, async () => {
+      // restart / takeover 先停再起；start 遇占用會被 startService 拒絕
+      if (c !== 'start') await stopService(key);
+      await startService(key, wt);
+    });
+    return json({ ok: true });
   }
   if (post && a === 'groups' && b && c === 'start') return json(await startGroup(b, await readJson(req), op), 202);
   if (post && a === 'groups' && b && c === 'stop') { await readJson(req); return json(await stopGroup(b, op)); }
@@ -1077,6 +1145,8 @@ setInterval(sweepClaims, 15_000).unref(); // 到期的保留定期清除並寫�
 const proxyBoot = startProxy().catch((e) => { ps.phase = 'error'; plog(`ERR ${e.message}`); console.error('proxy 啟動失敗：', e.message); });
 await Promise.race([proxyBoot, sleep(3000)]);
 server.listen(PORT, HOST, () => {
+  SNAP.start();
+  SNAP.refresh().catch(() => {}); // 開機即預熱快照，第一個讀取者不必等
   console.log(`devhub：http://${HOST}:${PORT}${proxyOn() ? `（或 https://${RT.host}/devhub/）` : ''}`);
   console.log(`設定檔：${SERVICES_FILE}${CONFIG_CREATED ? '（首次啟動，已從 services.example.json 建立）' : ''}`);
   // 背景更新專案名稱；先用快取／路徑名顯示，不阻塞啟動

@@ -1,0 +1,114 @@
+[← 回 README](../README.md)｜[文件導覽](README.md)
+
+# 安裝與首次設定
+
+目錄：[需求](#需求)・[安裝與啟動](#安裝與啟動)・[用 server 指令管理](#用-server-指令管理)・[設定檔位置](#設定檔位置)・[沒有 Orca 時使用 repos](#沒有-orca-時使用-repos)・[綁定 443 與 80](#綁定-443-與-80)
+
+## 需求
+
+| 項目 | 說明 |
+|---|---|
+| Node.js | 20 以上。經公司 proxy 對外連線（`HTTPS_PROXY`）需 **Node 22.21 以上（或 24.5 以上）**，見 [https-proxy.md](https-proxy.md#公司-proxy)。CLI 的 `--no-wait`、`--no-claim` 用到 `util.parseArgs` 的 `allowNegative`，需 Node 20.16 以上（或 22.4 以上） |
+| 作業系統 | macOS、Linux（需要 `lsof`、`ps`、`sh`）；Windows 10／11 原生執行（不需 WSL，見 [windows.md](windows.md)）。Windows 用內建的 `netstat`、`tasklist`、`taskkill`、`icacls` |
+| Orca CLI | 優先用 `orca worktree list` 與 `orca repo list` 取得各專案的 worktree，需在 `PATH` 中，或以 `ORCA_CLI_COMMAND` 指定。**選用**：沒有 Orca 時改用設定檔的 `repos` 以 `git worktree list` 取得（見下）；兩者都沒有時管理介面仍能開啟與編輯設定，頁首會說明沒有 worktree 來源，服務無法啟動 |
+| glab | 選用。用來向 GitLab 查專案顯示名稱；沒有或查詢失敗時退回 origin 路徑名 |
+| 網域與 DNS 供應商 | 只在需要 HTTPS 代理時才要：自備網域託管在 Cloudflare，或沒有網域時用免費的 DuckDNS，見 [https-proxy.md](https-proxy.md)。不設 `proxy.host` 就不啟用代理，其餘功能照常 |
+
+只有一個執行期依賴 `acme-client`，其餘皆為 Node 內建模組。
+
+## 安裝與啟動
+
+兩種路徑擇一。只是要使用 devhub 選 A；要改 devhub 本身的程式選 B。
+
+### A. 安裝 plugin 後啟動（推薦，免 clone）
+
+plugin 就是一份完整的 devhub（伺服器、CLI、skill）。安裝方式見 [agents.md](agents.md#安裝成-agent-plugin)，之後在任何目錄執行：
+
+```sh
+devhub server start      # 全域 devhub 不存在時，用 plugin 內的 CLI：node "<plugin 目錄>/bin/devhub.mjs" server start
+```
+
+`server start` 先把伺服器複製到設定目錄的 `runtime/<version>-<短雜湊>/`（見下節），再從複本背景啟動；plugin 目錄沒有 `node_modules` 時，會在複本內執行 `npm ci --omit=dev`（需要網路）。等管理 API 可以回應才回傳；已在執行就回報它的位置與版本，不會重複啟動。預設只能手動啟動；想在 agent session 開始時自動啟動見 [agents.md](agents.md#啟動伺服器與自動啟動)。
+
+### B. clone 後直接執行（開發 devhub 本身）
+
+```sh
+git clone <repo-url> devhub
+cd devhub
+npm ci
+node devhub.mjs
+```
+
+### 共通
+
+- 管理介面：<http://127.0.0.1:4999>（只綁定本機）。
+- 設定了 `proxy.host` 且 HTTPS 就緒時，也可從 `https://<your-domain>/devhub/` 進入。
+- **備用入口**：443 綁定失敗（被占用、權限不足）或憑證申請失敗時，`http://127.0.0.1:4999` 仍可使用，頁首的 Proxy 膠囊會轉為「Proxy 異常」，點開看原因並可「重新綁定」。
+
+## 用 server 指令管理
+
+`devhub server` 管理「從這份 CLI 所在目錄啟動的伺服器」，同一台機器只會有一個實例（以管理 API port 與 `server.json` 判斷），Claude Code、Codex、agy 各有一份 plugin 時也只跑一份。
+
+| 指令 | 說明 |
+|---|---|
+| `devhub server start` | 背景啟動（detached），輸出寫入設定目錄的 `server.log`；已在執行就回報 sourceRoot、runtimeRoot 與 version。`--no-copy` 不建立複本，直接從這份目錄執行 |
+| `devhub server status` | 是否執行、pid、sourceRoot（plugin／clone）、runtimeRoot（複本）、version、uptime；來源版本比執行中新、內容已變更或 CLI 換了目錄時提示 restart。未執行回 exit 4 |
+| `devhub server restart` | 先停再用「這份」CLI 的目錄重新建立複本並啟動：plugin 更新後**要執行這個指令**才會換成新版 |
+| `devhub server stop` | 只停止 devhub 本身；它管理的服務與 devhub 程序分離，維持執行 |
+| `devhub server autostart [on\|off]` | 開關 agent session 開始時自動啟動，預設 off |
+
+- 管理 API port 預設 4999，可用 `DEVHUB_URL` 指定（其他 port 與 443／80 用 `DEVHUB_PORT`、`DEVHUB_HTTPS_PORT`、`DEVHUB_HTTP_PORT`，見 [configuration.md](configuration.md#環境變數)）。
+- 代理綁定 443／80 失敗時 `start` 會顯示原因，但管理 API 仍算啟動成功。
+- 4999 被非 devhub 的程序占用時，`start`／`stop`／`status` 明確報錯（exit 6），不會停止那個程序。判斷以 `/api/server` 回 `devhub:true` 為準，逾時或連線錯誤會重試（總共約 3 秒）；仍無回應時，若監聽者的 pid 與 `server.json` 相符，或命令列執行 runtime／來源目錄下的 `devhub.mjs`，視為 devhub；都不成立才回 exit 7「無法確認（可能剛啟動）」，不會誤報為被占用。判斷不看 cwd。
+- `stop` 只處理 `server.json` 記錄的那一份：從 clone 直接 `node devhub.mjs` 啟動的實例沒有記錄，`status` 會顯示「非 server 指令啟動」與 pid，`stop` 拒絕處理，請自行結束。
+- plugin 目錄的狀態（`state.json`、Log）放設定目錄的 `state/`，plugin 換版後 `restart` 仍接得上已啟動的服務；clone 維持 `<clone>/.devhub/`。
+
+### 伺服器不綁在 session 與 plugin 目錄上
+
+- **不綁 session**：`server start` 以 detached 啟動（POSIX 為獨立 session），agent session 結束、終端機關閉都不會連帶停止伺服器；要停用 `devhub server stop`。Windows 的處理見 [windows.md](windows.md#伺服器與-agent-session-的關係)。
+- **不綁 plugin／clone 目錄**：伺服器執行中仍會從自己的根目錄讀檔（`index.html`、`ui/tokens.css`、前端 `.mjs`、icon，憑證更新時才載入 `acme-client`）。plugin 更新後舊版目錄會在 14 天後被 Claude Code 清掉，所以 `server start` 先複製到下列位置再啟動：
+
+  | 平台 | 位置 |
+  |---|---|
+  | macOS／Linux | `~/.config/devhub/runtime/<version>-<短雜湊>/` |
+  | Windows | `%APPDATA%\devhub\runtime\<version>-<短雜湊>\` |
+
+  內容是 server 端 `.mjs`、`index.html`、`ui/`、icon、`package.json`、`node_modules`；不含 test、docs、site、design-system、.git。雜湊相同就沿用、不重複複製；複製在暫存資料夾完成後才改名，不會啟動到半成品；舊複本只保留使用中與前一版。
+- **plugin 更新後要執行 `devhub server restart`**：執行中的伺服器仍是舊複本，`devhub server status` 與 session 開始時的提示會告訴你來源已更新。
+- **開發 devhub 本身**：在 clone 內直接 `node devhub.mjs` 不建立複本；用 `devhub server start --no-copy` 也是直接從該目錄執行。
+
+## 設定檔位置
+
+個人設定不放在 repo 內，預設是 `~/.config/devhub/services.json`（Windows 為 `%APPDATA%\devhub\services.json`），可用環境變數 `DEVHUB_CONFIG` 指定其他路徑。憑證、稽核紀錄、claims、token 檔與 server 指令的檔案都放在同一個目錄（`certs/`、`audit.jsonl`、`claims.json`、`cf.env`、`server.json`、`server.log`）。
+
+首次啟動時若設定檔不存在，devhub 會把 repo 內的 `services.example.json` 複製過去（目錄 700、檔案 600；Windows 以 `icacls` 限制只有目前使用者可讀），並在介面頂端提示。你也可以先自己建立：
+
+```sh
+mkdir -p ~/.config/devhub
+cp services.example.json ~/.config/devhub/services.json
+```
+
+之後所有修改（含介面上的編輯）都寫回這個檔案，以暫存檔加 rename 原子寫入。欄位說明見 [configuration.md](configuration.md)。
+
+## 沒有 Orca 時使用 repos
+
+在設定檔加入各專案的主 checkout，devhub 用 `git worktree list --porcelain` 取得所有 worktree：
+
+```jsonc
+{
+  "repos": {
+    "my-app": "~/code/my-app",
+    "my-api": "~/code/my-api"
+  }
+}
+```
+
+名稱就是服務的 `repo` 欄位。有 Orca 時以 Orca 為準，`repos` 只補 Orca 沒有的專案；頁首會說明目前使用哪一種來源（「worktree 來源：git」不是錯誤）。新增 worktree 請用 `git worktree add`，30 秒內自動出現，或按「重新整理 worktree」。git 來源不含 Orca 的「封存」概念，`git worktree prune` 之後才會消失。
+
+## 綁定 443 與 80
+
+**macOS**：允許一般使用者綁定「全部介面」的低號 port，但不能只綁 127.0.0.1。devhub 因此監聽全部介面，並在連線層拒絕非本機來源，不需要 sudo。
+
+**Linux**：一般使用者通常不能綁 1024 以下的 port。擇一處理：`sudo setcap cap_net_bind_service=+ep $(which node)`（只授權這個 node），或 `sudo sysctl net.ipv4.ip_unprivileged_port_start=80`（系統全域放寬，重開機後失效，要永久請寫進 `/etc/sysctl.d/`）；也可改用 `DEVHUB_HTTPS_PORT`／`DEVHUB_HTTP_PORT`。綁定失敗時，介面的 Proxy 膠囊與 `devhub proxy status` 都會顯示這兩個做法。
+
+**Windows**：見 [windows.md](windows.md)。
