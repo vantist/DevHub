@@ -2,12 +2,16 @@
 // 純邏輯（驗證、參數組裝、輸出解析、就緒判斷）與可注入 exec 的管理器放在一起，供 devhub.mjs 與測試共用。
 import path from 'node:path';
 import { isSafeRelPath } from './svc.mjs';
+import { createHealthTracker, probeOnce, readinessOf, mergeHealth, describeHc, hcOpts } from './health.mjs';
 
 /** 容器服務的 worktree 佔位值：容器沒有 worktree，這個固定值讓組合的「同 worktree」判斷永遠成立。 */
 export const CONTAINER_WT = '(container)';
 export const ENGINES = ['podman', 'docker'];
 export const KINDS = ['process', 'container', 'compose'];
 const NAME_RE = /^[A-Za-z0-9_.][A-Za-z0-9_.-]{0,127}$/;
+const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const PORT_RE = /^(?:(?:\d{1,3}\.){3}\d{1,3}:)?(?:\d{1,5}:)?\d{1,5}(?:\/(?:tcp|udp))?$/;
+const TARGET_RE = /^[A-Za-z0-9_.-]{1,128}$/;
 const SHELL_FREE_IMAGE_RE = /^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,254}$/;
 
 /** 容器名稱與 compose 專案名稱：只允許 [A-Za-z0-9_.-]，且不得以 - 開頭（避免被當成 CLI 選項）。 */
@@ -35,6 +39,9 @@ export const A = {
   kill: (names) => ['kill', ...names],
   run: (name, image, extra = []) => ['run', '-d', '--name', name, ...extra, image],
   exec: (name, cmd) => ['exec', name, ...cmd],
+  imageInspect: (tag) => ['image', 'inspect', tag],
+  /** 只移除指定容器：不加 -f（執行中會失敗）也不加 -v（不碰 volume）。 */
+  rm: (name) => ['rm', name],
   logs: (name, tail) => ['logs', '-f', '--tail', String(tail), name],
   logsOnce: (name, tail, since) => ['logs', '--tail', String(tail), ...(since ? ['--since', since] : []), name],
   composeLogsOnce: (project, file, tail, since) => [...composeBase(project, file), 'logs', '--no-color', '--tail', String(tail), ...(since ? ['--since', since] : [])],
@@ -44,6 +51,53 @@ export const A = {
   machineStart: (name) => ['machine', 'start', ...(name ? [name] : [])],
   machineStop: (name) => ['machine', 'stop', ...(name ? [name] : [])],
   info: () => ['info', '--format', 'json'],
+};
+
+/**
+ * 標準化 build 設定（比照 compose）：字串 = context；物件 {context, file, args, target}。
+ * 有 repo 時路徑相對於 worktree（不可含 ..），否則 context 必須是絕對路徑。只有 context 時存成字串。
+ */
+export function normalizeBuild(b, hasRepo) {
+  const o = typeof b === 'string' ? { context: b } : b;
+  if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('build 必須是 context 路徑字串，或 {context, file, args, target}');
+  const extra = Object.keys(o).filter((k) => !['context', 'file', 'args', 'target'].includes(k));
+  if (extra.length) throw new Error(`build 不支援欄位：${extra.join('、')}`);
+  const context = String(o.context ?? '.').trim() || '.';
+  if (hasRepo ? !isSafeRelPath(context) : !path.isAbsolute(context)) throw new Error(hasRepo ? 'build context 必須是 worktree 內的相對路徑（不可含 ..）' : '沒有選專案時，build context 必須是絕對路徑');
+  const out = { context };
+  const file = String(o.file ?? '').trim();
+  if (file) { if (!isSafeRelPath(file)) throw new Error('build file 必須是相對於 context 的路徑（不可含 ..）'); out.file = file; }
+  if (o.args !== undefined && o.args !== null) {
+    if (typeof o.args !== 'object' || Array.isArray(o.args)) throw new Error('build args 必須是 {名稱: 值} 物件');
+    const args = {};
+    for (const [k, v] of Object.entries(o.args)) {
+      if (!ENV_KEY_RE.test(k)) throw new Error(`build arg 名稱無效：${k}`);
+      if (!['string', 'number', 'boolean'].includes(typeof v)) throw new Error(`build arg ${k} 的值必須是文字、數字或布林`);
+      args[k] = String(v);
+    }
+    if (Object.keys(args).length) out.args = args;
+  }
+  const target = String(o.target ?? '').trim();
+  if (target) { if (!TARGET_RE.test(target)) throw new Error('build target 格式無效'); out.target = target; }
+  return Object.keys(out).length === 1 ? out.context : out;
+}
+
+/** 字串陣列欄位：每項非空白字串並通過 check。 */
+function stringList(name, v, check) {
+  if (v === undefined || v === null) return undefined;
+  if (!Array.isArray(v) || !v.every((x) => typeof x === 'string' && x.trim())) throw new Error(`${name} 必須是文字陣列（每項一個，不可空白）`);
+  const list = v.map((x) => x.trim());
+  list.forEach((x) => { const bad = check(x); if (bad) throw new Error(`${name} 格式無效：${x}（${bad}）`); });
+  return list.length ? list : undefined;
+}
+
+/** volumes 一項：`來源:容器路徑[:選項]`；來源可為具名 volume、絕對路徑或（有 build 時）相對於 worktree 的 ./路徑。 */
+const volumeProblem = (v, allowRel) => {
+  const [src, dst] = v.split(':');
+  if (!src || !dst?.startsWith('/')) return '應為 來源:/容器路徑[:ro]';
+  if (src.startsWith('/') || isSafeName(src)) return '';
+  if (src.startsWith('.') && allowRel && isSafeRelPath(src)) return '';
+  return src.startsWith('.') ? '相對路徑只能搭配 build 使用，且不可含 ..' : '來源必須是 volume 名稱或絕對路徑';
 };
 
 // ---------- 設定驗證（由 svc.validateService 呼叫） ----------
@@ -61,8 +115,25 @@ export function validateContainerFields(input, kind, services, key) {
     if (input.createArgs !== undefined && input.createArgs !== null) {
       if (!Array.isArray(input.createArgs) || !input.createArgs.every((a) => typeof a === 'string' && a.trim())) throw new Error('createArgs 必須是文字陣列（每個參數一項，不可空白）');
       if (input.createArgs.length) out.createArgs = input.createArgs.map((a) => a.trim());
-      if (out.createArgs && !image) throw new Error('設了 createArgs 就要有 image（只在容器不存在時用來建立）');
     }
+    const hasBuild = input.build !== undefined && input.build !== null && input.build !== '';
+    if (hasBuild) out.build = normalizeBuild(input.build, !!(input.repo ?? '').trim());
+    const ports = stringList('ports', input.ports, (x) => (PORT_RE.test(x) ? '' : '應為 主機:容器，如 8080:80'));
+    if (ports) out.ports = ports;
+    const volumes = stringList('volumes', input.volumes, (x) => volumeProblem(x, hasBuild));
+    if (volumes) out.volumes = volumes;
+    if (input.environment !== undefined && input.environment !== null) {
+      const e = input.environment;
+      if (typeof e !== 'object' || Array.isArray(e)) throw new Error('environment 必須是 {名稱: 值} 物件');
+      const env = {};
+      for (const [k, v] of Object.entries(e)) {
+        if (!ENV_KEY_RE.test(k)) throw new Error(`環境變數名稱無效：${k}`);
+        if (typeof v !== 'string') throw new Error(`環境變數 ${k} 的值必須是文字`);
+        env[k] = v;
+      }
+      if (Object.keys(env).length) out.environment = env;
+    }
+    if (!image && !hasBuild && (out.createArgs || ports || volumes || out.environment)) throw new Error('設了 createArgs／ports／volumes／environment 就要有 image 或 build（只在容器不存在時用來建立）');
     const readyCmd = (input.readyCmd ?? '').trim();
     if (readyCmd) out.readyCmd = readyCmd;
   } else {
@@ -87,14 +158,22 @@ export function parseInspect(text) {
   let a;
   try { a = JSON.parse(text); } catch { throw new Error('inspect 輸出不是 JSON'); }
   const c = Array.isArray(a) ? a[0] : a;
-  if (!c) return { exists: false, state: 'missing', health: null, hasHealthcheck: false, startedAt: null };
+  if (!c) return { exists: false, state: 'missing', health: null, hasHealthcheck: false, startedAt: null, labels: {} };
   const st = c.State || {};
   const state = st.Running ? (st.Paused ? 'paused' : 'running') : 'stopped';
   const h = lc(st.Health?.Status ?? st.Healthcheck?.Status);
   const test = c.Config?.Healthcheck?.Test;
   const hasHealthcheck = !!h || (Array.isArray(test) && test.length > 0 && test[0] !== 'NONE');
   const t = st.Running && st.StartedAt && !String(st.StartedAt).startsWith('0001') ? Date.parse(st.StartedAt) : NaN;
-  return { exists: true, state, health: ['healthy', 'unhealthy', 'starting'].includes(h) ? h : null, hasHealthcheck, startedAt: Number.isFinite(t) ? t : null };
+  return { exists: true, state, health: ['healthy', 'unhealthy', 'starting'].includes(h) ? h : null, hasHealthcheck, startedAt: Number.isFinite(t) ? t : null, labels: c.Config?.Labels ?? c.Labels ?? {} };
+}
+
+/** `image inspect` → {id, labels}；空陣列（映像不存在）回傳 null。 */
+export function parseImage(text) {
+  let a;
+  try { a = JSON.parse(text); } catch { throw new Error('image inspect 輸出不是 JSON'); }
+  const c = Array.isArray(a) ? a[0] : a;
+  return c ? { id: String(c.Id ?? ''), labels: c.Config?.Labels ?? c.Labels ?? {} } : null;
 }
 
 const parseLabels = (l) => (l && typeof l === 'object' ? l : Object.fromEntries(String(l || '').split(',').filter(Boolean).map((p) => { const i = p.indexOf('='); return [p.slice(0, i), p.slice(i + 1)]; })));
@@ -155,7 +234,10 @@ export async function evaluateReady({ info, port, portUp, readyOk }) {
   if (info.state !== 'running') return { fatal: '容器啟動後結束，請看 Log' };
   if (info.hasHealthcheck && info.health !== 'healthy') return { ok: false, why: `健康檢查 ${info.health || 'starting'}` };
   if (port && !portUp) return { ok: false, why: `port ${port} 尚未監聽` };
-  if (readyOk && !(await readyOk())) return { ok: false, why: 'readyCmd 尚未通過' };
+  if (readyOk) {
+    const r = await readyOk(); // 布林（舊式）或 {ok, why}（統一探測）
+    if (r === false || r?.ok === false) return { ok: false, why: r?.why ?? 'readyCmd 尚未通過' };
+  }
   return { ok: true };
 }
 
@@ -204,7 +286,11 @@ export async function stopContainers({ exec, names, timeoutSec, ctl = { force: f
 export function createContainerManager({ exec, getConfig, isListening, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, ttlMs = 2000, errorTtlMs = 15_000, machineTimeoutMs = 180_000 }) {
   const engine = () => resolveEngine(getConfig());
   const x = (args, o) => exec(engine(), args, o);
-  const readyAt = new Map(); // 容器名稱 → readyCmd 已通過的那次啟動時間
+  // 就緒探測（healthcheck，或舊欄位 readyCmd）與程序服務共用同一個追蹤器：starting → healthy／unhealthy
+  const tracker = createHealthTracker({ probe: probeOnce, now });
+  /** 在容器內執行探測指令（不經 shell，空白分隔）；失敗回傳非 0 code 與原因。 */
+  const execIn = (name) => (cmd, timeoutMs) => x(A.exec(name, splitCommand(cmd)), { timeout: timeoutMs }).then(() => ({ code: 0 }), (e) => ({ code: typeof e.code === 'number' ? e.code : 1, out: e.message }));
+  const readinessCtx = (svc) => ({ port: svc.port, runExec: execIn(svc.container) });
   let snap = null, snapAt = 0, snapTtl = ttlMs, snapP = null, mach = null, machAt = 0, machTtl = ttlMs, machP = null, busy = null, ensureP = null;
 
   /** machine 清單（僅 podman；沒有 machine 概念、或 podman 不存在時回傳空陣列）。 */
@@ -239,12 +325,13 @@ export function createContainerManager({ exec, getConfig, isListening, sleep = (
     const portUp = svc.port ? await isListening(svc.port) : true;
     if (svc.kind === 'compose') return { ...composeStatus(composeMembers(s.entries, svc.project), { portUp }), engineError: s.error };
     const cs = containerStatus(s.entries.find((e) => e.names.includes(svc.container)), { portUp });
-    const cmd = splitCommand(svc.readyCmd);
-    if (cs.status === 'running' && cmd.length) { // readyCmd 沒通過前顯示「啟動中」；通過後記住這次啟動，不必每次輪詢都執行
-      if (readyAt.get(svc.container) !== cs.startedAt) {
-        const ok = await x(A.exec(svc.container, cmd), { timeout: 15_000 }).then(() => true, () => false);
-        if (ok) readyAt.set(svc.container, cs.startedAt); else cs.status = 'starting';
-      }
+    let rd = null, rdError;
+    try { rd = readinessOf(svc); } catch (e) { rdError = `設定錯誤：${e.message}`; }
+    if (rdError) return { ...cs, health: 'unhealthy', healthError: rdError, engineError: s.error };
+    if (cs.status === 'stopped' || !rd) tracker.forget(svc.container);
+    else if (cs.status === 'running') { // 探測沒通過前顯示「啟動中」；通過後 healthy，連續失敗達 retries 次為 unhealthy（狀態仍是執行中）
+      const h = tracker.observe(svc.container, rd.hc, String(cs.startedAt), readinessCtx(svc), cs.startedAt ?? now());
+      return { ...cs, status: h.status === 'starting' ? 'starting' : cs.status, health: mergeHealth(cs.health, h.status), ...(h.status === 'healthy' ? {} : { healthError: h.lastError ?? undefined }), engineError: s.error };
     }
     return { ...cs, engineError: s.error };
   }
@@ -280,15 +367,39 @@ export function createContainerManager({ exec, getConfig, isListening, sleep = (
     catch (e) { if (/no such|not found|does not exist/i.test(e.message)) return parseInspect('[]'); throw e; }
   };
 
-  /** 啟動服務：container 已存在就 start，不存在且有 image 才 run 建立；compose 執行 up -d。 */
-  async function start(svc, { composeFile, cwd } = {}) {
+  /** 映像資訊 {id, labels}；映像不存在回傳 null。 */
+  async function imageInfo(tag) {
+    try { return parseImage((await x(A.imageInspect(tag), { timeout: 30_000 })).stdout); }
+    catch (e) { if (/no such|not known|not found|does not exist/i.test(e.message)) return null; throw e; }
+  }
+
+  /**
+   * 啟動 devhub 建置的容器。只處理有 devhub 標籤（devhub.managed=1 且 devhub.service 相符）的容器：
+   * 內容雜湊（devhub.hash）與目前不同就先 `rm`（不加 -f／-v）再重建；沒有標籤的同名容器視為使用者的，丟錯、絕不刪除。
+   * @param {{key:string, image:string, hash:string, runArgs:string[]}} m
+   */
+  async function startManaged(svc, m) {
+    const info = await inspect(svc.container);
+    if (info.exists) {
+      if (info.labels['devhub.managed'] !== '1' || info.labels['devhub.service'] !== m.key) throw new Error(`容器 ${svc.container} 已存在，但不是 devhub 為 ${m.key} 建立的；為避免誤刪，請改 container 名稱或自行移除`);
+      if (info.state === 'running') return;
+      if (info.labels['devhub.hash'] === m.hash) { await x(A.start(svc.container), { timeout: 60_000 }); return; }
+      await x(A.rm(svc.container), { timeout: 60_000 }); // 映像或執行參數已變：移除舊容器重建（volume 不動）
+    }
+    await x(A.run(svc.container, m.image, m.runArgs), { timeout: 15 * 60_000 });
+  }
+
+  /** 啟動服務：container 已存在就 start，不存在且有 image 才 run 建立；compose 執行 up -d；有 managed（build）走 startManaged。 */
+  async function start(svc, { composeFile, cwd, managed } = {}) {
     await ensureMachine();
     try {
       if (svc.kind === 'compose') { await x(A.composeUp(svc.project, composeFile), { cwd, timeout: 15 * 60_000 }); return; }
+      if (managed) return await startManaged(svc, managed);
       const info = await inspect(svc.container);
       if (info.state === 'running') return;
+      const extra = [...(svc.ports || []).flatMap((p) => ['-p', p]), ...Object.entries(svc.environment || {}).flatMap(([k, v]) => ['-e', `${k}=${v}`]), ...(svc.volumes || []).flatMap((v) => ['-v', v]), ...(svc.createArgs || [])];
       if (info.exists) await x(A.start(svc.container), { timeout: 60_000 });
-      else if (svc.image) await x(A.run(svc.container, svc.image, svc.createArgs), { timeout: 15 * 60_000 }); // 含拉取映像，給較長時間
+      else if (svc.image) await x(A.run(svc.container, svc.image, extra), { timeout: 15 * 60_000 }); // 含拉取映像，給較長時間
       else throw new Error(`容器 ${svc.container} 不存在，且服務沒有設定 image，無法建立`);
     } finally { invalidate(); }
   }
@@ -306,8 +417,9 @@ export function createContainerManager({ exec, getConfig, isListening, sleep = (
     const check = async () => {
       const portUp = svc.port ? await isListening(svc.port) : true;
       if (svc.kind === 'compose') return evaluateComposeReady({ members: composeMembers((await snapshot(true)).entries, svc.project), port: svc.port, portUp });
-      const cmd = splitCommand(svc.readyCmd);
-      return evaluateReady({ info: await inspect(svc.container), port: svc.port, portUp, readyOk: cmd.length ? () => x(A.exec(svc.container, cmd), { timeout: 15_000 }).then(() => true, () => false) : null });
+      const rd = readinessOf(svc); // 設定錯誤會丟出，由 waitReady 顯示
+      const readyOk = rd ? () => probeOnce(rd.hc, { ...readinessCtx(svc), timeoutMs: hcOpts(rd.hc).timeoutSec * 1000 }).then((r) => (r.ok ? { ok: true } : { ok: false, why: `${describeHc(rd.hc, svc.port)} ${r.error}` })) : null;
+      return evaluateReady({ info: await inspect(svc.container), port: svc.port, portUp, readyOk });
     };
     return waitReady({ check, timeoutSec, label, sleep, now });
   }
@@ -322,5 +434,5 @@ export function createContainerManager({ exec, getConfig, isListening, sleep = (
     return `${r.stdout || ''}${r.stderr || ''}`;
   }
 
-  return { engine, logsOnce, machine, snapshot, statusOf, startMachine, ensureMachine, stopMachine, start, stop, ready, logCommand, invalidate, inspect };
+  return { engine, imageInfo, logsOnce, machine, snapshot, statusOf, startMachine, ensureMachine, stopMachine, start, stop, ready, logCommand, invalidate, inspect };
 }

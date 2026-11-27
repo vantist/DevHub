@@ -20,6 +20,8 @@ const SWITCH = { switch: bool('組合正在用另一個 worktree 時改切換'),
 export const TOOLS = [
   { name: 'devhub_status', description: '服務狀態、port、worktree、pid、執行時間；service 可放服務或組合名稱，省略＝全部。', props: { service: str('服務或組合名稱；省略＝全部'), cwd: TARGET.cwd }, readOnly: true,
     argv: (a) => ['status', ...(a.service ? [a.service] : [])], flags: () => [] },
+  { name: 'devhub_env', description: '環境快照：服務實際的 cwd、環境變數（敏感值遮蔽）、envFile、工具版本檢查與就緒探測，用來重現「為什麼起不來」。', props: { service: str('服務'), here: TARGET.here, worktree: TARGET.worktree, cwd: TARGET.cwd }, readOnly: true, required: ['service'],
+    argv: (a) => ['env', a.service], flags: (a) => targetFlags(a) },
   { name: 'devhub_restart', description: '重啟服務並等待就緒（等同 devhub restart）。here 時自動 claim 這些服務；回傳含失敗服務的 Log 尾端。', props: { services: SERVICES, ...TARGET, ...WAIT, ...SWITCH },
     argv: () => ['restart'], flags: (a) => [...targetFlags(a), ...waitFlags(a), ...switchFlags(a)], names: true },
   { name: 'devhub_start', description: '啟動服務（已在執行則略過；等同 devhub start）。', props: { services: SERVICES, ...TARGET, ...WAIT, ...SWITCH },

@@ -243,8 +243,13 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg></span><span>服務依賴與健康檢查</span></h3>
-      <p>服務用 <code>dependsOn</code> 宣告依賴與條件（<code>service_started</code>、<code>service_healthy</code>），啟動依依賴圖排序並偵測循環；依賴不健康時下游不啟動，並指出是哪個依賴、卡在什麼。<code>healthcheck</code> 支援 http、tcp、exec，可設間隔、逾時、重試與啟動寬限，結果持續顯示在介面與 <code>devhub status --json</code>。欄位名稱沿用 docker compose；沒設時維持只看 port 的舊行為。</p>
+      <p>服務用 <code>dependsOn</code> 宣告依賴與條件（<code>service_started</code>、<code>service_healthy</code>），啟動依依賴圖排序並偵測循環；依賴不健康時下游不啟動，並指出是哪個依賴、卡在什麼。<code>healthcheck</code> 支援 http、tcp、exec，可設間隔、逾時、重試與啟動寬限，結果持續顯示在介面與 <code>devhub status --json</code>。欄位名稱沿用 docker compose；沒設時維持只看 port 的舊行為。容器服務也能設 <code>healthcheck</code>（<code>exec</code> 在容器內執行，<code>http</code>／<code>tcp</code> 從主機連已發布的 port），舊欄位 <code>readyCmd</code> 視為 <code>healthcheck.exec</code> 的別名；程序、容器與 compose 對外都是同一個「就緒」狀態（<code>devhub status --json</code> 的 <code>ready</code>、<code>health</code>）。</p>
       <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/health-status.png" width="980" height="520" loading="lazy" alt="服務矩陣：Shop DB 與後端為 healthy，前端的健康檢查連續失敗而顯示 unhealthy。"></figure>
+    </article>
+    <article class="card wide">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h10l4 4v12H5z"/><path d="M9 13l2 2 4-4"/></svg></span><span>可重現的執行環境</span></h3>
+      <p>服務可用 <code>envFile</code> 讀 <code>.env</code>（相對於 worktree，與 <code>env</code> 合併，<code>env</code> 優先），用 <code>requires</code>（例如 <code>{"node": ">=22"}</code>）宣告工具版本，啟動前檢查，不符就不啟動並建議用 nvm、fnm、mise 或 asdf 怎麼切換，<strong>不會自動安裝</strong>。沒寫 <code>requires</code> 時也會讀 <code>.nvmrc</code>、<code>global.json</code>、<code>.tool-versions</code>、<code>mise.toml</code>，那些不符只在 Log 警告。<code>devhub env &lt;服務&gt;</code>（介面「環境快照」、MCP 也有）顯示服務實際的 cwd、環境變數（敏感值遮蔽、標示來源）與工具版本，方便重現問題或交給 agent。devhub 只檢查、不鎖定工具鏈；要連編譯器與系統套件都鎖定，請用 devenv（Nix）。</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/env-repro.png" width="980" height="1210" loading="lazy" alt="服務編輯器底部的環境快照：worktree、cwd、envFile、node 與 go 的版本檢查（go 不符以紅字說明建議），以及來自 .env、.env.local 與設定檔 env 的環境變數，密碼與 token 以 *** 遮蔽。"></figure>
     </article>
     <article class="card">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 5-12 2-12 6.6"/></svg></span><span>worktree 切換與自動偵測</span></h3>
@@ -265,7 +270,7 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><span>內建反向代理與 Let's Encrypt</span></h3>
-      <p>同一程序監聽 443／80，依路徑前綴轉送到各服務，憑證三選一：Let's Encrypt（DNS-01 自動申請與續期，Cloudflare 或 DuckDNS）、devhub 自己產生的本機 CA（不需網域與 token，根 CA 要自己安裝信任一次）、或自備憑證檔。不必另裝 Caddy 或 nginx。</p>
+      <p>同一程序監聽 443／80，依路徑前綴轉送到各服務，憑證三選一：Let's Encrypt（DNS-01 自動申請與續期，Cloudflare 或 DuckDNS）、devhub 自己產生的本機 CA（不需網域與 token，根 CA 要自己安裝信任一次）、或自備憑證檔。不必另裝 Caddy 或 nginx。每條路由可選：子網域（如 <code>api.dev.localhost</code>，與路徑前綴並存）、去前綴或前綴改寫、加／移除請求與回應標頭、逾時；瀏覽器端支援 HTTP/2，WebSocket（含 HMR）與 SSE 正確轉送；後端沒啟動時顯示說明頁而不是裸 502。沒設定的路由行為不變。</p>
       <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/tls-panel.png" width="878" height="691" loading="lazy" alt="代理與憑證設定面板：可選憑證模式（Let's Encrypt、本機 CA、自備憑證）、DNS 供應商、token 與測試連線。"></figure>
     </article>
     <article class="card wide">
@@ -275,8 +280,8 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg></span><span>Podman／Docker 容器</span></h3>
-      <p>既有容器與 compose 專案和程序服務同列，一起放進組合依序啟動（例如資料庫排在 API 前面），可等 port、健康檢查或 <code>readyCmd</code> 就緒。podman machine 沒在執行時會自動啟動；頁首可啟停 machine，停止前會列出受影響的容器。Log、停止期限與強制停止、CLI 與活動紀錄都支援；不會刪除容器或 volume。</p>
-      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/container-editor.png" width="977" height="680" loading="lazy" alt="新增容器服務：填容器名稱、選填 image 與建立參數、就緒指令與 port；也可從現有容器匯入。"></figure>
+      <p>既有容器、compose 專案和程序服務同列；容器也可以設 <code>build</code>（例如 <code>"build": "./api"</code>）由 Containerfile 或 Dockerfile 建置，context 內容沒變就不重建，建置輸出進 Log 面板，可取消。一起放進組合依序啟動（例如資料庫排在 API 前面），可等 port、映像的健康檢查或 <code>healthcheck</code>（舊的 <code>readyCmd</code> 仍可用）就緒。podman machine 沒在執行時會自動啟動；頁首可啟停 machine，停止前會列出受影響的容器。Log、停止期限與強制停止、CLI 與活動紀錄都支援；不會刪除你的容器或 volume，只會移除 devhub 自己建立、帶標籤的過期容器。</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/container-editor.png" width="977" height="1190" loading="lazy" alt="新增容器服務：填容器名稱、選填 image 與建立參數、建置區（context、file、args、target）、ports、volumes、就緒指令與 port；也可從現有容器匯入。"></figure>
     </article>
     <article class="card full">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5"/></svg></span><span>給 agent 用的 CLI、MCP、claim 與稽核</span></h3>
@@ -400,7 +405,7 @@ devhub restart /webApi --here</code></pre></div>
 <caption>✓ 有　部分 有但受限或定位不同　✗ 官方文件未提供。查證日期 2026-11-27。</caption>
 <thead><tr><th scope="col">工具</th><th scope="col">多服務啟停</th><th scope="col">依序啟動／就緒檢查</th><th scope="col">worktree 切換</th><th scope="col">HTTPS＋自訂網域</th><th scope="col">路徑前綴路由</th><th scope="col">容器整合</th><th scope="col">網頁介面</th><th scope="col">agent CLI／claim／稽核</th><th scope="col">跨平台</th><th scope="col">安裝方式</th><th scope="col">授權與維護</th></tr></thead>
 <tbody>
-<tr class="me"><th scope="row">devhub</th><td class="y"><b>✓</b> 服務矩陣、組合</td><td class="y"><b>✓</b> <code>dependsOn</code> 依賴圖（<code>service_started</code>／<code>service_healthy</code>）；<code>healthcheck</code> http／tcp／exec；容器可等健康檢查或 <code>readyCmd</code></td><td class="y"><b>✓</b> 每服務各自選（Orca 或 git）</td><td class="y"><b>✓</b> Let's Encrypt DNS-01（Cloudflare／DuckDNS）、本機自簽 CA、自備憑證</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> 既有容器與 compose，不建立或刪除</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> CLI、claim、活動紀錄、MCP（8 個工具，包裝 CLI 的常用操作）、頁首新版提示</td><td class="p"><b>部分</b> 三平台；Windows 待完整驗證</td><td>plugin 或 clone，Node 20+</td><td>公開專案</td></tr>
+<tr class="me"><th scope="row">devhub</th><td class="y"><b>✓</b> 服務矩陣、組合</td><td class="y"><b>✓</b> <code>dependsOn</code> 依賴圖（<code>service_started</code>／<code>service_healthy</code>）；<code>healthcheck</code> http／tcp／exec，程序與容器共用同一個就緒狀態；只有 readiness，沒有 liveness 與自動重啟</td><td class="y"><b>✓</b> 每服務各自選（Orca 或 git）</td><td class="y"><b>✓</b> Let's Encrypt DNS-01（Cloudflare／DuckDNS）、本機自簽 CA、自備憑證</td><td class="y"><b>✓</b> 路徑前綴與子網域；去前綴／改寫、標頭、逾時</td><td class="y"><b>✓</b> 既有容器與 compose；容器可由 Containerfile／Dockerfile 建置（內容雜湊判斷是否重建），只移除自己建立的容器</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> CLI、claim、活動紀錄、MCP（9 個工具，包裝 CLI 的常用操作）、頁首新版提示</td><td class="p"><b>部分</b> 三平台；Windows 待完整驗證</td><td>plugin 或 clone，Node 20+</td><td>公開專案</td></tr>
 <tr class="g"><th colspan="12" scope="colgroup">程序與多服務管理</th></tr>
 <tr><th scope="row"><a href="https://github.com/ddollar/foreman">Foreman</a></th><td class="y"><b>✓</b> Procfile</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>部分</b> Ruby gem，未列 OS</td><td><code>gem install foreman</code></td><td>MIT；最後推送 2025-07</td></tr>
 <tr><th scope="row"><a href="https://github.com/DarthSim/overmind">Overmind</a></th><td class="y"><b>✓</b> Procfile＋tmux</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>部分</b> 可單獨重啟一個程序</td><td class="p"><b>部分</b> Linux／BSD／macOS，無 Windows</td><td>需先裝 tmux</td><td>MIT；v2.5.1（2024-03）</td></tr>
@@ -430,13 +435,13 @@ devhub restart /webApi --here</code></pre></div>
     <h3>什麼情況選別的</h3>
     <dl>
       <dt>程序管理<br><small>Foreman、Overmind、PM2、dekit、process-compose、devenv</small></dt>
-      <dd>只要在終端機或 CI 啟一組程序，不在意網址與 worktree。process-compose 的依賴與探針比 devhub 完整（有 liveness／readiness 兩種探針、<code>process_completed_successfully</code> 等條件、失敗自動重啟），devenv 還能鎖定整條工具鏈（需 Nix）。devhub 的依賴只有 <code>service_started</code>／<code>service_healthy</code>，unhealthy 不會自動重啟服務，也不重現環境。</dd>
+      <dd>只要在終端機或 CI 啟一組程序，不在意網址與 worktree。process-compose 的依賴與探針比 devhub 完整（有 liveness／readiness 兩種探針、<code>process_completed_successfully</code> 等條件、失敗自動重啟），devenv 還能鎖定整條工具鏈（需 Nix）。devhub 的依賴只有 <code>service_started</code>／<code>service_healthy</code>，探針只有一組（readiness），unhealthy 不會自動重啟服務；環境方面只做 <code>envFile</code> 與工具版本檢查，不鎖定也不安裝工具鏈，需要完整鎖定就用 devenv。</dd>
       <dt>容器與 Kubernetes<br><small>Tilt、Docker／Podman Compose、Garden</small></dt>
-      <dd>服務全在容器或 Kubernetes 裡，就用它們。devhub 只啟停既有容器，不建 image、不碰 Kubernetes。</dd>
+      <dd>服務全在容器或 Kubernetes 裡，就用它們。devhub 的容器支援只到單一容器的建置與啟停（沒有多階段編排、網路、Kubernetes），不是容器編排工具。</dd>
       <dt>本機網域與憑證<br><small>Caddy、Traefik、Valet、puma-dev、portless、localias、mkcert</small></dt>
-      <dd>只想要好記的網址與可信憑證：portless 或 localias 免註冊網域、零設定；PHP 在 Mac 用 Valet 或 Herd；已熟 Caddy 或 Traefik 就自己配。devhub 的憑證可選 Let's Encrypt（要有網域與 DNS token，或 DuckDNS）或自己產生的本機 CA（不需網域，但信任要自己安裝：devhub 只印出各平台的指令，沒有 mkcert 那樣的一鍵安裝）；代理只支援 HTTP/1.1。</dd>
+      <dd>只想要好記的網址與可信憑證：portless 或 localias 免註冊網域、零設定；PHP 在 Mac 用 Valet 或 Herd；已熟 Caddy 或 Traefik 就自己配。devhub 的憑證可選 Let's Encrypt（要有網域與 DNS token，或 DuckDNS）或自己產生的本機 CA（不需網域，但信任要自己安裝：devhub 只印出各平台的指令，沒有 mkcert 那樣的一鍵安裝）；代理只做路徑前綴、子網域、標頭與逾時，沒有負載平衡與快取。</dd>
       <dt>worktree 與 agent<br><small>Worktree Control、DevWebUI、Emdash</small></dt>
-      <dd>要工具數量較多的 MCP 可看 Worktree Control 或 DevWebUI（DevWebUI 有 31 個工具，devhub 只有 8 個）；要同時跑多個 coding agent、各佔一個 worktree 與 PR 流程，選 Emdash 或 Conductor（Mac 應用，官網未載明是否開源）。它們多半不管 HTTPS 與路徑前綴，也能和 devhub 並用。DevWebUI 商用需授權。</dd>
+      <dd>要工具數量較多的 MCP 可看 Worktree Control 或 DevWebUI（DevWebUI 有 31 個工具，devhub 只有 9 個）；要同時跑多個 coding agent、各佔一個 worktree 與 PR 流程，選 Emdash 或 Conductor（Mac 應用，官網未載明是否開源）。它們多半不管 HTTPS 與路徑前綴，也能和 devhub 並用。DevWebUI 商用需授權。</dd>
     </dl>
   </div>
   <div class="lim">
@@ -445,9 +450,12 @@ devhub restart /webApi --here</code></pre></div>
       <li>macOS、Linux、Windows 皆可執行；Windows 沒有 SIGTERM，沒有視窗的主控台服務無法優雅停止，一律以 <code>taskkill /T /F</code> 結束程序樹，且尚待在真實 Windows 上完整驗證。Windows 上 IIS／HTTP.sys 可能占用 443／80，devhub 會說明原因但不會自動停止 IIS。</li>
       <li>worktree 清單優先來自 Orca CLI；沒有 Orca 時來自設定檔 <code>repos</code> 的 <code>git worktree list</code>，兩者都沒有就無法選 worktree、無法啟動服務。</li>
       <li>依賴條件只有 <code>service_started</code>、<code>service_healthy</code>，尚不支援 <code>service_completed_successfully</code>；健康檢查只在有人查詢狀態（介面開著或 CLI／API 呼叫）時探測，且 unhealthy 只是顯示，沒有自動重啟（<code>restart</code> 策略）。</li>
-      <li>MCP server 只有 8 個工具（狀態、啟動、重啟、停止、Log、claim 相關），不含服務與組合的設定編輯、代理與 TLS；只有 Claude Code plugin 會自動註冊，Codex 與 agy 需手動加入設定。</li>
+      <li>可重現環境只涵蓋 <code>envFile</code> 與工具版本「檢查」：不安裝、不切換版本、不鎖定工具鏈（要這些請用 devenv、mise 或 asdf）；版本取自 devhub 啟動時的 <code>PATH</code>，切換後要重啟 devhub；<code>envFile</code> 不做變數展開、只支援程序服務；自動偵測版本檔只警告，<code>global.json</code> 的 rollForward 以「同 major、不低於」近似。</li>
+      <li>MCP server 只有 9 個工具（狀態、環境快照、啟動、重啟、停止、Log、claim 相關），不含服務與組合的設定編輯、代理與 TLS；只有 Claude Code plugin 會自動註冊，Codex 與 agy 需手動加入設定。</li>
       <li>新版提示只比對遠端 <code>main</code> 的版本號（ 與 git 免互動憑證），不會自動更新或重啟；離線時單次失敗不顯示，連續 3 次才在頁首標示。</li>
-      <li>代理只支援 HTTP/1.1，沒有 HTTP/2、HTTP/3。</li>
+      <li>容器建置只支援 <code>context</code>、<code>file</code>、<code>args</code>、<code>target</code>，沒有 secrets、ssh、多平台；建置檔變更靠內容雜湊判斷，context 過大（超過 2 萬個檔案或 1 GB）要先加 <code>.dockerignore</code>；引擎只依設定選 podman 或 Docker，不會自動備援；devhub 產生的映像不會自動清除。</li>
+      <li>代理功能刻意精簡：瀏覽器端支援 HTTP/2，後端一律 HTTP/1.1，沒有 HTTP/3；沒有同一路由多個上游（負載平衡）、壓縮與快取，也不轉送 HTTP/2 的 WebSocket（走 HTTP/1.1）。</li>
+      <li>子網域路由要憑證涵蓋 <code>*.主機名稱</code>：本機 CA 已含；Let's Encrypt 模式 devhub 只申請單一主機名稱的憑證，不含萬用字元，要用子網域請改本機 CA 或自備萬用字元憑證。</li>
       <li>本機 CA 只簽發給單一 <code>proxy.host</code> 與其子網域；根 CA 的信任要自己安裝（devhub 只印出指令，不自動提權），沒有撤銷與輪替功能。Let's Encrypt 模式只支援 Cloudflare 與 DuckDNS。</li>
     </ul>
   </div>

@@ -125,7 +125,7 @@ devhub restart api --here        # 只重啟指定服務（--worktree <路徑> �
 devhub restart 5411              # 服務也可用 port（5411 或 :5411）、代理路徑（/demoapi）、顯示名稱（"Demo API"）指定
 devhub start|stop <服務...>      # --takeover 接管被外部程序占用的 port
 devhub stop <服務> --force       # 強制結束「正在停止中」的服務（等同介面的強制停止）
-devhub rebuild api --restart     # 強制 prestart；--rebuild 可加在 start／restart
+devhub rebuild api --restart     # 強制 prestart（容器服務為重建映像）；--rebuild 可加在 start／restart
 ```
 
 **專案與組合**
@@ -161,6 +161,7 @@ devhub status [服務|組合]        # 狀態、port、worktree、pid、執行�
 devhub logs api --tail 100       # 預設 --tail 50；另有 --since <ISO>、--follow
 devhub worktrees [--repo <名稱>] [--refresh]         # --refresh 略過快取立即重新取得
 devhub audit                     # 見下方「稽核」
+devhub env api [--here|--worktree <路徑>]            # 環境快照：實際的 cwd、環境變數（敏感值遮蔽）、envFile、工具版本、就緒探測；起不來時先看這個
 ```
 
 Log 沒有 CLI「清除」：介面的「清除」只清空畫面，不動 Log 檔。
@@ -264,6 +265,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 | `devhub_status` | `status` | `service`（服務或組合，省略＝全部） |
 | `devhub_restart`／`devhub_start` | `restart`／`start` | `services`、`here`、`worktree`、`wait`、`timeout`、`switch`、`keepExisting`、`takeover`、`rebuild` |
 | `devhub_stop` | `stop` | `services`、`here`、`worktree`、`takeover`、`force` |
+| `devhub_env` | `env` | `service`、`here`、`worktree` |
 | `devhub_logs` | `logs`（不含 `--follow`） | `service`、`tail`、`since` |
 | `devhub_claim`／`devhub_release`／`devhub_claims` | `claim`（含 `renew`）／`release`／`claims` | `services`、`here`、`worktree`、`ttl`、`renew` |
 

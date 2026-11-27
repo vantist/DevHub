@@ -28,7 +28,7 @@
 
 ## 健康狀態
 
-設了 `healthcheck` 的服務，狀態欄在「執行中」後顯示 `starting`／`healthy`／`unhealthy`（unhealthy 為橘色，滑過看最後錯誤）。服務編輯器的「依賴」與「健康檢查」欄位對應 [configuration.md](configuration.md#依賴與健康檢查)。
+設了 `healthcheck` 的服務，狀態欄在「執行中」後顯示 `starting`／`healthy`／`unhealthy`（unhealthy 為橘色，滑過看最後錯誤）。服務編輯器的「依賴」與「就緒探測」欄位對應 [configuration.md](configuration.md#依賴與健康檢查)；程序與容器共用同一套[就緒模型](configuration.md#就緒模型)。`devhub status --json` 的 `ready` 是統一的就緒旗標。
 
 ![健康狀態](health-status.png)
 
@@ -48,9 +48,11 @@
 
 ## 管理組合與服務
 
-頁面上可新增、編輯、刪除服務與組合，直接寫回設定檔。服務編輯器涵蓋專案、角色、`cwd`、`cmd`、環境變數、代理路由（`path`、`port`、剝除前綴）、停止逾時（留空＝預設 10 秒）、回應標頭改寫與 prestart 步驟；組合編輯器可拖曳或用 ↑↓ 調整成員順序，成員可以是服務或其他組合（標示「組合」）。儲存前的驗證規則見 [configuration.md](configuration.md#欄位說明)。執行中仍可編輯，變更於下次啟動生效；被組合引用或執行中的服務不能刪除。
+頁面上可新增、編輯、刪除服務與組合，直接寫回設定檔。服務編輯器涵蓋專案、角色、`cwd`、`cmd`、環境變數、`envFile` 與 `requires`（[可重現的執行環境](configuration.md#可重現的執行環境)）、代理路由（`path`、`port`、剝除前綴）、停止逾時（留空＝預設 10 秒）、進階路由（含回應標頭改寫）與 prestart 步驟；組合編輯器可拖曳或用 ↑↓ 調整成員順序，成員可以是服務或其他組合（標示「組合」）。儲存前的驗證規則見 [configuration.md](configuration.md#欄位說明)。執行中仍可編輯，變更於下次啟動生效；被組合引用或執行中的服務不能刪除。
 
 ![服務編輯器](service-editor.png)
+
+既有服務的編輯器底部有「環境快照」：顯示該服務實際的 worktree、`cwd`、最終環境變數與來源（敏感值以 `***` 遮蔽）、工具版本檢查與就緒探測，服務起不來時先看這裡。CLI 為 `devhub env <服務>`。
 
 ![組合編輯器](stack-editor.png)
 

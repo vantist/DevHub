@@ -428,6 +428,7 @@ function statusRow(st, s) {
     ...(s.kind && s.kind !== 'process' ? { members: s.members ?? null } : {}), // 容器／compose：成員數
     ...(isCtr(s) || s.conf?.healthcheck ? { health: s.health ?? null, ...(s.healthError ? { healthError: s.healthError } : {}) } : {}), // 健康狀態：starting／healthy／unhealthy（沒設 healthcheck 的程序服務不輸出）
     ...(s.conf?.dependsOn ? { dependsOn: parseDependsOn(s.conf.dependsOn) } : {}),
+    ready: s.status === 'running' && (!s.health || s.health === 'healthy'), // 統一的「就緒」：port 已監聽（容器為執行中）且探測（healthcheck／readyCmd／引擎 health）沒有進行中或失敗
     external: s.status === 'occupied', protectedBy: s.protectedBy || null, pid: s.pid ?? null,
     startedAt: s.startedAt ?? null, uptimeSec: s.startedAt ? Math.floor((Date.now() - s.startedAt) / 1000) : null,
     worktree: isCtr(s) ? null : s.runningWorktree || null, worktreeBranch: isCtr(s) ? null : branchOf(st, s.runningWorktree) || null, selectedWorktree: s.selected || null,
@@ -448,6 +449,30 @@ async function cmdStatus(ctx, [arg]) {
   }
   const text = table(rows, [['服務', (r) => r.key], ['類型', (r) => r.kind], ['狀態', (r) => (r.external ? 'occupied（外部）' : r.members ? `${r.status} ${r.members.running}/${r.members.total}` : r.status)], ['port', (r) => r.port ?? '-'], ['worktree', (r) => r.worktreeBranch || '-'], ['pid', (r) => r.pid ?? '-'], ['執行時間', (r) => (r.uptimeSec == null ? '-' : formatElapsed(r.uptimeSec * 1000))], ['最近操作', (r) => lastOpText(r.lastOp)]]);
   return { ok: true, json: { ok: true, services: rows, ...(stack ? { stack } : {}), orcaError: st.orcaError, worktreeSource: st.worktreeSource }, text: (stack ? `組合 ${name}（${stack.active ? '執行中' : '未啟動'}）\n` : '') + text };
+}
+
+/** 環境快照：服務實際的 cwd、宣告的環境變數（敏感值遮蔽）、envFile、工具版本檢查。 */
+async function cmdEnv(ctx, [arg]) {
+  if (!arg) throw usage('用法：devhub env <服務> [--worktree <路徑> | --here]');
+  const st = await getState(ctx), name = resolveService(st.services, arg), tgt = await resolveTarget(ctx, st);
+  const r = await ctx.client.get(`/api/services/${enc(name)}/env${tgt ? `?worktree=${encodeURIComponent(tgt.path)}` : ''}`);
+  const L = [`${r.key}（${r.kind}）`];
+  if (r.kind === 'process') {
+    L.push(`  worktree  ${r.worktree}${r.branch ? `（${r.branch}）` : ''}`, `  cwd       ${r.cwd}${r.cwdExists ? '' : '（不存在）'}`, `  cmd       ${r.cmd}`);
+    if (r.envFiles.length) L.push(`  envFile   ${r.envFiles.map((f) => `${f.path}${f.exists ? '' : f.required ? '（找不到）' : '（不存在，略過）'}`).join('、')}`);
+    const ev = Object.entries(r.env);
+    L.push(ev.length ? '  環境變數（敏感值以 *** 遮蔽；優先序 env > envFile 後者 > envFile 前者）：' : '  環境變數：（沒有宣告）', ...ev.map(([k, v]) => `    ${k}=${v}  ← ${r.envSources[k] === 'env' ? 'env' : r.envSources[k]}`));
+    if (r.requires.length) L.push('  工具版本：', ...r.requires.map((c) => `    ${c.tool} ${c.required}（${c.source}）→ ${c.found ?? '未安裝'} ${c.ok === null ? '（無法比對）' : c.ok ? '✔' : '✘'}`));
+  } else {
+    L.push(`  ${r.engine}${r.container ? ` 容器 ${r.container}` : ` compose 專案 ${r.project}`}${r.image ? `，image ${r.image}` : ''}`);
+    if (r.ports.length) L.push(`  ports  ${r.ports.join('、')}`);
+    const ev = Object.entries(r.environment);
+    if (ev.length) L.push('  environment（敏感值以 *** 遮蔽）：', ...ev.map(([k, v]) => `    ${k}=${v}`));
+  }
+  if (r.ready) L.push(`  就緒探測  ${r.ready.error ? `設定錯誤：${r.ready.error}` : `${r.ready.probe}${r.ready.source === 'readyCmd' ? '（readyCmd）' : ''}`}`);
+  for (const e of r.errors) L.push(`  ✘ ${e}`);
+  for (const w of r.warnings) L.push(`  ⚠ ${w}`);
+  return { ok: true, json: { ok: true, ...r }, text: L.join('\n') };
 }
 
 async function cmdLogs(ctx, [arg]) {
@@ -697,7 +722,7 @@ async function cmdPlugin(ctx, [sub, v]) {
 }
 
 const COMMANDS = {
-  status: cmdStatus, claim: cmdClaim, release: cmdRelease, claims: cmdClaims, logs: cmdLogs, rebuild: cmdRebuild, stack: cmdStack, service: cmdService, worktrees: cmdWorktrees, proxy: cmdProxy, audit: cmdAudit, server: cmdServer, plugin: cmdPlugin, project: cmdProject, tls: cmdTls, ca: cmdCa, machine: cmdMachine, config: cmdConfig,
+  status: cmdStatus, env: cmdEnv, claim: cmdClaim, release: cmdRelease, claims: cmdClaims, logs: cmdLogs, rebuild: cmdRebuild, stack: cmdStack, service: cmdService, worktrees: cmdWorktrees, proxy: cmdProxy, audit: cmdAudit, server: cmdServer, plugin: cmdPlugin, project: cmdProject, tls: cmdTls, ca: cmdCa, machine: cmdMachine, config: cmdConfig,
   start: (c, a) => cmdOp(c, 'start', a), stop: (c, a) => cmdOp(c, 'stop', a), restart: (c, a) => cmdOp(c, 'restart', a),
 };
 

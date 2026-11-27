@@ -82,5 +82,5 @@ plugin 使用者的自動更新與手動更新都以 **plugin 的 `version` 字�
 
 1. 同步修改 `package.json`、`.claude-plugin/plugin.json`、`.codex-plugin/plugin.json`、`.antigravity-plugin/plugin.json` 的 `version`；測試（`test/plugin.test.mjs`）會檢查四者一致。
 2. `.claude-plugin/marketplace.json` 的 plugin 項目不寫 `version`，以免與 `plugin.json` 兩處不一致而互相蓋掉。
-3. 遠端版本檢查（`pluginupdate.mjs`）以 `main` 上的 `.claude-plugin/plugin.json` 為準，所以沒有 tag 與 CHANGELOG 也能運作；升版後推上 `main` 使用者才會收到提示。
+3. 遠端版本檢查（`pluginupdate.mjs`）以 `main` 上的 `.claude-plugin/plugin.json` 為準，所以不靠 tag 也能運作（本 repo 不打 tag）；升版時一併在 `CHANGELOG.md` 補上條目，升版後推上 `main` 使用者才會收到提示。
 4. 使用者端的更新機制見[自動更新](agents.md#自動更新)。

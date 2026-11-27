@@ -111,6 +111,24 @@ export function normalizeHealthcheck(input) {
   return out;
 }
 
+/**
+ * 服務的就緒探測（統一模型）：程序與容器都以 `healthcheck` 表達；容器舊欄位 `readyCmd` 視為 `healthcheck: {exec}`（別名，舊設定照常運作）。
+ * 手寫設定錯誤時丟 Error。沒有探測回傳 null。
+ * @returns {{hc:object, source:'healthcheck'|'readyCmd'}|null}
+ */
+export function readinessOf(svc) {
+  const hc = normalizeHealthcheck(svc?.healthcheck);
+  if (hc) return { hc, source: 'healthcheck' };
+  const cmd = typeof svc?.readyCmd === 'string' ? svc.readyCmd.trim() : '';
+  return cmd ? { hc: { exec: cmd, timeoutSec: 15 }, source: 'readyCmd' } : null; // 舊 readyCmd 的單次逾時是 15 秒，維持不變
+}
+
+/** 合併兩個健康狀態（引擎回報＋devhub 探測）：任一 unhealthy → unhealthy；任一 starting → starting；有 healthy → healthy；都沒有 → null。 */
+export function mergeHealth(a, b) {
+  const l = [a, b].filter(Boolean);
+  return l.includes('unhealthy') ? 'unhealthy' : l.includes('starting') ? 'starting' : l[0] ?? null;
+}
+
 /** 補上預設值後的探測參數。 */
 export const hcOpts = (hc) => ({ ...HC_DEFAULTS, ...Object.fromEntries(Object.entries(hc).filter(([k]) => k in HC_DEFAULTS)) });
 

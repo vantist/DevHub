@@ -2,11 +2,11 @@
 
 # HTTPS 反向代理
 
-目錄：[概觀](#概觀)・[Cloudflare](#cloudflare)・[DuckDNS](#duckdns)・[本機 CA（不用 Let's Encrypt）](#本機-ca不用-lets-encrypt)・[自備憑證](#自備憑證)・[設定面板](#設定面板)・[公司 proxy](#公司-proxy)・[從既有反向代理遷移](#從既有反向代理遷移)・[疑難排解](#疑難排解)・[限制](#限制)
+目錄：[概觀](#概觀)・[Cloudflare](#cloudflare)・[DuckDNS](#duckdns)・[本機 CA（不用 Let's Encrypt）](#本機-ca不用-lets-encrypt)・[自備憑證](#自備憑證)・[進階路由](#進階路由)・[設定面板](#設定面板)・[公司 proxy](#公司-proxy)・[從既有反向代理遷移](#從既有反向代理遷移)・[疑難排解](#疑難排解)・[限制](#限制)
 
 ## 概觀
 
-同一個程序監聽 443／80，依路徑前綴把請求轉送到各服務，並用 Let's Encrypt 憑證（DNS-01）自動申請與續期，不需要另外裝 Caddy、nginx。服務的路徑、port 與 `stripPrefix` 見 [configuration.md](configuration.md)；綁定 443／80 的作業系統差異見 [getting-started.md](getting-started.md#綁定-443-與-80)。
+同一個程序監聽 443／80，依路徑前綴（或子網域）把請求轉送到各服務，瀏覽器端支援 HTTP/2，並用 Let's Encrypt 憑證（DNS-01）自動申請與續期，不需要另外裝 Caddy、nginx。服務的路徑、port 與 `stripPrefix` 見 [configuration.md](configuration.md)；綁定 443／80 的作業系統差異見 [getting-started.md](getting-started.md#綁定-443-與-80)。
 
 憑證有三種模式，以 `tls.mode` 選擇（沒寫＝`letsencrypt`，舊設定不用修改）：
 
@@ -117,6 +117,36 @@
 - 路徑只接受家目錄底下。設定面板的「測試連線」會做同樣的檢查。
 - 憑證的信任由簽發它的 CA 決定；若是自簽 CA，一樣要在機器上安裝信任（`devhub ca trust` 只處理 devhub 自己產生的根 CA）。
 
+## 進階路由
+
+全部選填、寫在服務上；沒設定的服務行為與過去完全相同。欄位一覽見 [configuration.md](configuration.md#欄位說明)，介面在服務編輯器的「進階路由」。
+
+```json
+"shopApi": { "path": "/shop-api", "port": 5001, "stripPrefix": true },
+"docs":    { "host": "docs", "path": "/", "port": 5002 },
+"legacy":  { "path": "/old", "port": 5003, "rewritePrefix": "/v2", "timeout": 30,
+             "requestHeaders": { "X-Env": "dev", "Cookie": null }, "responseHeaders": { "X-Frame-Options": null } }
+```
+
+![編輯服務的進階路由欄位](route-options.png)
+
+- **子網域（`host`）**：`"host": "docs"` 展開成 `docs.<proxy.host>`，也可寫完整名稱。與路徑前綴並存：`path: "/"` 代表該主機名稱底下全部路徑，也可只寫 `/docs` 這類前綴。有 `host` 的服務只在該主機名稱上生效且優先；沒寫 `host` 的服務對所有主機名稱生效（同過去）。同一個 `path` 可在不同 `host` 重複使用。
+  - **憑證要涵蓋子網域**：`local-ca` 已含 `*.<proxy.host>`，不用做任何事；`custom` 需自備含萬用字元（`*.<host>`）或各子網域的憑證；**`letsencrypt` 模式 devhub 只申請 `proxy.host` 單一名稱，不含萬用字元，子網域會憑證錯誤**，請改用 `local-ca`。不內建申請萬用字元憑證，因為 DuckDNS 一個網域只能有一筆 TXT 紀錄，同時驗證 `host` 與 `*.host` 會失敗，Cloudflare 以外的行為也無法保證。
+  - 子網域要解析到 `127.0.0.1`：`*.localhost` 瀏覽器一律解析到本機；自訂網域需 DNS 萬用字元或逐一寫 `/etc/hosts`。
+- **路徑**：`stripPrefix: true` 轉送前去掉 `path`；`rewritePrefix: "/v2"` 把 `path` 換成 `/v2`（`/shop/x` → `/v2/x`），兩者擇一。
+- **標頭**：`requestHeaders`、`responseHeaders` 是 `{名稱: 值}`，值為 `null` 表示移除（名稱不分大小寫）；`responseHeaders` 的值也可以是 `[{from, to}]`＝把既有標頭值中的子字串換掉（標頭不存在就略過，例如 `"Content-Security-Policy": [{ "from": "frame-src 'self'", "to": "frame-src 'self' https://x" }]`）。舊欄位 `rewriteHeaders` 仍可讀，會自動併入 `responseHeaders`（同標頭以 `responseHeaders` 為準）。請求標頭在 X-Forwarded-* 之後套用，所以也能覆寫它們。
+- **Host 與 X-Forwarded-\***：預設保留瀏覽器的 `Host`，並覆寫 `X-Forwarded-For／Proto／Host`（不信任用戶端帶來的值）。`changeOrigin: true` 把上游的 `Host` 改成 `127.0.0.1:<port>`（原本的 Host 仍在 `X-Forwarded-Host`）；`xForwarded: false` 完全不送 `X-Forwarded-*`。
+- **逾時**：`timeout: 30`（秒）＝上游連續 30 秒沒有任何資料就回 504 並中斷。是「閒置」逾時，所以持續有資料的串流不受影響；但 SSE 若超過這段時間沒有心跳會被中斷。不適用於 WebSocket。沒設就不逾時。
+- **WebSocket 與 SSE**：WebSocket upgrade 原樣轉送（HMR 可用，路徑改寫與標頭設定同樣生效），SSE 與其他串流回應逐筆即時送達，不緩衝。
+- **HTTP/2**：同一個 443 依 ALPN 協商，瀏覽器用 `h2`，WebSocket 走 HTTP/1.1；後端永遠是 HTTP/1.1。`curl --http2` 可驗證。
+- **後端沒啟動**：瀏覽器（`Accept` 含 `text/html`）看到說明頁，列出服務名稱、devhub 看到的狀態（未啟動／啟動中／建置中／停止中）與開啟 devhub 的按鈕；其他用戶端（API、curl）仍是原本的純文字 502，逾時是 504。
+
+![後端沒啟動時的說明頁](proxy-error.png)
+
+`proxy.rules` 的 `proxy` 規則也接受 `rewritePrefix`、`requestHeaders`、`responseHeaders`、`changeOrigin`、`xForwarded`、`timeout`。
+
+**取捨**：參考 Caddy、Traefik、portless、nginx 的本機開發用法，只收「設定一兩行就夠、對本機開發有明確價值」的子集（子網域、改寫、標頭、逾時、HTTP/2、錯誤頁）。**不做**：同一路由多個上游／負載平衡（要輪詢不同 worktree 時直接用不同路徑或子網域各指一個服務）、HTTP/3、壓縮、快取、後端 TLS、正規表示式改寫與重試。
+
 ## 設定面板
 
 頁首右側的「設定」圖示按鈕開啟面板，不用手改 `services.json` 就能調整憑證模式（Let's Encrypt／本機 CA／自備憑證）、`proxy.host`、`tls.dnsProvider`、各供應商的 env 檔路徑、token、`tls.txtResolvers`、`tls.duckdnsSetIp` 與憑證目錄。
@@ -155,7 +185,7 @@ HTTPS_PROXY=http://proxy.corp.example:8080 NO_PROXY=.corp.example node devhub.mj
 2. 轉送目標 `127.0.0.1:5001` → `port: 5001`。
 3. 轉送前有剝前綴（Caddy 的 `uri strip_prefix`、nginx 的 `proxy_pass` 尾端斜線）→ `stripPrefix: true`，否則 `false`。
 4. 只回固定內容或轉址的路由 → `proxy.rules` 的 `respond`／`redirect`；只轉送不屬於服務的路徑（如 HMR）→ `proxy` 規則，見 [configuration.md](configuration.md#proxyrules)。
-5. 回應標頭替換（Caddy 的 `header_down`）→ `rewriteHeaders`。
+5. 回應標頭替換、加、移除（Caddy 的 `header_down`）→ `responseHeaders`；請求標頭（`header_up`）→ `requestHeaders`；依主機名稱分流（`@api host api.example.com`）→ `host`，見[進階路由](#進階路由)。
 
 遷移前後都要確認舊的反向代理程序真的結束，否則 443／80 會被占著（見 [troubleshooting.md](troubleshooting.md)）。
 
@@ -168,4 +198,5 @@ HTTPS_PROXY=http://proxy.corp.example:8080 NO_PROXY=.corp.example node devhub.mj
 - Let's Encrypt 模式支援的 DNS 供應商：Cloudflare、DuckDNS（DNS-01）。其他供應商需自行在 `dnsproviders.mjs` 新增（只要實作 `setTxt`、`removeTxt`）；沒有這兩家的網域時改用 `local-ca` 或 `custom`。
 - 本機 CA 只簽發給 `proxy.host`（單一主機名稱加萬用子網域），不支援多個不相關的網域；信任要自己安裝，devhub 不自動提權；沒有撤銷（CRL／OCSP）與根 CA 輪替功能，換根 CA 就是刪檔重建。
 - 自備憑證不續期，也不支援加密的私鑰。
-- 代理只支援 HTTP/1.1，不做壓縮，沒有 HTTP/2、HTTP/3。
+- 瀏覽器端支援 HTTP/2（ALPN），後端一律 HTTP/1.1；沒有 HTTP/3、壓縮、快取；HTTP/2 的 WebSocket（extended CONNECT）不支援，瀏覽器會改走 HTTP/1.1。
+- 沒有多上游與負載平衡；Let's Encrypt 模式不申請萬用字元憑證，子網域路由需 `local-ca` 或自備萬用字元憑證。

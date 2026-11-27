@@ -5,7 +5,7 @@ import http from 'node:http';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { parseCaddyfile } from '../lib.mjs';
-import { buildTable, matchRoute, rewriteResponseHeaders, forwardHeaders, httpsRedirectLocation, createProxy, stripPrefix } from '../proxy.mjs';
+import { buildTable, matchRoute, applyHeaderOps, mergeResponseHeaders, forwardHeaders, httpsRedirectLocation, createProxy, stripPrefix } from '../proxy.mjs';
 
 after(() => http.globalAgent.destroy());
 const cfg = JSON.parse(fs.readFileSync(fileURLToPath(new URL('./fixtures/routes.json', import.meta.url)), 'utf8'));
@@ -70,13 +70,24 @@ test('特殊規則：env-config 直接回應、/web 補斜線保留 query、HMR 
   assert.equal(matchRoute('/web/index.html', table).path, '/web/index.html'); // 前端不剝前綴
 });
 
-test('CSP 改寫：只替換指定子字串，其他標頭與其他服務不受影響', () => {
+test('CSP 改寫（舊 rewriteHeaders 讀入併成 responseHeaders）：只替換指定子字串，其他標頭與其他服務不受影響', () => {
   const m = matchRoute('/web/', table);
-  const out = rewriteResponseHeaders({ 'content-security-policy': "default-src 'self'; frame-src 'self' http://localhost:4000; img-src *", 'x-a': '1' }, m.rewriteHeaders);
+  const out = applyHeaderOps({ 'content-security-policy': "default-src 'self'; frame-src 'self' http://localhost:4000; img-src *", 'x-a': '1' }, m.opts.responseHeaders);
   assert.equal(out['content-security-policy'], "default-src 'self'; frame-src 'self' http://localhost:4000 https://devhub.example.com; img-src *");
   assert.equal(out['x-a'], '1');
-  assert.deepEqual(rewriteResponseHeaders({ a: 'b' }, {}), { a: 'b' });
-  assert.equal(matchRoute('/app/', table).rewriteHeaders && Object.keys(matchRoute('/app/', table).rewriteHeaders).length, 0);
+  assert.deepEqual(applyHeaderOps({ a: 'b' }, {}), { a: 'b' });
+  assert.equal(matchRoute('/app/', table).opts.responseHeaders, undefined);
+});
+
+test('mergeResponseHeaders：舊 rewriteHeaders 併入；同標頭（不分大小寫）以 responseHeaders 為準；新舊混用可同時生效', () => {
+  const subs = [{ from: 'a', to: 'b' }];
+  assert.equal(mergeResponseHeaders({}), undefined);
+  assert.deepEqual(mergeResponseHeaders({ rewriteHeaders: { CSP: subs } }), { CSP: subs });
+  assert.deepEqual(mergeResponseHeaders({ rewriteHeaders: { CSP: subs, X: subs }, responseHeaders: { csp: null, Y: '1' } }), { csp: null, Y: '1', X: subs });
+  const h = applyHeaderOps({ csp: 'aaa', x: 'a', y: '0' }, mergeResponseHeaders({ rewriteHeaders: { X: subs }, responseHeaders: { Y: '1', csp: null } }));
+  assert.deepEqual(h, { x: 'b', Y: '1' });
+  assert.deepEqual(applyHeaderOps({ 'set-cookie': ['a=1', 'b=a'] }, { 'Set-Cookie': subs })['set-cookie'], ['b=1', 'b=b']);
+  assert.deepEqual(applyHeaderOps({}, { Missing: subs }), {}); // 標頭不存在：替換略過
 });
 
 test('forwardHeaders：保留 Host、覆寫偽造的 X-Forwarded-*、移除 hop-by-hop（升級請求保留）', () => {

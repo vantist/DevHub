@@ -37,9 +37,9 @@ test('參數陣列：每個指令都是獨立參數，名稱不會被 shell 解�
 
 test('parseInspect：執行中（含健康檢查與 StartedAt）、已停止、不存在、壞輸入', () => {
   const r = parseInspect(INSPECT_RUNNING);
-  assert.deepEqual({ ...r, startedAt: typeof r.startedAt }, { exists: true, state: 'running', health: 'healthy', hasHealthcheck: true, startedAt: 'number' });
+  assert.deepEqual({ ...r, startedAt: typeof r.startedAt }, { exists: true, state: 'running', health: 'healthy', hasHealthcheck: true, startedAt: 'number', labels: {} });
   assert.equal(new Date(r.startedAt).toISOString(), '2026-11-26T01:25:30.706Z');
-  assert.deepEqual(parseInspect(INSPECT_STOPPED), { exists: true, state: 'stopped', health: null, hasHealthcheck: false, startedAt: null });
+  assert.deepEqual(parseInspect(INSPECT_STOPPED), { exists: true, state: 'stopped', health: null, hasHealthcheck: false, startedAt: null, labels: {} });
   assert.equal(parseInspect('[]').exists, false);
   assert.equal(parseInspect(JSON.stringify([{ State: { Running: true, Paused: true } }])).state, 'paused');
   assert.equal(parseInspect(JSON.stringify([{ State: { Running: true, Health: { Status: 'unhealthy' } } }])).health, 'unhealthy');
@@ -234,7 +234,7 @@ test('validateService：container 的路由選填，只要 port 也可以；名�
   assert.throws(() => val({ key: 'x', kind: 'container', container: 'c', port: 5432 }), /port 與服務 pg 衝突/);
   assert.throws(() => val({ key: 'x', kind: 'container', container: 'c', path: '/c' }), /path 就必須有 port/);
   assert.throws(() => val({ key: 'x', kind: 'container', container: 'c', image: '--privileged' }), /image/);
-  assert.throws(() => val({ key: 'x', kind: 'container', container: 'c', createArgs: ['-p'] }), /createArgs 就要有 image/);
+  assert.throws(() => val({ key: 'x', kind: 'container', container: 'c', createArgs: ['-p'] }), /就要有 image 或 build/);
   assert.throws(() => val({ key: 'x', kind: 'container', container: 'c', image: 'i', createArgs: 'not-array' }), /文字陣列/);
   assert.throws(() => val({ key: 'x', kind: 'weird' }), /kind 只能是/);
 });

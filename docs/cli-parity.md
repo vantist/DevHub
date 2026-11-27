@@ -13,9 +13,10 @@
 | 停止服務 | 服務列「停止」 | `POST /api/services/:key/stop` | `devhub stop <服務>` | 已對齊 |
 | 強制停止 | 停止中的服務列「強制」 | `POST /api/services/:key/forcestop` | `devhub stop <服務> --force` | 已對齊 |
 | 接管被占用的 port | 服務列「接管」 | `POST /api/services/:key/takeover` | `devhub start <服務> --takeover` | 已對齊 |
-| 重新建置（prestart） | 服務列「重新建置」 | `POST /api/services/:key/rebuild` | `devhub rebuild <服務>` | 已對齊 |
+| 重新建置（prestart；容器為重建映像） | 服務列「重新建置」 | `POST /api/services/:key/rebuild` | `devhub rebuild <服務>` | 已對齊 |
 | 改選 worktree（不啟停） | 服務列、專案列的 worktree 下拉 | `POST /api/services/:key/select` | `devhub service select <服務> --worktree <路徑>` | 已對齊 |
 | 查看服務完整設定 | 服務編輯器 | `GET /api/state` | `devhub service show <服務>` | 已對齊 |
+| 環境快照（cwd、環境變數、envFile、工具版本、就緒探測） | 服務編輯器「環境快照」 | `GET /api/services/:key/env` | `devhub env <服務>` | 已對齊 |
 | 新增服務 | 服務編輯器「新增」 | `POST /api/services` | `devhub service add` | 已對齊 |
 | 修改服務 | 服務編輯器「儲存」 | `PUT /api/services/:key` | `devhub service update <服務>` | 已對齊 |
 | 刪除服務 | 服務編輯器「刪除」 | `DELETE /api/services/:key` | `devhub service delete <服務> --yes` | 已對齊 |

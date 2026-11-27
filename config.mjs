@@ -26,7 +26,7 @@ export function ensureConfig({ file, example }) {
   return { created: true };
 }
 
-const SECRET_KEY_RE = /token|secret|passw(or)?d|api[-_]?key|credential|private[-_]?key|auth/i;
+export const SECRET_KEY_RE = /token|secret|passw(or)?d|api[-_]?key|credential|private[-_]?key|auth/i;
 
 /**
  * 匯出用：遞迴把名稱像秘密（token、secret、password、api key、credential、private key、auth）的欄位值換成 `***`，

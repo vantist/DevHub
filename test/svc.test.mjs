@@ -32,7 +32,9 @@ test('validateService：key、path、port、cmd 驗證', () => {
   assert.throws(() => v({ env: { 'bad key': '1' } }), /環境變數名稱無效/);
   assert.throws(() => v({ env: { A: 1 } }), /必須是文字/);
   assert.throws(() => v({ repo: 'nope' }), /找不到這個專案/);
-  assert.throws(() => v({ rewriteHeaders: { H: [{ from: '', to: 'x' }] } }), /rewriteHeaders/);
+  assert.throws(() => v({ rewriteHeaders: { H: [{ from: '', to: 'x' }] } }), /responseHeaders\.H/);
+  assert.throws(() => v({ responseHeaders: { H: [{ from: '', to: 'x' }] } }), /responseHeaders\.H/);
+  assert.throws(() => v({ requestHeaders: { H: [{ from: 'a', to: 'x' }] } }), /requestHeaders\.H/);
 });
 
 test('validateService：path（不分大小寫）與 port 不可和其他服務衝突；編輯自己不算衝突', () => {
@@ -222,4 +224,12 @@ test('validateService：stopTimeoutSec 可省略，範圍 1–300 整數', () =>
   assert.equal(v({ stopTimeoutSec: '' }).stopTimeoutSec, undefined);
   assert.equal(v({ stopTimeoutSec: 30 }).stopTimeoutSec, 30);
   for (const bad of [0, 301, 1.5, 'abc']) assert.throws(() => v({ stopTimeoutSec: bad }), /stopTimeoutSec/);
+});
+
+test('validateService：舊 rewriteHeaders 存檔時併入 responseHeaders，不再寫回舊欄位', () => {
+  const subs = [{ from: 'a', to: 'b' }];
+  const out = v({ rewriteHeaders: { CSP: subs }, responseHeaders: { Server: null } });
+  assert.equal(out.rewriteHeaders, undefined);
+  assert.deepEqual(out.responseHeaders, { Server: null, CSP: subs });
+  assert.equal(v({}).responseHeaders, undefined);
 });

@@ -96,7 +96,8 @@ test('validateService：依賴未知服務、形成循環、容器設 healthchec
   const base = { api: { path: '/api', port: 1, cwd: '.', cmd: 'x', dependsOn: ['web'] } };
   assert.throws(() => validateService(base, { key: 'web', path: '/web', port: 2, cwd: '.', cmd: 'y', dependsOn: ['ghost'] }, { isNew: true }), /未知的服務：ghost/);
   assert.throws(() => validateService(base, { key: 'web', path: '/web', port: 2, cwd: '.', cmd: 'y', dependsOn: ['api'] }, { isNew: true }), /依賴循環：web → api → web/);
-  assert.throws(() => validateService({}, { key: 'pg', kind: 'container', container: 'pg', image: 'postgres', healthcheck: { tcp: true } }, { isNew: true }), /健康檢查請寫在映像或 compose 檔/);
+  assert.throws(() => validateService({}, { key: 'pg', kind: 'container', container: 'pg', image: 'postgres', healthcheck: { tcp: true } }, { isNew: true }), /請設定 port/);
+  assert.throws(() => validateService({}, { key: 'dc', kind: 'compose', project: 'dc', composeFile: '/c.yml', healthcheck: { exec: 'x' } }, { isNew: true }), /寫在 compose 檔/);
 });
 
 // ---------- probeOnce ----------

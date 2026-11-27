@@ -114,7 +114,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 .dlg{background:var(--surface);border-radius:var(--radius-lg);width:min(560px,100%);max-height:90vh;overflow:auto;padding:16px;box-shadow:var(--shadow-3),inset 0 0 0 1px var(--line)}.dlg.wide{width:min(720px,100%)}.dlg textarea{width:100%;font:12px/1.4 var(--font-mono);padding:5px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg);color:var(--ink);resize:vertical}.dlg select{max-width:100%}.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g3{display:grid;grid-template-columns:1fr 110px auto;gap:8px;align-items:end}@media(max-width:520px){.g2,.g3{grid-template-columns:1fr}}.kv{display:grid;grid-template-columns:1fr 2fr auto;gap:6px;margin:4px 0}.dlg .step{font-size:inherit;color:inherit;border-radius:var(--radius-sm);padding:8px;margin:6px 0;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}.step .g2{margin-bottom:6px}.dlg h4{margin:14px 0 4px;font-size:13px;color:var(--ink-3)}.dlg details summary{margin-top:10px}.dlg h3{margin:0 0 10px;font-size:15px}.dlg pre.code{margin:2px 0 6px;padding:6px 8px;font:12px/1.4 var(--font-mono);background:var(--bg);border-radius:var(--radius-sm);box-shadow:inset 0 0 0 1px var(--line);white-space:pre-wrap;word-break:break-all;user-select:all}
 .dlg input[type=text],.dlg input[type=password]{width:100%;font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg);color:var(--ink)}
 .mem{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:var(--radius-sm);margin:4px 0;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}.mem.over{box-shadow:inset 0 0 0 1px var(--accent)}.mem .gr{cursor:grab;color:var(--ink-3)}.mem .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mem .ix{color:var(--ink-3);width:1.6em;text-align:right}.mem .tagx{font-size:11px;color:var(--accent);border-radius:var(--radius-pill);padding:0 6px;box-shadow:inset 0 0 0 1px var(--accent)}
-.dlg .foot{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}.note{color:var(--warn);font-size:13px;margin:6px 0}.dlg label.l{display:block;color:var(--ink-3);font-size:12px;margin:10px 0 4px}
+.dlg table.snap{width:100%;border-collapse:collapse;font-size:12px}.dlg table.snap th{text-align:left;font-weight:500;color:var(--ink-3);padding:3px 10px 3px 0;vertical-align:top;white-space:nowrap;width:120px}.dlg table.snap td{padding:3px 0;word-break:break-all}.dlg table.snap .src{color:var(--ink-3);margin-left:8px}.dlg .src{color:var(--ink-3);font-size:12px}.dlg .foot{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}.note{color:var(--warn);font-size:13px;margin:6px 0}.dlg label.l{display:block;color:var(--ink-3);font-size:12px;margin:10px 0 4px}
 .toast{position:fixed;right:16px;top:16px;background:var(--danger);color:var(--surface);padding:8px 36px 8px 14px;border-radius:var(--radius-md);max-width:min(520px,calc(100vw - 32px));display:none;z-index:130;white-space:pre-wrap;word-break:break-word;font-size:13px;box-shadow:var(--shadow-3)}.toast.ok{background:var(--ok)}.toast details{margin-top:4px}.toast summary{cursor:pointer;color:inherit}.toast .ln{margin-top:2px}.toast .ln.skipped{opacity:.85}.toast .x{position:absolute;right:8px;top:4px;border:0;background:none;box-shadow:none;color:inherit;cursor:pointer;padding:0 4px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -356,7 +356,7 @@ function svcRow(s, child) {
     s.status === 'occupied' ? `<button class="p" data-a="takeover" ${dis || lock}>接管</button>` : '',
     s.status === 'running' || s.status === 'starting' || s.status === 'partial' ? `<button data-a="restart" ${dis}>重啟</button>` : '',
     s.status === 'stopping' ? `<button class="d" data-a="forcestop">強制停止</button>` : '',
-    s.status !== 'stopped' && s.status !== 'stopping' ? `<button class="d" data-a="stop" ${s.busy || s.protectedBy ? 'disabled' : ''} ${lock ? 'title="系統程序占用，不可停止"' : ''}>停止</button>` : '',
+    s.status !== 'stopped' && s.status !== 'stopping' ? `<button class="d" data-a="stop" ${(s.busy && s.status !== 'building') || s.protectedBy ? 'disabled' : ''} ${lock ? 'title="系統程序占用，不可停止"' : ''}>停止</button>` : '',
   ].join('');
   const bdis = s.busy || s.status === 'building' ? 'disabled' : '';
   const extra = [s.prestart && !off ? `<button data-a="rebuild" ${bdis}>重新建置</button>` : '', `<button data-sv="edit">編輯</button>`, `<button class="d" data-sv="del" ${bdis}>刪除</button>`].join('');
@@ -643,13 +643,26 @@ function hcFields(h) {
   return { hcType: type, hcValue: type === 'http' ? http.path : type === 'tcp' ? (h.tcp === true ? '' : String(h.tcp)) : h.exec, hcStatus: type === 'http' ? [].concat(http.status ?? []).join(',') : '', hcInterval: h.intervalSec ?? '', hcTimeout: h.timeoutSec ?? '', hcRetries: h.retries ?? '', hcStart: h.startPeriodSec ?? '' };
 }
 
+/** envFile 設定 ↔ 每行一個路徑；行尾 ? 代表檔案可以不存在（required:false）。 */
+const envFileLines = (v) => [].concat(v ?? []).map((x) => (typeof x === 'string' ? x : x.required === false ? `${x.path}?` : x.path)).join('\n');
+const envFileParse = (t) => unlines(t).map((l) => (l.endsWith('?') ? { path: l.slice(0, -1).trim(), required: false } : l));
+const requiresParse = (t) => Object.fromEntries(unlines(t).map((l) => { const [tool, ...v] = l.split(/\s+/); return [tool, v.join(' ')]; }));
+const kvLines = (o) => Object.entries(o || {}).map(([k, v]) => `${k}=${v}`).join('\n');
+const parseKv = (t) => Object.fromEntries(unlines(t).map((l) => { const i = l.indexOf('='); return i < 1 ? [l, ''] : [l.slice(0, i).trim(), l.slice(i + 1)]; }));
+function buildFields(c) {
+  const b = typeof c.build === 'string' ? { context: c.build } : c.build || {};
+  return { bContext: b.context || '', bFile: b.file || '', bTarget: b.target || '', bArgs: kvLines(b.args), ports: (c.ports || []).join('\n'), environment: kvLines(c.environment), volumes: (c.volumes || []).join('\n') };
+}
+
 function openServiceEditor(key) {
   const cur = key ? S.services.find((x) => x.key === key) : null, c = cur?.conf || {};
   sv = {
     isNew: !key, key: key || '', remote: c.remote, status: cur?.status || 'stopped', error: '', imp: null,
-    f: { kind: c.kind || 'process', repo: c.repo || '', role: c.role || '', label: c.label || '', cwd: c.cwd ?? '', cmd: c.cmd || '', path: c.path || (c.kind && c.kind !== 'process' ? '' : '/'), port: c.port ?? '', stripPrefix: !!c.stripPrefix, stopTimeoutSec: c.stopTimeoutSec ?? '', dependsOn: depLines(c.dependsOn), ...hcFields(c.healthcheck),
-      rewrite: c.rewriteHeaders ? JSON.stringify(c.rewriteHeaders, null, 2) : '',
-      container: c.container || '', image: c.image || '', createArgs: (c.createArgs || []).join('\n'), readyCmd: c.readyCmd || '', project: c.project || '', composeFile: c.composeFile || '' },
+    f: { kind: c.kind || 'process', repo: c.repo || '', role: c.role || '', label: c.label || '', cwd: c.cwd ?? '', cmd: c.cmd || '', path: c.path || (c.kind && c.kind !== 'process' ? '' : '/'), port: c.port ?? '', stripPrefix: !!c.stripPrefix, stopTimeoutSec: c.stopTimeoutSec ?? '', dependsOn: depLines(c.dependsOn), ...hcFields(c.healthcheck), envFile: envFileLines(c.envFile), requires: Object.entries(c.requires || {}).map(([t, v]) => `${t} ${v}`).join('\n'),
+      host: c.host || '', rewritePrefix: c.rewritePrefix || '', timeout: c.timeout ?? '', changeOrigin: !!c.changeOrigin, noForwarded: c.xForwarded === false,
+      reqH: c.requestHeaders ? JSON.stringify(c.requestHeaders) : '', resH: (() => { const m = { ...(c.rewriteHeaders || {}), ...(c.responseHeaders || {}) }; return Object.keys(m).length ? JSON.stringify(m) : ''; })(), // 舊 rewriteHeaders 併入，存檔後只留 responseHeaders
+      container: c.container || '', image: c.image || '', createArgs: (c.createArgs || []).join('\n'), readyCmd: c.readyCmd || '', project: c.project || '', composeFile: c.composeFile || '',
+      ...buildFields(c) },
     env: Object.entries(c.env || {}),
     steps: (c.prestart || []).map((p) => ({ cmd: p.cmd, cwd: p.cwd || '', when: p.when, watch: (p.watch || []).join('\n') })),
   };
@@ -661,40 +674,53 @@ function closeServiceEditor() { sv = null; $('#sedit').classList.remove('open');
 function renderServiceEditor() {
   const f = sv.f, k = f.kind, isP = k === 'process', isC = k === 'compose', inp = (id, v, ph = '', extra = '') => `<input type="text" id="${id}" value="${esc(v)}" placeholder="${esc(ph)}" ${extra}>`;
   const running = ['running', 'starting', 'building', 'partial'].includes(sv.status);
-  const repoSel = `<div><label class="l" for="sf-repo">專案（Orca repo）${isC ? '：compose 檔相對於其 worktree' : ''}</label><select id="sf-repo"><option value="">（無）</option>${S.repos.map((r) => `<option ${r === f.repo ? 'selected' : ''} value="${esc(r)}">${esc(S.projects[r] ? `${S.projects[r]}（${r}）` : r)}</option>`).join('')}</select></div>`;
+  const repoSel = `<div><label class="l" for="sf-repo">專案（Orca repo）${isC ? '：compose 檔相對於其 worktree' : k === 'container' ? '（build 用，可留空）' : ''}</label><select id="sf-repo"><option value="">（無）</option>${S.repos.map((r) => `<option ${r === f.repo ? 'selected' : ''} value="${esc(r)}">${esc(S.projects[r] ? `${S.projects[r]}（${r}）` : r)}</option>`).join('')}</select></div>`;
   const imp = sv.imp ? `<select id="sf-imp"><option value="">選擇容器…</option>${sv.imp.map((c, i) => `<option value="${i}">${esc(c.name)}（${esc(c.state)}${c.port ? `，port ${c.port}` : ''}）</option>`).join('')}</select>` : '';
   $('#seBody').innerHTML = `
     ${running ? '<div class="note">此服務執行中；變更會在下次啟動才生效，不會自動重啟。</div>' : ''}
-    <div class="g2"><div><label class="l" for="sf-kind">類型</label><select id="sf-kind" ${sv.isNew ? '' : 'disabled'}><option value="process" ${isP ? 'selected' : ''}>程序（啟動指令）</option><option value="container" ${k === 'container' ? 'selected' : ''}>容器（既有 ${esc(S.machine?.engine || 'podman')} 容器）</option><option value="compose" ${isC ? 'selected' : ''}>compose 專案</option></select></div>
+    <div class="g2"><div><label class="l" for="sf-kind">類型</label><select id="sf-kind" ${sv.isNew ? '' : 'disabled'}><option value="process" ${isP ? 'selected' : ''}>程序（啟動指令）</option><option value="container" ${k === 'container' ? 'selected' : ''}>容器（既有 ${esc(S.machine?.engine || 'podman')} 容器，或由 Containerfile 建置）</option><option value="compose" ${isC ? 'selected' : ''}>compose 專案</option></select></div>
       <div><label class="l" for="sf-key">key（唯一，建立後不可改）</label>${inp('sf-key', sv.key, 'myService', sv.isNew ? '' : 'readonly')}</div></div>
-    <div class="g2">${isP || isC ? repoSel : ''}<div><label class="l" for="sf-role">角色</label>${inp('sf-role', f.role, '後端、前端或自訂', 'list="roles"')}<datalist id="roles"><option value="後端"><option value="前端"></datalist></div>
+    <div class="g2">${isP || isC || k === 'container' ? repoSel : ''}<div><label class="l" for="sf-role">角色</label>${inp('sf-role', f.role, '後端、前端或自訂', 'list="roles"')}<datalist id="roles"><option value="後端"><option value="前端"></datalist></div>
       <div><label class="l" for="sf-label">顯示名稱覆寫（選填）</label>${inp('sf-label', f.label)}</div></div>
     ${isP ? `<div class="g2"><div><label class="l" for="sf-cwd">子目錄 cwd（相對於 worktree）</label>${inp('sf-cwd', f.cwd, 'src/backend/Api')}</div>
       <div><label class="l" for="sf-cmd">啟動指令 cmd</label>${inp('sf-cmd', f.cmd, 'dotnet10 run --launch-profile X')}</div></div>
     <h4>環境變數</h4>
     ${sv.env.map(([ek, v], i) => `<div class="kv"><input type="text" data-ek="${i}" value="${esc(ek)}" placeholder="KEY"><input type="text" data-ev="${i}" value="${esc(v)}" placeholder="value"><button data-se="envrm" data-i="${i}" aria-label="移除">✕</button></div>`).join('')}
-    <button data-se="envadd">新增環境變數</button>` : ''}
+    <button data-se="envadd">新增環境變數</button>
+    <div class="g2"><div><label class="l" for="sf-envf">envFile（每行一個 .env 檔，相對於 worktree；行尾加 ? 表示可以不存在；env 優先於 envFile，後面的檔優先於前面）</label><textarea id="sf-envf" rows="2" placeholder=".env&#10;.env.local?">${esc(f.envFile)}</textarea></div>
+      <div><label class="l" for="sf-req">requires（每行「工具 版本」，啟動前檢查；不符就不啟動，也會自動讀 .nvmrc、global.json 等版本檔，那些不符只警告）</label><textarea id="sf-req" rows="2" placeholder="node >=22&#10;dotnet 10">${esc(f.requires)}</textarea></div></div>` : ''}
     ${k === 'container' ? `<h4>容器${sv.isNew ? ' <button data-se="import">從現有容器匯入</button>' : ''} ${imp}</h4>
     <div class="g2"><div><label class="l" for="sf-container">容器名稱</label>${inp('sf-container', f.container, 'some-postgres')}</div>
-      <div><label class="l" for="sf-image">image（選填：容器不存在時才用來建立）</label>${inp('sf-image', f.image, 'docker.io/library/postgres:latest')}</div></div>
+      <div><label class="l" for="sf-image">image（選填；有建置時為映像名稱，留空自動命名）</label>${inp('sf-image', f.image, 'docker.io/library/postgres:latest')}</div></div>
     <label class="l" for="sf-cargs">建立參數 createArgs（每行一個參數，例如 <code>-p</code> 換行 <code>5432:5432</code>；只在建立時使用）</label><textarea id="sf-cargs" rows="3">${esc(f.createArgs)}</textarea>
-    <label class="l" for="sf-ready">就緒指令 readyCmd（選填，在容器內執行，成功才算就緒；以空白分隔，不經 shell）</label>${inp('sf-ready', f.readyCmd, 'pg_isready -h 127.0.0.1 -p 5432')}` : ''}
+    <h4>建置（選填；不寫就用上面的既有容器或 image）</h4>
+    <div class="g2"><div><label class="l" for="sf-bctx">context（含 Containerfile 或 Dockerfile 的資料夾${f.repo ? '，相對於 worktree' : '，絕對路徑'}）</label>${inp('sf-bctx', f.bContext, f.repo ? './api' : '/path/to/api')}</div>
+      <div><label class="l" for="sf-bfile">file（選填，相對於 context；預設 Containerfile 再 Dockerfile）</label>${inp('sf-bfile', f.bFile, 'Containerfile.dev')}</div></div>
+    <div class="g2"><div><label class="l" for="sf-bargs">args（每行 KEY=VALUE）</label><textarea id="sf-bargs" rows="2">${esc(f.bArgs)}</textarea></div>
+      <div><label class="l" for="sf-btarget">target（選填）</label>${inp('sf-btarget', f.bTarget, 'dev')}</div></div>
+    <div class="g2"><div><label class="l" for="sf-ports">ports（每行一個，如 8080:80；有 build 且沒寫時用 port:port）</label><textarea id="sf-ports" rows="2">${esc(f.ports)}</textarea></div>
+      <div><label class="l" for="sf-vols">volumes（每行一個，如 data:/var/lib/data）</label><textarea id="sf-vols" rows="2">${esc(f.volumes)}</textarea></div></div>
+    <label class="l" for="sf-envs">environment（每行 KEY=VALUE）</label><textarea id="sf-envs" rows="2">${esc(f.environment)}</textarea>
+    <label class="l" for="sf-ready">readyCmd（舊寫法，等同下方 healthcheck 的 exec；兩者擇一）</label>${inp('sf-ready', f.readyCmd, 'pg_isready -h 127.0.0.1 -p 5432')}` : ''}
     ${isC ? `<h4>compose 專案</h4><div class="g2"><div><label class="l" for="sf-project">專案名稱（-p）</label>${inp('sf-project', f.project, 'myapp')}</div>
       <div><label class="l" for="sf-cfile">compose 檔（${f.repo ? '相對於 worktree' : '絕對路徑'}）</label>${inp('sf-cfile', f.composeFile, f.repo ? 'docker-compose.yml' : '/path/to/compose.yml')}</div></div>
     <div class="note">只會 up／stop，不會刪除容器或 volume。</div>` : ''}
     <h4>${isP ? '代理路由' : '代理路由與 port（選填；TCP 服務如資料庫只填 port）'}</h4>
     <div class="g3"><div><label class="l" for="sf-path">path</label>${inp('sf-path', f.path, isP ? '/myservice' : '（不設）')}</div><div><label class="l" for="sf-port">port</label>${inp('sf-port', f.port, '5000')}</div>
       <label style="padding-bottom:6px"><input type="checkbox" id="sf-strip" ${f.stripPrefix ? 'checked' : ''}> 剝除前綴</label></div>
+    <details ${f.host || f.rewritePrefix || f.timeout || f.changeOrigin || f.noForwarded || f.reqH || f.resH ? 'open' : ''}><summary>進階路由（選填）</summary>
+      <div class="g3"><div><label class="l" for="sf-host">host（子網域，如 api）</label>${inp('sf-host', f.host, 'api')}</div><div><label class="l" for="sf-rwp">rewritePrefix</label>${inp('sf-rwp', f.rewritePrefix, '/v2')}</div><div><label class="l" for="sf-tmo">timeout（秒）</label>${inp('sf-tmo', f.timeout, '30')}</div></div>
+      <div class="g2"><label><input type="checkbox" id="sf-chg" ${f.changeOrigin ? 'checked' : ''}> Host 改為 127.0.0.1:port</label><label><input type="checkbox" id="sf-nofwd" ${f.noForwarded ? 'checked' : ''}> 不加 X-Forwarded-*</label></div>
+      <label class="l" for="sf-reqh">requestHeaders（JSON，值 null＝移除）</label>${inp('sf-reqh', f.reqH, '{"X-Env":"dev","Cookie":null}')}
+      <label class="l" for="sf-resh">responseHeaders（JSON；值 null＝移除，[{from,to}]＝子字串替換）</label>${inp('sf-resh', f.resH, '{"X-Frame-Options":null,"Content-Security-Policy":[{"from":"a","to":"b"}]}')}</details>
     <div class="g3"><div><label class="l" for="sf-stopt">停止逾時（秒，預設 10）</label>${inp('sf-stopt', f.stopTimeoutSec, '10')}</div></div>
     <label class="l" for="sf-deps">依賴 dependsOn（每行一個服務 key，可加 service_healthy；預設 service_started）</label><textarea id="sf-deps" rows="2" placeholder="db service_healthy">${esc(f.dependsOn)}</textarea>
-    ${isP ? `<h4>健康檢查 healthcheck（選填；不設＝只看 port）</h4>
-    <div class="g3"><div><label class="l" for="sf-hct">方式</label><select id="sf-hct"><option value="">不設定</option>${[['http', 'http：GET 路徑'], ['tcp', 'tcp：連線 port'], ['exec', 'exec：指令 exit 0']].map(([v, t]) => `<option value="${v}" ${f.hcType === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+    ${isP || k === 'container' ? `<h4>就緒探測 healthcheck（選填；${isP ? '不設＝只看 port' : 'exec 在容器內執行，http／tcp 從主機連已發布的 port；不設＝看映像的 health 與 port'}）</h4>
+    <div class="g3" ${f.hcType === 'exec' ? 'style="grid-template-columns:200px 1fr"' : ''}><div><label class="l" for="sf-hct">方式</label><select id="sf-hct"><option value="">不設定</option>${[['http', 'http：GET 路徑'], ['tcp', 'tcp：連線 port'], ['exec', 'exec：指令 exit 0']].map(([v, t]) => `<option value="${v}" ${f.hcType === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       <div><label class="l" for="sf-hcv">${f.hcType === 'tcp' ? 'port（留空＝服務 port）' : f.hcType === 'exec' ? '指令' : '路徑'}</label>${inp('sf-hcv', f.hcValue, f.hcType === 'exec' ? 'curl -fs localhost:5000/ping' : '/health', f.hcType ? '' : 'disabled')}</div>
       ${f.hcType === 'http' ? `<div><label class="l" for="sf-hcs">狀態碼（選填，預設 200–399）</label>${inp('sf-hcs', f.hcStatus, '200,204')}</div>` : ''}</div>
     ${f.hcType ? `<div class="g2"><div><label class="l" for="sf-hci">間隔（秒，預設 5）</label>${inp('sf-hci', f.hcInterval, '5')}</div><div><label class="l" for="sf-hcto">逾時（秒，預設 3）</label>${inp('sf-hcto', f.hcTimeout, '3')}</div></div>
     <div class="g2"><div><label class="l" for="sf-hcr">重試（連續失敗幾次才算 unhealthy，預設 3）</label>${inp('sf-hcr', f.hcRetries, '3')}</div><div><label class="l" for="sf-hcsp">啟動寬限（秒，期間失敗不計，預設 0）</label>${inp('sf-hcsp', f.hcStart, '0')}</div></div>` : ''}` : ''}
-    <details ${f.rewrite ? 'open' : ''}><summary>回應標頭改寫（進階，JSON）</summary>
-      <textarea id="sf-rewrite" rows="4" placeholder='{"Content-Security-Policy":[{"from":"...","to":"..."}]}'>${esc(f.rewrite)}</textarea></details>
     ${isP ? `<h4>prestart（啟動前執行，例如 build）</h4>
     ${sv.steps.map((st, i) => `<div class="step"><div class="g2"><div><label class="l">cmd</label><input type="text" data-sc="${i}" value="${esc(st.cmd)}" placeholder="npm run build"></div>
       <div><label class="l">cwd（相對 worktree，選填）</label><input type="text" data-sw="${i}" value="${esc(st.cwd)}"></div></div>
@@ -702,8 +728,9 @@ function renderServiceEditor() {
       <div><label class="l">watch（每行一個路徑或 glob，changed 必填）</label><textarea data-sg="${i}" rows="2">${esc(st.watch)}</textarea></div></div>
       <button class="d" data-se="steprm" data-i="${i}">移除此步驟</button></div>`).join('')}
     <button data-se="stepadd">新增步驟</button>` : ''}
+    ${sv.snap ? snapHtml(sv.snap) : ''}
     ${sv.error ? `<div class="err" role="alert">${esc(sv.error)}</div>` : ''}
-    <div class="foot"><button data-se="cancel">取消</button><button class="p" data-se="save">儲存</button></div>`;
+    <div class="foot">${sv.isNew ? '' : '<button data-se="snap" title="依已儲存的設定" style="margin-right:auto">環境快照</button>'}<button data-se="cancel">取消</button><button class="p" data-se="save">儲存</button></div>`;
 }
 
 /** 把表單目前的值收回 sv（新增／移除列之前呼叫，避免重畫時遺失輸入）。 */
@@ -712,8 +739,9 @@ function collectService() {
   const set = (name, id, fb) => { const x = v(id); sv.f[name] = x === undefined ? fb : x; };
   sv.key = (v('#sf-key') ?? sv.key).trim();
   sv.f.kind = v('#sf-kind') ?? sv.f.kind;
-  for (const [n, id] of [['repo', '#sf-repo'], ['role', '#sf-role'], ['label', '#sf-label'], ['cwd', '#sf-cwd'], ['cmd', '#sf-cmd'], ['path', '#sf-path'], ['port', '#sf-port'], ['stopTimeoutSec', '#sf-stopt'], ['dependsOn', '#sf-deps'], ['hcType', '#sf-hct'], ['hcValue', '#sf-hcv'], ['hcStatus', '#sf-hcs'], ['hcInterval', '#sf-hci'], ['hcTimeout', '#sf-hcto'], ['hcRetries', '#sf-hcr'], ['hcStart', '#sf-hcsp'], ['rewrite', '#sf-rewrite'], ['container', '#sf-container'], ['image', '#sf-image'], ['createArgs', '#sf-cargs'], ['readyCmd', '#sf-ready'], ['project', '#sf-project'], ['composeFile', '#sf-cfile']]) set(n, id, sv.f[n]);
+  for (const [n, id] of [['repo', '#sf-repo'], ['role', '#sf-role'], ['label', '#sf-label'], ['cwd', '#sf-cwd'], ['cmd', '#sf-cmd'], ['path', '#sf-path'], ['port', '#sf-port'], ['stopTimeoutSec', '#sf-stopt'], ['dependsOn', '#sf-deps'], ['hcType', '#sf-hct'], ['hcValue', '#sf-hcv'], ['hcStatus', '#sf-hcs'], ['hcInterval', '#sf-hci'], ['hcTimeout', '#sf-hcto'], ['hcRetries', '#sf-hcr'], ['hcStart', '#sf-hcsp'], ['envFile', '#sf-envf'], ['requires', '#sf-req'], ['host', '#sf-host'], ['rewritePrefix', '#sf-rwp'], ['timeout', '#sf-tmo'], ['reqH', '#sf-reqh'], ['resH', '#sf-resh'], ['container', '#sf-container'], ['image', '#sf-image'], ['createArgs', '#sf-cargs'], ['readyCmd', '#sf-ready'], ['project', '#sf-project'], ['composeFile', '#sf-cfile'], ['bContext', '#sf-bctx'], ['bFile', '#sf-bfile'], ['bArgs', '#sf-bargs'], ['bTarget', '#sf-btarget'], ['ports', '#sf-ports'], ['volumes', '#sf-vols'], ['environment', '#sf-envs']]) set(n, id, sv.f[n]);
   if ($('#sf-strip')) sv.f.stripPrefix = $('#sf-strip').checked;
+  if ($('#sf-chg')) { sv.f.changeOrigin = $('#sf-chg').checked; sv.f.noForwarded = $('#sf-nofwd').checked; }
   if (document.querySelector('[data-ek]') || sv.f.kind === 'process') sv.env = [...document.querySelectorAll('[data-ek]')].map((el) => [el.value, document.querySelector(`[data-ev="${el.dataset.ek}"]`).value]);
   if (sv.f.kind === 'process') sv.steps = [...document.querySelectorAll('[data-sc]')].map((el) => { const i = el.dataset.sc; return { cmd: el.value, cwd: document.querySelector(`[data-sw="${i}"]`).value, when: document.querySelector(`[data-sn="${i}"]`).value, watch: document.querySelector(`[data-sg="${i}"]`).value }; });
 }
@@ -727,6 +755,7 @@ $('#sedit').addEventListener('click', (e) => {
   else if (a === 'stepadd') sv.steps.push({ cmd: '', cwd: '', when: 'changed', watch: '' });
   else if (a === 'steprm') sv.steps.splice(i, 1);
   else if (a === 'import') return importContainers();
+  else if (a === 'snap') return showSnapshot();
   else if (a === 'cancel') return closeServiceEditor();
   else if (a === 'save') return saveServiceEditor();
   renderServiceEditor();
@@ -739,6 +768,7 @@ $('#sedit').addEventListener('change', (e) => {
     if (sv.f.kind === 'process' ? sv.f.path === '' : sv.f.path === '/') sv.f.path = sv.f.kind === 'process' ? '/' : '';
     renderServiceEditor();
   }
+  if (e.target.id === 'sf-repo' && sv.f.kind === 'container') { collectService(); sv.error = ''; renderServiceEditor(); } // build context 的提示隨專案有無切換（相對／絕對路徑）
   if (e.target.id === 'sf-hct') { collectService(); sv.error = ''; renderServiceEditor(); }
   if (e.target.id === 'sf-imp' && e.target.value !== '') { // 預填名稱與 port，key 沒填就由容器名稱推一個
     collectService(); const c = sv.imp[Number(e.target.value)];
@@ -747,6 +777,24 @@ $('#sedit').addEventListener('change', (e) => {
     renderServiceEditor();
   }
 });
+/** 環境快照（依已儲存的設定）：實際 cwd、最終環境變數與來源（敏感值已遮蔽）、工具版本、就緒探測。 */
+async function showSnapshot() {
+  sv.snap = null;
+  try { sv.snap = await call('GET', `/api/services/${enc(sv.key)}/env`); } catch (e) { sv.error = e.message; }
+  renderServiceEditor();
+}
+function snapHtml(r) {
+  const row = (k, v) => `<tr><th>${esc(k)}</th><td>${v}</td></tr>`, code = (t) => `<code>${esc(t)}</code>`;
+  const ev = Object.entries(r.env || r.environment || {});
+  const rows = r.kind === 'process'
+    ? [row('worktree', code(`${r.worktree}${r.branch ? `（${r.branch}）` : ''}`)), row('cwd', code(r.cwd) + (r.cwdExists ? '' : ' <b>（不存在）</b>')), row('cmd', code(r.cmd)),
+      ...(r.envFiles.length ? [row('envFile', r.envFiles.map((f) => code(f.path) + (f.exists ? '' : f.required ? ' <b>找不到</b>' : '（不存在，略過）')).join('、'))] : []),
+      ...(r.requires.length ? [row('工具版本', r.requires.map((c) => `${esc(c.tool)} ${esc(c.required)} → ${esc(c.found ?? '未安裝')} ${c.ok === null ? '（無法比對）' : c.ok ? '✔' : '✘'}`).join('<br>'))] : [])]
+    : [row(r.engine, code(r.container ? `容器 ${r.container}` : `compose 專案 ${r.project}`)), ...(r.ports.length ? [row('ports', code(r.ports.join('、')))] : [])];
+  if (r.ready) rows.push(row('就緒探測', r.ready.error ? `<b>設定錯誤：${esc(r.ready.error)}</b>` : `${esc(r.ready.probe)}${r.ready.source === 'readyCmd' ? '（readyCmd）' : ''}`));
+  const vars = ev.length ? `<table class="snap"><tbody>${ev.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${code(v)}${r.envSources?.[k] ? `<span class="src">${esc(r.envSources[k])}</span>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="src">沒有宣告環境變數</div>';
+  return `<h4>環境快照（敏感值以 *** 遮蔽）</h4><table class="snap"><tbody>${rows.join('')}</tbody></table><h4>環境變數</h4>${vars}${(r.errors || []).map((e) => `<div class="err">✘ ${esc(e)}</div>`).join('')}${(r.warnings || []).map((w) => `<div class="note">⚠ ${esc(w)}</div>`).join('')}`;
+}
 /** 「從現有容器匯入」：列出引擎上的全部容器（含已停止），選一個預填欄位。 */
 async function importContainers() {
   try { sv.imp = (await call('GET', '/api/containers')).containers; } catch (e) { sv.error = e.message; }
@@ -755,23 +803,28 @@ async function importContainers() {
 }
 
 function saveServiceEditor() {
-  let rewriteHeaders;
-  if (sv.f.rewrite.trim()) { try { rewriteHeaders = JSON.parse(sv.f.rewrite); } catch (err) { sv.error = `回應標頭改寫不是有效的 JSON：${err.message}`; return renderServiceEditor(); } }
+  const hdr = (txt, name) => { if (!txt.trim()) return undefined; try { return JSON.parse(txt); } catch (err) { throw new Error(`${name} 不是有效的 JSON：${err.message}`); } };
+  let adv;
+  try { adv = { requestHeaders: hdr(sv.f.reqH, 'requestHeaders'), responseHeaders: hdr(sv.f.resH, 'responseHeaders') }; } catch (err) { sv.error = err.message; return renderServiceEditor(); }
+  Object.assign(adv, { host: sv.f.host.trim(), rewritePrefix: sv.f.rewritePrefix.trim(), timeout: sv.f.timeout === '' ? undefined : Number(sv.f.timeout), changeOrigin: sv.f.changeOrigin, xForwarded: sv.f.noForwarded ? false : undefined });
   const env = {}; for (const [k, val] of sv.env) if (k.trim()) env[k.trim()] = val;
   const f = sv.f, kind = f.kind, isP = kind === 'process';
-  const body = { key: sv.key, kind, repo: f.repo, role: f.role, label: f.label, path: f.path, port: f.port === '' ? (isP ? NaN : undefined) : Number(f.port), stripPrefix: f.stripPrefix, stopTimeoutSec: f.stopTimeoutSec === '' ? undefined : Number(f.stopTimeoutSec), rewriteHeaders, remote: sv.remote };
+  const body = { key: sv.key, kind, repo: f.repo, role: f.role, label: f.label, path: f.path, port: f.port === '' ? (isP ? NaN : undefined) : Number(f.port), stripPrefix: f.stripPrefix, stopTimeoutSec: f.stopTimeoutSec === '' ? undefined : Number(f.stopTimeoutSec), remote: sv.remote, ...adv };
   const deps = {};
   for (const ln of f.dependsOn.split('\n').map((x) => x.trim()).filter(Boolean)) { const [dk, cnd = 'service_started', ...rest] = ln.split(/\s+/); if (rest.length) { sv.error = `dependsOn 格式是「key」或「key condition」：${ln}`; return renderServiceEditor(); } deps[dk] = cnd; }
   body.dependsOn = deps;
-  if (isP && f.hcType) {
+  if ((isP || kind === 'container') && f.hcType) {
     const n = (x) => (x === '' ? undefined : Number(x)), v = f.hcValue.trim();
     body.healthcheck = { intervalSec: n(f.hcInterval), timeoutSec: n(f.hcTimeout), retries: n(f.hcRetries), startPeriodSec: n(f.hcStart) };
     if (f.hcType === 'http') body.healthcheck.http = f.hcStatus.trim() ? { path: v, status: f.hcStatus.split(',').map((x) => Number(x.trim())) } : v;
     else if (f.hcType === 'tcp') body.healthcheck.tcp = v === '' ? true : Number(v);
     else body.healthcheck.exec = v;
   }
-  if (isP) Object.assign(body, { cwd: f.cwd, cmd: f.cmd, env, prestart: sv.steps.map((st) => ({ cmd: st.cmd, cwd: st.cwd, when: st.when, watch: st.watch.split('\n') })) });
-  else if (kind === 'container') Object.assign(body, { container: f.container, image: f.image, readyCmd: f.readyCmd, createArgs: f.createArgs.split('\n').map((x) => x.trim()).filter(Boolean) });
+  if (isP) Object.assign(body, { cwd: f.cwd, cmd: f.cmd, env, envFile: envFileParse(f.envFile), requires: requiresParse(f.requires), prestart: sv.steps.map((st) => ({ cmd: st.cmd, cwd: st.cwd, when: st.when, watch: st.watch.split('\n') })) });
+  else if (kind === 'container') {
+    Object.assign(body, { container: f.container, image: f.image, readyCmd: f.readyCmd, createArgs: unlines(f.createArgs), ports: unlines(f.ports), volumes: unlines(f.volumes), environment: parseKv(f.environment) });
+    if (f.bContext.trim()) body.build = { context: f.bContext.trim(), file: f.bFile.trim() || undefined, args: parseKv(f.bArgs), target: f.bTarget.trim() || undefined };
+  }
   else Object.assign(body, { project: f.project, composeFile: f.composeFile });
   (sv.isNew ? call('POST', '/api/services', body) : call('PUT', `/api/services/${enc(sv.key)}`, body))
     .then(() => { closeServiceEditor(); render.force = true; load(); })

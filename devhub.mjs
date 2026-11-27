@@ -6,24 +6,25 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import https from 'node:https';
 import { decideRebuildRestart, staticResponse, ADMIN_ASSETS } from './lib.mjs';
 import { terminate } from './stop.mjs';
 import { plat } from './platform.mjs';
 import { gitWorktrees, normalizeRepos } from './worktrees.mjs';
 import { createSwr, expandStack, planStart, runStart, planRestart, runRestart, planStop, runStop, projectNameFromRemote, serviceLabel, fetchGitlabName, resolveProjectName, compareServices, groupServices, createSnapshotter, createListenerCache, createBackoff, applyStackEdit, deleteStack, writeJsonAtomic, selectLogLines } from './lib.mjs';
 import { validateService, serviceReferrers, runPrestart, normalizePrestart, newestMtime } from './svc.mjs';
-import { createHealthTracker, normalizeHealthcheck, probeOnce, orderByDeps, depsOf, hcOpts, describeHc, pollUntil } from './health.mjs';
+import { normalizeEnvFile, loadEnvFiles, mergeServiceEnv, maskEnv, normalizeRequires, detectRequires, checkRequires } from './repro.mjs';
+import { readinessOf, createHealthTracker, normalizeHealthcheck, probeOnce, orderByDeps, depsOf, hcOpts, describeHc, pollUntil } from './health.mjs';
 import { checkAdminRequest, parseActor } from './security.mjs';
 import { configPath, ensureConfig, redactConfig } from './config.mjs';
 import { createAudit, describeOp } from './audit.mjs';
 import { createClaims, ClaimError, publicClaim, describeClaim, CLAIM_DEFAULT_TTL_MS } from './claims.mjs';
-import { buildTable, createProxy, httpsRedirectLocation, cleanIp } from './proxy.mjs';
+import { buildTable, createProxy, createFront, httpsRedirectLocation, cleanIp } from './proxy.mjs';
 import { certDir, ensureCert, issueWithAcme, ensurePrivateDir, DIRECTORY } from './certs.mjs';
 import { createDnsProvider, validateTls } from './dnsproviders.mjs';
 import { ensureLocalCa, issueLeaf, leafMatchesCa, loadCustomCert, caInfo, trustGuide, caCertPath } from './localca.mjs';
 import { enableEnvProxy } from './netproxy.mjs';
 import { createContainerManager, isContainerKind, CONTAINER_WT } from './container.mjs';
+import { findContainerfile, hashContext, autoImageTag, buildSpec, buildArgv, managedRun, spawnBuild, ensureImage } from './containerbuild.mjs';
 import { sanitizeEnv, readEnvPassthrough } from './cleanenv.mjs';
 import { createUpdateService } from './updatecheck.mjs';
 import { autoStartOf, withAutoStart, readVersion } from './serverctl.mjs';
@@ -309,19 +310,92 @@ async function stopContainerService(key, svc) {
   try { await ctr.stop(svc, { timeoutSec, ctl }); } finally { stopping.delete(key); }
 }
 
-/** 啟動容器／compose：machine 沒在執行會自動啟動；compose 用已選 worktree 的 compose 檔。 */
-async function startContainerService(key, svc, wtPath) {
+/** 啟動容器／compose：machine 沒在執行會自動啟動；compose 用已選 worktree 的 compose 檔；有 build 的容器先確認映像是最新的。 */
+async function startContainerService(key, svc, wtPath, { force = false } = {}) {
   if (wtPath && svc.repo) { await resolveWorktree(svc.repo, wtPath); state.selected[key] = wtPath; saveState(); }
   const cf = svc.kind === 'compose' ? await composeFileOf(key, svc) : {};
   ctr.invalidate();
   if (svc.kind === 'container' && ['running', 'starting'].includes((await ctr.statusOf(svc)).status)) throw new HttpError(409, `${key} 已在執行`);
-  await ctr.start(svc, { composeFile: cf.file, cwd: cf.cwd });
+  const managed = svc.build ? await ensureBuilt(key, svc, force) : null;
+  await ctr.start(svc, { composeFile: cf.file, cwd: cf.cwd, managed });
+}
+
+/** 重啟前先確認映像（有變更才建置）；之後的啟動流程看到雜湊相同就略過建置。 */
+async function prebuildContainer(key, svc, wtPath) {
+  if (wtPath && svc.repo) { await resolveWorktree(svc.repo, wtPath); state.selected[key] = wtPath; saveState(); }
+  await ensureBuilt(key, svc, false);
+}
+
+const buildFailed = new Set(); // 最近一次建置失敗的服務：Log 面板繼續顯示建置輸出，直到下次建置成功
+const buildCtl = new Map(); // 服務 key → AbortController：進行中的映像建置（可取消）
+
+/** 容器服務所屬的 worktree 路徑：已選的，否則主 worktree；沒有 repo 回傳 null（build context 為絕對路徑）。 */
+async function worktreeRootOf(key, svc) {
+  if (!svc.repo) return null;
+  const p = state.selected[key] || (await loadWorktrees())[svc.repo]?.find((w) => w.isMain)?.path;
+  if (!p) throw new HttpError(400, `找不到 ${svc.repo} 的 worktree`);
+  return (await resolveWorktree(svc.repo, p)).path;
+}
+
+/**
+ * 依 build 設定確保映像是最新（context 雜湊與映像標籤相同就略過；force 一律建置），回傳 ctr.start 用的 managed 參數。
+ * 建置輸出寫進該服務的 Log；失敗、逾時、取消都丟錯，呼叫端不會繼續啟動容器。
+ */
+async function ensureBuilt(key, svc, force) {
+  const root = await worktreeRootOf(key, svc);
+  const spec = buildSpec(svc.build);
+  const contextDir = path.resolve(root ?? '', spec.context);
+  if (!fs.existsSync(contextDir)) throw new HttpError(400, `build context 不存在：${contextDir}`);
+  let file, hash;
+  try { file = findContainerfile(contextDir, spec.file); hash = hashContext({ contextDir, file, args: spec.args, target: spec.target }); } catch (e) { throw new HttpError(400, e.message); }
+  const tag = svc.image || autoImageTag({ repo: svc.repo, key, worktreePath: root });
+  await ctr.ensureMachine();
+  const ctl = new AbortController();
+  buildCtl.set(key, ctl);
+  building.set(key, { i: 0, n: 1 });
+  let fd = null;
+  const log = (t) => { fd ??= fs.openSync(logFile(key), 'w'); fs.writeSync(fd, t); };
+  try {
+    const r = await ensureImage({
+      imageInfo: ctr.imageInfo, hash, tag, force, log,
+      argvOf: (h) => buildArgv({ tag, hash: h, contextDir, file, args: spec.args, target: spec.target }),
+      build: (argv) => { log(`[devhub] ${new Date().toISOString()} ${ctr.engine()} ${argv.join(' ')}\n`); return spawnBuild({ spawn, cmd: ctr.engine(), args: argv, cwd: contextDir, env: composeEnv(), fd, signal: ctl.signal }); },
+    });
+    buildFailed.delete(key);
+    return { key, image: tag, ...managedRun({ key, svc, root, imageId: r.imageId }) };
+  } catch (e) {
+    if (fd !== null) buildFailed.add(key);
+    if (fd !== null) fs.writeSync(fd, `[devhub] ${e.message}\n`);
+    throw new HttpError(500, e.message, fd !== null ? { prestartFailed: true, key } : {});
+  } finally {
+    if (fd !== null) fs.closeSync(fd);
+    building.delete(key); buildCtl.delete(key);
+  }
 }
 
 const building = new Map(); // 服務 key → { i, n }：正在跑 prestart
 
 /** 服務子程序的環境：POSIX 把 ~/.local/bin（使用者自行安裝的 CLI 常放這裡）補進 PATH；Windows 不補，且 Path 大小寫不分。 */
-const svcEnv = (svc) => plat.svcEnv(cleanEnv(), svc.env);
+const readText = (p) => fs.readFileSync(p, 'utf8');
+/** 服務宣告的環境變數：envFile（相對 worktree，後面的檔覆蓋前面）再被設定檔的 env 覆蓋；envFile 有誤丟 Error。 */
+function declaredEnv(svc, wtPath) {
+  const files = normalizeEnvFile(svc.envFile);
+  if (files && !wtPath) throw new Error('envFile 需要 worktree（服務尚未選擇或執行於任何 worktree）');
+  return mergeServiceEnv(files ? loadEnvFiles(wtPath, files, { read: readText }) : { vars: {}, sources: {} }, svc.env);
+}
+const svcEnv = (svc, wtPath) => plat.svcEnv(cleanEnv(), declaredEnv(svc, wtPath).vars);
+
+/** 檢查服務的工具版本：設定檔 requires 不符為 errors（擋下啟動）；版本檔自動偵測不符只是 warnings（舊設定沒宣告過）。 */
+async function checkSvcRequires(svc, wtPath, cwd) {
+  const explicit = normalizeRequires(svc.requires) ?? {}, warnings = [];
+  let detected = [];
+  try { detected = detectRequires([...new Set([cwd, wtPath])], { read: readText }); } catch (e) { warnings.push(e.message); }
+  const r = await checkRequires({
+    explicit, detected, run: (f, a, o) => run(f, a, o), runOpts: { env: svcEnv(svc, wtPath), cwd },
+    hasMise: () => run('mise', ['--version'], { timeout: 3000 }).then(() => true, () => false),
+  });
+  return { ...r, warnings: [...warnings, ...r.warnings] };
+}
 
 /** 在 fd（Log）上執行一個 shell 指令並等它結束；逾時砍整個 process group（Windows 為程序樹）。回傳 exit code。 */
 function runLogged(cmd, { cwd, env, fd, timeoutMs = 30 * 60_000 }) {
@@ -356,7 +430,7 @@ async function runServicePrestart(key, svc, wt, fd, force) {
       exec: async (st) => {
         const cwd = path.join(wt.path, st.cwd || '');
         if (!fs.existsSync(cwd)) { fs.writeSync(fd, `[devhub] 目錄不存在：${cwd}\n`); return 127; }
-        return runLogged(st.cmd, { cwd, env: svcEnv(svc), fd });
+        return runLogged(st.cmd, { cwd, env: svcEnv(svc, wt.path), fd });
       },
     });
     saveState();
@@ -379,13 +453,17 @@ async function startService(key, wtPath, { skipPrestart = false } = {}) {
   if (!fs.existsSync(cwd)) throw new HttpError(400, `目錄不存在：${cwd}`);
   if (liveProc(key) || (await isListening(route.port))) throw new HttpError(409, `${key} 已在執行或 port ${route.port} 被占用`);
   await assertDepsReady(key, cfg);
+  let req;
+  try { declaredEnv(svc, wt.path); req = await checkSvcRequires(svc, wt.path, cwd); } catch (e) { throw new HttpError(400, `${key} 未啟動：${e.message}`, { envFailed: true, key }); }
+  if (req.errors.length) throw new HttpError(400, `${key} 未啟動：${req.errors.join('；')}`, { requiresFailed: true, key });
 
   const fd = fs.openSync(logFile(key), 'w');
   try {
     fs.writeSync(fd, `[devhub] ${new Date().toISOString()} 啟動 ${key}\n[devhub] cwd=${cwd}\n[devhub] cmd=${svc.cmd}\n`);
+    for (const w of req.warnings) fs.writeSync(fd, `[devhub] 警告：${w}\n`);
     if (!skipPrestart) await runServicePrestart(key, svc, wt, fd, false); // 失敗即中止啟動，Log 保留
     // POSIX 以 detached 讓子孫程序同屬一個 process group；Windows 記錄根 pid，停止時以 taskkill /T 處理程序樹
-    const child = plat.spawnShell(svc.cmd, { cwd, env: svcEnv(svc), fd });
+    const child = plat.spawnShell(svc.cmd, { cwd, env: svcEnv(svc, wt.path), fd });
     child.unref();
     child.once('error', (e) => fs.appendFileSync(logFile(key), `[devhub] 無法啟動：${e.message}\n`));
     child.once('exit', (code, sig) => fs.appendFileSync(logFile(key), `[devhub] 結束 code=${code} signal=${sig}\n`));
@@ -399,6 +477,7 @@ async function startService(key, wtPath, { skipPrestart = false } = {}) {
 async function rebuildService(key, wtPath, restart) {
   const cfg = loadConfig();
   const svc = cfg.services[key];
+  if (svc?.build) return rebuildContainer(key, svc, restart);
   if (!svc?.prestart?.length) throw new HttpError(400, `${key} 沒有 prestart 步驟`);
   const wt = await resolveWorktree(svc.repo, wtPath);
   const fd = fs.openSync(logFile(key), 'a');
@@ -419,6 +498,16 @@ async function rebuildService(key, wtPath, restart) {
   return decision;
 }
 
+/** 容器「重新建置」：先強制重建映像（舊容器照常執行）；執行中且要求重啟才停止，再以新映像移除舊容器並重建。 */
+async function rebuildContainer(key, svc, restart) {
+  await ensureBuilt(key, svc, true);
+  const running = ['running', 'starting'].includes((await ctr.statusOf(svc)).status);
+  if (!(running && restart)) return { action: 'build-only' }; // 沒重啟：下次啟動時容器標籤的雜湊與新映像不同，devhub 會移除舊容器重建
+  await stopContainerService(key, svc);
+  await startContainerService(key, svc);
+  return { action: 'restart' };
+}
+
 /** 等 port UP；程序先死、或逾時都丟錯。 */
 async function waitUp(key, timeoutSec) {
   const cfg = loadConfig();
@@ -435,12 +524,12 @@ async function waitUp(key, timeoutSec) {
 
 // ---------- 依賴（dependsOn）與健康檢查（healthcheck） ----------
 /** exec 探測：在服務執行的 worktree（＋cwd）下以 shell 執行，逾時由 timeout 終止。 */
-const execProbeFor = (key, svc) => (cmd, timeoutMs) => {
+const execProbeFor = (key, svc) => (cmd, timeoutMs) => Promise.resolve().then(() => { // envFile 有誤時以 rejected promise 回報，探測記為失敗而不是丟出例外
   const base = state.procs[key]?.worktree;
   const cwd = base ? path.join(base, svc.cwd || '') : undefined;
   const [file, args] = plat.isWin ? ['cmd.exe', ['/d', '/s', '/c', cmd]] : ['/bin/sh', ['-c', cmd]];
-  return run(file, args, { cwd, env: svcEnv(svc), timeout: timeoutMs }).then(() => ({ code: 0 }), (e) => (typeof e.code === 'number' ? { code: e.code, out: e.stdout } : Promise.reject(e)));
-};
+  return run(file, args, { cwd, env: svcEnv(svc, base), timeout: timeoutMs }).then(() => ({ code: 0 }), (e) => (typeof e.code === 'number' ? { code: e.code, out: e.stdout } : Promise.reject(e)));
+});
 const HEALTH = createHealthTracker({ probe: probeOnce });
 /** 標準化服務的 healthcheck（手寫設定可能用簡寫或寫錯）；回傳 {hc} 或 {error}，不丟例外以免拖垮整份狀態。 */
 function hcOf(svc) {
@@ -488,6 +577,31 @@ async function exclusive(key, fn) {
   try { return await fn(); } finally { busy.delete(key); }
 }
 
+// ---------- 環境快照 ----------
+/**
+ * 服務實際會用的執行環境（給人與 agent 重現問題）：cwd、宣告的環境變數（敏感值遮蔽、標示來源）、envFile、工具版本檢查。
+ * 程序服務需要 worktree（參數、執行中、或已選擇的）；env／envFile／requires 有問題時不丟錯，列在 errors，方便看出為什麼起不來。
+ */
+async function envSnapshot(key, wtParam) {
+  const svc = loadConfig().services[key];
+  const rdOf = () => { try { const r = readinessOf(svc); return r ? { source: r.source, probe: describeHc(r.hc, svc.port) } : null; } catch (e) { return { error: e.message }; } };
+  if (isContainerKind(svc)) {
+    return { key, kind: svc.kind, engine: ctr.engine(), ...(svc.kind === 'compose' ? { project: svc.project } : { container: svc.container, image: svc.image ?? null }), ports: svc.ports ?? [], volumes: svc.volumes ?? [], environment: maskEnv(svc.environment ?? {}), ready: rdOf(), errors: [], warnings: [] };
+  }
+  const wtPath = wtParam || state.procs[key]?.worktree || state.selected[key];
+  if (!wtPath) throw new HttpError(400, `${key} 尚未選擇 worktree：請指定 worktree，或先在介面選擇／啟動一次`);
+  const wt = await resolveWorktree(svc.repo, wtPath);
+  const cwd = path.join(wt.path, svc.cwd || '');
+  const out = { key, kind: 'process', worktree: wt.path, branch: wt.branch ?? null, cwd, cwdExists: fs.existsSync(cwd), cmd: svc.cmd, port: svc.port, env: {}, envSources: {}, envFiles: [], requires: [], ready: rdOf(), errors: [], warnings: [] };
+  try {
+    const d = declaredEnv(svc, wt.path);
+    out.env = maskEnv(d.vars); out.envSources = d.sources;
+    out.envFiles = (normalizeEnvFile(svc.envFile) ?? []).map((f) => ({ ...f, exists: fs.existsSync(path.join(wt.path, f.path)) }));
+  } catch (e) { out.errors.push(e.message); }
+  try { const r = await checkSvcRequires(svc, wt.path, cwd); out.requires = r.checks; out.errors.push(...r.errors); out.warnings.push(...r.warnings); } catch (e) { out.errors.push(e.message); }
+  return out;
+}
+
 // ---------- 狀態彙整 ----------
 async function serviceStatuses(cfg, routes) {
   return Promise.all(routes.map(async (r) => {
@@ -496,9 +610,9 @@ async function serviceStatuses(cfg, routes) {
       const cs = await timed(`ctr.statusOf ${r.key}`, ctr.statusOf(svc));
       return {
         key: r.key, kind: svc.kind, path: r.path, port: r.port, repo: svc.repo || '', configured: true,
-        status: stopping.has(r.key) ? 'stopping' : cs.status, health: cs.health, members: cs.members, engineError: cs.engineError, protectedBy: null, busy: busy.has(r.key),
+        status: stopping.has(r.key) ? 'stopping' : building.has(r.key) ? 'building' : cs.status, health: cs.health, healthError: cs.healthError, members: cs.members, engineError: cs.engineError, protectedBy: null, busy: busy.has(r.key),
         stoppingSince: stopping.get(r.key)?.since, stopTimeoutSec: stopping.get(r.key)?.timeoutSec, startedAt: cs.startedAt,
-        runningWorktree: cs.status === 'stopped' ? undefined : CONTAINER_WT, selected: state.selected[r.key] || '', prestart: false, building: null, conf: svc,
+        runningWorktree: cs.status === 'stopped' ? undefined : CONTAINER_WT, selected: state.selected[r.key] || '', prestart: !!svc.build, building: building.get(r.key) || null, conf: svc,
       };
     }
     const proc = liveProc(r.key);
@@ -786,6 +900,8 @@ const plog = (line) => proxyLogStream.write(`${new Date().toISOString()} ${line}
 const proxy = createProxy({
   getTable: () => buildTable(loadConfig()),
   log: (e) => plog(`${e.ip} ${e.method} ${e.host} ${e.path} → ${e.status} ${e.ms}ms ${e.target}`),
+  // 後端沒回應時，錯誤頁顯示服務目前狀態
+  describe: (key) => (stopping.has(key) ? '停止中' : building.has(key) ? '建置中' : liveProc(key) ? '啟動中（程序已啟動，port 尚未監聽）' : '未啟動'),
 });
 
 const ps = { // Proxy 狀態（給 UI）
@@ -860,7 +976,7 @@ const listen = (server, port) => new Promise((resolve, reject) => {
   server.once('error', reject);
   server.listen(port, plat.bindHost(), () => { server.off('error', reject); resolve(); });
 });
-const closeServer = (s) => new Promise((r) => (s ? s.close(() => r()) : r()));
+const closeServer = (s) => new Promise((r) => { if (!s) return r(); s.close(() => r()); s.closeAllConnections?.(); });
 
 async function startProxy() {
   if (!proxyOn()) { ps.phase = 'disabled'; return; }
@@ -870,11 +986,14 @@ async function startProxy() {
   let c;
   try { c = await obtainCert(false); } catch (e) { ps.phase = 'error'; return; }
 
-  httpsServer = https.createServer({ key: c.key, cert: c.cert }, (req, res) => {
-    if (/^\/devhub(\/|\?|$)/i.test(req.url)) return admin(req, res, true); // /devhub 保留給管理介面
-    proxy.onRequest(req, res);
+  // ALPN：瀏覽器端 HTTP/2，WebSocket upgrade 走 HTTP/1.1；後端維持 HTTP/1.1
+  httpsServer = createFront({ key: c.key, cert: c.cert }, {
+    onRequest: (req, res) => {
+      if (/^\/devhub(\/|\?|$)/i.test(req.url)) return admin(req, res, true); // /devhub 保留給管理介面
+      proxy.onRequest(req, res);
+    },
+    onUpgrade: proxy.onUpgrade,
   });
-  httpsServer.on('upgrade', proxy.onUpgrade);
   httpsServer.on('tlsClientError', () => {}); // 瀏覽器拒絕憑證等雜訊不記錄
   httpServer = http.createServer((req, res) => {
     res.writeHead(301, { Location: httpsRedirectLocation(req.headers.host, req.url, HTTPS_PORT, RT.host) });
@@ -992,8 +1111,15 @@ function sseCommand(req, res, cmd, args, { cwd } = {}) {
   req.on('close', () => { clearInterval(ping); child.kill(); });
 }
 
+/** 有 build 的容器：建置中、最近一次建置失敗、或容器還不存在時，Log 顯示 devhub 的建置輸出而不是引擎的容器 Log。 */
+async function showBuildLog(key, svc) {
+  if (!svc.build || !fs.existsSync(logFile(key))) return false;
+  return building.has(key) || buildFailed.has(key) || !(await ctr.snapshot(true)).entries.some((e) => e.names.includes(svc.container));
+}
+
 /** 容器／compose 的 Log：`podman logs -f --tail N` 或 `podman compose logs -f`。 */
 async function containerLogs(req, res, key, svc, initial = true) {
+  if (await showBuildLog(key, svc)) return sseTail(req, res, logFile(key), initial);
   const cf = svc.kind === 'compose' ? await composeFileOf(key, svc) : {};
   const { cmd, args } = ctr.logCommand(svc, initial ? 200 : 0, cf.file); // CLI --follow 傳 initial=0：只接新輸出
   sseCommand(req, res, cmd, args, { cwd: cf.cwd });
@@ -1112,7 +1238,7 @@ async function apiRoutes(req, res, url, op) {
     if (!Number.isInteger(tail) || tail < 0) throw new HttpError(400, 'tail 必須是非負整數');
     if (since && Number.isNaN(Date.parse(since))) throw new HttpError(400, 'since 必須是 ISO 時間');
     const csvc = loadConfig().services[b];
-    if (isContainerKind(csvc)) { // 容器的 Log 由引擎提供（--tail／--since），不是 devhub 的 Log 檔
+    if (isContainerKind(csvc) && !(await showBuildLog(b, csvc))) { // 容器的 Log 由引擎提供（--tail／--since），不是 devhub 的 Log 檔
       const cf = csvc.kind === 'compose' ? await composeFileOf(b, csvc) : {};
       const text = await ctr.logsOnce(csvc, { tail: tail || 1000, since, composeFile: cf.file, cwd: cf.cwd }).catch((e) => { throw new HttpError(502, e.message); });
       return json({ lines: selectLogLines(text, { tail, since: null }) });
@@ -1149,6 +1275,7 @@ async function apiRoutes(req, res, url, op) {
   if (post && a === 'tls' && b === 'apply') return json(await applyTlsSettings(await readJson(req)));
   if (post && a === 'proxy' && b === 'rebind') { await startProxy(); return json(proxyStatus()); }
 
+  if (req.method === 'GET' && a === 'services' && b && c === 'env') return json(await envSnapshot(knownKey(b), url.searchParams.get('worktree') || undefined));
   if (post && a === 'services' && !b) return json(await saveService(null, await readJson(req), true), 201);
   if (req.method === 'PUT' && a === 'services' && b && !c) return json(await saveService(knownKey(b), await readJson(req), false));
   if (req.method === 'DELETE' && a === 'services' && b && !c) return json(await removeService(b));
@@ -1165,7 +1292,9 @@ async function apiRoutes(req, res, url, op) {
     const key = knownService(b); await readJson(req);
     const st = stopping.get(key); if (!st) throw new HttpError(409, `${key} 不在停止中`); enforceClaims(op, [{ key, action: 'stop' }]); noteOp([key], 'forcestop', actor); st.ctl.force = true; return json({ ok: true });
   }
-  if (post && a === 'services' && b && c === 'stop') { const key = knownService(b); await readJson(req); enforceClaims(op, [{ key, action: 'stop' }]); noteOp([key], 'stop', actor); await exclusive(key, () => stopService(key)); return json({ ok: true }); }
+  if (post && a === 'services' && b && c === 'stop') { const key = knownService(b); await readJson(req); enforceClaims(op, [{ key, action: 'stop' }]); noteOp([key], 'stop', actor);
+    if (buildCtl.has(key)) { buildCtl.get(key).abort(); return json({ ok: true, cancelledBuild: true }); } // 建置中按「停止」＝取消建置（啟動流程隨即失敗、不啟動容器）
+    await exclusive(key, () => stopService(key)); return json({ ok: true }); }
   if (post && a === 'services' && b && c === 'takeover' && isContainerKind(loadConfig().services[knownService(b)])) throw new HttpError(400, '容器服務沒有接管，請直接啟動');
   if (post && a === 'services' && b && ['start', 'restart', 'takeover'].includes(c)) {
     const key = knownService(b), body = await readJson(req), cfg = loadConfig(), svc = cfg.services[key];
@@ -1177,6 +1306,7 @@ async function apiRoutes(req, res, url, op) {
     noteOp([key], c, actor);
     await exclusive(key, async () => {
       // restart / takeover 先停再起；start 遇占用會被 startService 拒絕
+      if (c === 'restart' && svc.build) await prebuildContainer(key, svc, wt); // 先建置：失敗時舊容器維持執行，不會停了又起不來
       if (c !== 'start') await stopService(key);
       await startService(key, wt);
     });

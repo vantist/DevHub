@@ -55,14 +55,21 @@
 | `port` | 服務實際監聽的 port（1–65535），不可與其他服務重複 |
 | `stopTimeoutSec` | 停止期限（秒，預設 10，可設 1–300）：SIGTERM 後等整個程序群組結束且 port 釋放，逾時一併 SIGKILL；停止中可按「強制停止」立即 SIGKILL。Windows 的行為見 [windows.md](windows.md#優雅停止的限制) |
 | `stripPrefix` | `true`：轉送前剝掉 `path`（純 API 後端用）；`false`：保留前綴（服務本身支援 base path，例如前端 dev server 的 `PUBLIC_URL`） |
-| `rewriteHeaders` | 選填。回應標頭的子字串替換，例如 `{ "Content-Security-Policy": [{ "from": "…", "to": "…" }] }` |
+| `host` | 選填。子網域，`api` 展開成 `api.<proxy.host>`，也可寫完整名稱；只在該主機名稱生效，`path` 可用 `/` 代表全部路徑。憑證要涵蓋子網域，見 [https-proxy.md](https-proxy.md#進階路由) |
+| `rewritePrefix` | 選填。把 `path` 換成這個前綴再轉送（`/a/x` → `/v2/x`）；不可與 `stripPrefix: true` 並用 |
+| `requestHeaders`／`responseHeaders` | 選填。`{ "名稱": "值" }`，值為 `null` 表示移除；`responseHeaders` 的值還可以是 `[{ "from": "…", "to": "…" }]`＝子字串替換（例如改 CSP 的一小段）。舊欄位 `rewriteHeaders` 讀入時自動併入 `responseHeaders`，在介面存檔後只留新欄位 |
+| `changeOrigin` | 選填。`true`：上游的 `Host` 改為 `127.0.0.1:<port>`（預設保留原 Host） |
+| `xForwarded` | 選填。`false`：不送 `X-Forwarded-*`（預設送並覆寫） |
+| `timeout` | 選填，秒（1–3600）。上游閒置超過這段時間回 504；沒設就不逾時 |
 | `repo` / `cwd` / `cmd` | 啟動方式。服務實際工作目錄 = 所選 worktree 路徑 + `cwd`（不可含 `..`）。沒有 `repo` 或 `cmd` 的列顯示「未設定」 |
-| `env` | 選填，額外環境變數。devhub 會把 `~/.local/bin` 補進子程序的 `PATH` |
+| `env` | 選填，額外環境變數（優先於 `envFile`）。devhub 會把 `~/.local/bin` 補進子程序的 `PATH` |
+| `envFile` | 選填（程序服務）。`.env` 類檔案，相對於 worktree，見[可重現的執行環境](#可重現的執行環境) |
+| `requires` | 選填（程序服務）。工具版本需求，如 `{ "node": ">=22" }`，啟動前檢查，見[可重現的執行環境](#可重現的執行環境) |
 | `role` / `label` | `role` 為顯示用後綴（如 `my-project · 後端`）；`label` 整個覆寫顯示名稱 |
 | `remote` | 選填。專案不在 Orca 時，用來查 GitLab 名稱的來源，如 `git.example.com/group/project` |
 | `prestart` | 啟動前步驟，見下 |
 | `dependsOn` | 選填。依賴的服務，啟動前必須達到條件，見[依賴與健康檢查](#依賴與健康檢查) |
-| `healthcheck` | 選填（程序服務）。持續健康檢查；不設就只看 port，見[依賴與健康檢查](#依賴與健康檢查) |
+| `healthcheck` | 選填（程序與容器服務）。就緒與持續健康檢查；不設就只看 port（容器另看映像的 health），見[就緒模型](#就緒模型) |
 | `kind` | `process`（預設）、`container`、`compose`，見下 |
 | `proxy.host` | 開發網域。留空則不啟用代理，管理介面仍可用 |
 | `proxy.cfEnvFile` | 放 `CLOUDFLARE_API_TOKEN` 的檔案，預設 `~/.config/devhub/cf.env` |
@@ -134,9 +141,62 @@
 
 - `exec` 在服務執行的 worktree（加上 `cwd`）以 shell 執行，exit 0 通過。`http`／`tcp` 直接連服務 port，不經 devhub 代理。
 - 狀態：`starting`（首次通過前）→ `healthy` → `unhealthy`（連續失敗達 `retries`）；通過一次即回 `healthy`。顯示在服務矩陣狀態欄（滑過 unhealthy 可看最後錯誤）與 `devhub status --json` 的 `health`、`healthError`。沒設 `healthcheck` 的程序服務沒有 `health` 欄位。狀態由背景快照（有人開著介面或呼叫 API 時每 2.5 秒）驅動探測，沒人查詢時不探測；`unhealthy` 只是資訊，**不會自動重啟服務**。
-- 容器與 compose 服務不能在這裡設 `healthcheck`：健康檢查寫在映像或 compose 檔，devhub 讀取引擎回報的結果，見 [containers.md](containers.md)。
+- 容器服務也能設 `healthcheck`（`exec` 在容器內執行，`http`／`tcp` 從主機連已發布的 port）；compose 服務的健康檢查寫在 compose 檔，devhub 讀取引擎回報的結果。見下節與 [containers.md](containers.md)。
 
 ![服務編輯器：依賴與健康檢查欄位](service-editor.png)
+
+## 就緒模型
+
+「就緒」只有一種說法：服務狀態為 `running`，且 `health` 不是 `starting`／`unhealthy`。介面、`devhub status --json`（`ready`、`health`、`healthError`）、`dependsOn` 的 `service_healthy` 與組合啟動等待都用同一個判斷；各種來源只是「怎麼得到 health」不同：
+
+| 服務 | 就緒條件（依序） | health 來自 |
+|---|---|---|
+| 程序 | port 已監聽 → 有 `healthcheck` 就要通過 | `healthcheck`（devhub 探測） |
+| 容器（`kind: container`） | 容器執行中 → 映像有 healthcheck 就要 healthy → port 已監聽 → 有 `healthcheck` 就要通過 | 引擎回報，與 devhub 的 `healthcheck` 合併（任一 unhealthy → unhealthy，任一 starting → starting） |
+| compose | 全部成員執行中 → 沒有成員 health 在進行或失敗 → port 已監聽 | 引擎回報的成員 health |
+
+欄位對照（向 process-compose 的 `readiness_probe` 與 docker compose 的 `healthcheck` 靠攏）：
+
+| 欄位 | 適用 | 說明 |
+|---|---|---|
+| `healthcheck` | 程序、容器 | 統一的探測設定（`http`／`tcp`／`exec` 與 interval／timeout／retries／start_period）。程序的 `exec` 在 worktree 執行；容器的 `exec` 在容器內執行（以空白分隔的參數，不經 shell），`http`／`tcp` 從主機連已發布的 `port` |
+| `readyCmd` | 容器 | **舊寫法，等同 `healthcheck: { "exec": "<readyCmd>", "timeoutSec": 15 }`**，舊設定不用修改、行為不變；與 `healthcheck` 擇一（兩者都寫會被拒絕）。新設定請用 `healthcheck` |
+| 映像的 `HEALTHCHECK` | 容器、compose | 由引擎執行，devhub 讀取結果，不需要設定 |
+
+差別只有一處：舊的 `readyCmd` 沒通過時狀態一直是「啟動中」；統一後與程序服務一致——通過前 `starting`，連續失敗達 `retries`（預設 3 次）變 `unhealthy`（狀態仍是執行中，不會自動重啟），恢復後回 `healthy`。
+
+**不做**：process-compose 把 readiness（能不能收流量）與 liveness（失敗就重啟）分成兩組探測；devhub 只有一組，且 `unhealthy` 不會自動重啟服務。開發環境裡自動重啟常掩蓋問題，需要時用 `devhub restart`。
+
+## 可重現的執行環境
+
+目標是「換一台機器、換一個 worktree、換一個 agent 都能得到同樣的服務環境」。全部選填，不寫就與過去相同；要用時一兩行：
+
+```jsonc
+"shopApi": {
+  "envFile": [".env", ".env.local"],              // 相對於 worktree；後面的檔覆蓋前面的
+  "env": { "PORT": "5601" },                      // 優先於 envFile
+  "requires": { "node": ">=22", "dotnet": "10" }  // 啟動前檢查工具版本
+}
+```
+
+![環境快照](env-repro.png)
+
+**envFile**（程序服務）：字串或清單；一項可寫成 `{ "path": ".env.local", "required": false }`（檔案可以不存在）。路徑相對於 worktree（不是 `cwd`），不可含 `..`。
+
+- 優先序（低 → 高）：devhub 清理過的繼承環境（見 [agents.md](agents.md#環境變數清理)）→ `envFile`（清單中後面的檔優先）→ 設定檔的 `env`。
+- 格式：`KEY=VALUE`、`export KEY=VALUE`、`#` 註解、單引號（原樣）與雙引號（支援 `\n` `\t` `\"` `\\`）；未加引號的值遇到空白加 `#` 視為行內註解。**不做變數展開**（`$HOME` 原樣保留）。格式錯誤只回報檔名與行號，不回顯內容。
+- 必要的檔案不存在、無法讀取或格式錯誤，服務不啟動（400），訊息指出是哪個檔。
+- 容器服務沒有 worktree，沿用 `environment`，不支援 `envFile`。
+
+**requires**（程序服務）：`{ "工具": "版本需求" }`。版本需求寫法：`22`（前綴相符，`22.x.y`）、`22.1`、`>=22`、`>=22.1 <24`、`^22.1`（同 major 且不低於）、`~22.1`（同 minor 且不低於）。工具名稱任意（`node`、`dotnet`、`python`、`go`、`java`…，`nodejs`／`golang` 視為別名）；版本以 `<工具> --version` 取得（python 用 `python3`，go 用 `go version`，java 用 `java -version`），用的是 devhub 啟動時的 `PATH`。
+
+- **不符就不啟動**（400），訊息含需求、目前版本與建議，例如 `需要 node >=22（來源 requires）：目前是 20.1.0；可用：nvm install 22 && nvm use 22、fnm use 22、mise use node@22、asdf install nodejs 22`；偵測到 `mise` 時另建議把 `cmd` 改成 `mise exec node@22 -- <原指令>`。**devhub 不會自動安裝或切換版本。**
+- 切換版本後要重啟 devhub，服務才看得到新的 `PATH`（devhub 繼承的是它啟動時的環境）。
+- **自動偵測**：沒寫 `requires` 也會讀服務 `cwd` 與 worktree 根目錄的 `mise.toml`／`.mise.toml`（`[tools]`）、`.tool-versions`、`.nvmrc`、`.node-version`、`global.json`（`sdk.version`，以「同 major、不低於」近似其 rollForward 規則），同一工具以先找到者為準（`cwd` 優先）。偵測到的不符**只警告**（寫進該服務 Log 與環境快照），不擋啟動——舊設定從來沒宣告過需求，不能因為 repo 裡有 `.nvmrc` 就突然起不來。`lts/*`、`system` 這類無法比對的寫法會略過。要擋下就明寫 `requires`。
+
+**環境快照**：看服務「實際會用到的環境」，方便重現與交給 agent。介面服務編輯器的「環境快照」按鈕（依已儲存的設定）、`devhub env <服務>`、MCP tool `devhub_env` 都是同一份資料（`GET /api/services/:key/env`）：worktree 與 `cwd`、宣告的環境變數與各自來源（`env` 或哪個 envFile）、envFile 是否存在、`requires` 與版本檔偵測到的工具版本是否相符、就緒探測。名稱含 token／secret／password／key／credential／auth 的變數值以 `***` 遮蔽（與 `devhub config export` 同一規則）；設定有問題時列在 `errors` 而不是失敗，方便看出為什麼起不來。程序服務需要 worktree：已選擇、執行中，或用 `--worktree`／`--here` 指定。
+
+**需要完整鎖定工具鏈時**：devhub 只「檢查」版本、不管理工具。要連同編譯器、函式庫、系統套件都鎖定成可重現（同一份宣告在每台機器得到逐位元相同的環境），請用 [devenv](https://devenv.sh/)（Nix）或 mise／asdf 先把環境準備好，再讓 devhub 啟動服務；devhub 不整合 Nix。
 
 ## 容器服務
 
@@ -149,10 +209,17 @@
       "kind": "container",
       "container": "some-postgres",        // 既有容器的名稱（只允許 A-Za-z0-9_.-）
       "port": 5432,                        // 選填；有 port 就等它監聽才算就緒
-      "readyCmd": "pg_isready -h 127.0.0.1 -p 5432",  // 選填；在容器內執行，成功才算就緒（空白分隔，不經 shell）
+      "healthcheck": { "exec": "pg_isready -h 127.0.0.1 -p 5432" },  // 選填；在容器內執行，成功才算就緒（舊寫法 "readyCmd": "…" 仍可用，見「就緒模型」）
       "stopTimeoutSec": 20,
       "image": "docker.io/library/postgres:16",       // 選填；容器不存在時才用來建立
       "createArgs": ["-p", "5432:5432", "-e", "POSTGRES_PASSWORD=change-me"]  // 選填；只在建立時用，每個參數一項
+    },
+    "api": {
+      "kind": "container",
+      "container": "my-api",
+      "repo": "my-app",                    // 有 repo 時 build 路徑相對於所選 worktree
+      "build": "./api",                    // 由 Containerfile／Dockerfile 建置；最簡寫法，細節見下
+      "port": 8080                         // 沒寫 ports 時預設 8080:8080
     },
     "billing-mq": {
       "kind": "compose",
@@ -170,13 +237,31 @@
 - 同一個容器名稱或 compose 專案名稱不能被兩個服務使用。
 - 行為與限制見 [containers.md](containers.md)。
 
+**由 Containerfile／Dockerfile 建置**（`kind: "container"`，欄位名稱比照 Docker Compose）：
+
+```jsonc
+"build": "./api"                                   // context；自動找 Containerfile，再找 Dockerfile
+"build": { "context": "./api", "file": "Containerfile.dev", "args": { "NODE_ENV": "development" }, "target": "dev" }
+"ports": ["8080:80"], "environment": { "LOG_LEVEL": "debug" }, "volumes": ["data:/var/lib/app", "./seed:/seed"]
+```
+
+| 欄位 | 說明 |
+|---|---|
+| `build` | 字串＝context，或物件 `{context, file, args, target}`。有 `repo` 時路徑相對於所選 worktree（不可含 `..`，切 worktree 就建置該 worktree 的檔案）；沒有 `repo` 時 context 必須是絕對路徑。`file` 相對於 context，不寫就找 `Containerfile` 再找 `Dockerfile` |
+| `image` | 選填。有 `build` 時是映像名稱，不寫就自動命名 `devhub/<repo>-<key>:<worktree 資料夾>`（沒有 repo 為 `devhub/<key>:latest`） |
+| `ports` | 選填，`主機:容器`。有 `build` 又沒寫 `ports` 時，預設發佈 `port:port` |
+| `environment` | 選填，`{名稱: 值}` |
+| `volumes` | 選填，`來源:容器路徑[:ro]`；來源可為 volume 名稱、絕對路徑，或有 `build` 時相對於 worktree 的 `./路徑` |
+
+`ports`、`environment`、`volumes` 與 `createArgs` 一樣只在建立容器時使用；沒有 `build` 時也可搭配 `image` 使用（容器不存在才建立）。`createArgs` 仍可放其他 `run` 參數。`compose` 服務不使用 `build`（建置寫在 compose 檔裡）。
+
 ## proxy.rules
 
 每條有 `path`（預設完全相同，`prefix: true` 為前綴比對），並擇一指定動作：
 
 - `respond`：直接回應，例如 `{ "path": "/web/env-config.js", "respond": { "status": 200, "headers": { "Content-Type": "application/javascript" }, "body": "window.__env__ = {...};" } }`。
 - `redirect`：例如 `{ "path": "/web", "redirect": { "to": "/web/", "status": 302, "keepQuery": true } }`，為前端補斜線。
-- `proxy`：轉送到指定 port，可剝掉指定前綴，例如 HMR WebSocket：`{ "path": "/web/ws", "proxy": { "port": 5201, "stripPrefix": "/web" } }`。
+- `proxy`：轉送到指定 port，可剝掉指定前綴，例如 HMR WebSocket：`{ "path": "/web/ws", "proxy": { "port": 5201, "stripPrefix": "/web" } }`。也接受 `rewritePrefix`、`requestHeaders`、`responseHeaders`、`changeOrigin`、`xForwarded`、`timeout`，意義同服務欄位。
 
 ## 環境變數
 

@@ -29,6 +29,7 @@
 | 症狀 | 處理 |
 |---|---|
 | 啟動或接管時 port 被系統程序占用 | devhub 拒絕接管系統程序。典型例子是 macOS 的 `ControlCenter`（AirPlay 接收器）占用 5000：系統設定 → 一般 → AirDrop 與 Handoff → 關閉「AirPlay 接收器」，或改用其他 port |
+| 服務起不來、說缺工具版本或 envFile | 看 `devhub env <服務> --here`（或編輯器的「環境快照」）：列出實際的 cwd、環境變數來源與工具版本檢查。`requires` 不符時依建議用 nvm／fnm／mise／asdf 切換版本後 `devhub server restart`（devhub 繼承的是它啟動時的 `PATH`）；`.nvmrc` 這類自動偵測到的不符只會在 Log 警告，不會擋啟動 |
 | 頁首顯示「沒有可用的 worktree 來源」 | Orca 沒裝、不在 `PATH` 或沒在執行，且設定檔沒有 `repos`。裝好 Orca，或在設定檔加 `repos`（見 [getting-started.md](getting-started.md#沒有-orca-時使用-repos)）。修正後到頁首「更多」選單按「重新整理 worktree」 |
 | 頁首顯示「worktree 清單可能過期：…」 | `orca` 這次執行失敗（已自動重試一次），目前沿用上次成功的清單，服務仍可啟動。看訊息中的原因；若是 session 變數相關錯誤，確認 devhub 是 0.3.1 以上（`devhub server restart`），舊版會繼承過期的 agent session 環境變數 |
 | 頁首顯示「worktree 來源：git」 | 不是錯誤：Orca 不可用，目前改用設定檔 `repos` 以 `git worktree list` 取得。要用 Orca 就裝好並啟動它 |

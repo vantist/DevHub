@@ -54,7 +54,7 @@ test('actorOf：mcp:<client>，只留安全字元、最長 40、沒名稱用 unk
 
 test('toolList：每個 tool 有 schema 與唯讀／破壞性標註', () => {
   const list = toolList();
-  assert.deepEqual(list.map((t) => t.name), ['devhub_status', 'devhub_restart', 'devhub_start', 'devhub_stop', 'devhub_logs', 'devhub_claim', 'devhub_release', 'devhub_claims']);
+  assert.deepEqual(list.map((t) => t.name), ['devhub_status', 'devhub_env', 'devhub_restart', 'devhub_start', 'devhub_stop', 'devhub_logs', 'devhub_claim', 'devhub_release', 'devhub_claims']);
   for (const t of list) { assert.equal(t.inputSchema.type, 'object'); assert.equal(t.inputSchema.additionalProperties, false); assert.equal(typeof t.annotations.readOnlyHint, 'boolean'); }
   assert.equal(list.find((t) => t.name === 'devhub_status').annotations.readOnlyHint, true);
   assert.equal(list.find((t) => t.name === 'devhub_stop').annotations.destructiveHint, true);
@@ -115,10 +115,10 @@ after(async () => {
   devhub?.kill('SIGKILL');
 });
 
-test('initialize／tools/list：server 資訊與 8 個 tool', async () => {
+test('initialize／tools/list：server 資訊與 9 個 tool', async () => {
   assert.equal(client.getServerVersion().name, 'devhub');
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 8);
+  assert.equal(tools.length, 9);
   assert.ok(tools.every((t) => t.name.startsWith('devhub_') && t.description && t.inputSchema.type === 'object'));
 });
 

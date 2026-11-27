@@ -1,6 +1,8 @@
 // 服務設定驗證與 prestart 判斷／執行（純邏輯，檔案系統與外部指令皆可注入以便測試）。
+import { mergeResponseHeaders } from './proxy.mjs';
 import { KINDS, validateContainerFields } from './container.mjs';
 import { parseDependsOn, dependsOnForStore, normalizeHealthcheck, orderByDeps } from './health.mjs';
+import { normalizeEnvFile, envFileForStore, normalizeRequires } from './repro.mjs';
 
 const KEY_RE = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
 const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -51,7 +53,11 @@ export function validateService(services, input, { isNew, orcaRepos = null }) {
   // 容器／compose 的代理路由是選填的（例如 postgres 這類 TCP 服務只顯示 port）；程序服務必填
   const path = typeof input.path === 'string' ? input.path.trim() : '';
   const hasRoute = isProc || path !== '';
-  if (hasRoute && (!path.startsWith('/') || path.length < 2 || /[\s?#]/.test(path) || path.endsWith('/'))) throw new Error('path 必須以 / 開頭、不可含空白或 ?#、不可以 / 結尾');
+  const host = typeof input.host === 'string' ? input.host.trim().toLowerCase() : '';
+  if (host && !HOST_RE.test(host)) throw new Error('host 必須是主機名稱（如 api 或 api.dev.localhost），只能用英數、連字號與 .');
+  // 宣告 host 時 path 可用 "/" 代表該主機名稱底下全部路徑
+  const pathOk = path === '/' ? !!host : path.length >= 2 && !path.endsWith('/');
+  if (hasRoute && (!path.startsWith('/') || !pathOk || /[\s?#]/.test(path))) throw new Error('path 必須以 / 開頭、不可含空白或 ?#、不可以 / 結尾（只有設了 host 才能用單獨的 /）');
   if (/^\/devhub(\/|$)/i.test(path)) throw new Error('/devhub 保留給 devhub 管理介面，不能當作服務路徑');
   const hasPort = isProc || (input.port !== undefined && input.port !== null && input.port !== '');
   const port = hasPort ? Number(input.port) : undefined;
@@ -59,7 +65,7 @@ export function validateService(services, input, { isNew, orcaRepos = null }) {
   if (path && !hasPort) throw new Error('設了 path 就必須有 port（代理要轉送到哪個 port）');
   for (const [k, s] of Object.entries(services)) {
     if (k === key) continue;
-    if (path && s.path && s.path.toLowerCase() === path.toLowerCase()) throw new Error(`path 與服務 ${k} 衝突：${s.path}`);
+    if (path && s.path && s.path.toLowerCase() === path.toLowerCase() && (s.host || '').toLowerCase() === host) throw new Error(`path 與服務 ${k} 衝突：${s.path}${host ? `（host ${host}）` : ''}`);
     if (hasPort && s.port === port) throw new Error(`port 與服務 ${k} 衝突：${port}`);
   }
 
@@ -77,13 +83,8 @@ export function validateService(services, input, { isNew, orcaRepos = null }) {
     env[k] = v;
   }
 
-  let rewriteHeaders = input.rewriteHeaders;
-  if (rewriteHeaders !== undefined && rewriteHeaders !== null && Object.keys(rewriteHeaders).length) {
-    for (const [h, subs] of Object.entries(rewriteHeaders)) {
-      if (!Array.isArray(subs) || !subs.every((x) => x && typeof x.from === 'string' && x.from && typeof x.to === 'string')) throw new Error(`rewriteHeaders.${h} 必須是 [{from,to}] 清單（from 不可空白）`);
-    }
-  } else rewriteHeaders = undefined;
 
+  const routeExtra = hasRoute ? validateRouteOptions(input, { stripPrefix: !!input.stripPrefix, host }) : {};
   const out = isProc ? { path, port, stripPrefix: !!input.stripPrefix } : { ...validateContainerFields(input, kind, services, key), ...(hasRoute ? { path, stripPrefix: !!input.stripPrefix } : {}), ...(hasPort ? { port } : {}) };
   for (const f of ['label', 'role']) { const v = (input[f] ?? '').trim(); if (v.length > 60) throw new Error(`${f} 過長（上限 60 字）`); if (v) out[f] = v; }
   if (repo) out.repo = repo;
@@ -93,24 +94,74 @@ export function validateService(services, input, { isNew, orcaRepos = null }) {
     out.stopTimeoutSec = t;
   }
   if (input.remote && String(input.remote).trim()) out.remote = String(input.remote).trim();
+  Object.assign(out, routeExtra);
   const deps = dependsOnForStore(parseDependsOn(input.dependsOn, key));
   if (deps) {
     out.dependsOn = deps;
     orderByDeps([key], { ...services, [key]: out }); // 依賴必須存在且不可循環（錯誤訊息含路徑）
   }
   if (!isProc) {
-    if (normalizeHealthcheck(input.healthcheck)) throw new Error('容器／compose 服務的健康檢查請寫在映像或 compose 檔（devhub 讀取其結果），不能在這裡設 healthcheck');
-    if (rewriteHeaders && hasRoute) out.rewriteHeaders = rewriteHeaders;
+    for (const f of ['envFile', 'requires']) if (input[f] !== undefined && input[f] !== null && input[f] !== '' && !(typeof input[f] === 'object' && !Object.keys(input[f]).length)) throw new Error(`${f} 只能用在程序服務（容器請用 environment；工具版本由映像決定）`);
+    const hc = normalizeHealthcheck(input.healthcheck);
+    if (hc) {
+      if (kind === 'compose') throw new Error('compose 服務的健康檢查請寫在 compose 檔（devhub 讀取其結果），不能在這裡設 healthcheck');
+      if (out.readyCmd) throw new Error('readyCmd 是 healthcheck.exec 的舊寫法，兩者擇一（建議只用 healthcheck）');
+      if ((hc.http || hc.tcp === true) && !hasPort) throw new Error('容器的 healthcheck.http／tcp 從主機探測已發布的 port，請設定 port（或用 healthcheck.exec 在容器內執行）');
+      out.healthcheck = hc;
+    }
     return out;
   }
   const healthcheck = normalizeHealthcheck(input.healthcheck);
   if (healthcheck) out.healthcheck = healthcheck;
+  const envFile = envFileForStore(normalizeEnvFile(input.envFile));
+  if (envFile) out.envFile = envFile;
+  const requires = normalizeRequires(input.requires);
+  if (requires) out.requires = requires;
   out.cwd = cwd;
   out.cmd = cmd;
   if (Object.keys(env).length) out.env = env;
-  if (rewriteHeaders) out.rewriteHeaders = rewriteHeaders;
   const prestart = normalizePrestart(input.prestart);
   if (prestart.length) out.prestart = prestart;
+  return out;
+}
+
+const HOST_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/;
+
+/** 標頭操作 `{名稱: 值|null}`；回應標頭另可用 `[{from,to}]` 做子字串替換（allowSubs）。 */
+function validateHeaderOps(v, field, allowSubs = false) {
+  if (v === undefined || v === null || !Object.keys(v).length) return undefined;
+  if (typeof v !== 'object' || Array.isArray(v)) throw new Error(`${field} 必須是 {標頭名稱: 值或 null} 物件`);
+  for (const [n, val] of Object.entries(v)) {
+    if (!/^[A-Za-z0-9-]+$/.test(n)) throw new Error(`${field} 的標頭名稱無效：${n}`);
+    if (allowSubs && Array.isArray(val)) {
+      if (!val.every((x) => x && typeof x.from === 'string' && x.from && typeof x.to === 'string' && !/[\r\n]/.test(x.to))) throw new Error(`${field}.${n} 的子字串替換必須是 [{from,to}] 清單（from 不可空白）`);
+      continue;
+    }
+    if (val !== null && (typeof val !== 'string' || /[\r\n]/.test(val))) throw new Error(`${field}.${n} 必須是不含換行的文字、null（移除）${allowSubs ? '或 [{from,to}]（子字串替換）' : ''}`);
+  }
+  return v;
+}
+
+/** 路由進階選項（全部選填；沒設就不寫入，行為與過去相同）。 */
+function validateRouteOptions(input, { stripPrefix, host }) {
+  const out = {};
+  if (host) out.host = host;
+  const rp = input.rewritePrefix;
+  if (rp !== undefined && rp !== null && rp !== '') {
+    if (typeof rp !== 'string' || !rp.startsWith('/') || /[\s?#]/.test(rp)) throw new Error('rewritePrefix 必須以 / 開頭、不可含空白或 ?#');
+    if (stripPrefix) throw new Error('stripPrefix 與 rewritePrefix 擇一使用（stripPrefix 等同改寫成 /）');
+    out.rewritePrefix = rp;
+  }
+  const rq = validateHeaderOps(input.requestHeaders, 'requestHeaders'); if (rq) out.requestHeaders = rq;
+  // 舊欄位 rewriteHeaders 併入 responseHeaders（寫回時只留新欄位）
+  const rs = validateHeaderOps(mergeResponseHeaders(input), 'responseHeaders', true); if (rs) out.responseHeaders = rs;
+  if (input.changeOrigin) out.changeOrigin = true;
+  if (input.xForwarded === false) out.xForwarded = false;
+  if (input.timeout !== undefined && input.timeout !== null && input.timeout !== '') {
+    const t = Number(input.timeout);
+    if (!Number.isFinite(t) || t < 1 || t > 3600) throw new Error('timeout 必須是 1 到 3600 的數字（秒，上游多久沒有資料就回 504）');
+    out.timeout = t;
+  }
   return out;
 }
 

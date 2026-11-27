@@ -6,9 +6,10 @@
 
 首頁：<https://devhub.vantist.dev>
 
-- 服務矩陣與組合：一鍵啟停、依序啟動，每個服務各自選 worktree，支援 Podman／Docker 容器。
-- 服務依賴與健康檢查：`dependsOn`（`service_started`／`service_healthy`）決定啟動順序，`healthcheck`（http／tcp／exec）持續顯示 healthy／unhealthy。
-- 內建反向代理加 HTTPS：以路徑前綴區分服務，憑證可選 Let's Encrypt（DNS-01，自動申請與續期）、devhub 自己產生的本機 CA（不需網域與 token）或自備憑證檔。
+- 服務矩陣與組合：一鍵啟停、依序啟動，每個服務各自選 worktree，支援 Podman／Docker 容器（可由 Containerfile／Dockerfile 建置）。
+- 服務依賴與健康檢查：`dependsOn`（`service_started`／`service_healthy`）決定啟動順序，`healthcheck`（http／tcp／exec；容器也能用）持續顯示 healthy／unhealthy，程序與容器共用同一套就緒模型。
+- 可重現的執行環境：`envFile` 讀 `.env`、`requires` 在啟動前檢查工具版本（也讀 `.nvmrc`、`global.json`、`mise.toml` 等，不自動安裝），`devhub env <服務>` 與介面的「環境快照」顯示服務實際的 cwd、環境變數（敏感值遮蔽）與工具版本。
+- 內建反向代理加 HTTPS：以路徑前綴或子網域區分服務，瀏覽器端 HTTP/2，可設標頭、路徑改寫與逾時，後端沒啟動時顯示說明頁；憑證可選 Let's Encrypt（DNS-01，自動申請與續期）、devhub 自己產生的本機 CA（不需網域與 token）或自備憑證檔。
 - 給 agent 的 CLI 與 plugin：Claude Code、Codex、agy 可自行重啟服務（CLI 或 MCP），操作留有稽核紀錄。
 
 ## 快速開始
@@ -63,10 +64,10 @@ node devhub.mjs
 | 文件 | 什麼時候看 |
 |---|---|
 | [安裝與首次設定](docs/getting-started.md) | 第一次安裝、要找設定檔位置、沒有 Orca 怎麼取得 worktree |
-| [設定檔參考](docs/configuration.md) | 查 `services.json` 欄位、prestart、組合、依賴與健康檢查、容器 kind、環境變數 |
+| [設定檔參考](docs/configuration.md) | 查 `services.json` 欄位、prestart、組合、依賴與健康檢查、就緒模型、envFile 與工具版本需求、容器 kind、環境變數 |
 | [介面操作](docs/usage.md) | 學服務矩陣、組合、worktree 切換、Log、編輯器與活動紀錄的用法 |
-| [HTTPS 反向代理](docs/https-proxy.md) | 要讓各服務共用開發網域與 HTTPS：Let's Encrypt（Cloudflare／DuckDNS）、本機自簽 CA、自備憑證、設定面板、公司 proxy |
-| [Podman / Docker 容器](docs/containers.md) | 要把資料庫等容器和服務一起啟動 |
+| [HTTPS 反向代理](docs/https-proxy.md) | 要讓各服務共用開發網域與 HTTPS：Let's Encrypt（Cloudflare／DuckDNS）、本機自簽 CA、自備憑證、進階路由（子網域、標頭、逾時、HTTP/2）、設定面板、公司 proxy |
+| [Podman / Docker 容器](docs/containers.md) | 要把資料庫等容器和服務一起啟動，或由 Containerfile／Dockerfile 建置 |
 | [給 agent 使用](docs/agents.md) | 讓 Claude Code、Codex、agy 重啟服務：plugin 安裝、server 指令與自動啟動、CLI 指令、MCP server、exit code、claim、稽核 |
 | [CLI 與介面功能對照](docs/cli-parity.md) | 查某個介面功能對應哪個 CLI 指令、哪些是刻意排除的 |
 | [Windows](docs/windows.md) | 在 Windows 上執行，或遇到 IIS 占用 443、停止行為不同 |

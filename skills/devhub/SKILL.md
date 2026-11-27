@@ -21,8 +21,8 @@ CLI 只需 Node（零依賴），不必 `npm install`。devhub 伺服器本身�
 
 1. 在你的 worktree 目錄（子目錄也可）執行：`devhub restart --here --json`。`--here` 以目前目錄找出所屬 worktree 與其 repo 的全部服務；目錄不屬於 Orca 已登錄的 worktree 時失敗（exit 1，訊息「目前目錄不屬於任何 Orca worktree」），這時改用 `--worktree <路徑>`或回報使用者。
    完成標準：exit 0 且 JSON `ok: true`、每個 step 的 `status` 是 `up`。同一次呼叫已自動保留（claim）這些服務，其他 agent 無法切走。
-2. 用 `status --json` 取得 port 與 pid；服務位址以回傳的 `port` 為準。 有設 `healthcheck` 的服務另有 `health`（starting／healthy／unhealthy）與 `healthError`；服務設了 `dependsOn` 時，依賴沒就緒會回 exit 1 並指出該先啟動哪個依賴（組合／專案啟動會自動排序並等依賴）。
-3. 失敗時，輸出內含失敗服務 Log 的最後 50 行（`logTail`）。先讀它，修好再重跑步驟 1；需要更多用 `devhub logs <服務> --tail 200`。
+2. 用 `status --json` 取得 port 與 pid；服務位址以回傳的 `port` 為準。 `ready` 為統一的就緒旗標；有設 `healthcheck`（容器含 `readyCmd`）的服務另有 `health`（starting／healthy／unhealthy）與 `healthError`；服務設了 `dependsOn` 時，依賴沒就緒會回 exit 1 並指出該先啟動哪個依賴（組合／專案啟動會自動排序並等依賴）。
+3. 失敗時，輸出內含失敗服務 Log 的最後 50 行（`logTail`）。先讀它，修好再重跑步驟 1；需要更多用 `devhub logs <服務> --tail 200`。起動被擋、說缺工具版本或 envFile 時，用 `devhub env <服務> --here` 看實際環境與建議（devhub 不會自動安裝工具；要裝或切換版本先問使用者）。
 4. 測完：`devhub release --here`。完成標準：`devhub claims` 沒有你的保留。
 
 只改單一服務時：`devhub restart <服務> --here`。服務有 prestart 且依賴剛改的檔案時加 `--rebuild`。
@@ -77,7 +77,7 @@ devhub server autostart [on|off]   # 開關 session 開始時自動啟動（預�
 | 服務操作 | `devhub start\|stop\|restart <服務...> [--here\|--worktree <路徑>] [--rebuild] [--takeover] [--no-wait]`；`devhub stop <服務> --force`（強制結束停止中的）；`devhub rebuild <服務> [--restart]` |
 | 專案與組合 | `devhub project list\|start\|restart\|stop <專案\|repo>`；`devhub stack list\|show\|create\|update\|rename\|delete\|start\|stop\|restart <名稱>`；衝突時 `--switch` 或 `--keep-existing` |
 | 服務設定 | `devhub service list\|show\|add\|update\|delete\|select\|containers\|import-container`；改欄位用 `--set key=value`，整份 JSON 用 `--file` 或 stdin |
-| 觀察 | `devhub status`、`devhub logs <服務> [--tail N] [--follow]`、`devhub worktrees [--refresh]`、`devhub audit` |
+| 觀察 | `devhub status`、`devhub logs <服務> [--tail N] [--follow]`、`devhub worktrees [--refresh]`、`devhub audit`、`devhub env <服務>`（環境快照：cwd、環境變數、工具版本，敏感值遮蔽） |
 | 保留 | `devhub claim`、`devhub claim renew`、`devhub release`、`devhub claims` |
 | 代理與憑證 | `devhub proxy status\|rebind\|renew\|logs`、`devhub tls show\|test\|apply`、`devhub ca path\|trust` |
 | 容器引擎 | `devhub machine status\|start\|stop` |
