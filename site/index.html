@@ -80,9 +80,16 @@ h2{font:700 var(--text-2xl)/var(--lead-title) var(--font-display);letter-spacing
 .pain>li>div{min-width:0}
 
 /* features */
-.feat{align-items:start;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--space-4)}
+.feat{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--space-4)}
 .card{grid-column:span 2;background:var(--surface);border-radius:var(--radius-lg);padding:var(--space-5);display:flex;flex-direction:column;gap:var(--space-3);min-width:0;box-shadow:var(--shadow-1),inset 0 0 0 1px var(--line),var(--edge-top)}
 .card.wide{grid-column:span 3}
+/* 內容最多的卡片橫跨整列：文字在左、截圖在右，避免撐高同列的鄰居 */
+.card.full{grid-column:1/-1}
+@media (min-width:861px){
+  .card.full{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--space-3) var(--space-6);align-content:start}
+  .card.full>*{grid-column:1}
+  .card.full>.shot{grid-column:2;grid-row:1/span 5;align-self:start;margin-top:0}
+}
 .card h3{margin:0;font:600 1.125rem/var(--lead-title) var(--font-display);letter-spacing:var(--track-title);display:flex;gap:var(--space-3);align-items:center;flex-wrap:wrap}
 .tile{display:grid;place-items:center;width:36px;height:36px;border-radius:var(--radius-sm);background:var(--accent-soft);color:var(--accent)}
 .card p{margin:0;color:var(--ink-2);font-size:.9375rem;line-height:var(--lead-dense)}
@@ -142,6 +149,21 @@ th,td{padding:12px 14px;box-shadow:inset 0 1px 0 var(--line);text-align:left;ver
 thead th{background:var(--surface-2);box-shadow:none}
 tbody th{font-weight:600;white-space:nowrap}
 td.me,th.me{background:var(--accent-soft)}
+table.cmp{min-width:1500px;font-size:.84375rem}
+table.cmp th,table.cmp td{padding:10px 12px}
+table.cmp tbody th{white-space:normal;min-width:9rem;position:sticky;left:0;background:var(--surface);z-index:1;box-shadow:inset 0 1px 0 var(--line),1px 0 0 var(--line)}
+table.cmp tr.me th,table.cmp tr.me td{background:var(--accent-soft)}
+table.cmp tr.g th{position:static;background:var(--surface-2);font-size:var(--text-sm);color:var(--ink-2);padding:8px 12px}
+table.cmp td{min-width:7.5rem}
+table.cmp td b{font-weight:700;margin-right:.2em}
+td.y b{color:var(--ok,#1a7f4b)}td.p b{color:var(--warn)}td.n{color:var(--ink-3)}td.n b{color:var(--ink-3);font-weight:500}
+.pick{margin-top:var(--space-5);background:var(--surface);border-radius:var(--radius-md);padding:var(--space-4) var(--space-5);box-shadow:var(--shadow-1),inset 0 0 0 1px var(--line)}
+.pick h3{margin:0 0 var(--space-3);font-size:1rem}
+.pick dl{margin:0;display:grid;grid-template-columns:minmax(0,15rem) minmax(0,1fr);gap:var(--space-3) var(--space-5)}
+.pick dt{font-weight:600}.pick dt small{font-weight:400;color:var(--ink-3)}
+.pick dd{margin:0;color:var(--ink-2);font-size:.9375rem;line-height:var(--lead-dense)}
+@media (max-width:760px){.pick dl{grid-template-columns:minmax(0,1fr);gap:var(--space-1) 0}.pick dd{margin-bottom:var(--space-3)}}
+.src{color:var(--ink-3);font-size:var(--text-sm);margin-top:var(--space-5);overflow-wrap:anywhere}
 .lim{margin-top:var(--space-5);background:var(--surface);border-radius:var(--radius-md);padding:var(--space-4) var(--space-5);box-shadow:inset 3px 0 0 var(--warn),inset 0 0 0 1px var(--line)}
 .lim h3{margin:0 0 6px;font-size:1rem}
 .lim ul{margin:0;padding-left:1.2em;color:var(--ink-2)}
@@ -152,7 +174,7 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
 
 @media (max-width:860px){
   .hero{grid-template-columns:minmax(0,1fr);padding-block:var(--space-6) var(--space-5);gap:var(--space-6)}
-  .card,.card.wide{grid-column:span 6}
+  .card,.card.wide,.card.full{grid-column:span 6}
   nav{margin-left:-12px}
   section{padding-block:var(--space-7)}
 }
@@ -216,8 +238,13 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg></span><span>組合一鍵啟動與衝突保護</span></h3>
-      <p>一組服務依序啟動，等前一個 port 就緒才起下一個；組合可巢狀引用，共用成員只跑一份，worktree 不同時會列出衝突讓你選。</p>
+      <p>一組服務依序啟動，等前一個 port 就緒才起下一個；服務可宣告 <code>dependsOn</code>，改依依賴圖排序、依賴達到 <code>service_healthy</code> 才起下游。組合可巢狀引用，共用成員只跑一份，worktree 不同時會列出衝突讓你選。</p>
       <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/stack-editor.png" width="980" height="900" loading="lazy" alt="組合編輯器：Everything 組合依序包含 Shop、Billing 兩個組合與 Docs Site 服務，可拖曳調整順序。"></figure>
+    </article>
+    <article class="card wide">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg></span><span>服務依賴與健康檢查</span></h3>
+      <p>服務用 <code>dependsOn</code> 宣告依賴與條件（<code>service_started</code>、<code>service_healthy</code>），啟動依依賴圖排序並偵測循環；依賴不健康時下游不啟動，並指出是哪個依賴、卡在什麼。<code>healthcheck</code> 支援 http、tcp、exec，可設間隔、逾時、重試與啟動寬限，結果持續顯示在介面與 <code>devhub status --json</code>。欄位名稱沿用 docker compose；沒設時維持只看 port 的舊行為。</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/health-status.png" width="980" height="520" loading="lazy" alt="服務矩陣：Shop DB 與後端為 healthy，前端的健康檢查連續失敗而顯示 unhealthy。"></figure>
     </article>
     <article class="card">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 5-12 2-12 6.6"/></svg></span><span>worktree 切換與自動偵測</span></h3>
@@ -238,8 +265,8 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><span>內建反向代理與 Let's Encrypt</span></h3>
-      <p>同一程序監聽 443／80，依路徑前綴轉送到各服務，憑證以 DNS-01 自動申請與續期，支援 Cloudflare 與 DuckDNS（沒有網域也能用）。不必另裝 Caddy 或 nginx。</p>
-      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/tls-panel.png" width="878" height="691" loading="lazy" alt="代理與憑證設定面板：可選 DNS 供應商、設定 token 與測試連線。"></figure>
+      <p>同一程序監聽 443／80，依路徑前綴轉送到各服務，憑證三選一：Let's Encrypt（DNS-01 自動申請與續期，Cloudflare 或 DuckDNS）、devhub 自己產生的本機 CA（不需網域與 token，根 CA 要自己安裝信任一次）、或自備憑證檔。不必另裝 Caddy 或 nginx。</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/tls-panel.png" width="878" height="691" loading="lazy" alt="代理與憑證設定面板：可選憑證模式（Let's Encrypt、本機 CA、自備憑證）、DNS 供應商、token 與測試連線。"></figure>
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/></svg></span><span>介面編輯服務與組合</span></h3>
@@ -247,7 +274,12 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
       <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/service-editor.png" width="980" height="900" loading="lazy" alt="服務編輯器：設定專案、啟動指令、代理路由、停止逾時與 prestart 步驟。"></figure>
     </article>
     <article class="card wide">
-      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5"/></svg></span><span>給 agent 用的 CLI、claim 與稽核</span></h3>
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg></span><span>Podman／Docker 容器</span></h3>
+      <p>既有容器與 compose 專案和程序服務同列，一起放進組合依序啟動（例如資料庫排在 API 前面），可等 port、健康檢查或 <code>readyCmd</code> 就緒。podman machine 沒在執行時會自動啟動；頁首可啟停 machine，停止前會列出受影響的容器。Log、停止期限與強制停止、CLI 與活動紀錄都支援；不會刪除容器或 volume。</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/container-editor.png" width="977" height="680" loading="lazy" alt="新增容器服務：填容器名稱、選填 image 與建立參數、就緒指令與 port；也可從現有容器匯入。"></figure>
+    </article>
+    <article class="card full">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5"/></svg></span><span>給 agent 用的 CLI、MCP、claim 與稽核</span></h3>
       <p>agent 可以重啟整個 worktree 的服務，也可以只重啟單一服務；用服務名稱、port 或代理路徑指定都可以。</p>
       <pre><code>devhub restart --here --json
 devhub restart 5411
@@ -264,13 +296,8 @@ devhub logs demoapi --tail 100</code></pre>
           <tr><td><code>5</code></td><td>被其他 session 保留（claim），不可覆寫</td></tr>
         </tbody>
       </table></div>
-      <p>安裝 plugin 後 skill 與 CLI 一起到位；Claude Code 另有 <code>/devhub:restart</code>、<code>/devhub:status</code>、<code>/devhub:logs</code>。重啟時自動 claim，其他 agent 不能切走；所有操作記錄 actor，可在「活動紀錄」查看。</p>
+      <p>安裝 plugin 後 skill 與 CLI 一起到位；Claude Code 另有 <code>/devhub:restart</code>、<code>/devhub:status</code>、<code>/devhub:logs</code>。重啟時自動 claim，其他 agent 不能切走；另有 stdio MCP server（<code>devhub mcp</code>），Claude Code plugin 自動註冊。所有操作記錄 actor，可在「活動紀錄」查看。</p>
       <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/audit-panel.png" width="977" height="640" loading="lazy" alt="活動紀錄面板停靠在畫面下方，列出 agent 與介面的操作；失敗的操作標紅並說明原因。"></figure>
-    </article>
-    <article class="card wide">
-      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg></span><span>Podman／Docker 容器</span></h3>
-      <p>既有容器與 compose 專案和程序服務同列，一起放進組合依序啟動（例如資料庫排在 API 前面），可等 port、健康檢查或 <code>readyCmd</code> 就緒。podman machine 沒在執行時會自動啟動；頁首可啟停 machine，停止前會列出受影響的容器。Log、停止期限與強制停止、CLI 與活動紀錄都支援；不會刪除容器或 volume。</p>
-      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/container-editor.png" width="977" height="680" loading="lazy" alt="新增容器服務：填容器名稱、選填 image 與建立參數、就緒指令與 port；也可從現有容器匯入。"></figure>
     </article>
   </div>
 </section>
@@ -324,74 +351,107 @@ devhub logs demoapi --tail 100</code></pre>
   <h2 id="h-start">四段設定，細節在文件</h2>
   <p class="sub">需要 Node.js 20 以上與 Git，支援 macOS、Linux、Windows（原生）。</p>
   <ol class="steps">
-    <li class="qs"><h3>安裝</h3><div class="qb">
-      <p>先安裝 plugin（第 4 步），免 clone：</p>
+    <li class="qs"><h3>安裝 plugin</h3><div class="qb">
+      <p>以 agent 為主線，免 clone。選你用的 agent：</p>
+      <div id="agent-tabs">
+      <div class="panel" data-tab="Claude Code"><h4>Claude Code</h4><div class="code"><pre><code>claude plugin marketplace add https://github.com/vantist/DevHub.git
+claude plugin install devhub@devhub</code></pre></div>
+        <p>自動更新預設關閉。在 Claude Code 執行下列指令啟用，有新版時 SessionStart hook 與管理介面頁首會提示（只提示，不自動更新）：</p><div class="code"><pre><code>/devhub:update</code></pre></div>
+        <p>背景更新失敗不會提示；懷疑停在舊版時手動更新，重開後套用：</p><div class="code"><pre><code>claude plugin marketplace update devhub
+claude plugin update devhub@devhub</code></pre></div></div>
+      <div class="panel" data-tab="Codex"><h4>Codex</h4><div class="code"><pre><code>codex plugin marketplace add https://github.com/vantist/DevHub.git
+codex plugin add devhub@devhub</code></pre></div>
+        <p>啟動時自動升級；立即更新：</p><div class="code"><pre><code>codex plugin marketplace upgrade devhub</code></pre></div></div>
+      <div class="panel" data-tab="agy"><h4>agy</h4><div class="code"><pre><code>git clone https://github.com/vantist/DevHub.git <目錄>
+agy plugin install <目錄></code></pre></div>
+        <p>無自動更新：<code>git -C &lt;目錄&gt; pull</code> 後重新 <code>agy plugin install</code>。</p></div>
+      </div>
+      <p>安裝與更新。伺服器、CLI 與 skill 一併安裝，不必 <code>npm link</code>。</p>
+      <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/agents.md#自動更新">文件：給 agent 使用</a></p></div></li>
+    <li class="qs"><h3>啟動與首次設定</h3><div class="qb">
       <div class="code"><pre><code>devhub server start</code></pre></div>
+      <p>開啟 <code>http://127.0.0.1:4999</code>。第一次啟動會把範例複製到設定檔：</p>
+      <div class="paths"><span>macOS／Linux</span><div class="code"><pre><code>~/.config/devhub/services.json</code></pre></div><span>Windows</span><div class="code"><pre><code>%APPDATA%\devhub\services.json</code></pre></div></div>
+      <p>在頁面按「新增服務」，填專案、<code>cmd</code>、<code>path</code> 與 <code>port</code>；需要時建立組合。</p>
       <p>替代方案，clone 後執行（適合開發 devhub 本身）：</p>
       <div class="code"><pre><code>git clone https://github.com/vantist/DevHub.git
 cd DevHub
 npm ci
 node devhub.mjs</code></pre></div>
-      <p>開啟 <code>http://127.0.0.1:4999</code>。經公司 proxy 連線需 Node 22.21（或 24.5）以上；Orca CLI 選用，沒有時改用設定檔的 <code>repos</code>。</p>
-      <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/getting-started.md#安裝與啟動">文件：安裝與啟動</a></p></div></li>
-    <li class="qs"><h3>首次設定</h3><div class="qb">
-      <p>第一次啟動會把範例複製到設定檔：</p>
-      <div class="paths"><span>macOS／Linux</span><div class="code"><pre><code>~/.config/devhub/services.json</code></pre></div><span>Windows</span><div class="code"><pre><code>%APPDATA%\devhub\services.json</code></pre></div></div>
-      <p>在頁面按「新增服務」，填專案、<code>cmd</code>、<code>path</code> 與 <code>port</code>；需要時建立組合。</p>
-      <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/getting-started.md#設定檔位置">文件：首次設定</a></p></div></li>
-    <li class="qs"><h3>HTTPS</h3><div class="qb">
-      <ol><li>準備網域，A 記錄指到 <code>127.0.0.1</code></li><li>取得 token（Cloudflare 或免費的 DuckDNS）</li><li>在頁首「設定」填入網域與 token</li><li>憑證申請完成後，開啟 <code>https://網域/路徑</code></li></ol>
-      <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/https-proxy.md">文件：HTTPS 設定</a></p></div></li>
-    <li class="qs"><h3>給 agent 用</h3><div class="qb">
-      <div id="agent-tabs">
-      <div class="panel" data-tab="Claude Code"><h4>Claude Code</h4><div class="code"><pre><code>claude plugin marketplace add https://github.com/vantist/DevHub.git
-claude plugin install devhub@devhub</code></pre></div></div>
-      <div class="panel" data-tab="Codex"><h4>Codex</h4><div class="code"><pre><code>codex plugin marketplace add https://github.com/vantist/DevHub.git
-codex plugin add devhub@devhub</code></pre></div></div>
-      <div class="panel" data-tab="agy"><h4>agy</h4><div class="code"><pre><code>git clone https://github.com/vantist/DevHub.git <目錄>
-agy plugin install <目錄></code></pre></div></div>
-      </div>
-      <h4>使用</h4>
+      <p>經公司 proxy 連線需 Node 22.21（或 24.5）以上；Orca CLI 選用，沒有時改用設定檔的 <code>repos</code>。</p>
+      <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/getting-started.md#安裝與啟動">文件：安裝與首次設定</a></p></div></li>
+    <li class="qs"><h3>讓 agent 重啟服務</h3><div class="qb">
       <div class="code"><pre><code>devhub restart --here --json
 devhub restart 5411
 devhub restart /webApi --here</code></pre></div>
-      <p>安裝與更新。skill 與 CLI 一併安裝，不必 <code>npm link</code>。</p>
-      <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/agents.md">文件：給 agent 使用</a></p></div></li>
+      <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/agents.md">文件：CLI 指令</a></p></div></li>
+    <li class="qs"><h3>HTTPS（選用）</h3><div class="qb">
+      <ol><li>準備網域，A 記錄指到 <code>127.0.0.1</code></li><li>取得 token（Cloudflare 或免費的 DuckDNS）</li><li>在頁首「設定」填入網域與 token</li><li>憑證申請完成後，開啟 <code>https://網域/路徑</code></li></ol>
+      <p>沒有網域？在「設定」選「本機 CA」、主機名稱用 <code>dev.localhost</code>，再依 <code>devhub ca trust</code> 的指令安裝信任一次。</p>
+      <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/https-proxy.md">文件：HTTPS 設定</a></p></div></li>
   </ol>
 </section>
 
 <section id="compare" class="wrap" aria-labelledby="h-cmp">
   <h2 id="h-cmp">與類似工具的差異</h2>
-  <p class="sub">每個工具的出發點不同，下表只列各自官網或 README 寫明的事實；「—」代表來源沒有提到，不代表一定沒有。</p>
+  <p class="sub">每個工具出發點不同，多數與 devhub 互補而非取代。</p>
   <div class="tablewrap" tabindex="0" role="region" aria-label="工具比較表，可左右捲動">
-  <table>
-    <caption>資料取自各專案首頁或 README，查證日期 2026-11-26。</caption>
-    <thead><tr><th scope="col">項目</th><th scope="col" class="me">devhub</th>
-      <th scope="col"><a href="https://devwebui.lunarwerx.com/">DevWebUI</a></th>
-      <th scope="col"><a href="https://github.com/pioootrek/worktree-control">Worktree Control</a></th>
-      <th scope="col"><a href="https://f1bonacc1.github.io/process-compose/">process-compose</a></th>
-      <th scope="col"><a href="https://docs.tilt.dev/">Tilt</a></th>
-      <th scope="col"><a href="https://github.com/vercel-labs/portless">portless</a></th></tr></thead>
-    <tbody>
-      <tr><th scope="row">worktree 切換</th><td class="me">有，每個服務各自選（取自 Orca）</td><td>—</td><td>有，同一個 dev port 切換 worktree</td><td>—</td><td>—</td><td>有，依 worktree 分支給子網域</td></tr>
-      <tr><th scope="row">網頁 UI</th><td class="me">有</td><td>有</td><td>有</td><td>終端機 UI（TUI）</td><td>有（Tilt UI）</td><td>內建沒有，有第三方儀表板</td></tr>
-      <tr><th scope="row">agent 介面（MCP／CLI）</th><td class="me">CLI（<code>devhub</code>）加 skill；不做 MCP</td><td>MCP</td><td>MCP、CLI</td><td>MCP</td><td>CLI（<code>tilt</code>）</td><td>MCP（不負責啟動服務）、CLI</td></tr>
-      <tr><th scope="row">HTTPS 加路徑前綴</th><td class="me">有，Let's Encrypt，依路徑前綴轉送</td><td>—</td><td>文件有 Caddy 搭配 HTTPS 的做法</td><td>—</td><td>—</td><td>HTTPS 有；以 <code>.localhost</code> 子網域區分，未描述路徑前綴</td></tr>
-      <tr><th scope="row">容器</th><td class="me">有，Podman／Docker：既有容器與 compose 專案，可放進組合</td><td>—</td><td>—</td><td>定位為非容器應用</td><td>有（容器與 Kubernetes）</td><td>可為 Docker Compose 建立路由</td></tr>
-      <tr><th scope="row">組合／依賴</th><td class="me">組合依序啟動，可巢狀</td><td>—</td><td>—</td><td>有，程序依賴與啟動順序</td><td>—</td><td>—</td></tr>
-    </tbody>
-  </table>
+<table class="cmp">
+<caption>✓ 有　部分 有但受限或定位不同　✗ 官方文件未提供。查證日期 2026-11-27。</caption>
+<thead><tr><th scope="col">工具</th><th scope="col">多服務啟停</th><th scope="col">依序啟動／就緒檢查</th><th scope="col">worktree 切換</th><th scope="col">HTTPS＋自訂網域</th><th scope="col">路徑前綴路由</th><th scope="col">容器整合</th><th scope="col">網頁介面</th><th scope="col">agent CLI／claim／稽核</th><th scope="col">跨平台</th><th scope="col">安裝方式</th><th scope="col">授權與維護</th></tr></thead>
+<tbody>
+<tr class="me"><th scope="row">devhub</th><td class="y"><b>✓</b> 服務矩陣、組合</td><td class="y"><b>✓</b> <code>dependsOn</code> 依賴圖（<code>service_started</code>／<code>service_healthy</code>）；<code>healthcheck</code> http／tcp／exec；容器可等健康檢查或 <code>readyCmd</code></td><td class="y"><b>✓</b> 每服務各自選（Orca 或 git）</td><td class="y"><b>✓</b> Let's Encrypt DNS-01（Cloudflare／DuckDNS）、本機自簽 CA、自備憑證</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> 既有容器與 compose，不建立或刪除</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> CLI、claim、活動紀錄、MCP（8 個工具，包裝 CLI 的常用操作）、頁首新版提示</td><td class="p"><b>部分</b> 三平台；Windows 待完整驗證</td><td>plugin 或 clone，Node 20+</td><td>公開專案</td></tr>
+<tr class="g"><th colspan="12" scope="colgroup">程序與多服務管理</th></tr>
+<tr><th scope="row"><a href="https://github.com/ddollar/foreman">Foreman</a></th><td class="y"><b>✓</b> Procfile</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>部分</b> Ruby gem，未列 OS</td><td><code>gem install foreman</code></td><td>MIT；最後推送 2025-07</td></tr>
+<tr><th scope="row"><a href="https://github.com/DarthSim/overmind">Overmind</a></th><td class="y"><b>✓</b> Procfile＋tmux</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>部分</b> 可單獨重啟一個程序</td><td class="p"><b>部分</b> Linux／BSD／macOS，無 Windows</td><td>需先裝 tmux</td><td>MIT；v2.5.1（2024-03）</td></tr>
+<tr><th scope="row"><a href="https://github.com/Unitech/pm2">PM2</a></th><td class="y"><b>✓</b> 含 Node 叢集負載平衡</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>部分</b> PM2+ 雲端監控</td><td class="p"><b>部分</b> CLI</td><td class="y"><b>✓</b> Linux／macOS／Windows</td><td>npm</td><td>AGPL-3.0；v7.1.2（2026-11）</td></tr>
+<tr><th scope="row"><a href="https://github.com/pvolok/dekit">dekit（原 mprocs）</a></th><td class="y"><b>✓</b> <code>dekit.yaml</code></td><td class="y"><b>✓</b> <code>deps</code>＋<code>ready</code>（如比對 log）</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>部分</b> 終端機 TUI</td><td class="p"><b>部分</b> 給人與 agent 的 CLI</td><td class="y"><b>✓</b> macOS／Linux／Windows</td><td>install 腳本、npm、PyPI</td><td>MIT；v0.10.3（2026-10）</td></tr>
+<tr><th scope="row"><a href="https://github.com/F1bonacc1/process-compose">process-compose</a></th><td class="y"><b>✓</b></td><td class="y"><b>✓</b> depends_on＋liveness／readiness</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b> 定位為非容器應用</td><td class="p"><b>部分</b> TUI＋REST API</td><td class="p"><b>部分</b> MCP server、REST API</td><td class="y"><b>✓</b> release 含 Windows 檔</td><td>單一 Go 執行檔</td><td>Apache-2.0；v1.124.0（2026-10）</td></tr>
+<tr><th scope="row"><a href="https://github.com/cachix/devenv">devenv</a></th><td class="y"><b>✓</b> <code>processes</code></td><td class="y"><b>✓</b> 依賴順序＋readiness probe</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>部分</b> 建置 OCI 映像，非管理既有容器</td><td class="n"><b>✗</b></td><td class="p"><b>部分</b> MCP 僅查套件與選項</td><td class="p"><b>部分</b> Nix：Linux／macOS（含 WSL2）</td><td>需 Nix</td><td>Apache-2.0；v2.4.0（2026-09）</td></tr>
+<tr><th scope="row"><a href="https://docs.tilt.dev/">Tilt</a></th><td class="y"><b>✓</b> Tiltfile</td><td class="p"><b>部分</b> 有資源依賴指南</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> Kubernetes、Docker Compose</td><td class="y"><b>✓</b> Tilt UI</td><td class="p"><b>部分</b> <code>tilt</code> CLI</td><td class="y"><b>✓</b> macOS／Linux／Windows</td><td>install 腳本、Homebrew、Scoop</td><td>Apache-2.0；v0.37.9（2026-11）</td></tr>
+<tr><th scope="row"><a href="https://docs.docker.com/compose/how-tos/startup-order/">Docker Compose／Podman Compose</a></th><td class="y"><b>✓</b> 僅容器</td><td class="y"><b>✓</b> <code>service_healthy</code> 等條件</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="n"><b>✗</b></td><td class="p"><b>部分</b> CLI</td><td class="p"><b>部分</b> 依容器引擎</td><td>Docker／Podman</td><td>Compose：Apache-2.0，v5.8.1；Podman Compose：GPL-2.0，v1.6.0</td></tr>
+<tr class="g"><th colspan="12" scope="colgroup">本機網域與 HTTPS</th></tr>
+<tr><th scope="row"><a href="https://caddyserver.com/docs/automatic-https">Caddy 手動設定</a></th><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> 內網名稱用本機 CA；DNS-01 需 DNS 供應商外掛</td><td class="y"><b>✓</b> <code>handle_path</code> 去前綴</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> multi-platform</td><td>套件管理員、xcaddy</td><td>Apache-2.0；v2.11.9（2026-11）</td></tr>
+<tr><th scope="row"><a href="https://github.com/traefik/traefik">Traefik</a></th><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> Let's Encrypt</td><td class="y"><b>✓</b> <code>PathPrefix</code> 規則</td><td class="p"><b>部分</b> Docker／Swarm 自動產生路由</td><td class="p"><b>部分</b> 唯讀儀表板</td><td class="n"><b>✗</b></td><td class="p"><b>部分</b> 未列 OS</td><td>執行檔、Docker 映像</td><td>MIT；v3.8.0（2026-11）</td></tr>
+<tr><th scope="row"><a href="https://laravel.com/docs/12.x/valet">Laravel Valet／Herd</a></th><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>部分</b> <code>*.test</code>；<code>valet secure</code> 加 TLS</td><td class="n"><b>✗</b> 以網域區分，可 proxy 到 port</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>部分</b> Valet 僅 macOS；Herd 為 macOS／Windows</td><td>Homebrew＋Composer</td><td>Valet：MIT；v4.14.0（2026-11）</td></tr>
+<tr><th scope="row"><a href="https://github.com/puma/puma-dev">puma-dev</a></th><td class="p"><b>部分</b> 管 Rack 應用，其餘靠寫入 port 檔 proxy</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> <code>.test</code>＋本機 CA</td><td class="n"><b>✗</b> 依子目錄名對映網域</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>部分</b> macOS／Linux</td><td>Homebrew、release</td><td>BSD-3；v0.18.3（2023-02）</td></tr>
+<tr><th scope="row"><a href="https://github.com/vercel-labs/portless">portless</a></th><td class="p"><b>部分</b> <code>portless run</code> 包住指令，monorepo 可多個</td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> worktree 分支成子網域</td><td class="y"><b>✓</b> <code>.localhost</code>＋本機 CA，HTTP/2</td><td class="n"><b>✗</b> 以子網域區分</td><td class="p"><b>部分</b> 可 alias 到既有 port</td><td class="p"><b>部分</b> <code>portless.localhost</code> 路由頁</td><td class="p"><b>部分</b> CLI、skill、MCP（不啟動服務）</td><td class="p"><b>部分</b> macOS／Linux；README 含 Windows 服務</td><td>npm</td><td>Apache-2.0；v0.18.1（2026-11）</td></tr>
+<tr><th scope="row"><a href="https://github.com/peterldowns/localias">localias</a></th><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> <code>https://x.test</code>，底層 Caddy</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>部分</b> macOS／Linux／WSL2</td><td>release 執行檔</td><td>MIT；v3.0.0（2025-11）</td></tr>
+<tr><th scope="row"><a href="https://github.com/typicode/hotel">hotel</a></th><td class="y"><b>✓</b> 瀏覽器啟停</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>部分</b> 本機網域／https，需設 proxy</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> macOS／Linux／Windows</td><td>npm</td><td>MIT；最後 commit 2023-10</td></tr>
+<tr><th scope="row"><a href="https://github.com/FiloSottile/mkcert">mkcert＋nginx</a></th><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>部分</b> mkcert 只產憑證，nginx 自行設定</td><td class="p"><b>部分</b> nginx 自行設定</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td>Homebrew 等</td><td>mkcert：BSD-3；最後 release v1.4.4（2022-04）</td></tr>
+<tr class="g"><th colspan="12" scope="colgroup">worktree 與 agent 導向</th></tr>
+<tr><th scope="row"><a href="https://github.com/pioootrek/worktree-control">Worktree Control</a></th><td class="y"><b>✓</b> Node／Django 伺服器</td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> 同一個 dev port 切換</td><td class="n"><b>✗</b> 文件有 Caddy 搭配做法</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> MCP、CLI、claim</td><td class="p"><b>部分</b> 僅驗證 Linux x64</td><td>npm</td><td>MIT；v0.2.0（2026-11），作者稱介面可能變動</td></tr>
+<tr><th scope="row"><a href="https://devwebui.lunarwerx.com/">DevWebUI</a></th><td class="y"><b>✓</b> 啟停、CPU／記憶體／Log</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> MCP（31 個工具）</td><td class="y"><b>✓</b> Bun 原始碼；含 Windows 系統匣</td><td>從 GitHub 取得原始碼</td><td>PolyForm Noncommercial：商用需另購授權；v0.8.7（2026-08）</td></tr>
+<tr><th scope="row"><a href="https://github.com/generalaction/emdash">Emdash</a></th><td class="n"><b>✗</b> README 未提及 dev server</td><td class="n"><b>✗</b></td><td class="p"><b>部分</b> 每個 agent 一個 worktree，不涉服務</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>部分</b> 桌面應用</td><td class="p"><b>部分</b> 管理 agent，非服務</td><td class="y"><b>✓</b> macOS／Windows／Linux</td><td>安裝檔、Homebrew</td><td>Apache-2.0；v1.2.13（2026-11）</td></tr>
+</tbody>
+</table>
+</div>
+  <div class="pick">
+    <h3>什麼情況選別的</h3>
+    <dl>
+      <dt>程序管理<br><small>Foreman、Overmind、PM2、dekit、process-compose、devenv</small></dt>
+      <dd>只要在終端機或 CI 啟一組程序，不在意網址與 worktree。process-compose 的依賴與探針比 devhub 完整（有 liveness／readiness 兩種探針、<code>process_completed_successfully</code> 等條件、失敗自動重啟），devenv 還能鎖定整條工具鏈（需 Nix）。devhub 的依賴只有 <code>service_started</code>／<code>service_healthy</code>，unhealthy 不會自動重啟服務，也不重現環境。</dd>
+      <dt>容器與 Kubernetes<br><small>Tilt、Docker／Podman Compose、Garden</small></dt>
+      <dd>服務全在容器或 Kubernetes 裡，就用它們。devhub 只啟停既有容器，不建 image、不碰 Kubernetes。</dd>
+      <dt>本機網域與憑證<br><small>Caddy、Traefik、Valet、puma-dev、portless、localias、mkcert</small></dt>
+      <dd>只想要好記的網址與可信憑證：portless 或 localias 免註冊網域、零設定；PHP 在 Mac 用 Valet 或 Herd；已熟 Caddy 或 Traefik 就自己配。devhub 的憑證可選 Let's Encrypt（要有網域與 DNS token，或 DuckDNS）或自己產生的本機 CA（不需網域，但信任要自己安裝：devhub 只印出各平台的指令，沒有 mkcert 那樣的一鍵安裝）；代理只支援 HTTP/1.1。</dd>
+      <dt>worktree 與 agent<br><small>Worktree Control、DevWebUI、Emdash</small></dt>
+      <dd>要工具數量較多的 MCP 可看 Worktree Control 或 DevWebUI（DevWebUI 有 31 個工具，devhub 只有 8 個）；要同時跑多個 coding agent、各佔一個 worktree 與 PR 流程，選 Emdash 或 Conductor（Mac 應用，官網未載明是否開源）。它們多半不管 HTTPS 與路徑前綴，也能和 devhub 並用。DevWebUI 商用需授權。</dd>
+    </dl>
   </div>
   <div class="lim">
     <h3>devhub 目前的限制</h3>
     <ul>
       <li>macOS、Linux、Windows 皆可執行；Windows 沒有 SIGTERM，沒有視窗的主控台服務無法優雅停止，一律以 <code>taskkill /T /F</code> 結束程序樹，且尚待在真實 Windows 上完整驗證。Windows 上 IIS／HTTP.sys 可能占用 443／80，devhub 會說明原因但不會自動停止 IIS。</li>
       <li>worktree 清單優先來自 Orca CLI；沒有 Orca 時來自設定檔 <code>repos</code> 的 <code>git worktree list</code>，兩者都沒有就無法選 worktree、無法啟動服務。</li>
-      <li>還沒有 MCP server。</li>
+      <li>依賴條件只有 <code>service_started</code>、<code>service_healthy</code>，尚不支援 <code>service_completed_successfully</code>；健康檢查只在有人查詢狀態（介面開著或 CLI／API 呼叫）時探測，且 unhealthy 只是顯示，沒有自動重啟（<code>restart</code> 策略）。</li>
+      <li>MCP server 只有 8 個工具（狀態、啟動、重啟、停止、Log、claim 相關），不含服務與組合的設定編輯、代理與 TLS；只有 Claude Code plugin 會自動註冊，Codex 與 agy 需手動加入設定。</li>
+      <li>新版提示只比對遠端 <code>main</code> 的版本號（ 與 git 免互動憑證），不會自動更新或重啟；離線時單次失敗不顯示，連續 3 次才在頁首標示。</li>
       <li>代理只支援 HTTP/1.1，沒有 HTTP/2、HTTP/3。</li>
+      <li>本機 CA 只簽發給單一 <code>proxy.host</code> 與其子網域；根 CA 的信任要自己安裝（devhub 只印出指令，不自動提權），沒有撤銷與輪替功能。Let's Encrypt 模式只支援 Cloudflare 與 DuckDNS。</li>
     </ul>
   </div>
-  <p class="note">各工具持續更新，以官方文件為準。</p>
+  <p class="src">來源：<a href="https://github.com/ddollar/foreman">Foreman</a>、<a href="https://github.com/DarthSim/overmind">Overmind</a>、<a href="https://github.com/Unitech/pm2">PM2</a>、<a href="https://github.com/pvolok/dekit">dekit</a>、<a href="https://github.com/F1bonacc1/process-compose">process-compose</a>、<a href="https://github.com/cachix/devenv">devenv</a>、<a href="https://github.com/tilt-dev/tilt">Tilt</a>、<a href="https://docs.docker.com/compose/how-tos/startup-order/">Compose</a>、<a href="https://github.com/containers/podman-compose">Podman Compose</a>、<a href="https://github.com/garden-io/garden">Garden</a>、<a href="https://caddyserver.com/docs/automatic-https">Caddy</a>、<a href="https://caddyserver.com/docs/caddyfile/directives/handle_path">Caddy handle_path</a>、<a href="https://github.com/traefik/traefik">Traefik</a>、<a href="https://laravel.com/docs/12.x/valet">Valet</a>、<a href="https://github.com/puma/puma-dev">puma-dev</a>、<a href="https://github.com/vercel-labs/portless">portless</a>、<a href="https://github.com/peterldowns/localias">localias</a>、<a href="https://github.com/typicode/hotel">hotel</a>、<a href="https://github.com/FiloSottile/mkcert">mkcert</a>、<a href="https://github.com/pioootrek/worktree-control">Worktree Control</a>、<a href="https://devwebui.lunarwerx.com/">DevWebUI</a>、<a href="https://github.com/generalaction/emdash">Emdash</a>、<a href="https://www.conductor.build/">Conductor</a>。授權、版本與日期取自各 GitHub repo。</p>
 </section>
 </main>
 

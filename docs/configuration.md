@@ -4,7 +4,7 @@
 
 設定檔位置與首次建立見 [getting-started.md](getting-started.md#設定檔位置)。完整範例見 repo 根目錄的 `services.example.json`。
 
-目錄：[格式](#格式)・[欄位說明](#欄位說明)・[prestart](#prestart)・[組合 stacks](#組合-stacks)・[容器服務](#容器服務)・[proxy.rules](#proxyrules)・[環境變數](#環境變數)
+目錄：[格式](#格式)・[欄位說明](#欄位說明)・[prestart](#prestart)・[組合 stacks](#組合-stacks)・[依賴與健康檢查](#依賴與健康檢查)・[容器服務](#容器服務)・[proxy.rules](#proxyrules)・[環境變數](#環境變數)
 
 ## 格式
 
@@ -19,7 +19,9 @@
     "certDir": "~/.config/devhub/certs",      // 憑證與 ACME 帳號金鑰目錄
     "rules": []                        // 特殊規則，見下
   },
-  "tls": {                             // 選填；整個區塊省略＝Cloudflare
+  "tls": {                             // 選填；整個區塊省略＝Let's Encrypt + Cloudflare
+    "mode": "letsencrypt",             // "letsencrypt"（預設）｜"local-ca"（本機自簽 CA，不需網域與 token）｜"custom"（自備 certFile／keyFile）
+    "certFile": "~/certs/dev.crt", "keyFile": "~/certs/dev.key",  // 只有 mode 為 custom 才需要
     "dnsProvider": "cloudflare",       // "cloudflare"（預設）或 "duckdns"
     "duckdnsEnvFile": "~/.config/devhub/duckdns.env",  // duckdns：放 DUCKDNS_TOKEN 的檔案
     "duckdnsSetIp": false,             // duckdns：true＝申請前由 devhub 把 A 紀錄設成 127.0.0.1
@@ -59,11 +61,15 @@
 | `role` / `label` | `role` 為顯示用後綴（如 `my-project · 後端`）；`label` 整個覆寫顯示名稱 |
 | `remote` | 選填。專案不在 Orca 時，用來查 GitLab 名稱的來源，如 `git.example.com/group/project` |
 | `prestart` | 啟動前步驟，見下 |
+| `dependsOn` | 選填。依賴的服務，啟動前必須達到條件，見[依賴與健康檢查](#依賴與健康檢查) |
+| `healthcheck` | 選填（程序服務）。持續健康檢查；不設就只看 port，見[依賴與健康檢查](#依賴與健康檢查) |
 | `kind` | `process`（預設）、`container`、`compose`，見下 |
 | `proxy.host` | 開發網域。留空則不啟用代理，管理介面仍可用 |
 | `proxy.cfEnvFile` | 放 `CLOUDFLARE_API_TOKEN` 的檔案，預設 `~/.config/devhub/cf.env` |
 | `proxy.certDir` | 憑證目錄，預設 `~/.config/devhub/certs` |
 | `proxy.rules` | 宣告式特殊規則，優先於服務路由，見下 |
+| `tls.mode` | 憑證來源：`letsencrypt`（預設，沒寫就是它）、`local-ca`（devhub 產生根 CA 並簽發，見 [https-proxy.md](https-proxy.md#本機-ca不用-lets-encrypt)）或 `custom`。舊設定不用修改 |
+| `tls.certFile`、`tls.keyFile` | `custom` 專用：PEM 憑證與未加密私鑰，路徑須在家目錄底下 |
 | `tls.dnsProvider` | DNS-01 供應商：`cloudflare`（預設，沒有 `tls` 區塊時也是它）或 `duckdns`。舊設定不用修改 |
 | `tls.duckdnsEnvFile` | `duckdns` 專用，放 `DUCKDNS_TOKEN` 的檔案，預設 `~/.config/devhub/duckdns.env` |
 | `tls.txtResolvers` | `duckdns` 專用，選填。傳播檢查的解析器：`doh`（DoH 網址，走 proxy）與 `udp`（IP），各自可覆寫，空陣列＝停用 |
@@ -84,7 +90,53 @@
 
 ## 組合 stacks
 
-`stacks` 的成員可以是服務 key 或 `"@組合名"`（引用另一個組合，可巢狀）。啟動依成員順序，等前一個就緒才起下一個，逾時為 `stackTimeoutSec`。操作方式見 [usage.md](usage.md#組合)。
+`stacks` 的成員可以是服務 key 或 `"@組合名"`（引用另一個組合，可巢狀）。啟動依成員順序，等前一個就緒才起下一個，逾時為 `stackTimeoutSec`；成員有 `dependsOn` 時改依依賴圖排序（見下節）。操作方式見 [usage.md](usage.md#組合)。
+
+## 依賴與健康檢查
+
+兩個欄位都是選填，不寫時行為與舊版完全相同。欄位名稱沿用 docker compose（`depends_on` 的 condition、`healthcheck` 的 interval／timeout／retries／start_period），時間一律是秒、欄位以 `Sec` 結尾。
+
+```jsonc
+"shopApi": {
+  "dependsOn": { "shopDb": "service_healthy" },   // 簡寫 ["shopDb"]＝service_started
+  "healthcheck": { "http": "/health" }            // 一行就夠
+}
+```
+
+**dependsOn**：`["a", "b"]` 或 `{ "a": "service_healthy" }`（也接受 `{ "a": { "condition": "service_healthy" } }`）。
+
+| condition | 意思 |
+|---|---|
+| `service_started`（預設） | 依賴的 port 已在監聽（容器為執行中） |
+| `service_healthy` | 依賴的健康檢查通過；依賴沒設 `healthcheck` 時等同 `service_started`；容器服務看引擎回報的 health（含 `readyCmd`） |
+
+- 組合啟動／重啟時，成員依依賴圖排序（依賴先、其餘保留原順序）；依賴不在組合內也會自動帶入（比照 compose），停止組合時一併停止（仍屬其他執行中組合的保留）。專案「全部啟動」同理。
+- 下游啟動前，逐一等依賴達條件（逾時 `stackTimeoutSec`）。失敗時下游不啟動、後續中止，錯誤指明原因，例如 `web 未啟動：依賴 db 未達 service_healthy，120 秒內未通過（http /health HTTP 503）`；依賴自己先結束則立即失敗。
+- 單獨啟動服務時依賴必須已就緒，否則回 409（`devhub` CLI exit 1）並說明該先啟動誰；不會自動替你啟動依賴。
+- 儲存時驗證：依賴必須存在、不可依賴自己、不可循環（錯誤訊息含路徑如 `依賴循環：a → b → a`）。手寫設定有循環時，啟動回 400 並顯示同樣訊息。被依賴的服務不能刪除。
+- `service_completed_successfully` 尚不支援（devhub 管理的是常駐服務）；錯誤訊息會說明。
+
+**healthcheck**（程序服務）：`http`、`tcp`、`exec` 三擇一。
+
+```jsonc
+"healthcheck": { "http": "/health" }                                  // GET 127.0.0.1:<port>/health，200–399 通過
+"healthcheck": { "http": { "path": "/ping", "status": [200, 204] } } // 只認指定狀態碼
+"healthcheck": { "tcp": true }                                       // 連得上服務 port；也可寫別的 port 數字
+"healthcheck": { "exec": "curl -fs localhost:5000/ping", "intervalSec": 10, "retries": 5, "startPeriodSec": 30 }
+```
+
+| 欄位 | 預設 | 範圍 | 說明 |
+|---|---|---|---|
+| `intervalSec` | 5 | 1–3600 | 探測間隔 |
+| `timeoutSec` | 3 | 1–60 | 單次探測逾時（exec 逾時會終止指令） |
+| `retries` | 3 | 1–20 | 連續失敗幾次才算 unhealthy |
+| `startPeriodSec` | 0 | 0–3600 | 啟動寬限：首次通過前，這段時間內的失敗不計次 |
+
+- `exec` 在服務執行的 worktree（加上 `cwd`）以 shell 執行，exit 0 通過。`http`／`tcp` 直接連服務 port，不經 devhub 代理。
+- 狀態：`starting`（首次通過前）→ `healthy` → `unhealthy`（連續失敗達 `retries`）；通過一次即回 `healthy`。顯示在服務矩陣狀態欄（滑過 unhealthy 可看最後錯誤）與 `devhub status --json` 的 `health`、`healthError`。沒設 `healthcheck` 的程序服務沒有 `health` 欄位。狀態由背景快照（有人開著介面或呼叫 API 時每 2.5 秒）驅動探測，沒人查詢時不探測；`unhealthy` 只是資訊，**不會自動重啟服務**。
+- 容器與 compose 服務不能在這裡設 `healthcheck`：健康檢查寫在映像或 compose 檔，devhub 讀取引擎回報的結果，見 [containers.md](containers.md)。
+
+![服務編輯器：依賴與健康檢查欄位](service-editor.png)
 
 ## 容器服務
 
@@ -137,6 +189,7 @@
 | `DEVHUB_PROXY` | 啟用 | 設 `off` 停用反向代理 |
 | `DEVHUB_CONFIG` | `~/.config/devhub/services.json` | 設定檔位置 |
 | `DEVHUB_CF_ENV` | 設定的 `proxy.cfEnvFile` | cf.env 路徑；也可直接設 `CLOUDFLARE_API_TOKEN` |
+| `DEVHUB_CA_DIR` | `~/.config/devhub/ca` | 本機 CA（`local-ca`）的根憑證與私鑰目錄 |
 | `DEVHUB_CERT_ROOT` | 設定的 `proxy.certDir` | 憑證目錄 |
 | `DEVHUB_DNS_PROVIDER` | 設定的 `tls.dnsProvider` | 覆寫 DNS 供應商 |
 | `DEVHUB_DUCKDNS_ENV` / `DUCKDNS_TOKEN` | 設定的 `tls.duckdnsEnvFile` | DuckDNS 的 env 檔路徑；或直接以環境變數提供 token |

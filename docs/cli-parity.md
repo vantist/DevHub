@@ -51,10 +51,12 @@
 | 查看代理與憑證設定 | 設定面板 | `GET /api/tls` | `devhub tls show` | 已對齊 |
 | 測試連線 | 設定面板「測試連線」 | `POST /api/tls/test` | `devhub tls test` | 已對齊 |
 | 套用設定、寫入或清除 token | 設定面板「套用」「清除 token」 | `POST /api/tls/apply` | `devhub tls apply --yes` | 已對齊 |
+| 查看本機根 CA 路徑與信任指引 | 設定面板（憑證模式為本機 CA 時） | `GET /api/ca` | `devhub ca path`、`devhub ca trust` | 已對齊 |
 | Podman machine 狀態 | 頁首 Machine 膠囊 | `GET /api/state` | `devhub machine status` | 已對齊 |
 | 啟動 Podman machine | Machine →「啟動」 | `POST /api/machine/start` | `devhub machine start` | 已對齊 |
 | 停止 Podman machine | Machine →「停止」 | `POST /api/machine/stop` | `devhub machine stop --yes` | 已對齊 |
 | devhub 伺服器資訊 | （無；供 CLI 辨識實例） | `GET /api/server` | `devhub server status` | 已對齊 |
+| 新版檢查狀態與立即檢查 | 頁首「新版」膠囊與「更多 → 檢查新版」 | `GET /api/update`、`POST /api/update/check` | `devhub plugin check` | 排除：CLI 直接呼叫同一份 `refreshCheck`（共用快取檔），不需要伺服器在執行；API 只供頁面讀取背景檢查結果 |
 | 自動啟動開關 | 設定面板「自動啟動 devhub」 | `POST /api/server/autostart` | `devhub server autostart on` | 排除：CLI 直接寫設定檔的 `server.autoStart`（與介面同一個欄位），伺服器沒在執行時也能改，所以不經這條 API |
 | 啟動、停止、重啟 devhub 伺服器 | （無；介面本身依附伺服器） | — | `devhub server start`<br>`devhub server stop`<br>`devhub server restart` | CLI 專屬：不經管理 API，伺服器沒在執行時也能用 |
 | 設定檔路徑 | 頁面頂端的設定檔提示 | `GET /api/state` | `devhub config path` | 已對齊 |

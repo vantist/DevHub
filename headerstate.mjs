@@ -36,6 +36,14 @@ export function machinePill(m) {
   return m.running ? { text: name, level: 'ok' } : { text: `${name} 未執行`, level: 'off' };
 }
 
+/** 新版提示膠囊：沒新版且沒有持續性錯誤時回傳 null（不佔版面）；停用檢查也是 null。 */
+export function updatePill(u) {
+  if (!u || !u.enabled) return null;
+  if (u.updateAvailable) return { text: `新版 ${u.remote}`, level: 'warn' };
+  if (u.showError) return { text: '版本檢查失敗', level: 'off' };
+  return null;
+}
+
 /**
  * popover 開關狀態機：state 為目前開著的 id 或 null。
  * restoreFocus：是否要把焦點還給觸發按鈕（只有 Esc 需要；點外面或點觸發鈕本身不需要）。

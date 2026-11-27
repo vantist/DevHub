@@ -10,8 +10,11 @@ import { formatElapsed } from './uptime.mjs';
 import { plat } from './platform.mjs';
 import { hashSource } from './runtime.mjs';
 import { EXIT, CliError, usage, enc, intOpt, table, applySets, confirm } from './cliutil.mjs';
+import { runStdio } from './mcp.mjs';
+import { PLUGIN_ROOT, localInfo, claudeSettingsPath, setAutoUpdate, autoUpdateOf, refreshCheck, noticeFrom, UPDATE_CMD } from './pluginupdate.mjs';
 import { renderHelp, renderCommandHelp, COMMAND_DOCS } from './clihelp.mjs';
-import { cmdProxy, cmdTls, cmdMachine, cmdConfig } from './cli-admin.mjs';
+import { parseDependsOn } from './health.mjs';
+import { cmdProxy, cmdTls, cmdCa, cmdMachine, cmdConfig } from './cli-admin.mjs';
 import { ROOT as CLI_ROOT, ServerError, serverPaths, managementPort, inspect as inspectServer, startServer, stopServer, updateInfo, compareSemver, readVersion, unknownMessage, readAutoStart, setAutoStart } from './serverctl.mjs';
 
 export { EXIT, CliError, applySets, COMMAND_DOCS };
@@ -41,10 +44,11 @@ export function findWorktree(worktrees, cwd, real = safeReal, p = plat) {
   return best;
 }
 
-/** X-Devhub-Actor 的值：`agent:<名稱>`，名稱只留安全字元、最長 40；沒有名稱就是 `agent`。 */
+/** X-Devhub-Actor 的值：`agent:<名稱>`（MCP server 傳入 `mcp:<client>` 則保留 `mcp:`），名稱只留安全字元、最長 40；沒有名稱就是 `agent`。 */
 export function actorHeader(name) {
-  const n = String(name || '').replace(/^agent:?/, '').replace(/[^\w.@-]/g, '-').slice(0, 40);
-  return n ? `agent:${n}` : 'agent';
+  const kind = /^mcp(:|$)/.test(String(name || '')) ? 'mcp' : 'agent';
+  const n = String(name || '').replace(/^(agent|mcp):?/, '').replace(/[^\w.@-]/g, '-').slice(0, 40);
+  return n ? `${kind}:${n}` : kind;
 }
 
 /**
@@ -157,7 +161,7 @@ const OPTIONS = {
   wait: { type: 'boolean', default: true }, timeout: { type: 'string' }, rebuild: { type: 'boolean' }, takeover: { type: 'boolean' },
   'force-switch': { type: 'boolean' }, 'force-older': { type: 'boolean' }, restart: { type: 'boolean' }, tail: { type: 'string' }, follow: { type: 'boolean' }, since: { type: 'string' },
   file: { type: 'string' }, session: { type: 'string' }, ttl: { type: 'string' }, claim: { type: 'boolean', default: true }, repo: { type: 'string' }, service: { type: 'string' }, limit: { type: 'string' }, help: { type: 'boolean' }, copy: { type: 'boolean', default: true },
-  yes: { type: 'boolean' }, force: { type: 'boolean' }, override: { type: 'boolean' }, set: { type: 'string', multiple: true }, 'token-stdin': { type: 'boolean' }, 'token-file': { type: 'string' }, 'clear-token': { type: 'boolean' }, reissue: { type: 'boolean' },
+  'dry-run': { type: 'boolean' }, yes: { type: 'boolean' }, force: { type: 'boolean' }, override: { type: 'boolean' }, set: { type: 'string', multiple: true }, 'token-stdin': { type: 'boolean' }, 'token-file': { type: 'string' }, 'clear-token': { type: 'boolean' }, reissue: { type: 'boolean' },
   members: { type: 'string' }, 'from-running': { type: 'boolean' }, 'keep-existing': { type: 'boolean' }, switch: { type: 'boolean' }, refresh: { type: 'boolean' }, key: { type: 'string' },
 };
 
@@ -421,7 +425,9 @@ const lastOpText = (l) => (l ? `${l.actor.replace(':', '：')} ${l.op} · ${form
 function statusRow(st, s) {
   return {
     key: s.key, kind: s.kind || 'process', label: s.label, project: s.project, repo: s.repo, path: s.path ?? null, port: s.port ?? null, status: s.status,
-    ...(s.kind && s.kind !== 'process' ? { health: s.health ?? null, members: s.members ?? null } : {}), // 容器／compose：健康檢查與成員數
+    ...(s.kind && s.kind !== 'process' ? { members: s.members ?? null } : {}), // 容器／compose：成員數
+    ...(isCtr(s) || s.conf?.healthcheck ? { health: s.health ?? null, ...(s.healthError ? { healthError: s.healthError } : {}) } : {}), // 健康狀態：starting／healthy／unhealthy（沒設 healthcheck 的程序服務不輸出）
+    ...(s.conf?.dependsOn ? { dependsOn: parseDependsOn(s.conf.dependsOn) } : {}),
     external: s.status === 'occupied', protectedBy: s.protectedBy || null, pid: s.pid ?? null,
     startedAt: s.startedAt ?? null, uptimeSec: s.startedAt ? Math.floor((Date.now() - s.startedAt) / 1000) : null,
     worktree: isCtr(s) ? null : s.runningWorktree || null, worktreeBranch: isCtr(s) ? null : branchOf(st, s.runningWorktree) || null, selectedWorktree: s.selected || null,
@@ -661,8 +667,37 @@ async function cmdServer(ctx, [sub, ...rest]) {
   return subs[sub](ctx);
 }
 
+/** devhub plugin：自動更新設定與遠端版本檢查（只動 Claude Code 使用者設定與 devhub 設定目錄的快取）。 */
+async function cmdPlugin(ctx, [sub, v]) {
+  let info;
+  try { info = localInfo(PLUGIN_ROOT); } catch (e) { throw new CliError(`讀不到 plugin manifest：${e.message}`, EXIT.FAIL); }
+  if (sub === 'check') {
+    if (info.isClone) return { ok: true, json: { ok: true, local: info.version, skipped: 'clone' }, text: `這是 git clone（版本 ${info.version}），不比對遠端；用 git pull 更新。` };
+    const r = refreshCheck({ env: ctx.env, info });
+    if (r.error) return { ok: false, code: EXIT.FAIL, json: { ok: false, local: r.local, error: r.error, failures: r.failures }, text: `✘ 無法取得遠端版本：${r.error}（本機 ${r.local}；常見原因：連不上 GitHub（網路或 proxy））` };
+    const newer = noticeFrom({ remote: r.remote }, r.local);
+    return { ok: true, json: { ok: true, local: r.local, remote: r.remote, updateAvailable: !!newer }, text: newer ? `有新版 ${r.remote}（目前 ${r.local}）：${UPDATE_CMD}\n重開 Claude Code 後套用，之後 devhub server restart。` : `已是最新（${r.local}）。` };
+  }
+  if (sub === 'autoupdate') {
+    const file = claudeSettingsPath(ctx.env);
+    if (v === undefined) {
+      let cur = null;
+      try { cur = autoUpdateOf(JSON.parse(fs.readFileSync(file, 'utf8'))); } catch (e) { if (e.code !== 'ENOENT') throw new CliError(`讀不到 ${file}：${e.message}`, EXIT.FAIL); }
+      return { ok: true, json: { ok: true, file, autoUpdate: cur }, text: `Claude Code autoUpdate：${cur === true ? 'on' : cur === false ? 'off' : '未設定（預設關閉）'}（${file}）` };
+    }
+    if (!['on', 'off'].includes(v)) throw usage('用法：devhub plugin autoupdate [on|off] [--dry-run]');
+    let r;
+    try { r = setAutoUpdate({ file, info, on: v === 'on', apply: !ctx.opts['dry-run'] }); } catch (e) { throw new CliError(e.message, EXIT.FAIL); }
+    const text = !r.changed ? `${file} 已是 autoUpdate ${v}，沒有變更。`
+      : ctx.opts['dry-run'] ? `（dry-run）將在 ${file} 設定 extraKnownMarketplaces.devhub.autoUpdate = ${v === 'on'}，未寫入。`
+      : `✔ 已在 ${file} 設定 extraKnownMarketplaces.devhub.autoUpdate = ${v === 'on'}${r.backup ? `\n  備份：${r.backup}` : ''}\n  下次啟動 Claude Code 生效；若已用 marketplace add 加入過，只改了 autoUpdate，其餘設定保留。`;
+    return { ok: true, json: { ok: true, file, changed: r.changed, applied: r.applied, backup: r.backup, autoUpdate: v === 'on' }, text };
+  }
+  throw usage('用法：devhub plugin check | devhub plugin autoupdate [on|off] [--dry-run]');
+}
+
 const COMMANDS = {
-  status: cmdStatus, claim: cmdClaim, release: cmdRelease, claims: cmdClaims, logs: cmdLogs, rebuild: cmdRebuild, stack: cmdStack, service: cmdService, worktrees: cmdWorktrees, proxy: cmdProxy, audit: cmdAudit, server: cmdServer, project: cmdProject, tls: cmdTls, machine: cmdMachine, config: cmdConfig,
+  status: cmdStatus, claim: cmdClaim, release: cmdRelease, claims: cmdClaims, logs: cmdLogs, rebuild: cmdRebuild, stack: cmdStack, service: cmdService, worktrees: cmdWorktrees, proxy: cmdProxy, audit: cmdAudit, server: cmdServer, plugin: cmdPlugin, project: cmdProject, tls: cmdTls, ca: cmdCa, machine: cmdMachine, config: cmdConfig,
   start: (c, a) => cmdOp(c, 'start', a), stop: (c, a) => cmdOp(c, 'stop', a), restart: (c, a) => cmdOp(c, 'restart', a),
 };
 
@@ -683,6 +718,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), stdin
     if (cmd === 'help' && rest[0] && !renderCommandHelp(rest[0])) throw usage(`未知指令：${rest[0]}（devhub --help 看用法）`);
     if (opts.help || cmd === 'help') { stdout.write((renderCommandHelp(cmd === 'help' ? rest[0] : cmd) ?? renderHelp()) + '\n'); return EXIT.OK; }
     if (!cmd) { stderr.write(renderHelp() + '\n'); return EXIT.USAGE; }
+    if (cmd === 'mcp') { await runStdio({ main, env, cwd, input: stdin, output: stdout }); return EXIT.OK; } // stdio MCP server：stdout 只輸出協定訊息
     if (!COMMANDS[cmd]) throw usage(`未知指令：${cmd}（devhub --help 看用法）`);
     // audit 的 --actor 是篩選條件，呼叫者身分只能由 DEVHUB_ACTOR 指定
     const actor = actorHeader(cmd === 'audit' ? env.DEVHUB_ACTOR : opts.actor ?? env.DEVHUB_ACTOR);

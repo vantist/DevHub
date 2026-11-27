@@ -13,6 +13,7 @@ import { plat } from './platform.mjs';
 import { gitWorktrees, normalizeRepos } from './worktrees.mjs';
 import { createSwr, expandStack, planStart, runStart, planRestart, runRestart, planStop, runStop, projectNameFromRemote, serviceLabel, fetchGitlabName, resolveProjectName, compareServices, groupServices, createSnapshotter, createListenerCache, createBackoff, applyStackEdit, deleteStack, writeJsonAtomic, selectLogLines } from './lib.mjs';
 import { validateService, serviceReferrers, runPrestart, normalizePrestart, newestMtime } from './svc.mjs';
+import { createHealthTracker, normalizeHealthcheck, probeOnce, orderByDeps, depsOf, hcOpts, describeHc, pollUntil } from './health.mjs';
 import { checkAdminRequest, parseActor } from './security.mjs';
 import { configPath, ensureConfig, redactConfig } from './config.mjs';
 import { createAudit, describeOp } from './audit.mjs';
@@ -20,9 +21,11 @@ import { createClaims, ClaimError, publicClaim, describeClaim, CLAIM_DEFAULT_TTL
 import { buildTable, createProxy, httpsRedirectLocation, cleanIp } from './proxy.mjs';
 import { certDir, ensureCert, issueWithAcme, ensurePrivateDir, DIRECTORY } from './certs.mjs';
 import { createDnsProvider, validateTls } from './dnsproviders.mjs';
+import { ensureLocalCa, issueLeaf, leafMatchesCa, loadCustomCert, caInfo, trustGuide, caCertPath } from './localca.mjs';
 import { enableEnvProxy } from './netproxy.mjs';
 import { createContainerManager, isContainerKind, CONTAINER_WT } from './container.mjs';
 import { sanitizeEnv, readEnvPassthrough } from './cleanenv.mjs';
+import { createUpdateService } from './updatecheck.mjs';
 import { autoStartOf, withAutoStart, readVersion } from './serverctl.mjs';
 import { resolveRuntime, currentSettings, tokenStatus, testConnection, applyTlsChange, PanelError } from './tlspanel.mjs';
 
@@ -30,6 +33,8 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.DEVHUB_PORT || 4999);
 const VERSION = readVersion(ROOT);
 const STARTED_AT = Date.now();
+// 新版檢查：只提示、不自動更新；來源根目錄（plugin／clone）才有 plugin.json，執行期複本沒有
+const UPDATES = createUpdateService({ root: process.env.DEVHUB_SOURCE_ROOT || ROOT, version: VERSION });
 const HOST = '127.0.0.1';
 const HTTPS_PORT = Number(process.env.DEVHUB_HTTPS_PORT || 443);
 const HTTP_PORT = Number(process.env.DEVHUB_HTTP_PORT || 80);
@@ -367,12 +372,13 @@ async function startService(key, wtPath, { skipPrestart = false } = {}) {
   const route = loadRoutes(cfg).find((r) => r.key === key);
   const svc = cfg.services[key];
   if (!route) throw new HttpError(404, `未知服務：${key}`);
-  if (isContainerKind(svc)) return startContainerService(key, svc, wtPath);
+  if (isContainerKind(svc)) { await assertDepsReady(key, cfg); return startContainerService(key, svc, wtPath); }
   if (!svc?.cmd || !svc.repo || svc.cwd === undefined) throw new HttpError(400, `${key} 未設定啟動方式（services.json）`);
   const wt = await resolveWorktree(svc.repo, wtPath);
   const cwd = path.join(wt.path, svc.cwd);
   if (!fs.existsSync(cwd)) throw new HttpError(400, `目錄不存在：${cwd}`);
   if (liveProc(key) || (await isListening(route.port))) throw new HttpError(409, `${key} 已在執行或 port ${route.port} 被占用`);
+  await assertDepsReady(key, cfg);
 
   const fd = fs.openSync(logFile(key), 'w');
   try {
@@ -427,6 +433,54 @@ async function waitUp(key, timeoutSec) {
   throw new Error(`${key} 在 ${timeoutSec} 秒內未監聽 port ${route.port}`);
 }
 
+// ---------- 依賴（dependsOn）與健康檢查（healthcheck） ----------
+/** exec 探測：在服務執行的 worktree（＋cwd）下以 shell 執行，逾時由 timeout 終止。 */
+const execProbeFor = (key, svc) => (cmd, timeoutMs) => {
+  const base = state.procs[key]?.worktree;
+  const cwd = base ? path.join(base, svc.cwd || '') : undefined;
+  const [file, args] = plat.isWin ? ['cmd.exe', ['/d', '/s', '/c', cmd]] : ['/bin/sh', ['-c', cmd]];
+  return run(file, args, { cwd, env: svcEnv(svc), timeout: timeoutMs }).then(() => ({ code: 0 }), (e) => (typeof e.code === 'number' ? { code: e.code, out: e.stdout } : Promise.reject(e)));
+};
+const HEALTH = createHealthTracker({ probe: probeOnce });
+/** 標準化服務的 healthcheck（手寫設定可能用簡寫或寫錯）；回傳 {hc} 或 {error}，不丟例外以免拖垮整份狀態。 */
+function hcOf(svc) {
+  try { return { hc: normalizeHealthcheck(svc?.healthcheck) }; } catch (e) { return { error: `設定錯誤：${e.message}` }; }
+}
+
+/** 單次檢查依賴 depKey 是否達到 condition；回傳 {ok, why}。healthy 且沒設 healthcheck 時與 started 相同（port 就緒）。 */
+async function depReady(depKey, condition, cfg) {
+  const svc = cfg.services[depKey];
+  if (isContainerKind(svc)) {
+    const cs = await ctr.statusOf(svc);
+    if (cs.status !== 'running') return { ok: false, why: `狀態 ${cs.status}` };
+    return condition === 'service_healthy' && cs.health && cs.health !== 'healthy' ? { ok: false, why: `健康檢查 ${cs.health}` } : { ok: true };
+  }
+  const port = svc?.port;
+  if (!(await isListening(port))) return { ok: false, why: `port ${port} 未監聽` };
+  const { hc, error } = hcOf(svc);
+  if (error) return { ok: false, why: error };
+  if (condition !== 'service_healthy' || !hc) return { ok: true };
+  const r = await probeOnce(hc, { port, timeoutMs: hcOpts(hc).timeoutSec * 1000, runExec: execProbeFor(depKey, svc) });
+  return r.ok ? { ok: true } : { ok: false, why: `${describeHc(hc, port)} ${r.error}` };
+}
+
+/** 單一服務啟動前：依賴必須已達條件，否則 409 並指出哪個依賴、哪個條件。 */
+async function assertDepsReady(key, cfg) {
+  for (const d of depsOf(cfg.services, key)) {
+    const r = await depReady(d.service, d.condition, cfg);
+    if (!r.ok) throw new HttpError(409, `${key} 的依賴 ${d.service} 尚未就緒（${d.condition}：${r.why}）。請先啟動 ${d.service}，或改用含它的組合`, { dependencyBlocked: true, dependency: d.service });
+  }
+}
+
+/** 組合啟動時，等 key 的每個依賴達條件（逾時＝stackTimeoutSec）；失敗丟錯，下游不啟動。 */
+async function gateDeps(key, timeoutSec) {
+  const cfg = loadConfig();
+  for (const d of depsOf(cfg.services, key)) {
+    const r = await pollUntil(() => depReady(d.service, d.condition, cfg), { timeoutSec, alive: () => !(state.procs[d.service] && !liveProc(d.service)) });
+    if (!r.ok) throw new Error(`${key} 未啟動：依賴 ${d.service} 未達 ${d.condition}，${r.why}`);
+  }
+}
+
 /** 以 busy 鎖包住單一服務操作。 */
 async function exclusive(key, fn) {
   if (busy.has(key)) throw new HttpError(409, `${key} 正在處理中`);
@@ -452,7 +506,10 @@ async function serviceStatuses(cfg, routes) {
     const status = stopping.has(r.key) ? 'stopping' : building.has(r.key) && !proc ? 'building' : proc ? (building.has(r.key) ? 'building' : up ? 'running' : 'starting') : up ? 'occupied' : 'stopped';
     // 受保護的系統程序占用：UI 不提供接管／停止；查詢失敗時視為可接管，後端 killPids 仍會再擋一次
     const protectedBy = status === 'occupied' ? await timed(`protectedHolder ${r.key}`, portProtectedHolder(r.port, true).catch(() => null)) : null;
+    const { hc, error: hcError } = hcOf(svc);
+    const h = hcError ? { status: 'unhealthy', lastError: hcError } : HEALTH.observe(r.key, hc, proc ? `${proc.pid}:${proc.startedAt}` : null, { port: r.port, runExec: execProbeFor(r.key, svc || {}) }, proc?.startedAt);
     return {
+      health: proc ? h?.status : undefined, healthError: h?.status === 'healthy' ? undefined : h?.lastError, healthFailures: h?.failures,
       key: r.key, kind: 'process', path: r.path, port: r.port, repo: svc?.repo || '', configured: !!(svc?.cmd && svc.repo),
       status, protectedBy, busy: busy.has(r.key), stoppingSince: stopping.get(r.key)?.since, stopTimeoutSec: stopping.get(r.key)?.timeoutSec, pid: proc?.pid, startedAt: proc?.startedAt,
       runningWorktree: proc?.worktree, selected: state.selected[r.key] || '',
@@ -599,6 +656,7 @@ async function launch(cfg, name, keys, body, register, op) {
   if (jobs[name]?.state === 'running') throw new HttpError(409, `${name} 正在啟動中`);
   const unknown = keys.filter((k) => !loadRoutes(cfg).some((r) => r.key === k));
   if (unknown.length) throw new HttpError(400, `組合含未知服務：${unknown.join(', ')}`);
+  try { keys = orderByDeps(keys, cfg.services); } catch (e) { throw new HttpError(400, e.message); } // 依賴先啟動；依賴不在組合內也會帶入
   const { want, paths } = await wantMap(cfg, keys, body);
   const statuses = await serviceStatuses(cfg, loadRoutes(cfg));
   const running = Object.fromEntries(statuses.filter((s) => s.runningWorktree).map((s) => [s.key, s.runningWorktree]));
@@ -618,6 +676,7 @@ async function launch(cfg, name, keys, body, register, op) {
   const stepOf = (k) => job.steps.find((s) => s.key === k);
   // 背景執行：呼叫端立即得到 202，進度由 /api/state 的 jobs 取得
   (restart ? runRestart : runStart)(plan, {
+    gate: (k) => { stepOf(k).status = 'waiting'; return gateDeps(k, cfg.stackTimeoutSec); },
     start: (k) => { stepOf(k).status = 'starting'; return exclusive(k, () => startService(k, paths[k] ?? want[k])); },
     stop: (k) => { stepOf(k).status = 'stopping'; return exclusive(k, () => stopService(k)); },
     waitUp: async (k) => { stepOf(k).status = 'waiting'; await waitUp(k, cfg.stackTimeoutSec); stepOf(k).status = 'up'; },
@@ -634,7 +693,8 @@ async function launch(cfg, name, keys, body, register, op) {
 async function stopStack(name, op) {
   const cfg = loadConfig();
   if (!cfg.stacks[name]) throw new HttpError(404, `未知組合：${name}`);
-  const keys = expandStack(cfg.stacks, name);
+  let keys = expandStack(cfg.stacks, name);
+  try { keys = orderByDeps(keys, cfg.services); } catch (e) { throw new HttpError(400, e.message); } // 與啟動同序（含自動帶入的依賴）
   const statuses = await serviceStatuses(cfg, loadRoutes(cfg));
   const runningKeys = statuses.filter((s) => s.runningWorktree).map((s) => s.key);
   const plan = planStop(keys, name, liveStacks(cfg, runningKeys));
@@ -675,6 +735,8 @@ async function removeService(key) {
   if (!(key in raw.services)) throw new HttpError(404, `找不到服務：${key}`);
   const refs = serviceReferrers(raw.stacks || {}, key);
   if (refs.length) throw new HttpError(409, `服務 ${key} 被組合引用：${refs.join('、')}`, { referrers: refs });
+  const dependents = Object.keys(raw.services).filter((k) => k !== key && depsOf(raw.services, k).some((d) => d.service === key));
+  if (dependents.length) throw new HttpError(409, `服務 ${key} 被 dependsOn 引用：${dependents.join('、')}`, { referrers: dependents });
   if (liveProc(key)) throw new HttpError(409, `${key} 執行中，請先停止再刪除`);
   updateConfig((r) => { delete r.services[key]; });
   delete state.selected[key];
@@ -727,16 +789,31 @@ const proxy = createProxy({
 });
 
 const ps = { // Proxy 狀態（給 UI）
-  enabled: proxyOn(), disabledReason: process.env.DEVHUB_PROXY === 'off' ? '環境變數 DEVHUB_PROXY=off' : RT.host ? null : '使用者設定沒有 proxy.host', host: RT.host, acmeEnv: ACME_ENV, httpsPort: HTTPS_PORT, httpPort: HTTP_PORT,
+  enabled: proxyOn(), disabledReason: process.env.DEVHUB_PROXY === 'off' ? '環境變數 DEVHUB_PROXY=off' : RT.host ? null : '使用者設定沒有 proxy.host', host: RT.host, mode: RT.mode, acmeEnv: ACME_ENV, httpsPort: HTTPS_PORT, httpPort: HTTP_PORT,
   https: { listening: false, error: null }, http: { listening: false, error: null },
   cert: null, phase: 'idle', renewing: false, certError: null,
 };
 const proxyStatus = () => ({ ...ps, cert: ps.cert && { notAfter: ps.cert.notAfter.toISOString(), daysLeft: Math.floor((ps.cert.notAfter - Date.now()) / 86_400_000) } });
 
-let httpsServer = null, httpServer = null, renewTimer = null, certBusy = null;
+let httpsServer = null, httpServer = null, renewTimer = null, certBusy = null, lastCustomCert = null;
 
 /** 以指定的執行期設定申請／沿用憑證（不動 Proxy 狀態）；force=true 時一定重新申請。 */
-function issueCert(rt, force) {
+async function issueCert(rt, force) {
+  if (rt.mode === 'custom') { // 自備憑證：每次重讀檔案，換檔後 12 小時內（或手動續期）熱更新
+    const r = loadCustomCert({ certFile: rt.certFile, keyFile: rt.keyFile, host: rt.host });
+    const renewed = r.cert !== lastCustomCert;
+    lastCustomCert = r.cert;
+    return { ...r, renewed };
+  }
+  if (rt.mode === 'local-ca') {
+    const ca = ensureLocalCa(rt.caDir);
+    if (ca.created) plog(`已建立本機根 CA：${caCertPath(rt.caDir)}（請依「設定」頁或 devhub ca trust 安裝信任）`);
+    return ensureCert({
+      dir: certDir(ACME_ENV, rt.certRoot, 'local-ca'), host: rt.host, force,
+      isValid: (c) => leafMatchesCa(c, ca.cert, rt.host),
+      issue: async () => { plog(`以本機 CA 簽發憑證 ${rt.host}`); return issueLeaf({ ca, host: rt.host }); },
+    });
+  }
   validateTls(rt.tls, rt.host);
   const dir = certDir(ACME_ENV, rt.certRoot);
   return ensureCert({
@@ -826,6 +903,13 @@ let tlsBusy = false;
 const asHttp = (e) => (e instanceof PanelError ? new HttpError(e.status, e.message, e.extra) : e instanceof HttpError ? e : new HttpError(502, e.message));
 const LOCK_ENVS = { cfEnvFile: 'DEVHUB_CF_ENV', duckdnsEnvFile: 'DEVHUB_DUCKDNS_ENV', certDir: 'DEVHUB_CERT_ROOT', dnsProvider: 'DEVHUB_DNS_PROVIDER' };
 
+/** 本機 CA 資訊（只有路徑、到期、指紋與信任指引，絕不含私鑰）。 */
+function caStatus() {
+  let i;
+  try { i = caInfo(RT.caDir); } catch (e) { return { dir: RT.caDir, exists: false, error: `無法讀取根 CA：${e.code || e.message}`, mode: RT.mode, guide: null }; }
+  return { ...i, mode: RT.mode, guide: i.exists ? trustGuide(i.file) : null };
+}
+
 /** 面板讀取：目前設定與 token 狀態（只有「已設定／未設定」與路徑，絕不含 token 內容）。 */
 function tlsInfo() {
   const raw = JSON.parse(fs.readFileSync(SERVICES_FILE, 'utf8'));
@@ -833,13 +917,13 @@ function tlsInfo() {
     settings: currentSettings(raw),
     tokens: { cloudflare: tokenStatus('cloudflare', RT.cfEnvFile), duckdns: tokenStatus('duckdns', RT.duckdnsEnvFile) },
     envLocked: Object.fromEntries(Object.entries(LOCK_ENVS).filter(([, v]) => process.env[v]).map(([k, v]) => [k, v])),
-    acmeEnv: ACME_ENV, busy: tlsBusy || !!certBusy, autoStart: autoStartOf(raw),
+    acmeEnv: ACME_ENV, ca: caStatus(), busy: tlsBusy || !!certBusy, autoStart: autoStartOf(raw),
   };
 }
 
 /** 憑證目錄變更時把現有憑證與 ACME 帳號金鑰搬過去，避免下次續期被當成沒有憑證而重新申請。 */
 function copyCertFiles(oldRt, newRt) {
-  const from = certDir(ACME_ENV, oldRt.certRoot), to = certDir(ACME_ENV, newRt.certRoot);
+  const from = certDir(ACME_ENV, oldRt.certRoot, newRt.mode), to = certDir(ACME_ENV, newRt.certRoot, newRt.mode);
   ensurePrivateDir(to);
   for (const [f, mode] of [[`${oldRt.host}.key`, 0o600], [`${oldRt.host}.crt`, 0o644], ['account.key', 0o600]]) {
     try { fs.writeFileSync(path.join(to, f), fs.readFileSync(path.join(from, f)), { mode }); } catch (e) { if (e.code !== 'ENOENT') throw e; }
@@ -982,6 +1066,8 @@ async function apiRoutes(req, res, url, op) {
   }
   // devhub 本身：CLI 的 server 指令靠它辨識執行中的實例（pid、root、version）與讀寫 autoStart
   if (req.method === 'GET' && a === 'server' && !b) return json({ devhub: true, pid: process.pid, root: ROOT, sourceRoot: process.env.DEVHUB_SOURCE_ROOT || ROOT, runtimeRoot: ROOT, version: VERSION, startedAt: STARTED_AT, autoStart: autoStartOf(loadConfig()) });
+  if (req.method === 'GET' && a === 'update' && !b) return json(UPDATES.status());
+  if (post && a === 'update' && b === 'check') return json(await UPDATES.check());
   if (post && a === 'server' && b === 'autostart') {
     const { enabled } = await readJson(req);
     if (typeof enabled !== 'boolean') throw new HttpError(400, 'enabled 必須是 true 或 false');
@@ -994,7 +1080,7 @@ async function apiRoutes(req, res, url, op) {
     const services = body.services;
     if (!Array.isArray(services) || !services.length || !services.every((k) => typeof k === 'string')) throw new HttpError(400, 'services 必須是服務 key 的清單');
     op.services = services; op.worktree = body.worktree;
-    if (!op.actor.startsWith('agent')) throw new HttpError(400, '只有 agent 能保留服務（介面請直接操作）');
+    if (!/^(agent|mcp)(:|$)/.test(op.actor)) throw new HttpError(400, '只有 agent 能保留服務（介面請直接操作）');
     if (!op.session) throw new HttpError(400, '保留需要 X-Devhub-Session（CLI 會自動帶）');
     if (typeof body.worktree !== 'string') throw new HttpError(400, 'worktree 必須是路徑');
     const cfg = loadConfig();
@@ -1054,6 +1140,7 @@ async function apiRoutes(req, res, url, op) {
   if (req.method === 'GET' && a === 'config') return json({ file: SERVICES_FILE, config: redactConfig(JSON.parse(fs.readFileSync(SERVICES_FILE, 'utf8'))) }); // 匯出：不含秘密
   if (post && a === 'proxy' && b === 'renew') { const r = await renewCert(true).catch((e) => { throw new HttpError(502, e.message); }); return json({ ok: true, notAfter: r.notAfter }); }
   if (req.method === 'GET' && a === 'tls' && !b) return json(tlsInfo());
+  if (req.method === 'GET' && a === 'ca' && !b) return json(caStatus());
   if (post && a === 'tls' && b === 'test') {
     if (certBusy) throw new HttpError(409, '憑證作業進行中，請稍後再試');
     const body = await readJson(req);
@@ -1138,7 +1225,9 @@ async function admin(req, res, viaProxy = false) {
 }
 
 const server = http.createServer((req, res) => admin(req, res, false));
-setInterval(sweepClaims, 15_000).unref(); // 到期的保留定期清除並寫稽核
+setInterval(sweepClaims, 15_000).unref();
+setTimeout(() => UPDATES.maybeRefresh(), 5_000).unref(); // 開機後背景檢查一次，之後每 10 分鐘看是否過了一小時
+setInterval(() => UPDATES.maybeRefresh(), 10 * 60_000).unref(); // 到期的保留定期清除並寫稽核
 
 // 開機順序：先起代理（443/80），再起管理 API；代理失敗（例如 443 被占用）也不影響 127.0.0.1:PORT，作為救援入口並在 Proxy 列顯示原因。
 // 首次申請憑證可能要等一分鐘，所以最多等 3 秒就先開管理 API（申請在背景繼續）。

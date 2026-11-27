@@ -1,5 +1,6 @@
 // 服務設定驗證與 prestart 判斷／執行（純邏輯，檔案系統與外部指令皆可注入以便測試）。
 import { KINDS, validateContainerFields } from './container.mjs';
+import { parseDependsOn, dependsOnForStore, normalizeHealthcheck, orderByDeps } from './health.mjs';
 
 const KEY_RE = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
 const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -92,7 +93,18 @@ export function validateService(services, input, { isNew, orcaRepos = null }) {
     out.stopTimeoutSec = t;
   }
   if (input.remote && String(input.remote).trim()) out.remote = String(input.remote).trim();
-  if (!isProc) { if (rewriteHeaders && hasRoute) out.rewriteHeaders = rewriteHeaders; return out; }
+  const deps = dependsOnForStore(parseDependsOn(input.dependsOn, key));
+  if (deps) {
+    out.dependsOn = deps;
+    orderByDeps([key], { ...services, [key]: out }); // 依賴必須存在且不可循環（錯誤訊息含路徑）
+  }
+  if (!isProc) {
+    if (normalizeHealthcheck(input.healthcheck)) throw new Error('容器／compose 服務的健康檢查請寫在映像或 compose 檔（devhub 讀取其結果），不能在這裡設 healthcheck');
+    if (rewriteHeaders && hasRoute) out.rewriteHeaders = rewriteHeaders;
+    return out;
+  }
+  const healthcheck = normalizeHealthcheck(input.healthcheck);
+  if (healthcheck) out.healthcheck = healthcheck;
   out.cwd = cwd;
   out.cmd = cmd;
   if (Object.keys(env).length) out.env = env;

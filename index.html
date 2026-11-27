@@ -64,6 +64,7 @@ header.top.logging{box-shadow:inset 4px 0 var(--accent),0 1px 0 var(--line)}
 .pop[hidden]{display:none}.pop.r{left:auto;right:0}
 .pop h3{margin:0 0 8px;font-size:13px}
 .pop dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0 0 10px}.pop dt{color:var(--ink-3)}.pop dd{margin:0;overflow-wrap:anywhere}
+.pop .steps{margin:0 0 10px;padding-left:18px}.pop .steps li{margin:0 0 4px}.pop code{overflow-wrap:anywhere}
 .pop .acts{display:flex;gap:8px;flex-wrap:wrap}
 @media(max-width:640px){
   header.top{gap:6px}
@@ -88,7 +89,7 @@ th:first-child,td:first-child{padding-left:var(--space-4)}th:last-child,td:last-
 td.ch{padding-left:calc(var(--space-4) + var(--tg-w) + var(--indent));font-weight:500}
 td.n .tg-sp{display:inline-block;width:var(--tg-w)}
 .tg{border:0;background:none;box-shadow:none;width:var(--tg-w);padding:0;text-align:left;min-height:0;color:var(--ink-3);cursor:pointer}.tg:hover:not(:disabled){box-shadow:none;color:var(--ink)}
-.na{color:var(--ink-3)}.stale{color:var(--warn);font-size:12px;margin-left:6px}
+.na{color:var(--ink-3)}.hs{font-size:12px;margin-left:6px}.stale{color:var(--warn);font-size:12px;margin-left:6px}
 .stacks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:12px}
 .stack{min-width:0;background:var(--surface);border-radius:var(--radius-md);padding:12px 14px;box-shadow:var(--shadow-1),inset 0 0 0 1px var(--line),var(--edge-top)}
 .stack .hd{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-bottom:8px}.stack .hd b{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.stack .hd .btns{display:flex;flex-wrap:wrap;gap:6px;flex:1 0 100%}.stack .hd .dot{margin-right:0}.frac{color:var(--warn);font-size:12px;flex:none}.chip.diff{box-shadow:inset 0 0 0 1px var(--warn)}
@@ -110,7 +111,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 
 /* 對話框與表單 */
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:120;display:none;align-items:center;justify-content:center;padding:16px}.modal.open{display:flex}
-.dlg{background:var(--surface);border-radius:var(--radius-lg);width:min(560px,100%);max-height:90vh;overflow:auto;padding:16px;box-shadow:var(--shadow-3),inset 0 0 0 1px var(--line)}.dlg.wide{width:min(720px,100%)}.dlg textarea{width:100%;font:12px/1.4 var(--font-mono);padding:5px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg);color:var(--ink);resize:vertical}.dlg select{max-width:100%}.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g3{display:grid;grid-template-columns:1fr 110px auto;gap:8px;align-items:end}@media(max-width:520px){.g2,.g3{grid-template-columns:1fr}}.kv{display:grid;grid-template-columns:1fr 2fr auto;gap:6px;margin:4px 0}.dlg .step{font-size:inherit;color:inherit;border-radius:var(--radius-sm);padding:8px;margin:6px 0;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}.step .g2{margin-bottom:6px}.dlg h4{margin:14px 0 4px;font-size:13px;color:var(--ink-3)}.dlg details summary{margin-top:10px}.dlg h3{margin:0 0 10px;font-size:15px}
+.dlg{background:var(--surface);border-radius:var(--radius-lg);width:min(560px,100%);max-height:90vh;overflow:auto;padding:16px;box-shadow:var(--shadow-3),inset 0 0 0 1px var(--line)}.dlg.wide{width:min(720px,100%)}.dlg textarea{width:100%;font:12px/1.4 var(--font-mono);padding:5px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg);color:var(--ink);resize:vertical}.dlg select{max-width:100%}.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g3{display:grid;grid-template-columns:1fr 110px auto;gap:8px;align-items:end}@media(max-width:520px){.g2,.g3{grid-template-columns:1fr}}.kv{display:grid;grid-template-columns:1fr 2fr auto;gap:6px;margin:4px 0}.dlg .step{font-size:inherit;color:inherit;border-radius:var(--radius-sm);padding:8px;margin:6px 0;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}.step .g2{margin-bottom:6px}.dlg h4{margin:14px 0 4px;font-size:13px;color:var(--ink-3)}.dlg details summary{margin-top:10px}.dlg h3{margin:0 0 10px;font-size:15px}.dlg pre.code{margin:2px 0 6px;padding:6px 8px;font:12px/1.4 var(--font-mono);background:var(--bg);border-radius:var(--radius-sm);box-shadow:inset 0 0 0 1px var(--line);white-space:pre-wrap;word-break:break-all;user-select:all}
 .dlg input[type=text],.dlg input[type=password]{width:100%;font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg);color:var(--ink)}
 .mem{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:var(--radius-sm);margin:4px 0;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}.mem.over{box-shadow:inset 0 0 0 1px var(--accent)}.mem .gr{cursor:grab;color:var(--ink-3)}.mem .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mem .ix{color:var(--ink-3);width:1.6em;text-align:right}.mem .tagx{font-size:11px;color:var(--accent);border-radius:var(--radius-pill);padding:0 6px;box-shadow:inset 0 0 0 1px var(--accent)}
 .dlg .foot{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}.note{color:var(--warn);font-size:13px;margin:6px 0}.dlg label.l{display:block;color:var(--ink-3);font-size:12px;margin:10px 0 4px}
@@ -121,11 +122,11 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 <body>
 <header class="top">
   <h1 class="brand"><img src="favicon.svg" width="22" height="22" alt=""><span>devhub</span></h1>
-  <div class="pills"><span class="pa" id="paProxy" hidden><button class="pill" id="pillProxy" data-pop="Proxy" aria-expanded="false" aria-haspopup="dialog" aria-controls="popProxy"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popProxy" role="dialog" aria-label="Proxy" tabindex="-1" hidden></div></span><span class="pa" id="paCert" hidden><button class="pill" id="pillCert" data-pop="Cert" aria-expanded="false" aria-haspopup="dialog" aria-controls="popCert"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popCert" role="dialog" aria-label="憑證" tabindex="-1" hidden></div></span><span class="pa" id="paMachine" hidden><button class="pill" id="pillMachine" data-pop="Machine" aria-expanded="false" aria-haspopup="dialog" aria-controls="popMachine"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popMachine" role="dialog" aria-label="容器引擎" tabindex="-1" hidden></div></span></div>
+  <div class="pills"><span class="pa" id="paProxy" hidden><button class="pill" id="pillProxy" data-pop="Proxy" aria-expanded="false" aria-haspopup="dialog" aria-controls="popProxy"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popProxy" role="dialog" aria-label="Proxy" tabindex="-1" hidden></div></span><span class="pa" id="paCert" hidden><button class="pill" id="pillCert" data-pop="Cert" aria-expanded="false" aria-haspopup="dialog" aria-controls="popCert"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popCert" role="dialog" aria-label="憑證" tabindex="-1" hidden></div></span><span class="pa" id="paMachine" hidden><button class="pill" id="pillMachine" data-pop="Machine" aria-expanded="false" aria-haspopup="dialog" aria-controls="popMachine"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popMachine" role="dialog" aria-label="容器引擎" tabindex="-1" hidden></div></span><span class="pa" id="paUpdate" hidden><button class="pill" id="pillUpdate" data-pop="Update" aria-expanded="false" aria-haspopup="dialog" aria-controls="popUpdate"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popUpdate" role="dialog" aria-label="版本更新" tabindex="-1" hidden></div></span></div>
   <div class="tools">
     <button class="ib" data-audit aria-label="活動紀錄" data-tip="活動紀錄"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg></button>
     <button class="ib" data-px="settings" id="pxSettings" aria-label="設定" data-tip="設定"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
-    <span class="pa"><button class="ib" id="pillMore" data-pop="More" aria-expanded="false" aria-haspopup="dialog" aria-controls="popMore" aria-label="更多" data-tip="更多"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button><div class="pop r" id="popMore" role="dialog" aria-label="更多" tabindex="-1" hidden><div class="acts"><button id="refresh">重新整理 worktree</button></div></div></span>
+    <span class="pa"><button class="ib" id="pillMore" data-pop="More" aria-expanded="false" aria-haspopup="dialog" aria-controls="popMore" aria-label="更多" data-tip="更多"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button><div class="pop r" id="popMore" role="dialog" aria-label="更多" tabindex="-1" hidden><div class="acts"><button id="refresh">重新整理 worktree</button><button id="chkUpdate" hidden>檢查新版</button></div></div></span>
   </div>
 </header>
 
@@ -150,7 +151,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 <script type="module">
 import { stackStatus, startButton, jobSummary, groupButtons, wtOptionList, shouldToggleRow } from './stackstate.mjs';
 import { tickElapsed, formatSeconds, formatElapsed } from './uptime.mjs';
-import { proxyPill, certPill, machinePill, popReduce } from './headerstate.mjs';
+import { proxyPill, certPill, machinePill, updatePill, popReduce } from './headerstate.mjs';
 import { clampLogHeight, defaultLogHeight, dockScrollDelta, isAtBottom } from './logdock.mjs';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -170,6 +171,7 @@ async function call(method, url, body) {
   }
   return j;
 }
+const isAgentActor = (a) => /^(agent|mcp)(:|$)/.test(a || ''); // CLI（agent）與 MCP server（mcp）都算 agent 操作
 const actorLabel = (a) => (a === 'ui' ? '介面' : a === 'system' ? '系統' : String(a).replace(':', '：'));
 const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
 let claimAsk = null;
@@ -197,7 +199,7 @@ function announceJobs() {
     seenJobs.set(name, job.id);
     if (first) continue;
     const r = jobSummary(name.replace(/^專案：/, '') + (job.restart ? '（重啟）' : ''), job.steps, { jobState: job.state, error: job.error, labelOf: (k) => by[k]?.label || k, wtLabel: (p) => Object.values(S.worktrees).flat().find((w) => w.path === p)?.branch || p.split(/[\\/]/).pop() });
-    toast((job.actor?.startsWith('agent') ? `由 ${actorLabel(job.actor)} ` : '') + (job.error && !r.counts.failed ? `${r.text}：${job.error}` : r.text), r.ok, r.lines);
+    toast((isAgentActor(job.actor) ? `由 ${actorLabel(job.actor)} ` : '') + (job.error && !r.counts.failed ? `${r.text}：${job.error}` : r.text), r.ok, r.lines);
   }
 }
 // agent 對單一服務的操作：頁面載入後新出現的才通知（組合／專案流程已由上面的 job 摘要通知）
@@ -207,7 +209,7 @@ function announceOps() {
   for (const s of S.services) {
     const o = s.lastOp; if (!o || seenOps.get(s.key) === o.at) continue;
     seenOps.set(s.key, o.at);
-    if (!first && !o.job && o.actor.startsWith('agent')) toast(`由 ${actorLabel(o.actor)} ${OP_TEXT[o.op] || o.op} ${s.label}`, true);
+    if (!first && !o.job && isAgentActor(o.actor)) toast(`由 ${actorLabel(o.actor)} ${OP_TEXT[o.op] || o.op} ${s.label}`, true);
   }
 }
 const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { if (e.cancelled) return; toast(e.message); if (e.data?.prestartFailed) openLog(`/api/logs/${encodeURIComponent(e.data.key)}`, e.data.key, e.data.key); } finally { load(); } };
@@ -263,6 +265,29 @@ function machinePop(m) {
   const btn = !m.managed ? '' : m.running ? `<button class="d" data-mc="stop" ${m.busy ? 'disabled' : ''}>停止</button>` : `<button data-mc="start" ${m.busy ? 'disabled' : ''}>啟動</button>`;
   return `<h3>${esc(m.managed ? `${ctrName(m)} machine` : m.engine || '容器引擎')}</h3><dl><dt>狀態</dt><dd><span class="dot ${dot}"></span>${state}</dd>${m.error && !m.busy ? `<dt>錯誤</dt><dd><span class="stale" style="margin:0">${esc(m.error)}</span></dd>` : ''}</dl>${btn ? `<div class="acts">${btn}</div>` : ''}`;
 }
+// 新版檢查：資料來自 devhub server（背景每小時檢查一次），瀏覽器不連遠端；只提示，不自動更新
+let U = null;
+function updatePop(u) {
+  if (!u?.enabled) return '';
+  const how = u.kind === 'clone'
+    ? `<ol class="steps"><li>在 clone 目錄執行 <code>git pull</code></li><li>執行 <code>devhub server restart</code></li></ol>`
+    : u.restartOnly ? `<ol class="steps"><li>已下載新版，執行 <code>devhub server restart</code> 換上</li></ol>`
+    : `<ol class="steps"><li>在 Claude Code 執行 <code>/devhub:update</code><br>或終端機：<code>${esc(u.updateCmd)}</code></li><li>重開 Claude Code，再執行 <code>devhub server restart</code></li></ol>`;
+  const when = u.checkedAt ? `<dt>上次檢查</dt><dd>${esc(new Date(u.checkedAt).toLocaleString('zh-TW', { hour12: false }))}</dd>` : '';
+  const err = u.error ? `<dt>錯誤</dt><dd><span class="stale" style="margin:0">${esc(u.error)}${u.failures > 1 ? `（連續 ${u.failures} 次）` : ''}</span></dd>` : '';
+  const ver = u.updateAvailable ? `<dt>目前</dt><dd>${esc(u.local)}</dd><dt>最新</dt><dd>${esc(u.remote)}</dd>` : `<dt>目前</dt><dd>${esc(u.local)}</dd>`;
+  return `<h3>${u.updateAvailable ? `新版 ${esc(u.remote)}` : '版本檢查'}</h3><dl>${ver}${when}${err}</dl>${u.updateAvailable ? how : ''}<div class="acts"><button data-upd ${u.checking ? 'disabled' : ''}>${u.checking ? '檢查中…' : '立即檢查'}</button></div>`;
+}
+async function loadUpdate() {
+  try { U = await call('GET', '/api/update'); } catch { return; } // 暫時連不上 server：保留上次結果
+  $('#chkUpdate').hidden = !U.enabled; renderUpdate();
+}
+function renderUpdate() { setPill('Update', updatePill(U)); setPopHtml('Update', updatePop(U)); }
+async function checkUpdate() {
+  try { U = await call('POST', '/api/update/check'); } catch (e) { return toast(e.message); }
+  $('#chkUpdate').hidden = !U.enabled; renderUpdate();
+  toast(U.updateAvailable ? `有新版 ${U.remote}` : U.error ? `檢查失敗：${U.error}` : `已是最新（${U.local}）`, !U.error);
+}
 function renderHeader() {
   const p = S.proxy, m = S.machine;
   setPill('Proxy', proxyPill(p)); setPill('Cert', certPill(p)); setPill('Machine', machinePill(m));
@@ -271,7 +296,7 @@ function renderHeader() {
 }
 // popover：Esc 關閉並把焦點還給觸發鈕、點外面關閉、aria-expanded 同步；一次只開一個
 let popOpen = null;
-const POPS = ['Proxy', 'Cert', 'Machine', 'More'];
+const POPS = ['Proxy', 'Cert', 'Machine', 'Update', 'More'];
 function setPop(next, restoreFocus = false) {
   const prev = popOpen; popOpen = next;
   for (const id of POPS) { const on = id === next; $(`#pop${id}`).hidden = !on; $(`#pill${id}`).setAttribute('aria-expanded', String(on)); }
@@ -310,7 +335,7 @@ function saveCollapsed() { try { localStorage.setItem('devhub.collapsed', JSON.s
 
 /** 狀態欄下方：agent 的保留（鎖頭圖示＋倒數，點擊兩段式解除）與最近一次 agent 操作（點擊看該服務的活動紀錄）。 */
 function opLines(s) {
-  const o = s.lastOp?.actor?.startsWith('agent') ? s.lastOp : null, same = o && s.claim?.actor === o.actor;
+  const o = isAgentActor(s.lastOp?.actor) ? s.lastOp : null, same = o && s.claim?.actor === o.actor;
   const when = o && `<button data-a="auditsvc" title="看這個服務的活動紀錄"><span data-since="${o.at}">${formatElapsed(Date.now() - o.at)}</span> 前</button>`;
   const lock = s.claim ? `<button class="lk ${ui.unclaim[s.key] ? 'sure' : ''}" data-a="unclaim" title="${esc(`${actorLabel(s.claim.actor)} 保留 ${wtLabel(s.repo, s.claim.worktree)}；點擊解除`)}">${ui.unclaim[s.key] ? '再按一次解除保留' : `${ICON.lock}${esc(actorLabel(s.claim.actor))} · <span data-until="${s.claim.expiresAt}">${formatElapsed(s.claim.expiresAt - Date.now())}</span>`}</button>` : '';
   if (same) return `<div class="op">${lock} · ${when}</div>`; // 保留者就是最近操作者：合成一行
@@ -320,7 +345,7 @@ function svcRow(s, child) {
   const ct = isCtr(s);
   const st = s.status === 'stopping' ? `<span data-since="${s.stoppingSince}" data-fmt="s" data-pre="停止中 ">停止中 ${formatSeconds(Date.now() - s.stoppingSince)}</span>` : s.protectedBy ? `被系統程序占用（${esc(s.protectedBy)}）` : s.status === 'building' && s.building ? `建置中（${s.building.i + 1}/${s.building.n}）` : s.status === 'partial' && s.members ? `${s.members.running}/${s.members.total} 執行中` : STATUS_TEXT[s.status];
   const kindMark = ct ? `<span class="ctr" title="${s.kind === 'compose' ? 'compose 專案' : '容器'}（${esc(S.machine?.engine || 'podman')}）">${ICON.box}</span>` : '';
-  const health = ct && s.health === 'unhealthy' ? ' <span class="stale">unhealthy</span>' : '';
+  const health = s.health === 'unhealthy' ? ` <span class="stale" title="${esc(s.healthError || '')}">unhealthy</span>` : !ct && s.health ? ` <span class="na hs" title="${esc(s.healthError || '健康檢查通過')}">${s.health}</span>` : '';
   const wt = selectedWt(s);
   const stale = !ct && s.status === 'running' && s.runningWorktree && wt && s.runningWorktree !== wt ? '<span class="stale">需重啟</span>' : '';
   const off = !s.configured;
@@ -522,6 +547,8 @@ document.querySelector('header').addEventListener('click', (e) => {
   if (b.dataset.mc === 'stop') { setPop(null, true); renderMachineConfirm(); $('#mconfirm').classList.add('open'); }
   if ('pxlog' in b.dataset) { setPop(null, true); openLog('/api/proxy/logs', 'Proxy', null); } // 焦點先回膠囊，Log 關閉時才有地方還
   if ('audit' in b.dataset) openAudit();
+  if ('upd' in b.dataset) checkUpdate();
+  if (b.id === 'chkUpdate') { setPop(null, true); checkUpdate(); }
   if (b.id === 'refresh') { setPop(null, true); load(true); }
 });
 
@@ -608,11 +635,19 @@ function doRebuild(key, restart) {
 }
 document.addEventListener('click', (e) => { const b = e.target.closest('button[data-sv="new"]'); if (b && b.closest('h2')) serviceAction('new'); });
 
+const depLines = (d) => (Array.isArray(d) ? d.map((k) => [k, 'service_started']) : Object.entries(d || {}).map(([k, v]) => [k, typeof v === 'string' ? v : v?.condition || 'service_started'])).map(([k, cnd]) => (cnd === 'service_started' ? k : `${k} ${cnd}`)).join('\n');
+function hcFields(h) {
+  if (!h) return { hcType: '', hcValue: '', hcStatus: '', hcInterval: '', hcTimeout: '', hcRetries: '', hcStart: '' };
+  const type = h.http ? 'http' : h.tcp ? 'tcp' : 'exec';
+  const http = typeof h.http === 'string' ? { path: h.http } : h.http;
+  return { hcType: type, hcValue: type === 'http' ? http.path : type === 'tcp' ? (h.tcp === true ? '' : String(h.tcp)) : h.exec, hcStatus: type === 'http' ? [].concat(http.status ?? []).join(',') : '', hcInterval: h.intervalSec ?? '', hcTimeout: h.timeoutSec ?? '', hcRetries: h.retries ?? '', hcStart: h.startPeriodSec ?? '' };
+}
+
 function openServiceEditor(key) {
   const cur = key ? S.services.find((x) => x.key === key) : null, c = cur?.conf || {};
   sv = {
     isNew: !key, key: key || '', remote: c.remote, status: cur?.status || 'stopped', error: '', imp: null,
-    f: { kind: c.kind || 'process', repo: c.repo || '', role: c.role || '', label: c.label || '', cwd: c.cwd ?? '', cmd: c.cmd || '', path: c.path || (c.kind && c.kind !== 'process' ? '' : '/'), port: c.port ?? '', stripPrefix: !!c.stripPrefix, stopTimeoutSec: c.stopTimeoutSec ?? '',
+    f: { kind: c.kind || 'process', repo: c.repo || '', role: c.role || '', label: c.label || '', cwd: c.cwd ?? '', cmd: c.cmd || '', path: c.path || (c.kind && c.kind !== 'process' ? '' : '/'), port: c.port ?? '', stripPrefix: !!c.stripPrefix, stopTimeoutSec: c.stopTimeoutSec ?? '', dependsOn: depLines(c.dependsOn), ...hcFields(c.healthcheck),
       rewrite: c.rewriteHeaders ? JSON.stringify(c.rewriteHeaders, null, 2) : '',
       container: c.container || '', image: c.image || '', createArgs: (c.createArgs || []).join('\n'), readyCmd: c.readyCmd || '', project: c.project || '', composeFile: c.composeFile || '' },
     env: Object.entries(c.env || {}),
@@ -651,6 +686,13 @@ function renderServiceEditor() {
     <div class="g3"><div><label class="l" for="sf-path">path</label>${inp('sf-path', f.path, isP ? '/myservice' : '（不設）')}</div><div><label class="l" for="sf-port">port</label>${inp('sf-port', f.port, '5000')}</div>
       <label style="padding-bottom:6px"><input type="checkbox" id="sf-strip" ${f.stripPrefix ? 'checked' : ''}> 剝除前綴</label></div>
     <div class="g3"><div><label class="l" for="sf-stopt">停止逾時（秒，預設 10）</label>${inp('sf-stopt', f.stopTimeoutSec, '10')}</div></div>
+    <label class="l" for="sf-deps">依賴 dependsOn（每行一個服務 key，可加 service_healthy；預設 service_started）</label><textarea id="sf-deps" rows="2" placeholder="db service_healthy">${esc(f.dependsOn)}</textarea>
+    ${isP ? `<h4>健康檢查 healthcheck（選填；不設＝只看 port）</h4>
+    <div class="g3"><div><label class="l" for="sf-hct">方式</label><select id="sf-hct"><option value="">不設定</option>${[['http', 'http：GET 路徑'], ['tcp', 'tcp：連線 port'], ['exec', 'exec：指令 exit 0']].map(([v, t]) => `<option value="${v}" ${f.hcType === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div><label class="l" for="sf-hcv">${f.hcType === 'tcp' ? 'port（留空＝服務 port）' : f.hcType === 'exec' ? '指令' : '路徑'}</label>${inp('sf-hcv', f.hcValue, f.hcType === 'exec' ? 'curl -fs localhost:5000/ping' : '/health', f.hcType ? '' : 'disabled')}</div>
+      ${f.hcType === 'http' ? `<div><label class="l" for="sf-hcs">狀態碼（選填，預設 200–399）</label>${inp('sf-hcs', f.hcStatus, '200,204')}</div>` : ''}</div>
+    ${f.hcType ? `<div class="g2"><div><label class="l" for="sf-hci">間隔（秒，預設 5）</label>${inp('sf-hci', f.hcInterval, '5')}</div><div><label class="l" for="sf-hcto">逾時（秒，預設 3）</label>${inp('sf-hcto', f.hcTimeout, '3')}</div></div>
+    <div class="g2"><div><label class="l" for="sf-hcr">重試（連續失敗幾次才算 unhealthy，預設 3）</label>${inp('sf-hcr', f.hcRetries, '3')}</div><div><label class="l" for="sf-hcsp">啟動寬限（秒，期間失敗不計，預設 0）</label>${inp('sf-hcsp', f.hcStart, '0')}</div></div>` : ''}` : ''}
     <details ${f.rewrite ? 'open' : ''}><summary>回應標頭改寫（進階，JSON）</summary>
       <textarea id="sf-rewrite" rows="4" placeholder='{"Content-Security-Policy":[{"from":"...","to":"..."}]}'>${esc(f.rewrite)}</textarea></details>
     ${isP ? `<h4>prestart（啟動前執行，例如 build）</h4>
@@ -670,7 +712,7 @@ function collectService() {
   const set = (name, id, fb) => { const x = v(id); sv.f[name] = x === undefined ? fb : x; };
   sv.key = (v('#sf-key') ?? sv.key).trim();
   sv.f.kind = v('#sf-kind') ?? sv.f.kind;
-  for (const [n, id] of [['repo', '#sf-repo'], ['role', '#sf-role'], ['label', '#sf-label'], ['cwd', '#sf-cwd'], ['cmd', '#sf-cmd'], ['path', '#sf-path'], ['port', '#sf-port'], ['stopTimeoutSec', '#sf-stopt'], ['rewrite', '#sf-rewrite'], ['container', '#sf-container'], ['image', '#sf-image'], ['createArgs', '#sf-cargs'], ['readyCmd', '#sf-ready'], ['project', '#sf-project'], ['composeFile', '#sf-cfile']]) set(n, id, sv.f[n]);
+  for (const [n, id] of [['repo', '#sf-repo'], ['role', '#sf-role'], ['label', '#sf-label'], ['cwd', '#sf-cwd'], ['cmd', '#sf-cmd'], ['path', '#sf-path'], ['port', '#sf-port'], ['stopTimeoutSec', '#sf-stopt'], ['dependsOn', '#sf-deps'], ['hcType', '#sf-hct'], ['hcValue', '#sf-hcv'], ['hcStatus', '#sf-hcs'], ['hcInterval', '#sf-hci'], ['hcTimeout', '#sf-hcto'], ['hcRetries', '#sf-hcr'], ['hcStart', '#sf-hcsp'], ['rewrite', '#sf-rewrite'], ['container', '#sf-container'], ['image', '#sf-image'], ['createArgs', '#sf-cargs'], ['readyCmd', '#sf-ready'], ['project', '#sf-project'], ['composeFile', '#sf-cfile']]) set(n, id, sv.f[n]);
   if ($('#sf-strip')) sv.f.stripPrefix = $('#sf-strip').checked;
   if (document.querySelector('[data-ek]') || sv.f.kind === 'process') sv.env = [...document.querySelectorAll('[data-ek]')].map((el) => [el.value, document.querySelector(`[data-ev="${el.dataset.ek}"]`).value]);
   if (sv.f.kind === 'process') sv.steps = [...document.querySelectorAll('[data-sc]')].map((el) => { const i = el.dataset.sc; return { cmd: el.value, cwd: document.querySelector(`[data-sw="${i}"]`).value, when: document.querySelector(`[data-sn="${i}"]`).value, watch: document.querySelector(`[data-sg="${i}"]`).value }; });
@@ -697,6 +739,7 @@ $('#sedit').addEventListener('change', (e) => {
     if (sv.f.kind === 'process' ? sv.f.path === '' : sv.f.path === '/') sv.f.path = sv.f.kind === 'process' ? '/' : '';
     renderServiceEditor();
   }
+  if (e.target.id === 'sf-hct') { collectService(); sv.error = ''; renderServiceEditor(); }
   if (e.target.id === 'sf-imp' && e.target.value !== '') { // 預填名稱與 port，key 沒填就由容器名稱推一個
     collectService(); const c = sv.imp[Number(e.target.value)];
     sv.f.container = c.name; if (c.image && !sv.f.image) sv.f.image = c.image; if (c.port) sv.f.port = String(c.port);
@@ -717,6 +760,16 @@ function saveServiceEditor() {
   const env = {}; for (const [k, val] of sv.env) if (k.trim()) env[k.trim()] = val;
   const f = sv.f, kind = f.kind, isP = kind === 'process';
   const body = { key: sv.key, kind, repo: f.repo, role: f.role, label: f.label, path: f.path, port: f.port === '' ? (isP ? NaN : undefined) : Number(f.port), stripPrefix: f.stripPrefix, stopTimeoutSec: f.stopTimeoutSec === '' ? undefined : Number(f.stopTimeoutSec), rewriteHeaders, remote: sv.remote };
+  const deps = {};
+  for (const ln of f.dependsOn.split('\n').map((x) => x.trim()).filter(Boolean)) { const [dk, cnd = 'service_started', ...rest] = ln.split(/\s+/); if (rest.length) { sv.error = `dependsOn 格式是「key」或「key condition」：${ln}`; return renderServiceEditor(); } deps[dk] = cnd; }
+  body.dependsOn = deps;
+  if (isP && f.hcType) {
+    const n = (x) => (x === '' ? undefined : Number(x)), v = f.hcValue.trim();
+    body.healthcheck = { intervalSec: n(f.hcInterval), timeoutSec: n(f.hcTimeout), retries: n(f.hcRetries), startPeriodSec: n(f.hcStart) };
+    if (f.hcType === 'http') body.healthcheck.http = f.hcStatus.trim() ? { path: v, status: f.hcStatus.split(',').map((x) => Number(x.trim())) } : v;
+    else if (f.hcType === 'tcp') body.healthcheck.tcp = v === '' ? true : Number(v);
+    else body.healthcheck.exec = v;
+  }
   if (isP) Object.assign(body, { cwd: f.cwd, cmd: f.cmd, env, prestart: sv.steps.map((st) => ({ cmd: st.cmd, cwd: st.cwd, when: st.when, watch: st.watch.split('\n') })) });
   else if (kind === 'container') Object.assign(body, { container: f.container, image: f.image, readyCmd: f.readyCmd, createArgs: f.createArgs.split('\n').map((x) => x.trim()).filter(Boolean) });
   else Object.assign(body, { project: f.project, composeFile: f.composeFile });
@@ -742,9 +795,15 @@ const tlPayload = () => {
   const f = tl.f, txtResolvers = {};
   if (f.dnsProvider === 'duckdns') { if (f.doh.trim()) txtResolvers.doh = unlines(f.doh); if (f.udp.trim()) txtResolvers.udp = unlines(f.udp); }
   else Object.assign(txtResolvers, tl.info.settings.txtResolvers);
-  return { host: f.host, dnsProvider: f.dnsProvider, cfEnvFile: f.cfEnvFile, duckdnsEnvFile: f.duckdnsEnvFile, certDir: f.certDir, duckdnsSetIp: f.duckdnsSetIp, txtResolvers: Object.keys(txtResolvers).length ? txtResolvers : undefined };
+  return { host: f.host, mode: f.mode, certFile: f.certFile, keyFile: f.keyFile, dnsProvider: f.dnsProvider, cfEnvFile: f.cfEnvFile, duckdnsEnvFile: f.duckdnsEnvFile, certDir: f.certDir, duckdnsSetIp: f.duckdnsSetIp, txtResolvers: Object.keys(txtResolvers).length ? txtResolvers : undefined };
 };
-const tlReissue = () => tl.f.host.trim().toLowerCase() !== tl.info.settings.host ? `主機名稱 ${tl.info.settings.host} → ${tl.f.host.trim()}` : tl.f.dnsProvider !== tl.info.settings.dnsProvider ? `DNS 供應商 ${tl.info.settings.dnsProvider} → ${tl.f.dnsProvider}` : '';
+const tlReissue = () => tl.f.mode !== 'letsencrypt' ? '' : tl.f.host.trim().toLowerCase() !== tl.info.settings.host ? `主機名稱 ${tl.info.settings.host} → ${tl.f.host.trim()}` : tl.f.dnsProvider !== tl.info.settings.dnsProvider ? `DNS 供應商 ${tl.info.settings.dnsProvider} → ${tl.f.dnsProvider}` : '';
+const caGuide = (ca) => {
+  if (!ca.exists) return `<div class="note">根 CA 尚未建立，套用後會自動產生。</div>`;
+  const steps = (g) => g.steps.map((x) => `<div class="note">${esc(x.label)}</div><pre class="code" tabindex="0">${esc(x.cmd)}</pre>`).join('');
+  return `<label class="l">根 CA</label><pre class="code" tabindex="0">${esc(ca.file)}</pre><div class="note">SHA-256　${esc(ca.fingerprint)}</div>
+    ${ca.guide.guides.map((g, i) => `<details ${i ? '' : 'open'}><summary><b>${esc(g.platform)}</b></summary>${steps(g)}</details>`).join('')}`;
+};
 function renderTls() {
   const { info, f } = tl, lock = (k) => (info.envLocked[k] ? `disabled title="被環境變數 ${esc(info.envLocked[k])} 鎖定"` : '');
   const field = (k, label, ph = '') => `<label class="l" for="tl-${k}">${label}</label><input type="text" id="tl-${k}" data-f="${k}" value="${esc(f[k])}" placeholder="${esc(ph)}" ${lock(k)}>`;
@@ -754,18 +813,22 @@ function renderTls() {
       <div class="row"><input type="password" id="tl-tok-${p}" data-tok="${p}" autocomplete="new-password" placeholder="${arm ? '將於套用時清除' : '留空＝不變更'}" style="flex:1;font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)" ${arm ? 'disabled' : ''}>
       <button data-tl="clear" data-p="${p}" ${st.set || arm ? '' : 'disabled'}>${arm ? '取消清除' : '清除 token'}</button></div>`;
   };
-  const duck = f.dnsProvider === 'duckdns';
-  $('#tlBody').innerHTML = `
-    <label class="l"><input type="checkbox" data-as ${info.autoStart ? 'checked' : ''}> agent session 開始時自動啟動 devhub（立即生效）</label>
-    ${field('host', '主機名稱', 'dev.example.com')}
-    <label class="l" for="tl-dnsProvider">DNS 供應商</label><select id="tl-dnsProvider" data-f="dnsProvider" ${lock('dnsProvider')}><option value="cloudflare" ${duck ? '' : 'selected'}>cloudflare</option><option value="duckdns" ${duck ? 'selected' : ''}>duckdns</option></select>
+  const duck = f.dnsProvider === 'duckdns', mode = f.mode;
+  const MODE_NAMES = { letsencrypt: "Let's Encrypt", 'local-ca': '本機 CA', custom: '自備憑證' };
+  const letsencrypt = `<label class="l" for="tl-dnsProvider">DNS 供應商</label><select id="tl-dnsProvider" data-f="dnsProvider" ${lock('dnsProvider')}><option value="cloudflare" ${duck ? '' : 'selected'}>cloudflare</option><option value="duckdns" ${duck ? 'selected' : ''}>duckdns</option></select>
     ${duck ? `${field('duckdnsEnvFile', 'DuckDNS env 檔路徑')}${tokenBox('duckdns', 'DuckDNS')}
       <label class="l"><input type="checkbox" data-f="duckdnsSetIp" ${f.duckdnsSetIp ? 'checked' : ''}> 申請前把 A 紀錄設為 127.0.0.1（setIp）</label>
       <div class="g2"><div><label class="l" for="tl-doh">TXT 解析器：DoH（每行一個 https 網址）</label><textarea id="tl-doh" data-f="doh" rows="3" placeholder="預設：cloudflare-dns.com、dns.google">${esc(f.doh)}</textarea></div>
       <div><label class="l" for="tl-udp">TXT 解析器：UDP（每行一個 IP）</label><textarea id="tl-udp" data-f="udp" rows="3" placeholder="預設：1.1.1.1、8.8.8.8">${esc(f.udp)}</textarea></div></div>`
-    : `${field('cfEnvFile', 'Cloudflare env 檔路徑')}${tokenBox('cloudflare', 'Cloudflare')}`}
-    ${field('certDir', '憑證目錄')}
-    <div class="note">路徑只接受家目錄底下。主機名稱或 DNS 供應商變更才會重新申請憑證；其他欄位不會。憑證目錄變更會搬移現有憑證。</div>
+    : `${field('cfEnvFile', 'Cloudflare env 檔路徑')}${tokenBox('cloudflare', 'Cloudflare')}`}`;
+  const body = mode === 'local-ca' ? caGuide(info.ca) : mode === 'custom' ? `${field('certFile', '憑證檔（PEM）', '~/certs/dev.crt')}${field('keyFile', '私鑰檔（PEM，未加密）', '~/certs/dev.key')}` : letsencrypt;
+  $('#tlBody').innerHTML = `
+    <label class="l"><input type="checkbox" data-as ${info.autoStart ? 'checked' : ''}> agent session 開始時自動啟動 devhub（立即生效）</label>
+    <label class="l" for="tl-mode">憑證</label><select id="tl-mode" data-f="mode">${Object.entries(MODE_NAMES).map(([k, v]) => `<option value="${k}" ${k === mode ? 'selected' : ''}>${v}</option>`).join('')}</select>
+    ${field('host', '主機名稱', mode === 'letsencrypt' ? 'dev.example.com' : 'dev.localhost')}
+    ${body}
+    ${mode === 'custom' ? '' : field('certDir', '憑證目錄')}
+    <div class="note">路徑只接受家目錄底下。${mode === 'letsencrypt' ? '主機名稱、DNS 供應商或憑證模式變更才會重新申請憑證。' : ''}</div>
     ${tl.error ? `<div class="note">${esc(tl.error)}</div>` : ''}
     ${tl.checks ? `<div>${tl.checks.map((c) => `<div class="note" style="color:var(--${c.ok === false ? 'danger' : 'ok'})">${c.ok === false ? '✗' : '✓'} <b>${esc(c.name)}</b>：${esc(c.detail)}</div>`).join('')}</div>` : ''}
     ${tl.confirm ? `<div class="step"><b>確認重新申請憑證</b><div class="note">${esc(tl.confirm)}。Let's Encrypt 對同一網域有申請次數限制（每週 5 張重複憑證）。失敗時會保留舊憑證與舊設定。</div>
@@ -776,7 +839,7 @@ $('#tlBody').addEventListener('input', (e) => {
   const d = e.target.dataset; if (!tl) return;
   if (d.f) tl.f[d.f] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
   if (d.tok) tl.tok[d.tok] = e.target.value;
-  if (d.f === 'dnsProvider') { tl.checks = null; renderTls(); }
+  if (d.f === 'dnsProvider' || d.f === 'mode') { tl.checks = null; renderTls(); }
 });
 // 自動啟動開關不屬於「套用」流程：勾選即寫入設定，失敗時還原勾選
 $('#tlBody').addEventListener('change', async (e) => {
@@ -809,7 +872,9 @@ $('#tlBody').addEventListener('click', async (e) => {
       const r = await tlRun('/api/tls/apply', { confirmReissue: a === 'confirm' });
       toast(r.reissued ? '已套用，憑證已更新並熱更新' : '已套用', true);
       if (r.newUrl) { tl.error = ''; tl.checks = [{ name: '主機名稱已變更', ok: true, detail: `請改開 ${r.newUrl}（需解析到 127.0.0.1，必要時在 /etc/hosts 加一行）` }]; tl.confirm = null; tl.busy = false; return renderTls(); }
-      closeTls(); render.force = true; load();
+      render.force = true; load();
+      if (tl.f.mode === 'local-ca') { tl.info = await call('GET', '/api/tls'); tl.tok = {}; tl.clear = {}; tl.busy = false; return renderTls(); } // 留在面板上顯示根 CA 與信任指引
+      closeTls();
     } catch (err) {
       if (!tl) return;
       tl.confirm = err.data?.needsConfirm ? err.data.reason : null; tl.error = err.data?.needsConfirm ? '' : `套用失敗，舊設定與舊憑證保持不變：${err.message}`;
@@ -916,6 +981,7 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#drawer').clas
 $('#clearLog').onclick = () => { $('#log').textContent = ''; };
 
 load();
+loadUpdate(); setInterval(() => { if (!document.hidden) loadUpdate(); }, 5 * 60_000);
 // 分頁隱藏時不輪詢（伺服器也會在無人讀取後暫停背景更新）；上一次尚未回來也不疊送
 let polling = false;
 setInterval(async () => { if (document.hidden || polling) return; polling = true; try { await load(); } finally { polling = false; } }, 3000);

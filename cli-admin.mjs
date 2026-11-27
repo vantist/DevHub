@@ -48,7 +48,7 @@ export async function readToken(ctx) {
 }
 
 const tlsText = (i) => [
-  `host        ${i.settings.host || '（未設定）'}`, `dnsProvider ${i.settings.dnsProvider}`, `certDir     ${i.settings.certDir}`, `cfEnvFile   ${i.settings.cfEnvFile}`, `duckdnsEnvFile ${i.settings.duckdnsEnvFile}`, `duckdnsSetIp ${i.settings.duckdnsSetIp}`,
+  `host        ${i.settings.host || '（未設定）'}`, `mode        ${i.settings.mode}`, `dnsProvider ${i.settings.dnsProvider}`, `certDir     ${i.settings.certDir}`, `cfEnvFile   ${i.settings.cfEnvFile}`, `duckdnsEnvFile ${i.settings.duckdnsEnvFile}`, `duckdnsSetIp ${i.settings.duckdnsSetIp}`,
   ...Object.entries(i.tokens).map(([p, t]) => `token ${p}：${t.set ? '已設定' : '未設定'}${t.fromEnv ? '（環境變數優先）' : ''}`),
   ...(Object.keys(i.envLocked).length ? [`被環境變數鎖定：${Object.entries(i.envLocked).map(([k, v]) => `${k}（${v}）`).join('、')}`] : []), `autoStart   ${i.autoStart ? 'on' : 'off'}`,
 ].join('\n');
@@ -74,6 +74,22 @@ export async function cmdTls(ctx, [sub]) {
     if (e.extra?.data?.needsConfirm) throw new CliError(`${e.message}。確定要重新申請憑證請加 --reissue`, EXIT.CONFIRM);
     throw e;
   }
+}
+
+// ---------- ca ----------
+/** 本機根 CA：path 只印路徑（給腳本用）；trust 印各平台的信任安裝指令。不自動執行、不提權；私鑰不經過 API。 */
+export async function cmdCa(ctx, [sub]) {
+  if (!['path', 'trust'].includes(sub)) throw usage('用法：devhub ca path|trust');
+  const ca = await ctx.client.get('/api/ca');
+  if (!ca.exists) throw new CliError(`尚未建立本機根 CA（目前 tls.mode：${ca.mode}）。先執行 devhub tls apply --yes --set mode=local-ca 啟用本機 CA，啟動時會自動產生${ca.error ? `；${ca.error}` : ''}`);
+  if (sub === 'path') return { ok: true, json: { ok: true, file: ca.file }, text: ca.file };
+  const g = ca.guide;
+  const text = [
+    `根 CA：${ca.file}`, `SHA-256：${ca.fingerprint}`, `到期：${ca.notAfter.slice(0, 10)}`, '以下指令請自行執行（devhub 不會自動提權或改動系統信任）：',
+    ...g.guides.flatMap((x, i) => ['', `${x.platform}${i === 0 ? '（目前平台）' : ''}`, ...x.steps.flatMap((st) => [`  # ${st.label}`, `  ${st.cmd}`])]),
+    '', 'Node.js 程式（不讀系統信任）：', `  ${g.node}`,
+  ].join('\n');
+  return { ok: true, json: { ok: true, file: ca.file, fingerprint: ca.fingerprint, guide: g }, text };
 }
 
 // ---------- machine ----------

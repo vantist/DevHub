@@ -4,7 +4,7 @@
 
 Claude Code、Codex 等 agent 在實作階段要重啟伺服器測試時，直接呼叫 `devhub` CLI，不必請人去介面操作。CLI 只是管理 API 的薄 client（零依賴，只連本機），所有驗證與衝突保護都在伺服器。
 
-目錄：[安裝成 agent plugin](#安裝成-agent-plugin)・[啟動伺服器與自動啟動](#啟動伺服器與自動啟動)・[安裝 CLI 與 skill（不用 plugin）](#安裝-cli-與-skill不用-plugin)・[常用指令](#常用指令)・[需要使用者同意的操作](#需要使用者同意的操作)・[指定服務](#指定服務)・[exit code](#exit-code)・[保留 claim](#保留-claim)・[稽核](#稽核)・[為什麼不是 MCP](#為什麼不是-mcp)
+目錄：[安裝成 agent plugin](#安裝成-agent-plugin)・[自動更新](#自動更新)・[啟動伺服器與自動啟動](#啟動伺服器與自動啟動)・[安裝 CLI 與 skill（不用 plugin）](#安裝-cli-與-skill不用-plugin)・[常用指令](#常用指令)・[需要使用者同意的操作](#需要使用者同意的操作)・[指定服務](#指定服務)・[exit code](#exit-code)・[保留 claim](#保留-claim)・[稽核](#稽核)・[MCP server](#mcp-server)
 
 ## 安裝成 agent plugin
 
@@ -19,9 +19,31 @@ Claude Code、Codex 等 agent 在實作階段要重啟伺服器測試時，直�
 - 也可用 SSH URL（`git@github.com:vantist/DevHub.git`）。Claude Code 的 `owner/repo` 簡寫一律指 github.com，必須給完整 URL。
 - Claude Code 也可在 session 內用 `/plugin marketplace add <URL>`、`/plugin install devhub@devhub`。
 - agy 的文件只列出 GitHub URL 與本機目錄兩種安裝來源，所以自架 GitLab 用「clone 後安裝本機目錄」。
-- 安裝後 agent 自動看得到 `devhub` skill；Claude Code 另有 `/devhub:restart`、`/devhub:status`、`/devhub:logs`、`/devhub:start`、`/devhub:stop` 指令與 SessionStart 提示（預設只提示 devhub 有沒有在執行，不會啟動任何東西；開啟 autoStart 才會啟動，見下節）；agy 會把指令轉成 skill。
+- 安裝後 agent 自動看得到 `devhub` skill；Claude Code 另有 `/devhub:restart`、`/devhub:status`、`/devhub:logs`、`/devhub:start`、`/devhub:stop`、`/devhub:update` 指令與 SessionStart 提示（預設只提示 devhub 有沒有在執行，不會啟動任何東西；開啟 autoStart 才會啟動，見下節）；agy 會把指令轉成 skill。
 - plugin 內含 CLI（`bin/devhub.mjs`，零依賴，只需 Node），從 plugin 叫用時一律用 plugin 自己的那份：Claude Code 的指令與 skill 執行 `node "${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs"`；沒有該變數的 Codex、agy 用 skill 所在目錄的 `../../bin/devhub.mjs`；只有從 clone 手動使用才用全域 `devhub`。
 - 各平台的設定檔：`.claude-plugin/`（Claude Code）、`.codex-plugin/` 與 `.agents/plugins/`（Codex）、`.antigravity-plugin/`（agy）。skill 與指令只有一份（`skills/`、`commands/`），三者共用；版本以 `package.json` 為準，測試會檢查各設定檔版本一致。
+
+### 自動更新
+
+| | 做法 |
+|---|---|
+| Claude Code | 第三方 marketplace 預設**不**自動更新，`marketplace.json` 也無法預設開啟；在 Claude Code 執行 `/devhub:update`（等同 `devhub plugin autoupdate on` 加 `plugin check`），之後啟動 Claude Code 時背景更新，**重開後套用** |
+| Codex | git 型 marketplace 於 Codex 啟動時自動升級（無設定可開關）；要立即更新用上表指令 |
+| agy | 無自動更新；`git -C <目錄> pull` 後重新 `agy plugin install <目錄>` |
+
+```sh
+# plugin-only 使用者沒有全域 devhub：用 /devhub:update，或 node "<plugin 目錄>/bin/devhub.mjs" plugin ...
+devhub plugin autoupdate on [--dry-run]   # 寫入 ~/.claude/settings.json（CLAUDE_CONFIG_DIR 有設就用它）
+devhub plugin autoupdate                  # 查看目前狀態；off 明寫 false 關閉
+devhub plugin check                       # 立即比對遠端與本機版本，失敗會顯示原因
+```
+
+- `autoupdate on` 冪等：已設定就不寫檔；寫入前把原檔備份為 `settings.json.devhub-bak-<時間>`；只動 `extraKnownMarketplaces.devhub.autoUpdate`，其他設定、既有的 `source` 與縮排保留；檔案不是合法 JSON 就中止、不覆寫。沒有 devhub CLI 時（還沒啟動過）可手動在 `extraKnownMarketplaces.devhub` 補 `"autoUpdate": true`。
+- 更新依據是 `.claude-plugin/plugin.json` 的 `version`：版本沒變就不會更新（實測：只改內容不升版，`plugin update` 回報 already at the latest version）。所以每次發布都要升版，見[發布與升版](development.md#發布與升版)。
+- **新版提示**：SessionStart hook 比對遠端 `main` 的 plugin 版本與本機版本，有新版時請 agent 告知你更新指令，**只提示、不自動改動**。hook 只讀快取（每小時最多連網一次，背景執行、逾時 15 秒），所以新版通知在下一個 session 出現；git clone（開發者）不檢查；`DEVHUB_NO_UPDATE_CHECK=1` 可停用。
+- **管理介面也會提示**：devhub 伺服器背景檢查（與 hook 共用同一份快取與每小時節流），頁首出現「新版 x.y.z」膠囊，點開依安裝方式說明（plugin：`/devhub:update` 或更新指令，重開 Claude Code 後 `devhub server restart`；clone：`git pull` 後 `devhub server restart`），可「立即檢查」（同一個檢查 10 秒內不重複連網）。連續失敗 3 次才顯示低調的「版本檢查失敗」與原因（網址內帳密遮蔽）。`GET /api/update`、`POST /api/update/check` 提供資料；`DEVHUB_NO_UPDATE_CHECK=1` 時頁面也不檢查。與 hook 不同，clone 也會檢查。![新版膠囊](update-pill.png)
+- 背景更新失敗**不會有提示**（常見原因：連不上 GitHub（網路或 proxy）、環境變數設了 `DISABLE_AUTOUPDATER` 或 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`，兩者都會一併停用 plugin 自動更新）。遠端檢查單次離線不打擾，連續失敗 3 次 hook 會提示原因；隨時可用 `devhub plugin check` 看實際錯誤。
+- 更新後若 devhub 已在執行，要 `devhub server restart` 才換成新版（SessionStart 提示會告知）。
 
 ## 啟動伺服器與自動啟動
 
@@ -158,9 +180,12 @@ devhub proxy renew --yes         # 向 Let's Encrypt 申請憑證，有次數限
 devhub tls show                  # 設定與 token「已設定／未設定」，不含 token 內容
 devhub tls test [--set key=value ...]
 devhub tls apply --yes [--set host=... --set dnsProvider=...] [--token-stdin | --token-file <路徑> | --clear-token] [--reissue]
+devhub tls apply --yes --set mode=local-ca --set host=dev.localhost   # 本機自簽 CA，不需網域與 token
+devhub ca path                   # 根 CA 憑證路徑
+devhub ca trust                  # 只印各平台的信任安裝指令，不自動提權
 ```
 
-可用 `--set` 的欄位：`host`、`dnsProvider`、`cfEnvFile`、`duckdnsEnvFile`、`certDir`、`duckdnsSetIp`、`txtResolvers`（JSON）。token 只能經 `--token-stdin`（stdin）或 `--token-file`（檔案）寫入，**不接受命令列參數**（會進 shell 歷史與程序清單），也不會輸出；`--clear-token` 清除目前供應商的 token。主機名稱或供應商變更會重新申請憑證，必須另加 `--reissue`，否則 exit 8。
+可用 `--set` 的欄位：`host`、`mode`（`letsencrypt`｜`local-ca`｜`custom`）、`certFile`、`keyFile`（custom 用）、`dnsProvider`、`cfEnvFile`、`duckdnsEnvFile`、`certDir`、`duckdnsSetIp`、`txtResolvers`（JSON）。token 只能經 `--token-stdin`（stdin）或 `--token-file`（檔案）寫入，**不接受命令列參數**（會進 shell 歷史與程序清單），也不會輸出；`--clear-token` 清除目前供應商的 token。Let's Encrypt 模式下主機名稱或供應商變更會重新申請憑證，必須另加 `--reissue`，否則 exit 8；`local-ca`、`custom` 不對外申請，不需要。`devhub ca trust` 的指令需要使用者自行執行（部分要 sudo），agent 不要替使用者安裝系統信任。
 
 **容器引擎**
 
@@ -176,6 +201,7 @@ devhub machine stop --yes        # 停掉 machine 內所有容器；先列出受
 devhub server start|stop|restart|status|autostart [on|off]   # 見上節
 devhub config path               # 設定檔位置
 devhub config export             # 目前設定；名稱含 token／secret／password／key／credential／auth 的值遮成 ***
+devhub mcp                      # stdio MCP server（見下方「MCP server」；通常由 client 啟動，不手動執行）
 ```
 
 `config export` 偵測不到手寫在 `cmd` 字串裡的秘密，轉貼前自行檢查。
@@ -225,10 +251,37 @@ $ devhub status shopApi --json
 
 ## 稽核
 
-所有改變狀態的操作（啟動、停止、重啟、接管、重新建置、組合與服務的新增修改刪除、代理設定、續期、保留的建立／延長／解除／到期／覆寫）追加到設定檔旁的 `audit.jsonl`（JSON Lines，600）：時間、actor（`ui`／`agent:<名稱>`）、來源、動作、對象、worktree、參數摘要、結果與原因、耗時。不記 token，也不記 env 值（服務設定只記改了哪些欄位）；唯讀查詢不記。超過 5000 筆或 30 天輪替，保留一份 `audit.1.jsonl`。
+所有改變狀態的操作（啟動、停止、重啟、接管、重新建置、組合與服務的新增修改刪除、代理設定、續期、保留的建立／延長／解除／到期／覆寫）追加到設定檔旁的 `audit.jsonl`（JSON Lines，600）：時間、actor（`ui`／`agent:<名稱>`／`mcp:<client 名稱>`）、來源、動作、對象、worktree、參數摘要、結果與原因、耗時。不記 token，也不記 env 值（服務設定只記改了哪些欄位）；唯讀查詢不記。超過 5000 筆或 30 天輪替，保留一份 `audit.1.jsonl`。
 
-CLI：`devhub audit [--actor ui|agent|agent:名稱] [--service <key>] [--since <ISO>] [--limit N]`；API：`GET /api/audit?limit&actor&target&since`。介面的活動紀錄面板見 [usage.md](usage.md#活動紀錄)。
+CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--since <ISO>] [--limit N]`；API：`GET /api/audit?limit&actor&target&since`。介面的活動紀錄面板見 [usage.md](usage.md#活動紀錄)。
 
-## 為什麼不是 MCP
+## MCP server
 
-所有 agent 都能執行 shell，skill 加 CLI 不必在每個 agent 個別註冊 MCP server；plugin 也因此只需打包 skill、指令與 CLI，不含 MCP。之後若要 MCP，可以把 CLI 包成 stdio MCP server（每個指令對應一個 tool，直接呼叫 `cli.mjs` 的 `main`），目前不實作。
+`devhub mcp` 是 stdio MCP server：把 CLI 的常用操作包成 tools，供支援 MCP 的 client 直接呼叫。每個 tool 只是組出 CLI 參數後呼叫同一份 `cli.mjs` 的 `main`（`--json`），所以行為、exit code、claim 規則與 CLI 完全一致，沒有另一套邏輯。
+
+| tool | 對應 CLI | 主要參數 |
+|---|---|---|
+| `devhub_status` | `status` | `service`（服務或組合，省略＝全部） |
+| `devhub_restart`／`devhub_start` | `restart`／`start` | `services`、`here`、`worktree`、`wait`、`timeout`、`switch`、`keepExisting`、`takeover`、`rebuild` |
+| `devhub_stop` | `stop` | `services`、`here`、`worktree`、`takeover`、`force` |
+| `devhub_logs` | `logs`（不含 `--follow`） | `service`、`tail`、`since` |
+| `devhub_claim`／`devhub_release`／`devhub_claims` | `claim`（含 `renew`）／`release`／`claims` | `services`、`here`、`worktree`、`ttl`、`renew` |
+
+- 服務寫法與 CLI 相同（key、port、代理路徑、顯示名稱）；`here` 以 MCP server 的 cwd（或參數 `cwd`）找所屬 worktree。Claude Code 啟動 stdio server 時 cwd 是專案目錄；其他 client 若不是，請傳 `cwd`。
+- 結果：`structuredContent` 是 CLI 的 `--json` 輸出加 `exitCode`；CLI 非 0 時 `isError` 為 `true`，內容仍含 `error`、`conflicts`、`claims`（exit 5 時不要搶，回報使用者）、`logTail`。參數不合法同樣回 `isError`，不是協定錯誤。
+- actor 是 `mcp:<client 名稱>`（取自 initialize 的 `clientInfo.name`），稽核與介面顯示為「mcp：名稱」。claim 的 session 由 actor 與 cwd 推導，所以 MCP 與 CLI 預設是不同 session；要共用就在 MCP server 的環境設 `DEVHUB_SESSION`。
+- 不提供：服務與組合的新增修改刪除、代理與 TLS、`release --override`、machine 等需要使用者同意的操作；這些請用 CLI 並先取得同意。
+- 單一 tool 呼叫上限 40 分鐘（CLI 內部另有 `timeout`）；devhub 沒在執行時回 exit 4。
+
+**註冊**
+
+- Claude Code：plugin 內的 `.mcp.json` 自動註冊（`node "${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs" mcp`），安裝 plugin 後即有，用 `/mcp` 查看。
+- Codex：`codex mcp add devhub -- node <plugin 目錄>/bin/devhub.mjs mcp`。Codex plugin 尚未自動註冊（未驗證其 plugin manifest 的 MCP 欄位與路徑展開）。
+- agy 與其他 client：在其 MCP 設定加入 command `node`、args `["<plugin 或 clone 目錄>/bin/devhub.mjs", "mcp"]`。
+- 沒有 plugin：clone 後 `npm link`，command 用 `devhub`、args `["mcp"]`。
+
+**實作取捨**：server 端自行實作 MCP 的 stdio 協定（initialize、ping、tools/list、tools/call，約 150 行），不引入官方 `@modelcontextprotocol/sdk` 當執行期依賴——它帶 express、hono、zod 等數十個套件，plugin 從 git 安裝時不會執行 `npm install`，CLI 與 plugin 必須維持零依賴可直接執行。官方 SDK 只列為 devDependency，`test/mcp.test.mjs` 用它的 client 實際呼叫每個 tool，確認協定相容。
+
+## 為什麼 skill 與 MCP 並存
+
+skill 加 CLI 對所有能執行 shell 的 agent 都有效，且能做完整管理；MCP 提供結構化的 tool 呼叫與 schema，適合沒有 shell 或偏好 tool 的 client，但只涵蓋常用操作。兩者走同一份 CLI 邏輯。

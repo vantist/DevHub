@@ -21,7 +21,7 @@ CLI 只需 Node（零依賴），不必 `npm install`。devhub 伺服器本身�
 
 1. 在你的 worktree 目錄（子目錄也可）執行：`devhub restart --here --json`。`--here` 以目前目錄找出所屬 worktree 與其 repo 的全部服務；目錄不屬於 Orca 已登錄的 worktree 時失敗（exit 1，訊息「目前目錄不屬於任何 Orca worktree」），這時改用 `--worktree <路徑>`或回報使用者。
    完成標準：exit 0 且 JSON `ok: true`、每個 step 的 `status` 是 `up`。同一次呼叫已自動保留（claim）這些服務，其他 agent 無法切走。
-2. 用 `status --json` 取得 port 與 pid；服務位址以回傳的 `port` 為準。
+2. 用 `status --json` 取得 port 與 pid；服務位址以回傳的 `port` 為準。 有設 `healthcheck` 的服務另有 `health`（starting／healthy／unhealthy）與 `healthError`；服務設了 `dependsOn` 時，依賴沒就緒會回 exit 1 並指出該先啟動哪個依賴（組合／專案啟動會自動排序並等依賴）。
 3. 失敗時，輸出內含失敗服務 Log 的最後 50 行（`logTail`）。先讀它，修好再重跑步驟 1；需要更多用 `devhub logs <服務> --tail 200`。
 4. 測完：`devhub release --here`。完成標準：`devhub claims` 沒有你的保留。
 
@@ -79,9 +79,9 @@ devhub server autostart [on|off]   # 開關 session 開始時自動啟動（預�
 | 服務設定 | `devhub service list\|show\|add\|update\|delete\|select\|containers\|import-container`；改欄位用 `--set key=value`，整份 JSON 用 `--file` 或 stdin |
 | 觀察 | `devhub status`、`devhub logs <服務> [--tail N] [--follow]`、`devhub worktrees [--refresh]`、`devhub audit` |
 | 保留 | `devhub claim`、`devhub claim renew`、`devhub release`、`devhub claims` |
-| 代理與憑證 | `devhub proxy status\|rebind\|renew\|logs`、`devhub tls show\|test\|apply` |
+| 代理與憑證 | `devhub proxy status\|rebind\|renew\|logs`、`devhub tls show\|test\|apply`、`devhub ca path\|trust` |
 | 容器引擎 | `devhub machine status\|start\|stop` |
-| devhub 本身 | `devhub server ...`（見上節）、`devhub config path\|export` |
+| devhub 本身 | `devhub server ...`（見上節）、`devhub config path\|export`、`devhub mcp`（stdio MCP server，plugin 已自動註冊，見 docs/agents.md）、`devhub plugin check\|autoupdate [on\|off]`（plugin 版本檢查與自動更新；`autoupdate on` 會改使用者的 Claude Code `settings.json`，只在使用者明說時執行） |
 
 - `--json` 在成功與失敗時都輸出單一 JSON；失敗為 `{"ok":false,"error":...}`。
 - 被外部程序占用的服務（`external: true`）需要 `--takeover` 才會停止或接管；系統程序占用一律不可操作。

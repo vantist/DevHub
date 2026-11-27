@@ -26,9 +26,15 @@
 - 同專案有多個服務時，專案列的下拉一次套用到全部子服務，子服務也可各自覆寫。
 - worktree 清單來自 Orca CLI，沒有 Orca 時來自設定檔 `repos`，見 [getting-started.md](getting-started.md#沒有-orca-時使用-repos)；兩者都沒有就無法選擇 worktree、無法啟動服務。
 
+## 健康狀態
+
+設了 `healthcheck` 的服務，狀態欄在「執行中」後顯示 `starting`／`healthy`／`unhealthy`（unhealthy 為橘色，滑過看最後錯誤）。服務編輯器的「依賴」與「健康檢查」欄位對應 [configuration.md](configuration.md#依賴與健康檢查)。
+
+![健康狀態](health-status.png)
+
 ## 組合
 
-組合卡片按「啟動」依序啟動成員（等前一個 port 就緒才起下一個，逾時或程序先結束就停止並顯示原因）。可同時啟動多個組合，共用成員只跑一份；成員正被另一個執行中組合使用且 worktree 不同時，介面會列出衝突讓你選「沿用現有」或「切換」。停止依反序，仍屬其他執行中組合的成員保留。「由執行中服務建立」可把目前跑著的服務存成組合。組合成員可以巢狀引用其他組合，欄位見 [configuration.md](configuration.md#組合-stacks)。
+組合卡片按「啟動」依序啟動成員（等前一個 port 就緒才起下一個，逾時或程序先結束就停止並顯示原因；服務設了 `dependsOn` 時依依賴排序，依賴未達條件下游不啟動，見 [configuration.md](configuration.md#依賴與健康檢查)）。可同時啟動多個組合，共用成員只跑一份；成員正被另一個執行中組合使用且 worktree 不同時，介面會列出衝突讓你選「沿用現有」或「切換」。停止依反序，仍屬其他執行中組合的成員保留。「由執行中服務建立」可把目前跑著的服務存成組合。組合成員可以巢狀引用其他組合，欄位見 [configuration.md](configuration.md#組合-stacks)。
 
 卡片的主按鈕依成員狀態改變，專案列與組合卡片使用同一套推導（只計已設定啟動方式的子服務，被外部占用的也算執行中）：
 
@@ -73,9 +79,10 @@ prestart 的欄位見 [configuration.md](configuration.md#prestart)。服務列�
 |---|---|
 | Proxy 膠囊 | 443／80 監聽狀態、`https://<host>/devhub/` 網址、Proxy Log、重新綁定（僅在異常時出現） |
 | 憑證膠囊 | 到期日與剩餘天數、續期（需二次確認）；剩 14 天以下轉警告色、3 天以下轉異常色 |
+| 新版膠囊 | 只在有新版（顯示「新版 x.y.z」）或版本檢查連續失敗 3 次（顯示「版本檢查失敗」與原因）時出現，平常不佔版面；popover 依安裝方式說明更新步驟並有「立即檢查」。devhub 伺服器每小時背景檢查一次，瀏覽器不連遠端；只提示，不自動更新或重啟。「更多 → 檢查新版」隨時可手動檢查。`DEVHUB_NO_UPDATE_CHECK=1` 停用 |
 | Podman／Docker 膠囊 | machine 狀態與啟動／停止（停止前列出受影響的容器）；沒有容器服務時不顯示 |
 | 活動紀錄、設定 | 右側圖示按鈕（有 tooltip 與 `aria-label`）；設定面板見 [https-proxy.md](https-proxy.md#設定面板) |
-| 「更多」選單 | 重新整理 worktree（清單本來就每 30 秒自動更新，這裡只是手動立即更新） |
+| 「更多」選單 | 檢查新版；重新整理 worktree（清單本來就每 30 秒自動更新，這裡只是手動立即更新） |
 
 膠囊的狀態一律是「形狀加文字」：圓點＝正常、菱形＝注意、方形＝異常、空心圓＝未啟用。點開 popover 後可用 `Esc` 關閉（焦點回到膠囊）、點外面關閉，並有 `aria-expanded`。設計規則與 tokens 見 [development.md](development.md#設計系統)。
 

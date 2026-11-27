@@ -169,3 +169,75 @@ test('checkHostResolves：解析到 127.0.0.1 為 ok', async () => {
   assert.equal((await checkHostResolves('a.b', async () => [{ address: '127.0.0.1' }])).ok, true);
   assert.equal((await checkHostResolves('a.b', async () => { throw Object.assign(new Error('x'), { code: 'ENOTFOUND' }); })).ok, false);
 });
+
+// ---------- tls.mode：local-ca／custom ----------
+const modeOk = (home, over = {}) => ({ host: 'dev.localhost', mode: 'local-ca', dnsProvider: 'cloudflare', cfEnvFile: '~/.config/devhub/cf.env', duckdnsEnvFile: '~/.config/devhub/d.env', certDir: '~/.config/devhub/certs', ...over });
+
+test('parseSettings：mode 預設 letsencrypt；local-ca 不要求 DNS 供應商規則，允許 localhost；custom 要求 cert／key 路徑在家目錄', () => {
+  const home = '/home/u';
+  assert.equal(parseSettings({ ...modeOk(home), mode: undefined, host: 'dev.example.com' }, home).mode, 'letsencrypt');
+  assert.equal(parseSettings(modeOk(home), home).mode, 'local-ca');
+  assert.equal(parseSettings(modeOk(home, { host: 'localhost' }), home).host, 'localhost');
+  assert.equal(parseSettings(modeOk(home, { dnsProvider: 'duckdns', host: 'a.b.test' }), home).host, 'a.b.test'); // duckdns 的主機規則只套用在 letsencrypt
+  assert.throws(() => parseSettings({ ...modeOk(home), mode: 'letsencrypt', host: 'localhost' }, home), PanelError);
+  assert.throws(() => parseSettings(modeOk(home, { mode: 'self-signed' }), home), /不支援的憑證模式/);
+  assert.throws(() => parseSettings(modeOk(home, { mode: 'custom' }), home), PanelError); // 缺 certFile／keyFile
+  assert.throws(() => parseSettings(modeOk(home, { mode: 'custom', certFile: '/etc/ssl/a.pem', keyFile: '~/k.pem' }), home), PanelError);
+  const c = parseSettings(modeOk(home, { mode: 'custom', certFile: '~/c/a.pem', keyFile: '~/c/k.pem' }), home);
+  assert.deepEqual([c.certFile, c.keyFile], ['~/c/a.pem', '~/c/k.pem']);
+});
+
+test('mergeSettings／currentSettings：預設模式不寫入 tls.mode（舊設定相容）；切換模式後寫入，切回去清掉', () => {
+  const { raw, settings } = setup();
+  assert.equal(currentSettings(raw).mode, 'letsencrypt');
+  const lc = mergeSettings(raw, { ...settings, mode: 'local-ca', certFile: '', keyFile: '' });
+  assert.equal(lc.tls.mode, 'local-ca');
+  assert.equal(currentSettings(lc).mode, 'local-ca');
+  const cu = mergeSettings(lc, { ...settings, mode: 'custom', certFile: '~/a', keyFile: '~/b' });
+  assert.deepEqual([cu.tls.mode, cu.tls.certFile, cu.tls.keyFile], ['custom', '~/a', '~/b']);
+  const back = mergeSettings(cu, { ...settings, mode: 'letsencrypt' });
+  assert.ok(!('mode' in back.tls) && !('certFile' in back.tls) && !('keyFile' in back.tls));
+});
+
+test('reissuePlan：切換模式或自備檔變更要重新簽發；local-ca 內只換供應商不算', () => {
+  const { raw, rt, home } = setup();
+  const rtOf = (patch) => resolveRuntime(mergeSettings(raw, { ...currentSettings(raw), ...patch }), {}, home);
+  assert.equal(rt.mode, 'letsencrypt');
+  assert.equal(reissuePlan(rt, rtOf({ mode: 'local-ca' }), {}).force, true);
+  const lc = rtOf({ mode: 'local-ca' });
+  assert.equal(reissuePlan(lc, rtOf({ mode: 'local-ca', dnsProvider: 'duckdns' }), {}), null);
+  assert.match(reissuePlan(lc, rtOf({ mode: 'local-ca', host: 'x.localhost' }), {}).reason, /主機名稱/);
+  const cu = rtOf({ mode: 'custom', certFile: '~/a', keyFile: '~/b' });
+  assert.equal(reissuePlan(cu, rtOf({ mode: 'custom', certFile: '~/a2', keyFile: '~/b' }), {}).force, true);
+  assert.equal(reissuePlan(cu, rtOf({ mode: 'custom', certFile: '~/a', keyFile: '~/b' }), {}), null);
+});
+
+test('applyTlsChange：切到 local-ca 不需 Let\'s Encrypt 的二次確認，直接簽發；切回 letsencrypt 才要確認', async () => {
+  const c = setup();
+  const r = await apply(c, { settings: { ...c.settings, mode: 'local-ca', host: 'dev.localhost' } });
+  assert.equal(r.reissued, true);
+  assert.deepEqual(c.calls.issue, [{ host: 'dev.localhost', force: true }]);
+  assert.equal(c.calls.commit[0].tls.mode, 'local-ca');
+  const c2 = setup({ tls: { dnsProvider: 'cloudflare', mode: 'local-ca' } });
+  await assert.rejects(apply(c2, { settings: { ...c2.settings, mode: 'letsencrypt' } }), (e) => e.status === 409 && e.extra.needsConfirm);
+  assert.equal(c2.calls.issue.length, 0);
+});
+
+test('testConnection：local-ca 不要求 token（尚未建立 CA 時說明會自動產生）；custom 驗證檔案', async () => {
+  const c = setup();
+  const env = { DEVHUB_CA_DIR: path.join(c.home, 'ca-none') };
+  const lookup = async () => [{ address: '127.0.0.1' }];
+  const r = await testConnection({ settings: modeOk(c.home), env, home: c.home, lookup });
+  assert.deepEqual(r.map((x) => x.ok), [true, true]);
+  assert.match(r[0].detail, /尚未建立/);
+  assert.match(r[1].detail, /\.localhost/);
+  const bad = await testConnection({ settings: modeOk(c.home, { mode: 'custom', certFile: '~/none.pem', keyFile: '~/none.key' }), env, home: c.home, lookup });
+  assert.equal(bad[0].ok, false);
+  assert.match(bad[0].detail, /無法讀取憑證/);
+});
+
+test('checkHostResolves：*.localhost 與 localhost 直接視為本機，不查 DNS', async () => {
+  const never = async () => { throw new Error('不應查詢'); };
+  for (const h of ['localhost', 'dev.localhost', 'a.b.localhost']) assert.equal((await checkHostResolves(h, never)).ok, true);
+  assert.equal((await checkHostResolves('x.localhost.evil.com', async () => [{ address: '1.2.3.4' }])).ok, false);
+});

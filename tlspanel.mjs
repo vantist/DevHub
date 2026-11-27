@@ -8,6 +8,7 @@ import dnsPromises from 'node:dns/promises';
 import { expandHome } from './config.mjs';
 import { plat } from './platform.mjs';
 import { parseEnvFile, cloudflareProbe, loadCloudflareToken, ensurePrivateDir } from './certs.mjs';
+import { tlsMode, MODES, caInfo, loadCustomCert } from './localca.mjs';
 import { PROVIDERS, providerName, validateTls, duckdnsDns, loadDuckdnsToken, maskSecret } from './dnsproviders.mjs';
 
 /** 驗證失敗或不允許的操作；status 對應 HTTP 狀態，extra 併入回應。 */
@@ -30,6 +31,9 @@ export function resolveRuntime(cfg, env = process.env, home = os.homedir()) {
     cfEnvFile: expandHome(env.DEVHUB_CF_ENV || proxy.cfEnvFile || plat.userPath('cf.env'), home),
     duckdnsEnvFile: expandHome(env.DEVHUB_DUCKDNS_ENV || tls.duckdnsEnvFile || plat.userPath('duckdns.env'), home),
     certRoot: expandHome(env.DEVHUB_CERT_ROOT || proxy.certDir || plat.userPath('certs'), home),
+    mode: tlsMode(tls),
+    certFile: tls.certFile ? expandHome(tls.certFile, home) : '', keyFile: tls.keyFile ? expandHome(tls.keyFile, home) : '',
+    caDir: expandHome(env.DEVHUB_CA_DIR || plat.userPath('ca'), home), // 根 CA 目錄；只有環境變數可覆寫（測試用）
   };
 }
 
@@ -77,13 +81,16 @@ function checkResolvers(r) {
 export function parseSettings(s, home = os.homedir()) {
   if (!s || typeof s !== 'object') throw new PanelError(400, '缺少設定');
   const host = String(s.host ?? '').trim().toLowerCase();
-  if (!HOST_RE.test(host)) throw new PanelError(400, `主機名稱格式不正確：${host || '空白'}`);
+  const mode = s.mode ?? 'letsencrypt';
+  if (!MODES.includes(mode)) throw new PanelError(400, `不支援的憑證模式：${mode}（支援：${MODES.join('、')}）`);
+  if (!HOST_RE.test(host) && !(mode !== 'letsencrypt' && host === 'localhost')) throw new PanelError(400, `主機名稱格式不正確：${host || '空白'}`);
   const dnsProvider = s.dnsProvider ?? 'cloudflare';
   if (!PROVIDERS.includes(dnsProvider)) throw new PanelError(400, `不支援的 DNS 供應商：${dnsProvider}`);
-  try { validateTls({ dnsProvider }, host, {}); } catch (e) { throw new PanelError(400, e.message); }
+  if (mode === 'letsencrypt') { try { validateTls({ dnsProvider }, host, {}); } catch (e) { throw new PanelError(400, e.message); } }
+  if (mode === 'custom') { checkHomePath(s.certFile, home); checkHomePath(s.keyFile, home); }
   checkEnvFilePath(s.cfEnvFile, home); checkEnvFilePath(s.duckdnsEnvFile, home); checkHomePath(s.certDir, home);
   return {
-    host, dnsProvider, cfEnvFile: s.cfEnvFile.trim(), duckdnsEnvFile: s.duckdnsEnvFile.trim(), certDir: s.certDir.trim(),
+    host, mode, dnsProvider, certFile: mode === 'custom' ? s.certFile.trim() : '', keyFile: mode === 'custom' ? s.keyFile.trim() : '', cfEnvFile: s.cfEnvFile.trim(), duckdnsEnvFile: s.duckdnsEnvFile.trim(), certDir: s.certDir.trim(),
     duckdnsSetIp: !!s.duckdnsSetIp, txtResolvers: checkResolvers(s.txtResolvers),
   };
 }
@@ -92,7 +99,7 @@ export function parseSettings(s, home = os.homedir()) {
 export function currentSettings(cfg) {
   const proxy = cfg.proxy || {}, tls = cfg.tls || {};
   return {
-    host: proxy.host || '', dnsProvider: tls.dnsProvider || 'cloudflare',
+    host: proxy.host || '', mode: tls.mode || 'letsencrypt', certFile: tls.certFile || '', keyFile: tls.keyFile || '', dnsProvider: tls.dnsProvider || 'cloudflare',
     cfEnvFile: proxy.cfEnvFile || plat.userPath('cf.env'), duckdnsEnvFile: tls.duckdnsEnvFile || plat.userPath('duckdns.env'),
     certDir: proxy.certDir || plat.userPath('certs'), duckdnsSetIp: !!tls.duckdnsSetIp, txtResolvers: tls.txtResolvers || {},
   };
@@ -102,16 +109,22 @@ export function currentSettings(cfg) {
 export function mergeSettings(raw, s) {
   const tls = { ...(raw.tls || {}), dnsProvider: s.dnsProvider, duckdnsEnvFile: s.duckdnsEnvFile, duckdnsSetIp: s.duckdnsSetIp };
   if (s.txtResolvers) tls.txtResolvers = s.txtResolvers; else delete tls.txtResolvers;
+  // 預設模式不寫入，讓設定檔維持精簡、舊設定檔不需修改
+  if (s.mode === 'letsencrypt') delete tls.mode; else tls.mode = s.mode;
+  if (s.mode === 'custom') { tls.certFile = s.certFile; tls.keyFile = s.keyFile; } else { delete tls.certFile; delete tls.keyFile; }
   return { ...raw, proxy: { ...(raw.proxy || {}), host: s.host, cfEnvFile: s.cfEnvFile, certDir: s.certDir }, tls };
 }
 
 /**
- * 是否需要重新申請憑證：只有主機名稱或供應商變更才要。
+ * 是否需要重新申請憑證：只有主機名稱、憑證模式（或自備檔路徑）、DNS 供應商變更才要。
  * 主機名稱變更時沿用該主機既有且仍有效的憑證（force=false，省 Let's Encrypt 次數）；只換供應商則強制重新申請以驗證新供應商。
  * @returns {null | {force:boolean, reason:string}}
  */
 export function reissuePlan(oldRt, newRt, env = process.env) {
+  if (oldRt.mode !== newRt.mode) return { force: true, reason: `憑證模式 ${oldRt.mode} → ${newRt.mode}` };
+  if (newRt.mode === 'custom' && (oldRt.certFile !== newRt.certFile || oldRt.keyFile !== newRt.keyFile)) return { force: true, reason: '自備憑證檔變更' };
   if (oldRt.host !== newRt.host) return { force: false, reason: `主機名稱 ${oldRt.host || '（無）'} → ${newRt.host}` };
+  if (newRt.mode !== 'letsencrypt') return null;
   const a = providerName(oldRt.tls, env), b = providerName(newRt.tls, env);
   if (a !== b) return { force: true, reason: `DNS 供應商 ${a} → ${b}` };
   return null;
@@ -164,6 +177,8 @@ export function tokenStatus(provider, file, env = process.env) {
 
 /** 主機名稱解析結果：是否含 127.0.0.1，否則提示 /etc/hosts。 */
 export async function checkHostResolves(host, lookup = (h) => dnsPromises.lookup(h, { all: true })) {
+  // RFC 6761：*.localhost 一律解析到 loopback，瀏覽器內建處理，不需要 /etc/hosts
+  if (host === 'localhost' || host.endsWith('.localhost')) return { name: '主機名稱解析', ok: true, detail: `${host} 屬於 .localhost，瀏覽器會自動解析到本機，不需要 /etc/hosts` };
   let addrs = [];
   try { addrs = (await lookup(host)).map((a) => a.address); } catch (e) { return { name: '主機名稱解析', ok: false, detail: `無法解析 ${host}（${e.code || e.message}）。請在 /etc/hosts 加一行：127.0.0.1 ${host}` }; }
   return addrs.includes('127.0.0.1')
@@ -179,6 +194,20 @@ export async function checkHostResolves(host, lookup = (h) => dnsPromises.lookup
  */
 export async function testConnection({ settings, token, env = process.env, fetch: f = fetch, lookup, home }) {
   const s = parseSettings(settings, home);
+  if (s.mode !== 'letsencrypt') {
+    const checks = [];
+    if (s.mode === 'local-ca') {
+      const i = caInfo(expandHome(env.DEVHUB_CA_DIR || plat.userPath('ca'), home));
+      checks.push({ name: '本機 CA', ok: true, detail: i.exists ? `根 CA 已建立：${i.file}（到期 ${i.notAfter.slice(0, 10)}）；瀏覽器是否信任需另外安裝，見下方指引` : '尚未建立，套用後會自動產生（私鑰權限 0600）；不需要網域或 DNS token' });
+    } else {
+      try {
+        const c = loadCustomCert({ certFile: expandHome(s.certFile, home), keyFile: expandHome(s.keyFile, home), host: s.host });
+        checks.push({ name: '自備憑證', ok: true, detail: `私鑰與憑證成對，涵蓋 ${s.host}，到期 ${c.notAfter.toISOString().slice(0, 10)}` });
+      } catch (e) { checks.push({ name: '自備憑證', ok: false, detail: e.message }); }
+    }
+    checks.push(await checkHostResolves(s.host, lookup));
+    return checks;
+  }
   const file = expandHome(s.dnsProvider === 'duckdns' ? s.duckdnsEnvFile : s.cfEnvFile, home);
   let tk = token ? checkToken(token) : null;
   const checks = [];
@@ -220,7 +249,8 @@ export async function applyTlsChange({ rt, raw, input, env = process.env, home =
   const newRaw = mergeSettings(raw, s);
   const newRt = resolveRuntime(newRaw, env, home);
   const plan = reissuePlan(rt, newRt, env);
-  if (plan && !input.confirmReissue) throw new PanelError(409, `需要重新申請憑證（${plan.reason}）。Let's Encrypt 有申請次數限制，請確認後再套用`, { needsConfirm: true, reason: plan.reason });
+  // 只有 Let's Encrypt 有申請次數限制，才需要二次確認；本機 CA 與自備憑證不對外申請
+  if (plan && newRt.mode === 'letsencrypt' && !input.confirmReissue) throw new PanelError(409, `需要重新申請憑證（${plan.reason}）。Let's Encrypt 有申請次數限制，請確認後再套用`, { needsConfirm: true, reason: plan.reason });
 
   const fileOf = (p) => (p === 'duckdns' ? newRt.duckdnsEnvFile : newRt.cfEnvFile);
   const ops = [...Object.entries(tokens).filter(([, v]) => v).map(([p, v]) => [p, v]), ...clear.map((p) => [p, null])];

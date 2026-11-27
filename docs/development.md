@@ -2,7 +2,7 @@
 
 # 開發與維護
 
-目錄：[測試](#測試)・[檔案結構](#檔案結構)・[安全模型](#安全模型)・[設計系統](#設計系統)・[部署首頁](#部署首頁)
+目錄：[測試](#測試)・[檔案結構](#檔案結構)・[安全模型](#安全模型)・[設計系統](#設計系統)・[部署首頁](#部署首頁)・[發布與升版](#發布與升版)
 
 ## 測試
 
@@ -28,9 +28,13 @@ node --test test/    # 執行測試
 | `config.mjs` | 設定檔位置與首次建立 |
 | `security.mjs` | 管理 API 的 Host／Origin／標頭檢查 |
 | `svc.mjs` | 服務編輯驗證、prestart 判斷 |
+| `health.mjs` | `dependsOn` 解析與依賴排序、`healthcheck` 驗證與探測、持續健康狀態 |
 | `cli.mjs`、`bin/devhub.mjs` | devhub CLI（管理 API 的薄 client）與進入點 |
 | `cli-admin.mjs`、`cliutil.mjs`、`clihelp.mjs` | CLI 的代理／憑證／machine／設定指令、共用工具（exit code、`--set`、`--yes` 確認）與分組說明；CLI 只 import 這些零依賴檔 |
+| `mcp.mjs` | `devhub mcp`：stdio MCP server，tool 組出 CLI 參數後呼叫 `cli.mjs` 的 `main`；零依賴（官方 SDK 只在 `test/mcp.test.mjs` 當 client 用） |
 | `serverctl.mjs` | `devhub server` 的邏輯：server.json、單一實例判斷、背景啟動／停止、autoStart；CLI 與伺服器共用，零依賴 |
+| `updatecheck.mjs` | 管理介面的新版檢查服務：以子行程執行 `pluginupdate.mjs --refresh`（不阻塞事件迴圈），提供 `GET /api/update`、`POST /api/update/check`；自動檢查每小時一次、手動 10 秒間隔，`DEVHUB_NO_UPDATE_CHECK=1` 停用 |
+| `pluginupdate.mjs` | plugin 自動更新：Claude Code `settings.json` 的 autoUpdate 開關（冪等、備份）與遠端版本檢查（快取、背景執行）；CLI `devhub plugin` 與 SessionStart hook 共用，零依賴 |
 | `scripts/session-hint.mjs` | Claude Code 的 SessionStart hook：提示 devhub 狀態，autoStart 開啟時啟動它 |
 | `audit.mjs`、`claims.mjs` | 操作稽核紀錄、agent 保留 |
 | `skills/devhub/SKILL.md` | 給 agent 的 skill |
@@ -71,3 +75,12 @@ node --test test/    # 執行測試
 - **線上首頁**：<https://devhub.vantist.dev>（Cloudflare Workers 靜態資產，Worker 名稱 `devhub`，公開、無 Access）。
 - **更新首頁**：先 `npx wrangler login`（只需一次），再 `npm run deploy:site`。腳本把 `site/` 展開（含 symlink 的 `ui/`）到暫存目錄，確認無 symlink、`preview/`、`package.json`、`*.mjs`、`design-system`、`test`、敏感資訊後，用暫存的 wrangler 設定部署（自訂網域 `devhub.vantist.dev`，`workers_dev` 關閉）；加 `-- --dry-run` 只檢查並列出檔案。**不要在 repo 根目錄放 `wrangler.jsonc` 或執行 `wrangler deploy`／`wrangler pages`**，否則整個 repo 會被當資產上傳。
 - **GitLab Pages 未啟用**：自架 GitLab 不支援 Cloudflare Git 連動，因此改用上述 wrangler 上傳。
+
+## 發布與升版
+
+plugin 使用者的自動更新與手動更新都以 **plugin 的 `version` 字串**判斷有沒有新版，版本沒變就不更新（實測：只改內容不升版，`claude plugin update` 回報 already at the latest version）。所以任何要讓使用者拿到的異動（程式、skill、指令、hook）都要升版：
+
+1. 同步修改 `package.json`、`.claude-plugin/plugin.json`、`.codex-plugin/plugin.json`、`.antigravity-plugin/plugin.json` 的 `version`；測試（`test/plugin.test.mjs`）會檢查四者一致。
+2. `.claude-plugin/marketplace.json` 的 plugin 項目不寫 `version`，以免與 `plugin.json` 兩處不一致而互相蓋掉。
+3. 遠端版本檢查（`pluginupdate.mjs`）以 `main` 上的 `.claude-plugin/plugin.json` 為準，所以沒有 tag 與 CHANGELOG 也能運作；升版後推上 `main` 使用者才會收到提示。
+4. 使用者端的更新機制見[自動更新](agents.md#自動更新)。

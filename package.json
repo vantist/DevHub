@@ -1,7 +1,7 @@
 {
   "name": "devhub",
   "private": true,
-  "version": "0.3.2",
+  "version": "0.3.3",
   "type": "module",
   "description": "本機 Dev Server 啟動器與內建反向代理",
   "scripts": {
@@ -14,5 +14,8 @@
   },
   "bin": {
     "devhub": "bin/devhub.mjs"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2"
   }
 }

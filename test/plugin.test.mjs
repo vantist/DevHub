@@ -59,7 +59,7 @@ test('skill 涵蓋必要規則', () => {
 });
 
 test('Claude 指令與 SessionStart hook 的檔案存在且格式正確', () => {
-  for (const c of ['restart', 'status', 'logs', 'start', 'stop']) assert.match(read(`commands/${c}.md`), /^---\ndescription: .+\n/, c);
+  for (const c of ['restart', 'status', 'logs', 'start', 'stop', 'update']) assert.match(read(`commands/${c}.md`), /^---\ndescription: .+\n/, c);
   const h = json('hooks/hooks.json').hooks.SessionStart[0].hooks[0];
   assert.equal(h.type, 'command');
   const rel = h.command.match(/\$\{CLAUDE_PLUGIN_ROOT\}\/(\S+?)"/)[1];
@@ -109,7 +109,7 @@ test('版本升到 0.2.0 以上（server 指令從這版開始），hook timeout
 
 test('Claude 指令與 skill 優先用 plugin 自己的 CLI（CLAUDE_PLUGIN_ROOT，加引號），全域 devhub 只是最後退路', () => {
   const cli = 'node "${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs"';
-  for (const c of ['restart', 'status', 'logs', 'start', 'stop']) {
+  for (const c of ['restart', 'status', 'logs', 'start', 'stop', 'update']) {
     const t = read(`commands/${c}.md`);
     assert.ok(t.includes(cli), `commands/${c}.md 需執行 ${cli}`);
     assert.doesNotMatch(t, /執行 `devhub /, `commands/${c}.md 不可直接執行全域 devhub`);
@@ -124,4 +124,11 @@ test('docs/agents.md 說明 plugin 與 npm link 並存時以哪一份為準', ()
   const d = read('docs/agents.md');
   assert.match(d, /plugin 與 npm link 並存/);
   assert.match(d, /--force-older/);
+});
+
+test('Claude Code plugin 的 .mcp.json 以 plugin 自己的 CLI 註冊 devhub mcp（不依賴全域 devhub）', () => {
+  const s = json('.mcp.json').mcpServers.devhub;
+  assert.equal(s.command, 'node');
+  assert.deepEqual(s.args, ['${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs', 'mcp']);
+  assert.ok(fs.existsSync(path.join(ROOT, 'bin/devhub.mjs')));
 });

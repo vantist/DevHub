@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { sanitizeEnv, SERVER_OWN } from '../cleanenv.mjs';
 import { fileURLToPath } from 'node:url';
+import { updateNotice } from '../pluginupdate.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -46,5 +47,5 @@ export async function sessionHint({ env = process.env, root = ROOT, load = loadD
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  console.log(await sessionHint());
+  console.log([await sessionHint(), updateNotice()].filter(Boolean).join(' '));
 }

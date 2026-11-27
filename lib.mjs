@@ -96,7 +96,7 @@ export async function runStart(plan, deps) {
   for (const s of plan.steps) {
     try {
       if (s.action === 'restart') await deps.stop(s.key);
-      if (s.action === 'start' || s.action === 'restart') await deps.start(s.key);
+      if (s.action === 'start' || s.action === 'restart') { await deps.gate?.(s.key); await deps.start(s.key); } // gate：dependsOn 的條件成立才啟動
       if (s.action !== 'skip' || s.reason === 'occupied') await deps.waitUp(s.key);
       results.push({ key: s.key, action: s.action, ok: true });
     } catch (e) {
@@ -144,7 +144,7 @@ export async function runRestart(plan, deps) {
   }
   for (const s of plan.steps) {
     try {
-      if (s.action === 'start' || s.action === 'restart') { await deps.start(s.key); await deps.waitUp(s.key); }
+      if (s.action === 'start' || s.action === 'restart') { await deps.gate?.(s.key); await deps.start(s.key); await deps.waitUp(s.key); }
       results.push({ key: s.key, action: s.action, ok: true });
     } catch (e) {
       results.push({ key: s.key, action: s.action, ok: false, error: e.message });

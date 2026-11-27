@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "devhub": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs", "mcp"]
+    }
+  }
+}

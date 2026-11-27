@@ -92,7 +92,7 @@ export function ensurePrivateDir(dir) {
   // 一併收緊上層的 certs／devhub 目錄
   for (let p = path.dirname(dir), i = 0; i < 2 && ['certs', 'devhub'].includes(path.basename(p)); p = path.dirname(p), i++) plat.chmod(p, 0o700);
 }
-const writeSecret = (file, data) => { fs.writeFileSync(file, data, { mode: 0o600 }); plat.chmod(file, 0o600); };
+export const writeSecret = (file, data) => { fs.writeFileSync(file, data, { mode: 0o600 }); plat.chmod(file, 0o600); };
 
 /**
  * 向 Let's Encrypt 申請憑證（DNS-01）。acme 與 dns 可注入；propagateMs 為建立 TXT 後的等待。
@@ -122,17 +122,18 @@ export async function issueWithAcme({ host, dir, directoryUrl, dns, acme, propag
 
 /**
  * 啟動／續期用：憑證存在且距到期超過 30 天就沿用，否則（或 force）呼叫 issue 申請新的並寫檔。
- * @param {{dir:string, host:string, now?:Date, force?:boolean, issue:()=>Promise<{key:string,cert:string}>, parseExpiry?:(pem:string)=>Date}} o
+ * isValid：額外的沿用條件（例如本機 CA 重建後，舊憑證不再由現行 CA 簽發就必須重簽）。
+ * @param {{dir:string, host:string, now?:Date, force?:boolean, issue:()=>Promise<{key:string,cert:string}>, parseExpiry?:(pem:string)=>Date, isValid?:(cert:string)=>boolean}} o
  * @returns {Promise<{key:string, cert:string, notAfter:Date, renewed:boolean}>}
  */
-export async function ensureCert({ dir, host, now = new Date(), force = false, issue, parseExpiry = certExpiry }) {
+export async function ensureCert({ dir, host, now = new Date(), force = false, issue, parseExpiry = certExpiry, isValid = () => true }) {
   ensurePrivateDir(dir);
   const keyFile = path.join(dir, `${host}.key`), certFile = path.join(dir, `${host}.crt`);
   if (!force) {
     try {
       const key = fs.readFileSync(keyFile, 'utf8'), cert = fs.readFileSync(certFile, 'utf8');
       const notAfter = parseExpiry(cert);
-      if (!needsRenewal(notAfter, now)) return { key, cert, notAfter, renewed: false };
+      if (!needsRenewal(notAfter, now) && isValid(cert)) return { key, cert, notAfter, renewed: false };
     } catch (e) { if (e.code !== 'ENOENT' && !(e instanceof TypeError) && e.code !== 'ERR_OSSL_PEM_NO_START_LINE') throw e; }
   }
   const { key, cert } = await issue();
@@ -143,5 +144,5 @@ export async function ensureCert({ dir, host, now = new Date(), force = false, i
   return { key, cert, notAfter, renewed: true };
 }
 
-/** 憑證根目錄：設定目錄下的 certs（POSIX ~/.config/devhub/certs、Windows %APPDATA%\devhub\certs），staging 另放子目錄避免混用。 */
-export const certDir = (acmeEnv, root = plat.isWin ? plat.path.join(plat.configDir(), 'certs') : path.join(os.homedir(), '.config/devhub/certs')) => (acmeEnv === 'staging' ? path.join(root, 'staging') : root);
+/** 憑證根目錄：設定目錄下的 certs（POSIX ~/.config/devhub/certs、Windows %APPDATA%\devhub\certs），staging 與 local-ca 另放子目錄避免混用。 */
+export const certDir = (acmeEnv, root = plat.isWin ? plat.path.join(plat.configDir(), 'certs') : path.join(os.homedir(), '.config/devhub/certs'), mode = 'letsencrypt') => (mode === 'local-ca' ? path.join(root, 'local-ca') : acmeEnv === 'staging' ? path.join(root, 'staging') : root);

@@ -2,13 +2,21 @@
 
 # HTTPS 反向代理
 
-目錄：[概觀](#概觀)・[Cloudflare](#cloudflare)・[DuckDNS](#duckdns)・[設定面板](#設定面板)・[公司 proxy](#公司-proxy)・[從既有反向代理遷移](#從既有反向代理遷移)・[疑難排解](#疑難排解)・[限制](#限制)
+目錄：[概觀](#概觀)・[Cloudflare](#cloudflare)・[DuckDNS](#duckdns)・[本機 CA（不用 Let's Encrypt）](#本機-ca不用-lets-encrypt)・[自備憑證](#自備憑證)・[設定面板](#設定面板)・[公司 proxy](#公司-proxy)・[從既有反向代理遷移](#從既有反向代理遷移)・[疑難排解](#疑難排解)・[限制](#限制)
 
 ## 概觀
 
 同一個程序監聽 443／80，依路徑前綴把請求轉送到各服務，並用 Let's Encrypt 憑證（DNS-01）自動申請與續期，不需要另外裝 Caddy、nginx。服務的路徑、port 與 `stripPrefix` 見 [configuration.md](configuration.md)；綁定 443／80 的作業系統差異見 [getting-started.md](getting-started.md#綁定-443-與-80)。
 
-憑證以 DNS-01 驗證，支援兩個 DNS 供應商：**Cloudflare**（你有自己的網域，DNS 託管在 Cloudflare）與 **DuckDNS**（沒有網域，用免費的 `<name>.duckdns.org`）。其他供應商的網域，只能不設 `proxy.host`，直接用各服務的 `http://localhost:<port>`。
+憑證有三種模式，以 `tls.mode` 選擇（沒寫＝`letsencrypt`，舊設定不用修改）：
+
+| `tls.mode` | 憑證來源 | 需要 |
+|---|---|---|
+| `letsencrypt`（預設） | Let's Encrypt，DNS-01 驗證，自動申請與續期 | 網域加 DNS 供應商 token：**Cloudflare**（網域託管在 Cloudflare）或 **DuckDNS**（免費的 `<name>.duckdns.org`） |
+| `local-ca` | devhub 自己產生根 CA 並簽發伺服器憑證，到期前自動重簽 | 不需要網域或 token；根 CA 要在你的機器上安裝信任一次 |
+| `custom` | 你自備的憑證與私鑰檔 | 兩個 PEM 檔；devhub 不續期，換檔即可 |
+
+不想用 Let's Encrypt（沒有網域、離線、公司不允許對外申請）就選 `local-ca`。
 
 開機順序是先起代理再起管理 API，所以代理失敗不影響 `127.0.0.1:4999`。
 
@@ -67,9 +75,51 @@
 
 **限制與安全**：DuckDNS 一個網域只能有一筆 TXT 紀錄，所以同一個網域不要同時有兩個 devhub 在申請憑證。token 只在申請與續期時讀取，Log、介面、錯誤訊息與請求網址（Proxy Log 內的記錄）一律以 `token=***` 遮蔽。
 
+## 本機 CA（不用 Let's Encrypt）
+
+`tls.mode` 設為 `local-ca`，devhub 首次啟動時自己產生一個根 CA，並用它簽發 `proxy.host` 的伺服器憑證。**不需要網域、DNS token，也不需要連外**，做法與 [mkcert](https://github.com/FiloSottile/mkcert)、Caddy 的 internal issuer 相同。
+
+```json
+"proxy": { "host": "dev.localhost" },
+"tls": { "mode": "local-ca" }
+```
+
+1. **選主機名稱**：`dev.localhost`（或任何 `*.localhost`）最省事，瀏覽器依 RFC 6761 一律解析到本機，不必改 hosts；也可用自訂網域（如 `devhub.test`、`dev.corp.example`），只要 DNS 或 `/etc/hosts` 指向 `127.0.0.1`。
+2. **啟動 devhub**：會在 `~/.config/devhub/ca/`（Windows 為 `%APPDATA%\devhub\ca\`）建立 `rootCA.pem`（根憑證，10 年）與 `rootCA-key.pem`（私鑰，權限 600，目錄 700），伺服器憑證放在 `certs/local-ca/`。
+3. **安裝信任**（只做一次）：
+
+   ```sh
+   devhub ca path     # 印出 rootCA.pem 的路徑
+   devhub ca trust    # 印出各平台的安裝指令
+   ```
+
+   指令只印出來，**由你自己執行**：devhub 不會自動提權，也不會改動系統信任。macOS 用 `security add-trusted-cert`（系統鑰匙圈需要 sudo，登入鑰匙圈不用）、Linux 用 `update-ca-certificates`／`update-ca-trust`（需要 sudo）或 `certutil` 寫入 Chrome／Firefox 的 NSS 資料庫、Windows 用 `certutil -addstore`（目前使用者不需系統管理員）。Node.js 程式不讀系統信任，另設 `NODE_EXTRA_CA_CERTS=<rootCA.pem 路徑>`。設定面板選「本機 CA」也會顯示同樣的路徑、指紋與指令。
+4. 開啟 `https://dev.localhost/<path>`。
+
+![設定面板：本機 CA](tls-local-ca.png)
+
+- **憑證內容**：ECDSA P-256；伺服器憑證 365 天，涵蓋 `proxy.host`、`*.<host>`、`localhost`、`*.localhost`、`127.0.0.1`、`::1`；到期前 30 天自動重簽並熱更新（與 Let's Encrypt 相同的 12 小時檢查）。根 CA 或主機名稱換掉時，舊的伺服器憑證會被偵測並重簽。
+- **根 CA 私鑰就是信任錨**：誰拿到 `rootCA-key.pem`，就能簽發你機器會信任的任何網站憑證。它只存在 CA 目錄，不會出現在 Log、管理 API、CLI 輸出或 repo；請勿複製到別台機器、不要放進同步資料夾或備份到雲端。devhub 不設 Name Constraints，所以只在自己的開發機安裝信任，不要發給同事。
+- **CA 檔案不完整或過期**：只剩一個檔、憑證與私鑰不成對、根 CA 過期時，devhub 會拒絕啟動代理並說明，不會自動重建（重建會讓已安裝的信任失效）。要重建就先刪掉 `ca/` 內的兩個檔，再重新安裝信任。
+- **切換回 Let's Encrypt**：面板或 `devhub tls apply --yes --set mode=letsencrypt --reissue` 會依原本的設定重新申請（有次數限制，需二次確認）；切到 `local-ca` 不需要，因為不對外申請。
+- 根 CA 不會自動從系統信任中移除：不用時依 `devhub ca trust` 列出的移除指令清掉。
+
+## 自備憑證
+
+已經有公司內部 CA 簽的憑證、或自己用 mkcert／openssl 產生的檔案：
+
+```json
+"proxy": { "host": "dev.corp.example" },
+"tls": { "mode": "custom", "certFile": "~/certs/dev.crt", "keyFile": "~/certs/dev.key" }
+```
+
+- 兩個檔都要是 PEM；私鑰必須未加密。啟動與每 12 小時檢查時會重讀：私鑰與憑證成對、尚未過期、涵蓋 `proxy.host`（SAN），任一不符就在 Proxy 列顯示原因。**devhub 不續期**：換了檔案後，12 小時內自動熱更新，或按手動續期立即重讀。
+- 路徑只接受家目錄底下。設定面板的「測試連線」會做同樣的檢查。
+- 憑證的信任由簽發它的 CA 決定；若是自簽 CA，一樣要在機器上安裝信任（`devhub ca trust` 只處理 devhub 自己產生的根 CA）。
+
 ## 設定面板
 
-頁首右側的「設定」圖示按鈕開啟面板，不用手改 `services.json` 就能調整 `proxy.host`、`tls.dnsProvider`、各供應商的 env 檔路徑、token、`tls.txtResolvers`、`tls.duckdnsSetIp` 與憑證目錄。
+頁首右側的「設定」圖示按鈕開啟面板，不用手改 `services.json` 就能調整憑證模式（Let's Encrypt／本機 CA／自備憑證）、`proxy.host`、`tls.dnsProvider`、各供應商的 env 檔路徑、token、`tls.txtResolvers`、`tls.duckdnsSetIp` 與憑證目錄。
 
 ![設定面板](tls-panel.png)
 
@@ -77,7 +127,8 @@
 
 - **token 只寫不讀**：輸入框留空＝不變更；畫面只顯示「已設定／未設定」與檔案路徑，API 回應、錯誤訊息與 Log 都不含 token。「清除 token」會在套用時移除該 env 檔中的那一行。寫入為原子寫入（暫存檔 → rename），檔案 600、所在目錄 700，檔案內其他變數與註解原樣保留。同名環境變數（`CLOUDFLARE_API_TOKEN`／`DUCKDNS_TOKEN`）仍優先於檔案，面板會標示。
 - **測試連線**（不申請憑證）：Cloudflare 檢查 zone 存在且能讀取 DNS 紀錄（zone 回傳權限資訊時一併確認 DNS 編輯權限，否則註明無法在不寫入下確認）；DuckDNS 沒有唯讀 API，改以 `clear=true` 清除該子網域的 TXT 紀錄（平時為空，A 紀錄不動）來驗證 token 與子網域；另檢查主機名稱是否解析到 `127.0.0.1`，不是的話提示在 `/etc/hosts` 加 `127.0.0.1 <host>`。結果顯示在面板內。
-- **套用**：先寫 token，再寫 `services.json`（原子寫入）。**只有主機名稱或 DNS 供應商變更才會重新申請憑證**，且需在頁面內二次確認（伺服器端也強制要求），因為 Let's Encrypt 有申請次數限制；主機名稱變更時若該主機已有仍有效的憑證則直接沿用，只換供應商則強制重新申請以驗證新供應商。成功後熱更新憑證，不用重啟；主機名稱變更後請改開新網址（面板會顯示，需解析到 `127.0.0.1`）。其他欄位變更不申請憑證，憑證目錄變更會把現有憑證與 ACME 帳號金鑰搬到新目錄。
+- **憑證模式**：選「本機 CA」時面板改顯示根 CA 路徑、SHA-256 指紋與各平台的信任指令（目前平台展開在最上面）；選「自備憑證」顯示憑證檔與私鑰檔欄位；選「Let's Encrypt」才有 DNS 供應商與 token。切換模式後套用會重新簽發／載入憑證並熱更新；只有切到 Let's Encrypt 才需要二次確認。
+- **套用**：先寫 token，再寫 `services.json`（原子寫入）。**Let's Encrypt 模式下，只有主機名稱或 DNS 供應商變更才會重新申請憑證**，且需在頁面內二次確認（伺服器端也強制要求），因為 Let's Encrypt 有申請次數限制；主機名稱變更時若該主機已有仍有效的憑證則直接沿用，只換供應商則強制重新申請以驗證新供應商。成功後熱更新憑證，不用重啟；主機名稱變更後請改開新網址（面板會顯示，需解析到 `127.0.0.1`）。其他欄位變更不申請憑證，憑證目錄變更會把現有憑證與 ACME 帳號金鑰搬到新目錄。
 - **失敗回滾**：憑證申請或寫檔任一步失敗，env 檔還原、不寫設定檔，舊憑證與舊設定繼續運作，面板顯示原因。
 - **安全**：新 API（`/api/tls*`）沿用 Host／Origin／`X-Devhub` 檢查。路徑欄位只接受家目錄底下的路徑，拒絕 `..`、相對路徑與家目錄本身；env 檔不可直接放在家目錄（所在目錄會被設為 700）。被環境變數（`DEVHUB_CF_ENV`、`DEVHUB_DUCKDNS_ENV`、`DEVHUB_CERT_ROOT`、`DEVHUB_DNS_PROVIDER`）鎖定的欄位，面板拒絕修改。
 
@@ -114,5 +165,7 @@ HTTPS_PROXY=http://proxy.corp.example:8080 NO_PROXY=.corp.example node devhub.mj
 
 ## 限制
 
-- 憑證申請目前支援的 DNS 供應商：Cloudflare、DuckDNS（DNS-01）。其他供應商需自行在 `dnsproviders.mjs` 新增（只要實作 `setTxt`、`removeTxt`）。
+- Let's Encrypt 模式支援的 DNS 供應商：Cloudflare、DuckDNS（DNS-01）。其他供應商需自行在 `dnsproviders.mjs` 新增（只要實作 `setTxt`、`removeTxt`）；沒有這兩家的網域時改用 `local-ca` 或 `custom`。
+- 本機 CA 只簽發給 `proxy.host`（單一主機名稱加萬用子網域），不支援多個不相關的網域；信任要自己安裝，devhub 不自動提權；沒有撤銷（CRL／OCSP）與根 CA 輪替功能，換根 CA 就是刪檔重建。
+- 自備憑證不續期，也不支援加密的私鑰。
 - 代理只支援 HTTP/1.1，不做壓縮，沒有 HTTP/2、HTTP/3。
