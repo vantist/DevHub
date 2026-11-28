@@ -1,4 +1,4 @@
-[← 回 README](../README.md)｜[文件導覽](README.md)
+[← 回 README](../README.md)｜[文件導覽](README.md)｜[English](en/https-proxy.md)
 
 # HTTPS 反向代理
 
@@ -119,7 +119,7 @@
 
 ## 進階路由
 
-全部選填、寫在服務上；沒設定的服務行為與過去完全相同。欄位一覽見 [configuration.md](configuration.md#欄位說明)，介面在服務編輯器的「進階路由」。
+全部選填、寫在服務上；沒設定的服務行為與過去完全相同。欄位一覽見 [configuration.md](configuration.md#欄位說明)，介面在服務編輯器的「進階路由」區塊（預設收合，有設定時自動展開）。
 
 ```json
 "shopApi": { "path": "/shop-api", "port": 5001, "stripPrefix": true },
@@ -149,11 +149,11 @@
 
 ## 設定面板
 
-頁首右側的「設定」圖示按鈕開啟面板，不用手改 `services.json` 就能調整憑證模式（Let's Encrypt／本機 CA／自備憑證）、`proxy.host`、`tls.dnsProvider`、各供應商的 env 檔路徑、token、`tls.txtResolvers`、`tls.duckdnsSetIp` 與憑證目錄。
+頁首右側的「設定」圖示按鈕開啟面板，不用手改 `services.json` 就能調整憑證模式（Let's Encrypt／本機 CA／自備憑證）、`proxy.host`、`tls.dnsProvider`、各供應商的 env 檔路徑、token、`tls.txtResolvers`、`tls.duckdnsSetIp` 與憑證目錄。TXT 解析器、A 紀錄與憑證目錄屬進階選項，收在可展開的區塊。
 
 ![設定面板](tls-panel.png)
 
-面板最上方的「agent session 開始時自動啟動 devhub」是獨立開關（預設關閉）：勾選即寫入 `server.autoStart`，不屬於「套用」流程，見 [agents.md](agents.md#啟動伺服器與自動啟動)。
+面板最上方有兩個獨立開關，勾選即寫入設定，不屬於「套用」流程：「agent session 開始時自動啟動 devhub」（預設關閉，`server.autoStart`，見 [agents.md](agents.md#啟動伺服器與自動啟動)）與「允許經代理網域（/devhub/）開啟管理介面」（預設開啟，`server.adminViaProxy`；取消勾選後代理網域的 `/devhub/` 回 404，只能用 `http://127.0.0.1:4999`，見 [development.md](development.md#關閉代理入口serveradminviaproxy)）。管理 API 啟用 token 時面板會顯示 token 檔位置。
 
 - **token 只寫不讀**：輸入框留空＝不變更；畫面只顯示「已設定／未設定」與檔案路徑，API 回應、錯誤訊息與 Log 都不含 token。「清除 token」會在套用時移除該 env 檔中的那一行。寫入為原子寫入（暫存檔 → rename），檔案 600、所在目錄 700，檔案內其他變數與註解原樣保留。同名環境變數（`CLOUDFLARE_API_TOKEN`／`DUCKDNS_TOKEN`）仍優先於檔案，面板會標示。
 - **測試連線**（不申請憑證）：Cloudflare 檢查 zone 存在且能讀取 DNS 紀錄（zone 回傳權限資訊時一併確認 DNS 編輯權限，否則註明無法在不寫入下確認）；DuckDNS 沒有唯讀 API，改以 `clear=true` 清除該子網域的 TXT 紀錄（平時為空，A 紀錄不動）來驗證 token 與子網域；另檢查主機名稱是否解析到 `127.0.0.1`，不是的話提示在 `/etc/hosts` 加 `127.0.0.1 <host>`。結果顯示在面板內。

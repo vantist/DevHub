@@ -1,0 +1,7 @@
+{
+  "selected": { "api": "/work/my-project" },
+  "procs": { "api": { "pid": 4242, "worktree": "/work/my-project", "startedAt": 1700000000000 } },
+  "activeStacks": {},
+  "prestart": {},
+  "lastOp": { "api": { "actor": "agent:claude", "op": "restart", "at": 1700000001000 } }
+}

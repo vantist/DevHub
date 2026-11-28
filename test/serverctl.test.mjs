@@ -21,6 +21,7 @@ let n = 0;
 const dir = () => { const d = path.join(tmp, `t${n++}`); fs.mkdirSync(d, { recursive: true }); return d; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const INFO = { pid: 4242, root: '/plugin/0.2.0', sourceRoot: '/plugin/0.2.0', runtimeRoot: '/plugin/0.2.0', version: '0.2.0', startedAt: 1_700_000_000_000 };
+const PROBED = { ...INFO, coreVersion: null, coreHash: null, apiVersion: null, configSchema: null, stateSchema: null }; // probe 回傳的 info 另含核心版本（舊版伺服器沒有＝null）
 
 /** 依序回應的 GET mock：routes 的值可為函式（每次呼叫重新計算）。 */
 const getMock = (routes) => async (port, p) => {
@@ -89,7 +90,7 @@ test('setAutoStart／readAutoStart：寫回設定檔、保留其他內容、權�
 test('probe：沒人監聽、非 devhub、devhub、舊版 devhub（沒有 /api/server）', async () => {
   assert.deepEqual(await probe(1, getMock({ '/api/server': refused })), { kind: 'none' });
   assert.deepEqual(await probe(1, getMock({ '/api/server': { status: 200, json: { hello: 1 } }, '/api/state': { status: 200, json: { other: 1 } } })), { kind: 'other' });
-  assert.deepEqual(await probe(1, getMock(devhubApi())), { kind: 'devhub', info: INFO });
+  assert.deepEqual(await probe(1, getMock(devhubApi())), { kind: 'devhub', info: PROBED });
   assert.deepEqual(await probe(1, getMock({ '/api/state': { status: 200, json: { services: [] } } })), { kind: 'devhub', info: null });
 });
 
@@ -99,7 +100,7 @@ const fast = { budgetMs: 60, retryMs: 5 };
 test('probe：逾時或連線重設會重試，之後成功就是 devhub；一直失敗是 unknown（不是 other）', async () => {
   let n = 0;
   const flaky = getMock({ ...devhubApi(), '/api/server': () => (++n < 3 ? (n === 1 ? timedOut() : Object.assign(new Error('reset'), { code: 'ECONNRESET' })) : { status: 200, json: { devhub: true, ...INFO } }) });
-  assert.deepEqual(await probe(1, flaky, fast), { kind: 'devhub', info: INFO });
+  assert.deepEqual(await probe(1, flaky, fast), { kind: 'devhub', info: PROBED });
   assert.equal(n, 3);
   assert.deepEqual(await probe(1, getMock({ '/api/server': timedOut }), fast), { kind: 'unknown' });
   assert.deepEqual(await probe(1, getMock({ '/api/server': { status: 404, json: {} }, '/api/state': timedOut }), fast), { kind: 'unknown' });

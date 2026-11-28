@@ -14,6 +14,7 @@ const walk = (dir, ext) => fs.readdirSync(dir, { withFileTypes: true }).flatMap(
 
 const MD_FILES = [
   path.join(ROOT, 'README.md'),
+  path.join(ROOT, 'README.en.md'),
   ...walk(path.join(ROOT, 'docs'), '.md'),
   ...walk(path.join(ROOT, 'skills'), '.md'),
   ...walk(path.join(ROOT, 'commands'), '.md'),
@@ -70,32 +71,47 @@ test('README、docs、skills、commands 的相對連結與錨點都存在', () =
   assert.deepEqual(errors, []);
 });
 
-test('site/index.html 的連結與錨點都存在', () => {
-  const f = path.join(ROOT, 'site/index.html');
-  const html = fs.readFileSync(f, 'utf8');
-  const errors = [];
-  for (const m of html.matchAll(/\shref="([^"]+)"/g)) {
-    const e = check(f, m[1]);
-    if (e) errors.push(e);
-  }
-  assert.deepEqual(errors, []);
-});
+for (const page of ['site/index.html', 'site/en/index.html']) {
+  test(`${page} 的連結與錨點都存在`, () => {
+    const f = path.join(ROOT, page);
+    const html = fs.readFileSync(f, 'utf8');
+    const errors = [];
+    for (const m of html.matchAll(/\s(?:href|src)="([^"]+)"/g)) {
+      const e = check(f, m[1]);
+      if (e) errors.push(e);
+    }
+    assert.deepEqual(errors, []);
+  });
+}
 
-test('每份 docs 頁面開頭是「回 README｜文件導覽」', () => {
-  for (const f of walk(path.join(ROOT, 'docs'), '.md')) {
-    const first = fs.readFileSync(f, 'utf8').split('\n')[0];
-    const want = path.basename(f) === 'README.md' ? '[← 回 README](../README.md)' : '[← 回 README](../README.md)｜[文件導覽](README.md)';
-    assert.equal(first, want, rel(f));
-  }
-});
+/** 各語系的文件頁首與導覽表規格：zh 在 docs/，en 在 docs/en/。 */
+const LANGS = {
+  zh: {
+    dir: path.join(ROOT, 'docs'), readme: path.join(ROOT, 'README.md'), upPrefix: 'docs/',
+    head: (n) => (n === 'README.md' ? '[← 回 README](../README.md)｜[English](en/README.md)' : `[← 回 README](../README.md)｜[文件導覽](README.md)｜[English](en/${n})`),
+  },
+  en: {
+    dir: path.join(ROOT, 'docs/en'), readme: path.join(ROOT, 'README.en.md'), upPrefix: 'docs/en/',
+    head: (n) => (n === 'README.md' ? '[← Back to README](../../README.en.md)｜[繁體中文](../README.md)' : `[← Back to README](../../README.en.md)｜[Docs index](README.md)｜[繁體中文](../${n})`),
+  },
+};
+const pagesOf = (dir) => fs.readdirSync(dir).filter((n) => n.endsWith('.md'));
 
-test('README 導覽表與 docs/README.md 一致，且涵蓋全部 docs 頁面', () => {
-  const rows = (file, prefix) => [...fs.readFileSync(file, 'utf8').matchAll(/^\| \[([^\]]+)\]\(([^)]+)\) \| (.+) \|$/gm)]
-    .map((m) => [m[2].slice(prefix.length), m[1], m[3]].join('｜'));
-  const top = rows(path.join(ROOT, 'README.md'), 'docs/');
-  const idx = rows(path.join(ROOT, 'docs/README.md'), '');
-  assert.deepEqual(top, idx);
-  const listed = new Set(top.map((r) => r.split('｜')[0]));
-  const pages = fs.readdirSync(path.join(ROOT, 'docs')).filter((n) => n.endsWith('.md') && n !== 'README.md');
-  assert.deepEqual([...listed].sort(), pages.sort());
-});
+for (const [lang, L] of Object.entries(LANGS)) {
+  test(`[${lang}] 每份 docs 頁面開頭是「回 README｜文件導覽｜語言切換」`, () => {
+    for (const n of pagesOf(L.dir)) {
+      const first = fs.readFileSync(path.join(L.dir, n), 'utf8').split('\n')[0];
+      assert.equal(first, L.head(n), `${lang}/${n}`);
+    }
+  });
+
+  test(`[${lang}] README 導覽表與 docs/README.md 一致，且涵蓋全部 docs 頁面`, () => {
+    const rows = (file, prefix) => [...fs.readFileSync(file, 'utf8').matchAll(/^\| \[([^\]]+)\]\(([^)]+)\) \| (.+) \|$/gm)]
+      .map((m) => [m[2].slice(prefix.length), m[1], m[3]].join('｜'));
+    const top = rows(L.readme, L.upPrefix);
+    const idx = rows(path.join(L.dir, 'README.md'), '');
+    assert.deepEqual(top, idx);
+    const listed = new Set(top.map((r) => r.split('｜')[0]));
+    assert.deepEqual([...listed].sort(), pagesOf(L.dir).filter((n) => n !== 'README.md').sort());
+  });
+}

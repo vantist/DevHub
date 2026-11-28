@@ -36,11 +36,27 @@ export function machinePill(m) {
   return m.running ? { text: name, level: 'ok' } : { text: `${name} 未執行`, level: 'off' };
 }
 
-/** 新版提示膠囊：沒新版且沒有持續性錯誤時回傳 null（不佔版面）；停用檢查也是 null。 */
-export function updatePill(u) {
-  if (!u || !u.enabled) return null;
-  if (u.updateAvailable) return { text: `新版 ${u.remote}`, level: 'warn' };
-  if (u.showError) return { text: '版本檢查失敗', level: 'off' };
+/**
+ * 版本提示膠囊（優先序：需重啟伺服器 > 新版 > 介面已更新 > 檢查失敗）；沒有要說的回傳 null（不佔版面）。
+ * uiStale：頁面載入後伺服器的介面資產已換新（不需重啟，重新整理即可）；這項與版本檢查是否停用無關。
+ */
+export function updatePill(u, uiStale = false) {
+  if (u?.enabled && u.restartNeeded) return { text: '需重啟伺服器', level: 'warn' };
+  if (u?.enabled && u.updateAvailable) return { text: `新版 ${u.remote}`, level: 'warn' };
+  if (uiStale) return { text: '介面已更新', level: 'ok' };
+  if (u?.enabled && u.showError) return { text: '版本檢查失敗', level: 'off' };
+  return null;
+}
+
+/**
+ * 版本膠囊 popover 的內容描述（純資料，index.html 負責轉成 HTML）：title 與 steps（步驟文字，code 以 {code} 標記由呼叫端處理）。
+ * 三種更新提示：介面已換新（重新整理）、需要重啟 devhub 伺服器（服務不受影響）、新版尚未安裝（先更新 plugin；依 u.restart 說明要不要重啟）。
+ * @returns {{title:string, note:string, reload:boolean}|null}
+ */
+export function updateNote(u, uiStale = false) {
+  if (u?.enabled && u.restartNeeded) return { title: '需要重啟 devhub 伺服器', note: '已安裝的新版含核心變更。重啟只會換掉 devhub 伺服器；它管理的服務與容器維持原狀，代理會短暫中斷數秒。', reload: false };
+  if (u?.enabled && u.updateAvailable) return { title: `新版 ${u.remote}`, note: u.restart === 'none' ? '不需重啟：更新 plugin 後，重新整理本頁即可套用。' : '更新後需要重啟 devhub 伺服器（服務不受影響）。', reload: false };
+  if (uiStale) return { title: '介面已更新', note: '伺服器已換上新版介面，不需重啟；重新整理本頁即可套用。', reload: true };
   return null;
 }
 

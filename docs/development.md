@@ -1,8 +1,8 @@
-[← 回 README](../README.md)｜[文件導覽](README.md)
+[← 回 README](../README.md)｜[文件導覽](README.md)｜[English](en/development.md)
 
 # 開發與維護
 
-目錄：[測試](#測試)・[檔案結構](#檔案結構)・[安全模型](#安全模型)・[設計系統](#設計系統)・[部署首頁](#部署首頁)・[發布與升版](#發布與升版)
+目錄：[測試](#測試)・[檔案結構](#檔案結構)・[安全模型](#安全模型)・[設計系統](#設計系統)・[部署首頁](#部署首頁)・[文件多語系](#文件多語系i18n)・[發布與升版](#發布與升版)
 
 ## 測試
 
@@ -12,6 +12,8 @@ node --test test/    # 執行測試
 ```
 
 測試含文件連結檢查（`test/docs-links.test.mjs`）：README、`docs/*.md`、`skills/`、`commands/` 與 `site/index.html` 內的相對連結與錨點必須指向存在的檔案與標題。新增或改名文件、標題後請一併執行。
+
+整合測試要等「條件成立」時一律用 `test/wait.mjs` 的 `waitFor(fn, {timeout, what})`（輪詢到成立或逾時丟錯），不要用固定 `sleep` 或有限次數的迴圈：高負載下前者只是變慢，後者會偶發失敗。
 
 ## 檔案結構
 
@@ -32,29 +34,78 @@ node --test test/    # 執行測試
 | `cli.mjs`、`bin/devhub.mjs` | devhub CLI（管理 API 的薄 client）與進入點 |
 | `cli-admin.mjs`、`cliutil.mjs`、`clihelp.mjs` | CLI 的代理／憑證／machine／設定指令、共用工具（exit code、`--set`、`--yes` 確認）與分組說明；CLI 只 import 這些零依賴檔 |
 | `mcp.mjs` | `devhub mcp`：stdio MCP server，tool 組出 CLI 參數後呼叫 `cli.mjs` 的 `main`；零依賴（官方 SDK 只在 `test/mcp.test.mjs` 當 client 用） |
+| `release.mjs`、`assets.mjs`、`migrate.mjs` | 更新免重啟的三塊：`release.mjs`（核心檔案清單與雜湊、`coreVersion` 比對、管理 API 協定版本與閘門）、`assets.mjs`（伺服器從已安裝的最新、核心相容的版本目錄提供介面資產）、`migrate.mjs`（`services.json`／`state.json` 的 `schemaVersion` 與 migration、備份、拒絕較新格式）；`scripts/core-hash.mjs` 升 `coreVersion` |
 | `serverctl.mjs` | `devhub server` 的邏輯：server.json、單一實例判斷、背景啟動／停止、autoStart；CLI 與伺服器共用，零依賴 |
-| `updatecheck.mjs` | 管理介面的新版檢查服務：以子行程執行 `pluginupdate.mjs --refresh`（不阻塞事件迴圈），提供 `GET /api/update`、`POST /api/update/check`；自動檢查每小時一次、手動 10 秒間隔，`DEVHUB_NO_UPDATE_CHECK=1` 停用 |
+| `notify.mjs` | 瀏覽器通知的純邏輯（瀏覽器與測試共用）：`diffState` 由前後狀態產生事件、`createNotifier` 依偏好／分頁可見性／去抖動決定是否發送、`notifySupport` 判斷可用性；Notification 呼叫與偏好儲存在 `index.html` |
+| `updatecheck.mjs` | 管理介面的新版檢查服務：以子程序執行 `pluginupdate.mjs --refresh`（不阻塞事件迴圈），提供 `GET /api/update`、`POST /api/update/check`；自動檢查每小時一次、手動 10 秒間隔，`DEVHUB_NO_UPDATE_CHECK=1` 停用 |
 | `pluginupdate.mjs` | plugin 自動更新：Claude Code `settings.json` 的 autoUpdate 開關（冪等、備份）與遠端版本檢查（快取、背景執行）；CLI `devhub plugin` 與 SessionStart hook 共用，零依賴 |
 | `scripts/session-hint.mjs` | Claude Code 的 SessionStart hook：提示 devhub 狀態，autoStart 開啟時啟動它 |
 | `audit.mjs`、`claims.mjs` | 操作稽核紀錄、agent 保留 |
 | `skills/devhub/SKILL.md` | 給 agent 的 skill |
 | `lib.mjs`、`stackstate.mjs` | 組合展開、啟停規劃、GitLab 名稱等純邏輯 |
 | `services.example.json` | 設定範例 |
-| `site/index.html` | 介紹首頁（單一靜態頁，無外部資源） |
+| `site/index.html`、`site/en/index.html` | 介紹首頁：繁體中文（`/`）與英文（`/en/`）各一份完整靜態頁，共用 `site/site.css`、`site/site.js` 與圖片，無外部資源 |
 | `test/` | 單元與整合測試（`test/fixtures` 為通用範例路由） |
 
 個人設定、憑證、`cf.env`、`.devhub/`（狀態、Log、快取）都不在 repo 內或已列入 `.gitignore`。
 
 ## 安全模型
 
+**威脅模型**：devhub 是本機常駐服務，能啟動任意指令，所以守住「誰能對管理 API 下指令」。
+
+| 誰 | 能連到什麼 | 防護 |
+|---|---|---|
+| 同網段機器 | 管理 API 只綁 127.0.0.1；代理在 macOS 綁全部介面（OS 限制），連線層丟掉非 127.0.0.1／::1 來源 | 連不上 |
+| 瀏覽器裡的任意網站 | 可對 `http://127.0.0.1:4999` 送 fetch／表單／img／iframe | Origin、Sec-Fetch-Site、自訂標頭＋JSON、frame-ancestors，不送 CORS 標頭 |
+| DNS rebinding 的網站 | 網域解析到 127.0.0.1 | Host 白名單；代理的 TLS 憑證不含其他網域 |
+| 本機其他程序／同機其他使用者 | 可直接連 127.0.0.1:4999 | 預設**不防**（等同擁有者權限）；多人共用主機請啟用 `server.requireToken`（見「管理 API token」） |
+| 同網域下別的 dev 服務（代理 `/其他路徑`） | 與 `/devhub/` 同源 | 預設**不防**；設 `server.adminViaProxy: false` 關掉代理入口，或啟用 token（cookie 限 `/devhub` 路徑）（見下方） |
+
 啟動指令可由網頁設定，等同本機遠端執行，因此所有管理 API 請求都必須通過：
 
 - **只接受本機來源**：管理介面只綁 127.0.0.1；代理端的 `/devhub` 與整個代理都只接受 127.0.0.1 來源的連線。
 - **Host 檢查**：只接受 `127.0.0.1:<port>`、`localhost:<port>` 與設定的 `proxy.host`（防 DNS rebinding）。
-- **防跨站**：有 `Origin` 時必須與 Host 同源；會改變狀態的請求（POST／PUT／DELETE）必須帶 `X-Devhub: 1` 與 `Content-Type: application/json`，跨站的簡單請求做不到。用 curl 呼叫時請帶這兩個標頭。
+- **防跨站**：瀏覽器帶 `Sec-Fetch-Site` 且不是 `same-origin`／`none` 的非導覽請求一律拒絕（也擋沒有 `Origin` 的跨站 GET）；有 `Origin` 時必須與 Host 同源；會改變狀態的請求（POST／PUT／DELETE）必須帶 `X-Devhub: 1` 與 `Content-Type: application/json`，跨站的簡單請求做不到。用 curl 呼叫時請帶這兩個標頭。
+- **回應標頭**：管理介面所有回應帶 `Content-Security-Policy`（同源資源、同源連線、`frame-ancestors 'none'`、不允許 `<base>`／表單／`<object>`）、`X-Frame-Options: DENY`、`nosniff`、`Referrer-Policy: no-referrer`、`Cross-Origin-Resource-Policy: same-origin`；網頁不能被嵌入，避免誘導點到「重啟」「停止」（clickjacking）。頁面是單檔，CSP 仍保留 inline script／style。
 - **actor 與 session 只是標示**：`X-Devhub-Actor`、`X-Devhub-Session` 用於顯示、稽核與 agent 之間的保留協作，不是授權依據；權限來源仍是上述本機來源與標頭檢查。
 - **白名單**：API 只接受設定檔中的服務 key 與 Orca 列出的 worktree 路徑；外部指令皆設 timeout。
+- **路徑驗證**：`cwd`、`envFile`、`prestart` 的 `cwd`／`watch`、`build` 的 `context`／`file`、`composeFile` 必須是 worktree 內的相對路徑：拒絕 `..`、開頭 `/` 或 `\`、Windows 磁碟機（`C:`）與 NUL。符號連結不解析，不防（設定由擁有者寫，且 worktree 本來就是會執行其程式碼的目錄）。
+- **指令不經 shell 的範圍**：外部指令（git、podman、docker、orca、glab、lsof）一律參數陣列；只有擁有者自己設定的 `cmd`、`prestart`、`healthcheck.exec` 經 shell，這是功能本身。容器 `createArgs`、`volumes`、`build.args` 同理是擁有者輸入（`createArgs` 可帶 `--privileged`），能改設定的人本來就能執行指令，所以防護放在「誰能呼叫 API」。
+- **秘密遮蔽**：`GET /api/config`／`devhub config export`、環境快照（`devhub env`、介面、MCP `devhub_env`）把名稱像秘密（token、secret、password、api key、credential、private key、auth、dsn、jwt、cookie、bearer、salt、signing、connection string）的值遮成 `***`，其餘值內網址的帳密遮成 `user:***`（例如 `postgres://app:***@db`）。稽核紀錄只記欄位名稱；Proxy Log 只記路徑不記 query。
+- **檔案權限**：狀態目錄與 Log 目錄 0700、`state.json` 與 Log 檔 0600（既有的 Log 檔權限不變，由 0700 目錄擋住）；設定檔、稽核紀錄、保留 0600；本機 CA 私鑰、ACME 帳號金鑰、token 檔 0600。
 - **Token 保護**：Cloudflare token 只在申請憑證時讀取，不會出現在 Log、介面或 API 回應。GitLab 查詢沿用 `glab` 的登入，devhub 不碰 GitLab token。
+
+### 管理 API token（選用）
+
+預設關閉，行為與過去完全相同（個人開發機等同「你自己」）。多人共用的主機，或同機有不信任的程序時啟用：
+
+```sh
+devhub server token on           # 寫入 server.requireToken: true，產生 0600 的 admin.token（設定目錄內）
+devhub server token url          # 印出網頁登入網址 http://127.0.0.1:4999/?token=…（開一次即可）
+devhub server token regenerate   # 換新 token；舊 token 與瀏覽器 cookie 立即失效
+devhub server token off          # 關閉並刪除 token 檔
+```
+
+- **CLI／MCP／plugin 自動帶**：CLI 每次請求讀 `admin.token`（`DEVHUB_TOKEN_FILE` 可指定路徑）並帶 `X-Devhub-Token`，MCP 與 SessionStart hook 走同一份 CLI／serverctl，不必設定。用 curl 呼叫請自己帶標頭：`curl -H "X-Devhub: 1" -H "X-Devhub-Token: $(cat ~/.config/devhub/admin.token)" …`。
+- **網頁**：第一次用 `?token=` 開啟，伺服器換成 `HttpOnly; SameSite=Strict` 的 cookie（經代理網域時加 `Secure` 且路徑限 `/devhub`，同網域的其他 dev 服務收不到）並轉址到不含 token 的網址。`?token=` 只對 GET 有效。
+- **沒帶或錯的 token** 回 401，訊息說明怎麼取得（`devhub server token url`）；瀏覽器開頁面會看到同樣的說明頁。`GET /api/server` 沒帶 token 仍回最小資訊（`devhub: true`），讓 `devhub server status／start` 認得這是 devhub。
+- 這是**額外一層**：Host／Origin／`Sec-Fetch-Site`／自訂標頭檢查照舊先過；token 為 32 位元組隨機值，常數時間比對。`server.requireToken` 每個請求重讀，改了立即生效；設定檔壞掉但 token 檔還在時仍要求 token。
+- 介面不提供開關（啟用後介面會立刻被鎖在外面，必須先有登入網址），只在設定面板顯示已啟用與 token 檔位置。
+- 取捨：cookie 以主機名稱（127.0.0.1）為範圍、不分 port，同一主機上其他 port 的本機服務會在請求中看到它（HttpOnly 只擋頁面 JS）；要避免請改用標頭方式（CLI），或不要在 127.0.0.1 的其他 port 跑不信任的服務。
+
+### 關閉代理入口（server.adminViaProxy）
+
+預設 `true`（維持 `https://<host>/devhub/` 可用）。設 `false`（`devhub server proxy-admin off` 或設定面板的勾選）時，代理網域的 `/devhub` 一律回 404，管理介面只能用 `http://127.0.0.1:4999`；不同源，所以同網域下有 XSS 的 dev 網站碰不到它。立即生效。關掉後在代理網域上開著的管理頁會失效，請改開 127.0.0.1 的網址。
+
+### env 值遮蔽（reveal）
+
+`GET /api/state` 回的每個服務 `conf` 預設把 `env`、容器 `environment`、`build.args` 的值依秘密規則遮蔽（見上「秘密遮蔽」），`devhub service show` 同樣。要原值：API 加 `?reveal=1`、CLI 加 `--reveal`；介面編輯表單開啟時自動以 reveal 取原值。存檔（`POST`／`PUT /api/services`、`service add／update`）拒絕值為 `***`（或網址內 `:***@`）的欄位並說明，避免把遮蔽後的顯示值寫回、蓋掉真實秘密；`service update` 只給 `--set` 時 CLI 自動以原值為底，不受影響。MCP 沒有顯示設定的 tool（`devhub_env` 永遠遮蔽），所以 agent 透過 MCP 拿不到原值。
+
+### 已知取捨（未處理）
+
+- **沒有 `server.requireToken` 時**，同一台機器上的其他程序或使用者可直接呼叫 127.0.0.1:4999 並執行指令；沒有 `server.adminViaProxy: false` 時，代理網域下同源的其他 dev 服務可呼叫管理 API。兩者都是選用，預設不開以維持現有用法。
+- **`--reveal` 沒有額外授權**：能呼叫 API 的人（含 agent 的 CLI）都能取得原值；要擋請啟用 token 並且不要讓 agent 讀 token 檔。敏感值也可改放 `envFile`（不進設定檔，環境快照會遮蔽）。
+- **Windows 的版本探測**：`requires` 以工具名稱（node、python 等固定清單）執行 `<工具> --version`；Windows 會先找服務 cwd，專案目錄裡有同名執行檔會被執行。專案程式碼本來就會被啟動指令執行，所以不另外防。
 
 ## 狀態快照與效能
 
@@ -69,12 +120,30 @@ node --test test/    # 執行測試
 
 ## 部署首頁
 
-介紹首頁是 [`site/index.html`](../site/index.html)（單一靜態頁，無外部資源）。
+介紹首頁是 [`site/index.html`](../site/index.html)（繁體中文）與 [`site/en/index.html`](../site/en/index.html)（英文）：兩份各自完整的靜態頁，共用 `site/site.css`、`site/site.js` 與 `site/img/`，無外部資源、無執行期翻譯。語言切換在頁首導覽列，連到另一語系同一個錨點；`<html lang>`、`canonical` 與 `hreflang` 已設好，**不依瀏覽器語言自動導向**（避免搜尋引擎與分享連結混亂，使用者自己點切換）。
 
 - **本機預覽**：直接用瀏覽器開啟 `site/index.html`，或 `python3 -m http.server -d site 8000` 後開 <http://127.0.0.1:8000>。
 - **線上首頁**：<https://devhub.vantist.dev>（Cloudflare Workers 靜態資產，Worker 名稱 `devhub`，公開、無 Access）。
-- **更新首頁**：先 `npx wrangler login`（只需一次），再 `npm run deploy:site`。腳本把 `site/` 展開（含 symlink 的 `ui/`）到暫存目錄，確認無 symlink、`preview/`、`package.json`、`*.mjs`、`design-system`、`test`、敏感資訊後，用暫存的 wrangler 設定部署（自訂網域 `devhub.vantist.dev`，`workers_dev` 關閉）；加 `-- --dry-run` 只檢查並列出檔案。**不要在 repo 根目錄放 `wrangler.jsonc` 或執行 `wrangler deploy`／`wrangler pages`**，否則整個 repo 會被當資產上傳。
+- **更新首頁**：先 `npx wrangler login`（只需一次），再 `npm run deploy:site`。腳本把 `site/` 展開（含 symlink 的 `ui/`）到暫存目錄，確認無 symlink、`preview/`、`package.json`、`*.mjs`、`design-system`、`test`、敏感資訊後，用暫存的 wrangler 設定部署（自訂網域 `devhub.vantist.dev`，`workers_dev` 關閉）；加 `-- --dry-run` 只檢查並列出檔案。部署前腳本也會確認 `en/index.html` 存在。**不要在 repo 根目錄放 `wrangler.jsonc` 或執行 `wrangler deploy`／`wrangler pages`**，否則整個 repo 會被當資產上傳。
 - **GitLab Pages 未啟用**：自架 GitLab 不支援 Cloudflare Git 連動，因此改用上述 wrangler 上傳。
+
+## 文件多語系（i18n）
+
+介紹首頁與文件支援繁體中文（zh-TW，預設與主要來源）與英文（en）。管理介面（`index.html`）不在範圍，目前只有繁體中文。
+
+| 內容 | 繁體中文 | 英文 |
+|---|---|---|
+| 介紹首頁 | `site/index.html` | `site/en/index.html` |
+| README | `README.md` | `README.en.md` |
+| 文件 | `docs/*.md` | `docs/en/*.md`（同檔名） |
+| 變更紀錄 | `CHANGELOG.md` | 不維護英文版（以繁體中文為準） |
+
+**改中文時要同步英文。** 新增、改名或刪除 `docs/*.md` 時，`docs/en/` 同名檔一併處理；新增或調整介紹首頁的區塊（`id`）時，兩個語系都改。英文要自然、技術用語準確，不逐字直譯；程式碼、指令、設定欄位、檔名不翻，管理介面的按鈕名稱在英文文件中翻成英文。
+
+- **用語**：繁體中文用台灣用語，固定譯法見[術語表](glossary.md)，新增詞彙先補術語表再寫文件。
+- **語言切換**：每份文件第一行最後一個連結指向另一語系的對應頁；英文文件第一行是 `[← Back to README](../../README.en.md)｜[Docs index](README.md)｜[繁體中文](../<檔名>)`。
+- **錨點**：英文標題不同，所以英文文件內的連結要指向英文文件的錨點，不可沿用中文錨點。
+- **檢查**：`test/i18n.test.mjs` 確認每份 `docs/*.md` 都有 `docs/en/` 對應檔（反之亦然）、兩語系的導覽表列數與順序一致、介紹首頁兩語系的區塊 `id` 與連結數量一致、語言切換連結存在；`test/docs-links.test.mjs` 同樣檢查英文文件的連結與錨點。漏翻時測試會失敗。
 
 ## 發布與升版
 
@@ -84,3 +153,14 @@ plugin 使用者的自動更新與手動更新都以 **plugin 的 `version` 字�
 2. `.claude-plugin/marketplace.json` 的 plugin 項目不寫 `version`，以免與 `plugin.json` 兩處不一致而互相蓋掉。
 3. 遠端版本檢查（`pluginupdate.mjs`）以 `main` 上的 `.claude-plugin/plugin.json` 為準，所以不靠 tag 也能運作（本 repo 不打 tag）；升版時一併在 `CHANGELOG.md` 補上條目，升版後推上 `main` 使用者才會收到提示。
 4. 使用者端的更新機制見[自動更新](agents.md#自動更新)。
+
+### 發布前相容與 migration 檢查清單
+
+更新要不要重啟 devhub 伺服器，由 `package.json` 的 `devhub` 欄位宣告：`coreVersion`（整數）、`coreHash`（核心檔案內容雜湊）、`configSchema`、`stateSchema`（`services.json`、`state.json` 的格式版本）。**核心檔案**是 `devhub.mjs` 往下 `import` 到的 `.mjs`（`node scripts/core-hash.mjs` 會列出）；介面（`index.html`、`ui/`、前端模組）、CLI、MCP、hook、skill 不算。
+
+1. **改了核心檔案**：執行 `node scripts/core-hash.mjs --bump`（`coreVersion` +1、更新 `coreHash`）。`test/release.test.mjs` 比對雜湊，忘了升就失敗。只改介面、CLI、文件不必升，使用者更新後不用重啟。
+2. **改了設定檔或狀態檔的格式**（新增、改名、搬移欄位）：在 `migrate.mjs` 加一個 migration、把 `CONFIG_SCHEMA`／`STATE_SCHEMA` 加一，再執行 `--bump`（它也會寫入 `configSchema`、`stateSchema`，更新提示據此告知「會自動轉換設定」）。migration 必須冪等、不改傳入物件；舊格式的 fixture 放 `test/fixtures/legacy/`，`test/migrate.test.mjs` 逐一確認載入、冪等、轉換前後行為不變。
+3. **舊版相容**：伺服器載入舊格式時自動轉換並先備份成 `<檔名>.bak-<時間>`；遇到比自己新的格式拒絕啟動、不寫入、提示升級。不要在 migration 之外另寫臨時的舊欄位相容（`readyCmd`、`rewriteHeaders` 已收進 migration）。
+4. **管理 API**：新增欄位與新 API 不必升協定版本，但新 CLI 呼叫新 API 遇到舊伺服器要得到清楚訊息（已統一處理：404「找不到 API」→ 請 `devhub server restart`）；移除或改變既有 API 語意才升 `API_VERSION`（`release.mjs`），並用 `MIN_CLI_API` 決定舊 CLI 是否還被接受（舊 CLI 得到 426 與更新指引）。
+5. **驗證**：`node --test test/`（含 `test/update-flow.test.mjs`：模擬兩個 plugin 版本目錄，驗證只改介面不重啟、核心有變才提示重啟且受管程序 pid 不變、舊格式自動轉換、較新格式拒絕）。有 Windows 行為改動時另依 [windows-acceptance.md](windows-acceptance.md) 實機驗收。
+6. 升版與 `CHANGELOG.md` 照上面的流程；變更紀錄註明這次更新「需不需要重啟」與「會不會轉換設定」。

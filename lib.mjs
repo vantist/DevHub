@@ -367,6 +367,7 @@ export const ADMIN_ASSETS = {
   '/stackstate.mjs': ['stackstate.mjs', 'text/javascript; charset=utf-8'],
   '/logdock.mjs': ['logdock.mjs', 'text/javascript; charset=utf-8'],
   '/uptime.mjs': ['uptime.mjs', 'text/javascript; charset=utf-8'],
+  '/notify.mjs': ['notify.mjs', 'text/javascript; charset=utf-8'],
   '/headerstate.mjs': ['headerstate.mjs', 'text/javascript; charset=utf-8'],
   '/ui/tokens.css': ['ui/tokens.css', 'text/css; charset=utf-8'],
   '/favicon.svg': ['icon.svg', 'image/svg+xml'],

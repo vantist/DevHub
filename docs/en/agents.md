@@ -1,0 +1,328 @@
+[← Back to README](../../README.en.md)｜[Docs index](README.md)｜[繁體中文](../agents.md)
+
+# Using devhub with agents
+
+When an agent such as Claude Code or Codex needs to restart servers to test during implementation, it calls the `devhub` CLI directly instead of asking someone to operate the UI. The CLI is only a thin client of the management API (zero dependencies, local connections only); all validation and conflict protection lives in the server.
+
+Contents: [Install as an agent plugin](#install-as-an-agent-plugin)・[Automatic updates](#automatic-updates)・[Starting the server and autostart](#starting-the-server-and-autostart)・[Install the CLI and skill (without the plugin)](#install-the-cli-and-skill-without-the-plugin)・[Common commands](#common-commands)・[Operations that need the user's consent](#operations-that-need-the-users-consent)・[Specifying a service](#specifying-a-service)・[Exit codes](#exit-codes)・[Claims](#claims)・[Admin API token and proxy entry](#admin-api-token-and-proxy-entry)・[Audit](#audit)・[MCP server](#mcp-server)
+
+## Install as an agent plugin
+
+Recommended: install from the repo, so the skill and CLI arrive together and you don't need `npm link`. The repo is public on GitHub.
+
+| | Claude Code | Codex | Antigravity |
+|---|---|---|---|
+| Install | `claude plugin marketplace add https://github.com/vantist/DevHub.git`<br>`claude plugin install devhub@devhub` | `codex plugin marketplace add https://github.com/vantist/DevHub.git`<br>`codex plugin add devhub@devhub` | `git clone https://github.com/vantist/DevHub.git <directory>`<br>`agy plugin install <directory>` |
+| Update | `claude plugin marketplace update devhub`<br>`claude plugin update devhub@devhub` | `codex plugin marketplace upgrade devhub`<br>`codex plugin add devhub@devhub` (reinstall to apply the new version) | `git -C <directory> pull`<br>`agy plugin install <directory>` |
+| Remove | `claude plugin uninstall devhub@devhub`<br>`claude plugin marketplace remove devhub` | `codex plugin remove devhub@devhub`<br>`codex plugin marketplace remove devhub` | `agy plugin uninstall devhub` |
+
+- You can also use the SSH URL (`git@github.com:vantist/DevHub.git`). Claude Code's `owner/repo` shorthand always means github.com, so give the full URL.
+- In Claude Code you can also use `/plugin marketplace add <URL>` and `/plugin install devhub@devhub` inside a session.
+- Antigravity's documentation lists only GitHub URLs and local directories as install sources, so for a self-hosted GitLab use "clone, then install the local directory".
+- After installation the agent sees the `devhub` skill automatically; Claude Code additionally gets the commands `/devhub:restart`, `/devhub:status`, `/devhub:logs`, `/devhub:start`, `/devhub:stop` and `/devhub:update`, and a SessionStart hint (by default it only says whether devhub is running and starts nothing; it starts devhub only when autostart is on, see the next section); Antigravity turns the commands into skills.
+- The plugin contains the CLI (`bin/devhub.mjs`, zero dependencies, only Node needed), and when invoked from the plugin it always uses the plugin's own copy: Claude Code's commands and skill run `node "${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs"`; Codex and Antigravity, which have no such variable, use `../../bin/devhub.mjs` relative to the skill's directory; only manual use from a clone uses the global `devhub`.
+- Per-platform config files: `.claude-plugin/` (Claude Code), `.codex-plugin/` and `.agents/plugins/` (Codex), `.antigravity-plugin/` (Antigravity). There is only one copy of the skill and commands (`skills/`, `commands/`), shared by all three; the version is authoritative in `package.json`, and a test checks that every config file's version matches.
+
+### Automatic updates
+
+| | How |
+|---|---|
+| Claude Code | Third-party marketplaces are **not** auto-updated by default, and `marketplace.json` can't turn it on by default; run `/devhub:update` in Claude Code (equivalent to `devhub plugin autoupdate on` plus `plugin check`), after which updates happen in the background when Claude Code starts and **apply after a restart** |
+| Codex | Git-based marketplaces upgrade automatically when Codex starts (there is no setting to toggle it); to update right now use the commands in the table above |
+| Antigravity | No auto-update; run `git -C <directory> pull` and then `agy plugin install <directory>` again |
+
+```sh
+# plugin-only users have no global devhub: use /devhub:update, or node "<plugin directory>/bin/devhub.mjs" plugin ...
+devhub plugin autoupdate on [--dry-run]   # writes ~/.claude/settings.json (or CLAUDE_CONFIG_DIR if set)
+devhub plugin autoupdate                  # shows the current state; off is written explicitly as false
+devhub plugin check                       # compares the remote and local versions now; failures show the reason
+```
+
+- `autoupdate on` is idempotent: if it is already set, nothing is written; before writing, the original is backed up as `settings.json.devhub-bak-<time>`; only `extraKnownMarketplaces.devhub.autoUpdate` is touched, and other settings, the existing `source` and indentation are preserved; if the file isn't valid JSON it aborts without overwriting. Without a devhub CLI (it has never been started), you can add `"autoUpdate": true` to `extraKnownMarketplaces.devhub` by hand.
+- Updates are decided by `version` in `.claude-plugin/plugin.json`: if the version hasn't changed, nothing updates (observed: changing only content without a version bump makes `plugin update` report already at the latest version). So every release must bump the version, see [Release and versioning](development.md#release-and-versioning).
+- **New-version notice**: the SessionStart hook compares the plugin version on the remote `main` with the local one, and when a new version exists asks the agent to tell you the update command, **notifying only and never changing anything automatically**. The hook reads only the cache (at most one network access per hour, in the background, with a 15-second timeout), so the new-version notice appears in the next session; a git clone (a developer) isn't checked; `DEVHUB_NO_UPDATE_CHECK=1` turns it off.
+- **The admin UI notifies too**: the devhub server checks in the background (sharing the hook's cache and hourly throttle), and a "New version x.y.z" pill appears in the header; its popover explains the steps for your install method (plugin: `/devhub:update` or the update command, then `devhub server restart` after restarting Claude Code only if the popover says the core changed; clone: `git pull`, likewise), with "Check now" (the same check doesn't hit the network again within 10 seconds). Only after 3 consecutive failures does it show an unobtrusive "Version check failed" with the reason (credentials in URLs are masked). `GET /api/update` and `POST /api/update/check` provide the data; with `DEVHUB_NO_UPDATE_CHECK=1` the page doesn't check either. Unlike the hook, clones are checked too. ![New version pill](../update-pill.png)
+- A failed background update gives **no notice** (common causes: GitHub is unreachable (network or proxy), or the environment variable `DISABLE_AUTOUPDATER` or `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set; both also disable plugin auto-update). A single offline remote check doesn't bother you, and after 3 consecutive failures the hook says why; you can always run `devhub plugin check` to see the actual error.
+- If devhub is already running after an update, run `devhub server restart` to switch to the new version (the SessionStart hint tells you).
+
+### Does an update need a restart?
+
+Most updates **don't need the devhub server restarted**; only core changes do. Each version declares `devhub.coreVersion` in `package.json`, and the update notices and `devhub server status` use it to tell you whether this update needs a restart and whether it will convert your config.
+
+| Part | How it takes effect after an update | Restart? |
+|---|---|---|
+| Admin UI (`index.html`, `ui/`, front-end modules) | The server re-checks the installed plugin version directories every few seconds and serves from a newer one with the same core as soon as it appears; an open page notices and shows "UI updated" in the header, and a reload applies it | No |
+| CLI, MCP server, SessionStart hook, skill, commands | Every call or session is a new process and uses the new plugin directory directly | No |
+| Server core (process management, proxy, TLS, management API, config and state formats) | Already loaded in the running process; switching needs `devhub server restart` (this restarts only the devhub server) | Yes |
+
+![A new version that needs no restart](../update-pill.png)
+![A new version that needs the devhub server restarted](../update-pill-restart.png)
+
+- **The three notice texts**: when a new version isn't installed yet, the pill and the SessionStart hint say "no restart needed, just reload the page" or "the devhub server needs a restart (your services are not affected)"; when a new version is installed but its core differs, the pill shows "Restart server"; when the UI has already been swapped in it shows "UI updated". If the remote doesn't declare `coreVersion` (an older version), a restart is assumed. When the update includes a config or state format upgrade, the notice adds "it is converted automatically on start (backed up as `.bak-<time>` first)".
+- **A restart doesn't stop your services**: managed processes start in their own process group with output written straight to the log file, and their pids are recorded in `state.json`; `devhub server stop／restart` only signals devhub itself, and the new server adopts them from `state.json` (same pid, same log); containers are managed by the engine anyway. Claims, the activity log, worktree choices and stack state all live in files and carry on after the restart. In testing, connections to services were not interrupted during a restart and the pid didn't change.
+- **What a restart briefly affects**: the HTTPS proxy (443／80) and the admin UI are unreachable between the old server stopping and the new one being ready (usually a few seconds; only one process can listen on a port, so the new one can't start before the old one closes); an in-progress stack-start summary and the health history live in memory and are recomputed after a restart; an in-progress prestart or image build is no longer tracked, so wait for it to finish before restarting.
+- **Windows**: services don't use process groups, and stopping devhub deliberately doesn't take down the services it started (no `/T`); adoption also relies on the pid in `state.json`. This flow has not been verified on a real Windows machine yet; see [windows-acceptance.md](windows-acceptance.md) for the acceptance items.
+- **Compatibility with older versions**: when a new server loads an older `services.json` or `state.json` it backs it up and converts it automatically (see [Configuration reference](configuration.md#config-format-version)); a format newer than itself is refused with an explanation; a new CLI against an old server and an old CLI against a new server both behave clearly (compatible, or a clear message to update or restart).
+
+## Starting the server and autostart
+
+The plugin directory contains the complete server program, so after installing you can start it without cloning:
+
+```sh
+devhub server start      # copies to ~/.config/devhub/runtime/ and starts in the background; without node_modules, runs npm ci --omit=dev inside the copy
+devhub server status     # pid, sourceRoot, runtimeRoot, version, uptime; suggests a restart when this CLI or the source is newer than the running one
+devhub server restart    # required after a plugin update: rebuilds the copy and switches to the new version
+devhub server stop       # stops only devhub itself; the services it manages keep running
+```
+
+The server is **not tied to the agent session**: it keeps running after the session ends or closes, and you stop it with `devhub server stop`. It also doesn't run directly from the plugin directory but from the copy at `runtime/<version>-<short hash>/` in the config directory (`~/.config/devhub/runtime` on macOS／Linux, `%APPDATA%\devhub\runtime` on Windows), so neither a plugin update nor the old directory being cleaned up affects the running server. Only a plugin update that changed the core needs `devhub server restart` to switch to the new version (see [Does an update need a restart?](#does-an-update-need-a-restart)). For command details, the single-instance rule and file locations see [getting-started.md](getting-started.md#managing-with-the-server-command).
+
+**By default it can only be started manually.** To start it automatically when an agent session begins, turn on autostart (default `false`):
+
+```sh
+devhub server autostart on     # or tick "Start devhub automatically when an agent session begins" in "Settings" in the admin UI header
+devhub server autostart off
+```
+
+It is the top-level field `"server": { "autoStart": true }` in `~/.config/devhub/services.json` (`%APPDATA%\devhub\services.json` on Windows), and the UI switch and the CLI write the same place.
+
+| autoStart | Behavior of the SessionStart hook (`scripts/session-hint.mjs`) |
+|---|---|
+| `false` (default) | Hints only. When devhub isn't running it tells the agent to ask the user, who runs `/devhub:start` or `devhub server start` (or lets the agent run it after permission), and explains how to turn on autostart |
+| `true` | When devhub isn't running, runs `devhub server start` in the background (detached, waiting up to 8 seconds to confirm it is usable; the hook's timeout is 12 seconds) and prints a line with the result; if it is already running it only hints |
+
+- Any failure in the hook (loading, detection, reading the config, starting) only prints a hint and exits 0, so it never breaks a session.
+- Only Claude Code has a SessionStart hook. Codex and Antigravity currently have no corresponding plugin hook mechanism and **can only start it manually** (`devhub server start`); the skill still tells the agent to ask the user first when devhub isn't running and not to start it on its own (except in a Claude Code session where autostart is on).
+- Even when several agents open sessions at once, only one server runs (single instance). After a plugin update the running one is still the old copy: `devhub server status` and the SessionStart hint tell you the source has been updated, and `devhub server restart` switches to the new one.
+
+### Environment cleanup
+
+`devhub server start`, the SessionStart hook, and every time devhub starts a service, a prestart step, a container or an external command such as `orca`／`git`／`glab`, the agent session's environment variables are not inherited:
+
+- Removed: the prefixes `ORCA_`, `CLAUDE_`, `CLAUDECODE`, `CODEX_`, `ANTHROPIC_`, `AGY_`, `ANTIGRAVITY_`, and `*_TOKEN`, `*_SECRET`, `*_API_KEY`.
+- Kept: `PATH`, `HOME`, `USER`, `LANG`, `TMPDIR`, `SHELL`, proxies (`HTTPS_PROXY`, `NO_PROXY` and so on), `NODE_*` and `DEVHUB_*`; other variables that match none of the rules above are kept as usual. Variables a service sets in `env` in `services.json` are injected as usual.
+- Why: these values become invalid once the session ends, so inheriting them makes CLIs such as `orca` fail; and tokens shouldn't linger in a long-running daemon and every dev server it starts.
+- `ORCA_CLI_COMMAND`, `CLOUDFLARE_API_TOKEN` and `DUCKDNS_TOKEN`, which the devhub server itself needs to read, are kept in the server process but are still not passed to services and external commands.
+- To let specific variables through (for example a service needs `GITHUB_TOKEN`, or `glab` logs in via `GITLAB_TOKEN`): set `"server": { "envPassthrough": ["GITHUB_TOKEN"] }` in `services.json` (names are case-insensitive); only servers and child processes started afterwards pick them up, and a running server needs `devhub server restart`.
+
+### Plugin and npm link side by side
+
+When a clone has had `npm link` run, the global `devhub` points to the clone, which is a different CLI from the plugin's. Which one counts:
+
+- **An agent invoking through the plugin (commands, skill)**: always the plugin's copy, unaffected by the global `devhub`.
+- **You typing `devhub` in a terminal**: the global copy (the clone). When it has the same version as the plugin, `server status` shows only "different source" information and doesn't suggest a restart; `relation` in the JSON is `same`.
+- Only `relation` = `newer` (this CLI is newer) suggests `devhub server restart`; `older` (this CLI is older) warns not to restart with it, and `server restart` refuses too; add `--force-older` only if you really want to downgrade.
+- To make the terminal's `devhub` match the plugin: `npm unlink -g devhub`, or use `node <plugin directory>/bin/devhub.mjs` directly.
+
+## Install the CLI and skill (without the plugin)
+
+CLI:
+
+```sh
+cd <devhub directory> && npm link      # afterwards devhub runs from any directory
+devhub --help
+```
+
+It connects to `http://127.0.0.1:4999` by default, overridable with `DEVHUB_URL` (only http on 127.0.0.1／localhost is accepted). When devhub isn't running it reports exit 4 and the start command (`devhub server start`).
+
+The skill lives in the repo's `skills/devhub/SKILL.md`; symlink it so each agent can read it (replace the path with your devhub directory):
+
+```sh
+ln -s <devhub directory>/skills/devhub ~/.claude/skills/devhub     # Claude Code
+ln -s <devhub directory>/skills/devhub ~/.agents/skills/devhub     # Codex and others
+```
+
+## Common commands
+
+By category; each command has `devhub <command> --help`. For the full correspondence between UI features and the CLI (including deliberately excluded items) see [cli-parity.md](cli-parity.md).
+
+**Service operations**
+
+```sh
+devhub restart --here            # inside a worktree directory: restart all services of that repo (backends first) and wait for ports to be ready
+devhub restart api --here        # restart only the given service (--worktree <path> picks another worktree)
+devhub restart 5411              # a service can also be given by port (5411 or :5411), proxy path (/demoapi) or display name ("Demo API")
+devhub start|stop <service...>   # --takeover takes over a port held by an external process
+devhub stop <service> --force    # force-end a service that is "stopping" (same as the UI's force stop)
+devhub rebuild api --restart     # forces prestart (for container services, rebuilds the image); --rebuild can be added to start／restart
+```
+
+**Projects and stacks**
+
+```sh
+devhub project list                                  # project rows (the project grouping in the UI)
+devhub project start|restart|stop <project|repo>     # batch operation; --worktree <path> or --here picks the worktree
+devhub stack list|show|start|stop|restart <name>
+devhub stack create <name> --members a,b,@other-stack    # or --from-running (saves the running services as a stack), --file <path>
+devhub stack update <name> --members a,b    devhub stack rename <old name> <new name>    devhub stack delete <name> --yes
+```
+
+When a stack or project wants a different worktree and conflicts with a running stack, the default is exit 3; `--switch` switches, and `--keep-existing` keeps what is there.
+
+**Service configuration**
+
+```sh
+devhub service list|show <service> [--reveal]        # show: state and full config; env values are masked as *** by default, --reveal shows the original
+devhub service add --set key=foo --set path=/foo --set port=3000 --set cwd=. --set cmd="npm run dev"
+devhub service update <service> --set env.PORT=3000   # with --set only: merges onto the current config; with --file／JSON on stdin: replaces the whole config
+devhub service delete <service> --yes
+devhub service select <service> --worktree <path>     # changes only the selection, no start／stop
+devhub service containers                            # all containers on the engine
+devhub service import-container <container name> [--key <key>] [--set key=value ...]
+```
+
+`--set` can be repeated and a field can reach into nesting with `a.b`; a value is JSON if it parses as JSON, otherwise text; `env.*` is always text. Validation is the same as in the UI.
+
+In `service show` and in the `conf` of `GET /api/state`, secret values of `env`, `environment` and `build.args` are masked as `***` (`postgres://u:***@h`): what an agent reads ends up in the conversation record. For the original values add `--reveal` (API: `?reveal=1`). Saving rejects fields whose value is `***` (to avoid writing masked values back and overwriting real secrets), with an explanatory message; `service update` with only `--set` automatically builds on the original values and is unaffected; to replace the whole config with `--file`／stdin, first take `conf` from `service show <service> --reveal --json`. MCP has no tool that shows configuration, and `devhub_env` always masks.
+
+**Observing**
+
+```sh
+devhub status [service|stack]    # state, port, worktree, pid, uptime, whether externally held
+devhub logs api --tail 100       # default --tail 50; also --since <ISO>, --follow
+devhub worktrees [--repo <name>] [--refresh]         # --refresh skips the cache and refetches immediately
+devhub audit                     # see "Audit" below
+devhub env api [--here|--worktree <path>]            # environment snapshot: the actual cwd, environment variables (sensitive values masked), envFile, tool versions, readiness probe; look here first when it won't start
+```
+
+The CLI has no log "clear": the UI's "Clear" only empties the screen and leaves the log file alone.
+
+**Claims**
+
+```sh
+devhub claim --here / devhub release --here / devhub claims        # see "Claims" below
+devhub release <service> --override --yes            # manually release someone else's claim (written to the audit log)
+```
+
+**Proxy and certificates**
+
+```sh
+devhub proxy status|rebind|logs [--tail N] [--follow]
+devhub proxy renew --yes         # requests a certificate from Let's Encrypt; rate-limited
+devhub tls show                  # settings and whether a token is "set／not set", without the token itself
+devhub tls test [--set key=value ...]
+devhub tls apply --yes [--set host=... --set dnsProvider=...] [--token-stdin | --token-file <path> | --clear-token] [--reissue]
+devhub tls apply --yes --set mode=local-ca --set host=dev.localhost   # local self-signed CA, no domain or token needed
+devhub ca path                   # root CA certificate path
+devhub ca trust                  # only prints each platform's trust-install commands, never elevates privileges
+```
+
+Fields usable with `--set`: `host`, `mode` (`letsencrypt`｜`local-ca`｜`custom`), `certFile` and `keyFile` (for custom), `dnsProvider`, `cfEnvFile`, `duckdnsEnvFile`, `certDir`, `duckdnsSetIp` and `txtResolvers` (JSON). A token can be written only through `--token-stdin` (stdin) or `--token-file` (a file), **never as a command-line argument** (it would end up in shell history and process lists), and it is never printed; `--clear-token` clears the current provider's token. In Let's Encrypt mode, changing the host name or provider requests a new certificate and needs `--reissue` as well, otherwise exit 8; `local-ca` and `custom` request nothing externally and don't need it. The commands from `devhub ca trust` must be run by the user (some need sudo); an agent shouldn't install system trust for the user.
+
+**Container engine**
+
+```sh
+devhub machine status            # the Podman machine and running containers
+devhub machine start
+devhub machine stop --yes        # stops every container in the machine; the affected containers are listed first
+```
+
+**devhub itself**
+
+```sh
+devhub server start|stop|restart|status|autostart [on|off]   # see the previous section
+devhub server token [on|off|regenerate|url]     # optional token for the management API, see "Admin API token" below
+devhub server proxy-admin [on|off]              # the /devhub/ entry on the proxy domain (default on)
+devhub config path               # config file location
+devhub config export             # current config; values whose names contain token／secret／password／key／credential／auth are masked as ***
+devhub mcp                      # stdio MCP server (see "MCP server" below; usually started by a client, not run by hand)
+```
+
+`config export` can't detect secrets written by hand inside a `cmd` string, so check before pasting it anywhere.
+
+### Operations that need the user's consent
+
+Without the user's explicit consent, don't run the following; the CLI always refuses without `--yes` and explains why (exit 8; an interactive terminal asks): `proxy renew`, `service delete`, `stack delete`, `machine stop`, `tls apply` (writing a token, requesting a certificate again) and `release --override`.
+
+`--here` maps the current directory (including subdirectories) to Orca's repo and worktree. `--wait` (on by default) waits until the port listens or it fails, `--no-wait` doesn't wait, and `--timeout <seconds>` sets the timeout (default 120). Only `--takeover` touches a port held by an external process. On failure the last 50 lines of that service's log are printed.
+
+All commands support `--json` (a single JSON object for both success and failure):
+
+```sh
+$ devhub restart --here --json
+{"project":"acme-shop","ok":true,"state":"done","steps":[{"service":"shopApi","action":"restart","status":"up"},{"service":"shopWeb","action":"restart","status":"up"}],"claim":{"session":"s-5ec06e534b","expiresAt":1795679055152,"services":["shopApi","shopWeb"]}}
+$ devhub status shopApi --json
+{"ok":true,"services":[{"key":"shopApi","status":"running","port":5601,"external":false,"pid":75466,"uptimeSec":42,"worktreeBranch":"main","lastOp":{"actor":"agent:claude","op":"restart","at":1795677255152}, ...}]}
+```
+
+## Specifying a service
+
+Every command that takes a service (status, start, stop, restart, logs, rebuild, claim, release) accepts a key (`demoapi`), a port (`5411` or `:5411`; a purely numeric value is always treated as a port), a proxy path (`/demoapi`, case-insensitive, matched by the same rule as the proxy) or a display name (`"Demo API"`, case-insensitive). When nothing is found or several services match, it returns exit 1 and lists the candidates; it can be combined with `--here` (`devhub restart 3000 --here`); container services can also be given by port. When a port doesn't belong to any configured service, the process holding it is not touched.
+
+## Exit codes
+
+| exit code | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | Failure (exited after starting, timed out, validation error, not found or matched several services and so on), with a readable error message |
+| 2 | Usage error |
+| 3 | Conflict: the service is in use by a running stack on another worktree; it never switches silently and returns the conflict, and after confirming you add `--switch` (old name `--force-switch`) or `--keep-existing` |
+| 4 | Cannot reach devhub |
+| 5 | The service is claimed by another session; `--force-switch` can't override it |
+| 6 | `devhub server`: the management API's port is held by a process that isn't devhub (that process is never stopped); 6 is returned only when `/api/server` explicitly responds and isn't devhub |
+| 7 | `devhub server`: cannot confirm whether the port holds devhub (requests kept timing out or failing for about 3 seconds, possibly just started or busy); it is not "occupied", so retry later, and `start`／`stop` touch no process |
+| 8 | Confirmation needed: a destructive or outward-facing operation lacks `--yes`, or one that would request a certificate again lacks `--reissue` |
+
+`devhub server status` returns exit 4 when devhub isn't running (`running` is `false` in the JSON).
+
+A restart on the same worktree proceeds directly even when the service belongs to a running stack; only switching to a different worktree counts as a conflict.
+
+## Claims
+
+When several agents each work in their own worktree, a claim prevents them from switching the same service away from each other: `devhub restart --here` first claims that repo's services by default (`--no-claim` turns it off), held until the TTL (default 30 minutes, set with `--ttl`, up to 4 hours) or `devhub release`; the holder can extend it with `devhub claim renew`. For a claimed service, other sessions can't stop, restart or switch its worktree (a 409 is returned, CLI exit 5, naming the holder and expiry); a start on the same worktree is unaffected. The session is derived from the actor and worktree by default, and can be set with `--session` or `DEVHUB_SESSION`. The data is stored in `claims.json` next to the config file and expires automatically.
+
+To manually release someone else's claim: click the 🔒 on the service row in the UI twice, and in the CLI use `devhub release <service> --override --yes` (written to the audit log, marking the holder that was released). Manual actions in the UI aren't restricted but first ask for confirmation in the page, "This service is claimed by agent: X until hh:mm; operate anyway?", and after you confirm the claim becomes invalid and is written to the audit log. The service row shows a lock icon with an expiry countdown, and clicking twice releases it manually.
+
+## Admin API token and proxy entry
+
+Both are off by default (behavior as before). On a shared host, or when you don't want other processes on the machine to call the management API directly:
+
+```sh
+devhub server token on           # creates a 0600 admin.token and enables server.requireToken
+devhub server token url          # web login URL (open it once; it becomes an HttpOnly／SameSite=Strict cookie)
+devhub server token regenerate   # new token; the old one and cookies become invalid immediately
+devhub server token off
+devhub server proxy-admin off    # /devhub/ on the proxy domain returns 404; the admin UI is only at http://127.0.0.1:4999
+```
+
+- **Agents need no setup**: the CLI, MCP (the same CLI) and the SessionStart hook read `admin.token` automatically (`DEVHUB_TOKEN_FILE` can set the path) and send `X-Devhub-Token`; without a token the error message explains how to get one. When calling with curl yourself, send `X-Devhub: 1` and `X-Devhub-Token`.
+- `server token on／off／regenerate` and `proxy-admin` edit the config file directly, and the server rereads it on every request, so they take effect immediately; the UI can't enable the token (it would lock itself out), but the Settings panel can toggle `proxy-admin`.
+- For details and trade-offs see [development.md](development.md#admin-api-token-optional).
+
+## Audit
+
+Every state-changing operation (start, stop, restart, takeover, rebuild, creating／editing／deleting stacks and services, proxy settings, renewal, and claim creation／extension／release／expiry／override) is appended to `audit.jsonl` next to the config file (JSON Lines, 600): time, actor (`ui`／`agent:<name>`／`mcp:<client name>`), source, action, target, worktree, a summary of parameters, result and reason, and duration. Tokens aren't recorded, nor are env values (for service config only which fields changed are recorded); read-only queries aren't recorded. The file rotates after 5000 entries or 30 days, keeping one `audit.1.jsonl`.
+
+CLI: `devhub audit [--actor ui|agent|mcp|agent:name] [--service <key>] [--since <ISO>] [--limit N]`; API: `GET /api/audit?limit&actor&target&since`. For the UI's activity log panel see [usage.md](usage.md#activity-log).
+
+## MCP server
+
+`devhub mcp` is a stdio MCP server: it wraps the CLI's common operations as tools that a client supporting MCP can call directly. Each tool just builds CLI arguments and calls `main` of the same `cli.mjs` (`--json`), so behavior, exit codes and claim rules are exactly those of the CLI, with no separate logic.
+
+| tool | Corresponding CLI | Main parameters |
+|---|---|---|
+| `devhub_status` | `status` | `service` (a service or stack; omitted = all) |
+| `devhub_restart`／`devhub_start` | `restart`／`start` | `services`, `here`, `worktree`, `wait`, `timeout`, `switch`, `keepExisting`, `takeover`, `rebuild` |
+| `devhub_stop` | `stop` | `services`, `here`, `worktree`, `takeover`, `force` |
+| `devhub_env` | `env` | `service`, `here`, `worktree` |
+| `devhub_logs` | `logs` (without `--follow`) | `service`, `tail`, `since` |
+| `devhub_claim`／`devhub_release`／`devhub_claims` | `claim` (including `renew`)／`release`／`claims` | `services`, `here`, `worktree`, `ttl`, `renew` |
+
+- Services are written as in the CLI (key, port, proxy path, display name); `here` finds the worktree from the MCP server's cwd (or the `cwd` parameter). When Claude Code starts a stdio server its cwd is the project directory; if another client doesn't, pass `cwd`.
+- Results: `structuredContent` is the CLI's `--json` output plus `exitCode`; when the CLI exits non-zero, `isError` is `true`, and the content still contains `error`, `conflicts`, `claims` (on exit 5 don't grab it, report to the user) and `logTail`. Invalid parameters also return `isError` rather than a protocol error.
+- The actor is `mcp:<client name>` (taken from `clientInfo.name` in initialize), shown as "mcp: name" in the audit log and the UI. A claim's session is derived from the actor and cwd, so MCP and the CLI are different sessions by default; to share one, set `DEVHUB_SESSION` in the MCP server's environment.
+- Not provided: adding／editing／deleting services and stacks, the proxy and TLS, `release --override`, machine and other operations that need the user's consent; use the CLI for those, after getting consent.
+- A single tool call is capped at 40 minutes (the CLI has its own `timeout` internally); when devhub isn't running it returns exit 4.
+
+**Registration**
+
+- Claude Code: the plugin's `.mcp.json` registers it automatically (`node "${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs" mcp`), so it is there once the plugin is installed; check with `/mcp`.
+- Codex: `codex mcp add devhub -- node <plugin directory>/bin/devhub.mjs mcp`. The Codex plugin doesn't register it automatically yet (the MCP field and path expansion of its plugin manifest haven't been verified).
+- Antigravity and other clients: add to their MCP settings the command `node` and args `["<plugin or clone directory>/bin/devhub.mjs", "mcp"]`.
+- Without the plugin: after cloning, `npm link`, then use the command `devhub` and args `["mcp"]`.
+
+**Implementation trade-off**: the server implements MCP's stdio protocol itself (initialize, ping, tools/list, tools/call, about 150 lines) and doesn't take the official `@modelcontextprotocol/sdk` as a runtime dependency, since it pulls in dozens of packages such as express, hono and zod, and a plugin installed from git doesn't run `npm install`, so the CLI and plugin must stay zero-dependency and directly runnable. The official SDK is listed only as a devDependency, and `test/mcp.test.mjs` uses its client to call every tool for real to confirm protocol compatibility.
+
+## Why the skill and MCP coexist
+
+The skill plus the CLI works for every agent that can run a shell and supports full management; MCP offers structured tool calls with a schema, which suits clients without a shell or that prefer tools, but covers only the common operations. Both go through the same CLI logic.

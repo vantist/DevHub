@@ -1,4 +1,4 @@
-[← 回 README](../README.md)｜[文件導覽](README.md)
+[← 回 README](../README.md)｜[文件導覽](README.md)｜[English](en/getting-started.md)
 
 # 安裝與首次設定
 
@@ -47,15 +47,17 @@ node devhub.mjs
 
 ## 用 server 指令管理
 
-`devhub server` 管理「從這份 CLI 所在目錄啟動的伺服器」，同一台機器只會有一個實例（以管理 API port 與 `server.json` 判斷），Claude Code、Codex、agy 各有一份 plugin 時也只跑一份。
+`devhub server` 管理「從這份 CLI 所在目錄啟動的伺服器」，同一台機器只會有一個實例（以管理 API port 與 `server.json` 判斷），Claude Code、Codex、Antigravity 各有一份 plugin 時也只跑一份。
 
 | 指令 | 說明 |
 |---|---|
 | `devhub server start` | 背景啟動（detached），輸出寫入設定目錄的 `server.log`；已在執行就回報 sourceRoot、runtimeRoot 與 version。`--no-copy` 不建立複本，直接從這份目錄執行 |
 | `devhub server status` | 是否執行、pid、sourceRoot（plugin／clone）、runtimeRoot（複本）、version、uptime；來源版本比執行中新、內容已變更或 CLI 換了目錄時提示 restart。未執行回 exit 4 |
-| `devhub server restart` | 先停再用「這份」CLI 的目錄重新建立複本並啟動：plugin 更新後**要執行這個指令**才會換成新版 |
+| `devhub server restart` | 先停再用「這份」CLI 的目錄重新建立複本並啟動：核心有變更時才需要（更新提示與 `server status` 會明說；只改介面、CLI 的更新不必）；受管服務不受影響 |
 | `devhub server stop` | 只停止 devhub 本身；它管理的服務與 devhub 程序分離，維持執行 |
 | `devhub server autostart [on\|off]` | 開關 agent session 開始時自動啟動，預設 off |
+| `devhub server token [on\|off\|regenerate\|url]` | 管理 API 的選用 token（預設 off）；`url` 印出網頁登入網址，見 [development.md](development.md#管理-api-token選用) |
+| `devhub server proxy-admin [on\|off]` | 代理網域的 `/devhub/` 管理入口，預設 on；off 回 404，只能用 127.0.0.1 |
 
 - 管理 API port 預設 4999，可用 `DEVHUB_URL` 指定（其他 port 與 443／80 用 `DEVHUB_PORT`、`DEVHUB_HTTPS_PORT`、`DEVHUB_HTTP_PORT`，見 [configuration.md](configuration.md#環境變數)）。
 - 代理綁定 443／80 失敗時 `start` 會顯示原因，但管理 API 仍算啟動成功。
@@ -74,7 +76,7 @@ node devhub.mjs
   | Windows | `%APPDATA%\devhub\runtime\<version>-<短雜湊>\` |
 
   內容是 server 端 `.mjs`、`index.html`、`ui/`、icon、`package.json`、`node_modules`；不含 test、docs、site、design-system、.git。雜湊相同就沿用、不重複複製；複製在暫存資料夾完成後才改名，不會啟動到半成品；舊複本只保留使用中與前一版。
-- **plugin 更新後要執行 `devhub server restart`**：執行中的伺服器仍是舊複本，`devhub server status` 與 session 開始時的提示會告訴你來源已更新。
+- **核心有變更的 plugin 更新才要執行 `devhub server restart`**：執行中的伺服器仍是舊複本，`devhub server status` 與 session 開始時的提示會告訴你；只改介面、CLI 的更新不必重啟，詳見[更新要不要重啟](agents.md#更新要不要重啟)。
 - **開發 devhub 本身**：在 clone 內直接 `node devhub.mjs` 不建立複本；用 `devhub server start --no-copy` 也是直接從該目錄執行。
 
 ## 設定檔位置

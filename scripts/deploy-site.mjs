@@ -47,6 +47,10 @@ for (const f of files) {
   }
 }
 if (!files.some((f) => f.endsWith(join('ui', 'tokens.css')))) fail('缺少 ui/tokens.css');
+// 兩個語系頁面與共用資源都要在：/（zh-TW）、/en/（英文）、site.css、site.js
+for (const need of ['index.html', join('en', 'index.html'), 'site.css', 'site.js']) {
+  if (!files.some((f) => relative(out, f) === need)) fail(`缺少 ${need}`);
+}
 console.log(`✓ 檢查通過：${files.length} 個檔案（${out}）`);
 
 if (dryRun) {

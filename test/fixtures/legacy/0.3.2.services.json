@@ -1,0 +1,29 @@
+{
+  "stackTimeoutSec": 120,
+  "containerEngine": "podman",
+  "proxy": {
+    "host": "dev.example.test",
+    "cfEnvFile": "~/.config/devhub/cf.env",
+    "certDir": "~/.config/devhub/certs",
+    "rules": [
+      { "path": "/legacy", "prefix": true, "proxy": { "port": 9100, "rewriteHeaders": { "Content-Security-Policy": [{ "from": "frame-ancestors 'self'", "to": "frame-ancestors *" }] } } }
+    ]
+  },
+  "server": { "autoStart": true },
+  "services": {
+    "api": {
+      "path": "/api", "port": 5001, "stripPrefix": true, "role": "後端", "repo": "my-project", "cwd": "src/Api", "cmd": "dotnet run",
+      "rewriteHeaders": { "X-Frame-Options": [{ "from": "DENY", "to": "SAMEORIGIN" }] }
+    },
+    "web": {
+      "path": "/web", "port": 3000, "stripPrefix": false, "role": "前端", "repo": "my-project", "cwd": "web", "cmd": "npm run dev",
+      "env": { "PORT": "3000" },
+      "prestart": [{ "cmd": "npm ci", "cwd": "web", "when": "changed", "watch": ["web/package-lock.json"] }]
+    },
+    "db": {
+      "kind": "container", "container": "my-pg", "image": "postgres:16", "port": 5432,
+      "readyCmd": "pg_isready -h 127.0.0.1 -p 5432"
+    }
+  },
+  "stacks": { "All": ["api", "web", "db"] }
+}

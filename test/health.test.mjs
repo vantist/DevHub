@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { parseDependsOn, dependsOnForStore, normalizeHealthcheck, orderByDeps, probeOnce, createHealthTracker, pollUntil, describeHc } from '../health.mjs';
 import { validateService } from '../svc.mjs';
 import { runStart } from '../lib.mjs';
+import { waitFor, hasWorktrees } from './wait.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FAKE = path.join(ROOT, 'testdata/fakesvc.mjs');
@@ -231,7 +232,7 @@ before(async () => {
   fs.writeFileSync(orca, `#!/usr/bin/env node\nconst d = ${JSON.stringify(data)};\nconst a = process.argv.slice(2).join(' ');\nprocess.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { worktrees: d.worktrees } : { repos: d.repos } }));\n`, { mode: 0o755 });
   env = { ...process.env, DEVHUB_URL: `http://127.0.0.1:${port}`, DEVHUB_ACTOR: 'tester', DEVHUB_SESSION: 's1', DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), ORCA_CLI_COMMAND: orca };
   devhub = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
-  for (let i = 0; i < 50; i++) { try { await state(); break; } catch { await sleep(100); } }
+  await waitFor(async () => hasWorktrees(await state()), { what: 'devhub 啟動並取得 worktree 清單' });
 });
 
 after(async () => {

@@ -1,0 +1,102 @@
+# devhub
+
+[繁體中文](README.md)｜English
+
+A local dev server launcher: start and stop each project's services from one web page, switch git worktrees, and use the built-in HTTPS reverse proxy so all services share a single development domain.
+
+![devhub](docs/screenshot.png)
+
+Home page: <https://devhub.vantist.dev/en/> (Traditional Chinese: <https://devhub.vantist.dev>)
+
+- Service matrix and stacks: one-click start and stop, ordered startup, a worktree chosen per service, and Podman／Docker container support (containers can be built from a Containerfile／Dockerfile).
+- Service dependencies and health checks: `dependsOn` (`service_started`／`service_healthy`) decides startup order, and `healthcheck` (http／tcp／exec; usable for containers too) keeps showing healthy／unhealthy, with processes and containers sharing one readiness model.
+- Reproducible runtime environment: `envFile` reads `.env`, and `requires` checks tool versions before startup (it also reads `.nvmrc`, `global.json`, `mise.toml` and so on, and never installs anything); `devhub env <service>` and the UI's "Environment snapshot" show the service's actual cwd, environment variables (sensitive values masked) and tool versions.
+- Built-in reverse proxy with HTTPS: services are told apart by path prefix or subdomain, with HTTP/2 on the browser side, configurable headers, path rewriting and timeouts, and an explanation page when the backend isn't running; certificates can be Let's Encrypt (DNS-01, issued and renewed automatically), a local CA that devhub generates itself (no domain or token needed), or your own certificate files.
+- Browser notifications: while the tab is in the background, you get system notifications for unexpected service stops, start／build failures, health state changes, a stack becoming fully ready, a new version and more (turn them on from the "More" menu, pick individual items, no added dependency).
+- CLI and plugin for agents: Claude Code, Codex and Antigravity can restart services themselves (through the CLI or MCP), and operations leave an audit log; env values of service configs are masked from agents by default (`--reveal` shows the originals). The management API can optionally use a token (`devhub server token on`), and the `/devhub/` entry on the proxy domain can be turned off (`devhub server proxy-admin off`); both are off by default.
+
+## Quick start
+
+Requirements: Node.js 20 or later; macOS, Linux or Windows 10／11.
+
+**Recommended: use it through an agent, install the plugin, no clone.** The plugin contains the complete server, CLI and skill.
+
+1. Install:
+
+   ```sh
+   # Claude Code
+   claude plugin marketplace add https://github.com/vantist/DevHub.git
+   claude plugin install devhub@devhub
+
+   # Codex
+   codex plugin marketplace add https://github.com/vantist/DevHub.git
+   codex plugin add devhub@devhub
+   ```
+
+   For Antigravity see [Using devhub with agents](docs/en/agents.md#install-as-an-agent-plugin).
+
+   To update, see [Updating](#updating).
+
+2. Start the server:
+
+   ```sh
+   devhub server start
+   ```
+
+   Open <http://127.0.0.1:4999>. The first start creates the config file; then add your services following [Installation and first-time setup](docs/en/getting-started.md). By default it can only be started manually; to start it automatically when an agent session begins see [agents.md](docs/en/agents.md#starting-the-server-and-autostart).
+
+**Alternative (working on devhub itself): clone and run directly.**
+
+```sh
+git clone <repo-url> devhub
+cd devhub
+npm ci
+node devhub.mjs
+```
+
+## Updating
+
+
+```sh
+# Claude Code: applies after a restart (or run /devhub:update inside Claude Code)
+claude plugin marketplace update devhub && claude plugin update devhub@devhub
+
+# Codex: also upgrades automatically at startup
+codex plugin marketplace upgrade devhub && codex plugin add devhub@devhub
+
+# Antigravity
+git -C <directory> pull && agy plugin install <directory>
+
+# git clone
+git pull
+
+# If devhub is already running, switch to the new version
+devhub server restart   # only needed when the core changed (the update notice says so); managed services are unaffected
+```
+
+- **Auto-update**: off by default in Claude Code; run `/devhub:update` or `devhub plugin autoupdate on` to turn it on. It goes by the plugin version number, so nothing updates unless the version was bumped; a failed background update gives no notice.
+- **Restart-free updates**: updates to the UI, CLI, MCP, hooks and skill don't need the devhub server restarted; the server swaps the UI in live and a page reload is enough; only core changes need `devhub server restart`, and a restart doesn't stop managed processes or containers. The notice says "no restart needed" or "the devhub server needs a restart (your services are not affected)", and when an update includes a config format upgrade it says the config is converted automatically (backed up first).
+- **New-version check**: the SessionStart hook and a "New version x.y.z" pill in the admin UI header notify you, notify only and never update; the network is touched at most once an hour. Run `devhub plugin check` to check manually, and set `DEVHUB_NO_UPDATE_CHECK=1` to turn it off.
+
+![New version pill](docs/update-pill.png)
+
+For details see [Automatic updates](docs/en/agents.md#automatic-updates) and [Does an update need a restart?](docs/en/agents.md#does-an-update-need-a-restart).
+
+## Documentation
+
+The admin UI is currently in Traditional Chinese only; the English docs translate its button names.
+
+| Document | When to read it |
+|---|---|
+| [Installation and first-time setup](docs/en/getting-started.md) | First install, finding the config file location, getting worktrees without Orca |
+| [Configuration reference](docs/en/configuration.md) | Looking up `services.json` fields, prestart, stacks, dependencies and health checks, the readiness model, envFile and tool version requirements, container kinds, environment variables |
+| [Using the UI](docs/en/usage.md) | Learning the service matrix, stacks, worktree switching, logs, the editor and the activity log |
+| [HTTPS reverse proxy](docs/en/https-proxy.md) | Letting services share a development domain with HTTPS: Let's Encrypt (Cloudflare／DuckDNS), local self-signed CA, your own certificate, advanced routing (subdomains, headers, timeouts, HTTP/2), the Settings panel, corporate proxy |
+| [Podman / Docker containers](docs/en/containers.md) | Starting databases and other containers together with services, or building from a Containerfile／Dockerfile |
+| [Using devhub with agents](docs/en/agents.md) | Letting Claude Code, Codex and Antigravity restart services: plugin installation, server commands and autostart, CLI commands, the MCP server, exit codes, claims, the admin API token, audit |
+| [CLI and UI feature parity](docs/en/cli-parity.md) | Finding which CLI command matches a UI feature, and which are deliberately excluded |
+| [Windows](docs/en/windows.md) | Running on Windows, or when IIS holds 443 or stopping behaves differently |
+| [Troubleshooting](docs/en/troubleshooting.md) | Looking up what to do about an error or odd behavior, by symptom |
+| [Development and maintenance](docs/en/development.md) | Changing the code, running tests, understanding the file layout and security model, deploying the intro page |
+| [Windows acceptance checklist](docs/en/windows-acceptance.md) | Verifying on real Windows and reporting the results |
+| [Glossary](docs/en/glossary.md) | Fixed translations and writing rules to check before writing or translating docs |

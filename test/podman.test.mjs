@@ -9,6 +9,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { waitFor } from './wait.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -50,7 +51,7 @@ before(async () => {
   }));
   env = { ...process.env, PATH: `${path.join(tmp, 'bin')}:${process.env.PATH}`, FAKE_PODMAN_STATE: stateFile, DEVHUB_URL: `http://127.0.0.1:${port}`, DEVHUB_ACTOR: 'tester', DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), ORCA_CLI_COMMAND: '/usr/bin/false' };
   devhub = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
-  for (let i = 0; i < 50; i++) { try { await raw('GET', '/api/state'); break; } catch { await sleep(100); } }
+  await waitFor(() => raw('GET', '/api/state'), { what: 'devhub 啟動' });
 });
 after(() => { devhub?.kill('SIGKILL'); dbListener?.close(); });
 
@@ -88,7 +89,7 @@ test('組合含容器：依序啟動，全部重啟與停止（反序）', async
   await raw('POST', '/api/services/cache/stop', {});
   const r = await raw('POST', '/api/stacks/Data/start', {});
   assert.equal(r.status, 202);
-  for (let i = 0; i < 100 && (await raw('GET', '/api/state')).body.jobs.Data?.state !== 'done'; i++) await sleep(100);
+  await waitFor(async () => (await raw('GET', '/api/state')).body.jobs.Data?.state === 'done', { what: '組合 Data 啟動完成' });
   const job = (await raw('GET', '/api/state')).body.jobs.Data;
   assert.deepEqual(job.steps.map((s) => [s.key, s.status]), [['db', 'up'], ['cache', 'up']]);
   const stop = await raw('POST', '/api/stacks/Data/stop', {});
@@ -127,6 +128,7 @@ test('machine 未執行：啟動容器前自動 machine start；停止 machine �
 
 test('machine 啟動失敗：回報原因、容器不會被啟動', async () => {
   setFake((s) => { s.machine = false; s.failMachineStart = true; s.containers['ext-cache'].state = 'exited'; });
+  await waitFor(async () => (await svc('cache')).status === 'stopped', { what: '容器快照反映 machine 已停（避免吃到前一個測試的快取）' });
   const startsBefore = fake().calls.filter((c) => c[0] === 'start' && c[1] === 'ext-cache').length;
   const r = await raw('POST', '/api/services/cache/start', {});
   assert.notEqual(r.status, 200);

@@ -7,6 +7,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { compareSemver, serverPaths } from './serverctl.mjs';
+import { coreDiffers, readRelease, parseRelease, needsMigration } from './release.mjs';
 
 export const PLUGIN_ROOT = path.dirname(fileURLToPath(import.meta.url));
 /** marketplace 與 plugin 名稱（見 .claude-plugin/marketplace.json）。 */
@@ -105,7 +106,10 @@ export function fetchRemoteVersion({ url, env = process.env, run = spawnSync }) 
   git(['fetch', '-q', '--depth', '1', url, 'HEAD']);
   const v = JSON.parse(git(['show', 'FETCH_HEAD:.claude-plugin/plugin.json'])).version;
   if (!v) throw new Error('遠端 plugin.json 沒有 version');
-  return v;
+  // 遠端核心版本：決定更新後要不要重啟；讀不到（舊版沒宣告）當作未知，不讓整個檢查失敗
+  let release = parseRelease(null);
+  try { release = parseRelease(JSON.parse(git(['show', 'FETCH_HEAD:package.json'])).devhub); } catch { /* 未知 */ }
+  return { version: v, release };
 }
 
 /**
@@ -115,8 +119,10 @@ export function fetchRemoteVersion({ url, env = process.env, run = spawnSync }) 
 export function refreshCheck({ env = process.env, now = Date.now(), info = localInfo(), fetchFn = fetchRemoteVersion } = {}) {
   const prev = readCache(env);
   let rec;
-  try { rec = { checkedAt: now, local: info.version, remote: fetchFn({ url: info.url, env }), failures: 0 }; }
-  catch (e) { rec = { checkedAt: now, local: info.version, error: e.message, failures: (prev?.failures ?? 0) + 1, remote: prev?.remote }; }
+  try {
+    const r = fetchFn({ url: info.url, env }), v = typeof r === 'string' ? { version: r, release: parseRelease(null) } : r; // 測試與舊呼叫端回傳字串
+    rec = { checkedAt: now, local: info.version, remote: v.version, remoteRelease: v.release ?? parseRelease(null), failures: 0 };
+  } catch (e) { rec = { checkedAt: now, local: info.version, error: e.message, failures: (prev?.failures ?? 0) + 1, remote: prev?.remote, remoteRelease: prev?.remoteRelease ?? null }; }
   writeCache(env, rec);
   return rec;
 }
@@ -124,11 +130,14 @@ export function refreshCheck({ env = process.env, now = Date.now(), info = local
 /** 更新指令（Claude Code）；版本以 plugin.json 為準，所以兩步都要。 */
 export const UPDATE_CMD = 'claude plugin marketplace update devhub && claude plugin update devhub@devhub';
 
-/** 依快取產生提示；沒有要說的回傳 null。 */
-export function noticeFrom(cache, localVersion) {
+/** 更新後要不要重啟 devhub 伺服器的說明（遠端沒宣告核心版本＝舊版，視為要重啟）。 */
+export const restartText = (needs, migrates = false) => (needs ? '此更新含核心變更，套用後需執行 devhub server restart（受管服務不受影響）' : '此更新不需重啟 devhub 伺服器，管理頁重新整理即可套用') + (migrates ? '；新版啟動時會自動轉換設定檔與狀態檔格式（先備份為 .bak-<時間>）' : '');
+
+/** 依快取產生提示；沒有要說的回傳 null。localCore：本機核心版本資訊 {coreVersion, coreHash}，用來判斷更新要不要重啟。 */
+export function noticeFrom(cache, localVersion, localCore = {}) {
   if (!cache) return null;
   if (cache.remote && compareSemver(cache.remote, localVersion) > 0) {
-    return `devhub plugin 有新版 ${cache.remote}（目前 ${localVersion}）。請告知使用者可執行：${UPDATE_CMD}（重開 Claude Code 後套用，之後 devhub server restart）；不要自行更新。`;
+    return `devhub plugin 有新版 ${cache.remote}（目前 ${localVersion}）。請告知使用者可執行：${UPDATE_CMD}（重開 Claude Code 後套用；${restartText(coreDiffers(localCore, cache.remoteRelease), needsMigration(localCore, cache.remoteRelease))}）；不要自行更新。`;
   }
   if ((cache.failures ?? 0) >= FAIL_NOTICE_AT) return `devhub 遠端版本檢查已連續失敗 ${cache.failures} 次（${cache.error}）；不影響使用，詳情 devhub plugin check。`;
   return null;
@@ -150,7 +159,7 @@ export function updateNotice({ env = process.env, now = Date.now(), root = PLUGI
       child.on?.('error', () => {});
       child.unref?.();
     }
-    return noticeFrom(cache, info.version);
+    return noticeFrom(cache, info.version, readRelease(root));
   } catch { return null; }
 }
 

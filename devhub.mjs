@@ -12,9 +12,9 @@ import { plat } from './platform.mjs';
 import { gitWorktrees, normalizeRepos } from './worktrees.mjs';
 import { createSwr, expandStack, planStart, runStart, planRestart, runRestart, planStop, runStop, projectNameFromRemote, serviceLabel, fetchGitlabName, resolveProjectName, compareServices, groupServices, createSnapshotter, createListenerCache, createBackoff, applyStackEdit, deleteStack, writeJsonAtomic, selectLogLines } from './lib.mjs';
 import { validateService, serviceReferrers, runPrestart, normalizePrestart, newestMtime } from './svc.mjs';
-import { normalizeEnvFile, loadEnvFiles, mergeServiceEnv, maskEnv, normalizeRequires, detectRequires, checkRequires } from './repro.mjs';
+import { normalizeEnvFile, loadEnvFiles, mergeServiceEnv, maskEnv, maskServiceConf, normalizeRequires, detectRequires, checkRequires } from './repro.mjs';
 import { readinessOf, createHealthTracker, normalizeHealthcheck, probeOnce, orderByDeps, depsOf, hcOpts, describeHc, pollUntil } from './health.mjs';
-import { checkAdminRequest, parseActor } from './security.mjs';
+import { checkAdminRequest, parseActor, ADMIN_SECURITY_HEADERS } from './security.mjs';
 import { configPath, ensureConfig, redactConfig } from './config.mjs';
 import { createAudit, describeOp } from './audit.mjs';
 import { createClaims, ClaimError, publicClaim, describeClaim, CLAIM_DEFAULT_TTL_MS } from './claims.mjs';
@@ -27,7 +27,11 @@ import { createContainerManager, isContainerKind, CONTAINER_WT } from './contain
 import { findContainerfile, hashContext, autoImageTag, buildSpec, buildArgv, managedRun, spawnBuild, ensureImage } from './containerbuild.mjs';
 import { sanitizeEnv, readEnvPassthrough } from './cleanenv.mjs';
 import { createUpdateService } from './updatecheck.mjs';
+import { createAssets } from './assets.mjs';
+import { migrate, migrateFile, readVersioned, writeVersioned, SchemaTooNewError, CONFIG_SCHEMA, STATE_SCHEMA } from './migrate.mjs';
+import { readRelease, coreHash, API_VERSION, MIN_CLI_API, apiGate } from './release.mjs';
 import { autoStartOf, withAutoStart, readVersion } from './serverctl.mjs';
+import { requireTokenOf, adminViaProxyOf, withServerSetting, tokenFile, ensureToken, tokenAuth, authCookie, tokenHelp, stripTokenParam, sameToken } from './admintoken.mjs';
 import { resolveRuntime, currentSettings, tokenStatus, testConnection, applyTlsChange, PanelError } from './tlspanel.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -35,7 +39,11 @@ const PORT = Number(process.env.DEVHUB_PORT || 4999);
 const VERSION = readVersion(ROOT);
 const STARTED_AT = Date.now();
 // 新版檢查：只提示、不自動更新；來源根目錄（plugin／clone）才有 plugin.json，執行期複本沒有
-const UPDATES = createUpdateService({ root: process.env.DEVHUB_SOURCE_ROOT || ROOT, version: VERSION });
+const SOURCE_ROOT = process.env.DEVHUB_SOURCE_ROOT || ROOT;
+const RELEASE = { ...readRelease(ROOT), coreHash: (() => { try { return coreHash(ROOT); } catch { return null; } })() }; // 執行中核心的版本與內容雜湊（CLI 用來判斷更新要不要重啟）
+// 介面資產從「已安裝、核心相容的最新版本目錄」提供：plugin 更新後不必重啟，頁面重新整理即換新（見 assets.mjs）
+const ASSETS = createAssets({ runtimeRoot: ROOT, sourceRoot: SOURCE_ROOT, version: VERSION, coreVersion: RELEASE.coreVersion });
+const UPDATES = createUpdateService({ root: SOURCE_ROOT, version: VERSION, coreVersion: RELEASE.coreVersion, release: { ...RELEASE, configSchema: CONFIG_SCHEMA, stateSchema: STATE_SCHEMA }, assets: ASSETS });
 const HOST = '127.0.0.1';
 const HTTPS_PORT = Number(process.env.DEVHUB_HTTPS_PORT || 443);
 const HTTP_PORT = Number(process.env.DEVHUB_HTTP_PORT || 80);
@@ -47,9 +55,22 @@ const STATE_FILE = path.join(STATE_DIR, 'state.json');
 const LOG_DIR = path.join(STATE_DIR, 'logs');
 // 使用者設定在 repo 外（POSIX ~/.config/devhub/services.json、Windows %APPDATA%\devhub\services.json，可用 DEVHUB_CONFIG 覆寫）；首次啟動從範例複製
 const SERVICES_FILE = configPath(process.env);
+const TOKEN_FILE = tokenFile(process.env); // server.requireToken 啟用時的 token 檔（CLI 用同一套規則找到它）
 const AUDIT = createAudit({ file: process.env.DEVHUB_AUDIT || path.join(path.dirname(SERVICES_FILE), 'audit.jsonl') }); // 稽核紀錄放在設定檔旁（repo 外）
 const CLAIMS = createClaims({ file: process.env.DEVHUB_CLAIMS || path.join(path.dirname(SERVICES_FILE), 'claims.json') });
 const CONFIG_CREATED = ensureConfig({ file: SERVICES_FILE, example: path.join(ROOT, 'services.example.json') }).created;
+// 設定檔格式版本：舊格式先備份再自動轉換；比自己新的格式拒絕啟動，不覆蓋（見 migrate.mjs）
+function migrateOnDisk(kind, file, label) {
+  try {
+    const r = migrateFile(kind, file);
+    if (r?.migrated) console.log(`${label}已轉換格式 v${r.from} → v${r.to}（${r.steps.join('；')}），原檔備份：${r.backup}`);
+  } catch (e) {
+    if (!(e instanceof SchemaTooNewError)) throw e;
+    console.error(`錯誤：${e.message}`);
+    process.exit(1);
+  }
+}
+migrateOnDisk('config', SERVICES_FILE, '設定檔');
 // 代理設定（主機名稱、env 檔路徑、憑證目錄、DNS 供應商）來自使用者設定；沒有 proxy.host 就不啟用代理。
 // RT 可由介面的設定面板在執行期替換（見 applyTlsSettings）；token 只在申請憑證時讀取。
 let RT = resolveRuntime(loadConfig(), process.env);
@@ -59,7 +80,9 @@ if (ENV_PROXY.reason) console.error(`警告：${ENV_PROXY.reason}`);
 const STOP_GRACE_MS = 10_000;
 const LOG_TAIL_BYTES = 64 * 1024;
 
-fs.mkdirSync(LOG_DIR, { recursive: true });
+fs.mkdirSync(LOG_DIR, { recursive: true, mode: 0o700 });
+plat.chmod(STATE_DIR, 0o700); // 狀態、Log（服務輸出可能含秘密）只給目前使用者
+plat.chmod(LOG_DIR, 0o700);
 
 // ---------- 小工具 ----------
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -96,13 +119,18 @@ function isListening(port, timeout = 400) {
 const pidAlive = plat.pidAlive;
 
 // ---------- 設定與狀態 ----------
+/** 讀設定檔（磁碟上的舊格式在記憶體內轉成目前格式；比自己新的格式丟 SchemaTooNewError，HTTP 409）。 */
+function readRawConfig() { return migrate('config', JSON.parse(fs.readFileSync(SERVICES_FILE, 'utf8')), SERVICES_FILE).data; }
+/** 寫設定檔：蓋上目前 schemaVersion；磁碟上是舊格式先備份、是較新格式則拒絕。 */
+const writeConfig = (raw) => writeVersioned('config', SERVICES_FILE, raw);
 function loadConfig() {
-  const cfg = JSON.parse(fs.readFileSync(SERVICES_FILE, 'utf8'));
+  const cfg = readRawConfig();
   return { stackTimeoutSec: 120, services: {}, stacks: {}, ...cfg };
 }
 
 let state = { selected: {}, procs: {}, activeStacks: {}, prestart: {}, lastOp: {} };
-try { state = { ...state, ...JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) }; }
+migrateOnDisk('state', STATE_FILE, '狀態檔');
+try { state = { ...state, ...readVersioned('state', STATE_FILE)?.data }; }
 catch (e) { if (e.code !== 'ENOENT') throw e; }
 /** 記錄服務最近一次操作的來源（actor 只是標示，不是授權依據）；job=true 表示由組合／專案啟動流程觸發，介面改由 job 摘要通知。 */
 function noteOp(keys, op, actor, job = false) {
@@ -112,7 +140,7 @@ function noteOp(keys, op, actor, job = false) {
 }
 function saveState() {
   const tmp = `${STATE_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(state, null, 2));
+  fs.writeFileSync(tmp, JSON.stringify({ ...state, schemaVersion: STATE_SCHEMA }, null, 2), { mode: 0o600 });
   fs.renameSync(tmp, STATE_FILE);
 }
 
@@ -354,7 +382,7 @@ async function ensureBuilt(key, svc, force) {
   buildCtl.set(key, ctl);
   building.set(key, { i: 0, n: 1 });
   let fd = null;
-  const log = (t) => { fd ??= fs.openSync(logFile(key), 'w'); fs.writeSync(fd, t); };
+  const log = (t) => { fd ??= fs.openSync(logFile(key), 'w', 0o600); fs.writeSync(fd, t); };
   try {
     const r = await ensureImage({
       imageInfo: ctr.imageInfo, hash, tag, force, log,
@@ -457,7 +485,7 @@ async function startService(key, wtPath, { skipPrestart = false } = {}) {
   try { declaredEnv(svc, wt.path); req = await checkSvcRequires(svc, wt.path, cwd); } catch (e) { throw new HttpError(400, `${key} 未啟動：${e.message}`, { envFailed: true, key }); }
   if (req.errors.length) throw new HttpError(400, `${key} 未啟動：${req.errors.join('；')}`, { requiresFailed: true, key });
 
-  const fd = fs.openSync(logFile(key), 'w');
+  const fd = fs.openSync(logFile(key), 'w', 0o600);
   try {
     fs.writeSync(fd, `[devhub] ${new Date().toISOString()} 啟動 ${key}\n[devhub] cwd=${cwd}\n[devhub] cmd=${svc.cmd}\n`);
     for (const w of req.warnings) fs.writeSync(fd, `[devhub] 警告：${w}\n`);
@@ -480,7 +508,7 @@ async function rebuildService(key, wtPath, restart) {
   if (svc?.build) return rebuildContainer(key, svc, restart);
   if (!svc?.prestart?.length) throw new HttpError(400, `${key} 沒有 prestart 步驟`);
   const wt = await resolveWorktree(svc.repo, wtPath);
-  const fd = fs.openSync(logFile(key), 'a');
+  const fd = fs.openSync(logFile(key), 'a', 0o600);
   try {
     fs.writeSync(fd, `\n[devhub] ${new Date().toISOString()} 重新建置 ${key}\n`);
     await runServicePrestart(key, svc, wt, fd, true);
@@ -823,9 +851,9 @@ async function stopStack(name, op) {
 
 /** 讀寫 services.json 的 stacks：讀原始檔（不補預設值）、改完原子寫回，其他欄位原樣保留。 */
 function updateConfig(mutate) {
-  const raw = JSON.parse(fs.readFileSync(SERVICES_FILE, 'utf8'));
+  const raw = readRawConfig();
   mutate(raw);
-  writeJsonAtomic(SERVICES_FILE, raw, { mode: 0o600 }); // 設定可能含環境變數值，維持 600
+  writeConfig(raw); // 設定可能含環境變數值，維持 600
   return raw;
 }
 function updateStacks(mutate) {
@@ -836,7 +864,7 @@ function updateStacks(mutate) {
 async function saveService(key, body, isNew) {
   const orcaRepos = Object.keys(await loadWorktrees());
   const input = { ...body, key: isNew ? body.key : key };
-  const raw = JSON.parse(fs.readFileSync(SERVICES_FILE, 'utf8'));
+  const raw = readRawConfig();
   if (!isNew && (raw.services[key]?.kind || 'process') !== (body.kind || 'process')) throw new HttpError(400, 'kind 建立後不可變更');
   const svc = validated(() => validateService(raw.services, input, { isNew, orcaRepos }));
   updateConfig((r) => { r.services[input.key.trim()] = svc; });
@@ -845,8 +873,8 @@ async function saveService(key, body, isNew) {
 
 /** 刪除服務：被組合引用或仍在執行時阻擋。 */
 async function removeService(key) {
-  const raw = JSON.parse(fs.readFileSync(SERVICES_FILE, 'utf8'));
-  if (!(key in raw.services)) throw new HttpError(404, `找不到服務：${key}`);
+  const raw = readRawConfig();
+  if (!Object.hasOwn(raw.services, key)) throw new HttpError(404, `找不到服務：${key}`);
   const refs = serviceReferrers(raw.stacks || {}, key);
   if (refs.length) throw new HttpError(409, `服務 ${key} 被組合引用：${refs.join('、')}`, { referrers: refs });
   const dependents = Object.keys(raw.services).filter((k) => k !== key && depsOf(raw.services, k).some((d) => d.service === key));
@@ -1031,12 +1059,12 @@ function caStatus() {
 
 /** 面板讀取：目前設定與 token 狀態（只有「已設定／未設定」與路徑，絕不含 token 內容）。 */
 function tlsInfo() {
-  const raw = JSON.parse(fs.readFileSync(SERVICES_FILE, 'utf8'));
+  const raw = readRawConfig();
   return {
     settings: currentSettings(raw),
     tokens: { cloudflare: tokenStatus('cloudflare', RT.cfEnvFile), duckdns: tokenStatus('duckdns', RT.duckdnsEnvFile) },
     envLocked: Object.fromEntries(Object.entries(LOCK_ENVS).filter(([, v]) => process.env[v]).map(([k, v]) => [k, v])),
-    acmeEnv: ACME_ENV, ca: caStatus(), busy: tlsBusy || !!certBusy, autoStart: autoStartOf(raw),
+    acmeEnv: ACME_ENV, ca: caStatus(), busy: tlsBusy || !!certBusy, autoStart: autoStartOf(raw), adminViaProxy: adminViaProxyOf(raw), requireToken: requireTokenOf(raw), tokenFile: requireTokenOf(raw) ? TOKEN_FILE : null,
   };
 }
 
@@ -1054,11 +1082,11 @@ async function applyTlsSettings(body) {
   if (tlsBusy || certBusy) throw new HttpError(409, '憑證作業進行中，請稍後再試');
   tlsBusy = true;
   try {
-    const raw = JSON.parse(fs.readFileSync(SERVICES_FILE, 'utf8'));
+    const raw = readRawConfig();
     const oldHost = RT.host;
     const r = await applyTlsChange({
       rt: RT, raw, input: body,
-      deps: { issue: issueCert, copyCerts: copyCertFiles, commit: (next) => writeJsonAtomic(SERVICES_FILE, next, { mode: 0o600 }) },
+      deps: { issue: issueCert, copyCerts: copyCertFiles, commit: (next) => writeConfig(next) },
     }).catch((e) => { throw asHttp(e); });
     RT = r.rt;
     Object.assign(ps, { host: RT.host, enabled: proxyOn(), disabledReason: process.env.DEVHUB_PROXY === 'off' ? '環境變數 DEVHUB_PROXY=off' : null, certError: null });
@@ -1146,7 +1174,8 @@ function guardStackSwitch(cfg, key, wantWt) {
  * 組合／專案啟動是背景流程，launch 會把 op.deferred 設為 true 並在流程結束時呼叫 op.finish。
  */
 async function api(req, res, url) {
-  const route = url.pathname.split('/').map(decodeURIComponent).slice(2, 5);
+  let route;
+  try { route = url.pathname.split('/').map(decodeURIComponent).slice(2, 5); } catch { throw new HttpError(400, '路徑編碼無效'); }
   const session = String(req.headers['x-devhub-session'] ?? '').trim();
   const op = { req, actor: parseActor(req.headers['x-devhub-actor']), session: /^[\w.:@-]{1,64}$/.test(session) ? session : null, t0: Date.now(), deferred: false, services: null, worktree: null };
   op.finish = (ok, error) => {
@@ -1178,10 +1207,10 @@ function tailLines(file, q) {
 
 async function apiRoutes(req, res, url, op) {
   const actor = op.actor;
-  const [, , a, b, c] = url.pathname.split('/').map(decodeURIComponent); // /api/<a>/<b>/<c>
+  const [, , a, b, c] = url.pathname.split('/').map(decodeURIComponent); // /api/<a>/<b>/<c>（api() 已確認編碼有效）
   const json = (obj, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
   const post = req.method === 'POST';
-  const knownKey = (k) => { if (!(k in loadConfig().services)) throw new HttpError(404, `找不到服務：${k}`); return k; };
+  const knownKey = (k) => { if (!Object.hasOwn(loadConfig().services, k)) throw new HttpError(404, `找不到服務：${k}`); return k; };
   const knownService = (k) => { if (!loadRoutes(loadConfig()).some((r) => r.key === k)) throw new HttpError(404, `未知服務：${k}`); return k; };
 
   if (req.method === 'GET' && a === 'audit') {
@@ -1191,14 +1220,20 @@ async function apiRoutes(req, res, url, op) {
     return json({ entries: AUDIT.query({ limit, actor: q.get('actor') || undefined, target: q.get('target') || undefined, since: q.get('since') || undefined }) });
   }
   // devhub 本身：CLI 的 server 指令靠它辨識執行中的實例（pid、root、version）與讀寫 autoStart
-  if (req.method === 'GET' && a === 'server' && !b) return json({ devhub: true, pid: process.pid, root: ROOT, sourceRoot: process.env.DEVHUB_SOURCE_ROOT || ROOT, runtimeRoot: ROOT, version: VERSION, startedAt: STARTED_AT, autoStart: autoStartOf(loadConfig()) });
+  if (req.method === 'GET' && a === 'server' && !b) return json({ devhub: true, pid: process.pid, root: ROOT, sourceRoot: process.env.DEVHUB_SOURCE_ROOT || ROOT, runtimeRoot: ROOT, version: VERSION, coreVersion: RELEASE.coreVersion, coreHash: RELEASE.coreHash, assetVersion: ASSETS.current().version, apiVersion: API_VERSION, minCliApi: MIN_CLI_API, configSchema: CONFIG_SCHEMA, stateSchema: STATE_SCHEMA, startedAt: STARTED_AT, autoStart: autoStartOf(loadConfig()), requireToken: requireTokenOf(loadConfig()), adminViaProxy: adminViaProxyOf(loadConfig()) });
   if (req.method === 'GET' && a === 'update' && !b) return json(UPDATES.status());
   if (post && a === 'update' && b === 'check') return json(await UPDATES.check());
   if (post && a === 'server' && b === 'autostart') {
     const { enabled } = await readJson(req);
     if (typeof enabled !== 'boolean') throw new HttpError(400, 'enabled 必須是 true 或 false');
-    writeJsonAtomic(SERVICES_FILE, withAutoStart(JSON.parse(fs.readFileSync(SERVICES_FILE, 'utf8')), enabled), { mode: 0o600 });
+    writeConfig(withAutoStart(readRawConfig(), enabled));
     return json({ ok: true, autoStart: enabled });
+  }
+  if (post && a === 'server' && b === 'settings') { // 目前只有 adminViaProxy；requireToken 不開放給 API（啟用後 UI 會立刻被鎖在外面，只能用 CLI）
+    const body = await readJson(req);
+    if (typeof body.adminViaProxy !== 'boolean') throw new HttpError(400, 'adminViaProxy 必須是 true 或 false');
+    writeConfig(withServerSetting(readRawConfig(), 'adminViaProxy', body.adminViaProxy));
+    return json({ ok: true, adminViaProxy: body.adminViaProxy });
   }
   if (req.method === 'GET' && a === 'claims') { sweepClaims(); return json({ claims: CLAIMS.list().map(publicClaim) }); }
   if (post && a === 'claims' && !b) {
@@ -1231,7 +1266,11 @@ async function apiRoutes(req, res, url, op) {
       return json({ ok: true, released: !!r });
     } catch (e) { throw claimHttp(e); }
   }
-  if (req.method === 'GET' && a === 'state') return json(await fullState(url.searchParams.get('refresh') === '1'));
+  if (req.method === 'GET' && a === 'state') {
+    const st = await fullState(url.searchParams.get('refresh') === '1');
+    // 服務設定的 env 值預設遮蔽（agent 讀取會進對話紀錄）；reveal=1 才給原值（介面編輯表單與 CLI 的 service show --reveal）
+    return json(url.searchParams.get('reveal') === '1' ? st : { ...st, assets: ASSETS.current().hash, services: st.services.map((s) => (s.conf ? { ...s, conf: maskServiceConf(s.conf) } : s)) });
+  }
   if (req.method === 'GET' && a === 'logs' && b && c === 'text') { // CLI：純文字取尾端／自某時間起，不串流
     knownService(b);
     const file = logFile(b), tail = Number(url.searchParams.get('tail') ?? 50), since = url.searchParams.get('since');
@@ -1263,7 +1302,7 @@ async function apiRoutes(req, res, url, op) {
   }
   if (req.method === 'GET' && a === 'proxy' && b === 'logs' && c === 'text') return json({ lines: tailLines(PROXY_LOG, url.searchParams) });
   if (req.method === 'GET' && a === 'proxy' && b === 'logs') return sseTail(req, res, PROXY_LOG, url.searchParams.get('initial') !== '0');
-  if (req.method === 'GET' && a === 'config') return json({ file: SERVICES_FILE, config: redactConfig(JSON.parse(fs.readFileSync(SERVICES_FILE, 'utf8'))) }); // 匯出：不含秘密
+  if (req.method === 'GET' && a === 'config') return json({ file: SERVICES_FILE, config: redactConfig(readRawConfig()) }); // 匯出：不含秘密
   if (post && a === 'proxy' && b === 'renew') { const r = await renewCert(true).catch((e) => { throw new HttpError(502, e.message); }); return json({ ok: true, notAfter: r.notAfter }); }
   if (req.method === 'GET' && a === 'tls' && !b) return json(tlsInfo());
   if (req.method === 'GET' && a === 'ca' && !b) return json(caStatus());
@@ -1323,24 +1362,57 @@ async function apiRoutes(req, res, url, op) {
 }
 
 /**
+ * server.requireToken 啟用時的驗證。通過回傳 true；否則已回應（401、或 ?token= 換 cookie 的 302）並回傳 false。
+ * - 標頭 X-Devhub-Token 或 HttpOnly cookie 正確即通過
+ * - GET 帶 ?token=<正確>：設 cookie 並轉址到沒有 token 的網址（網頁第一次開啟用）
+ * - GET /api/server 沒帶 token 仍可回應最小資訊（devhub: true），讓 devhub server status／start 辨認這個 port 是 devhub
+ */
+function passToken(req, res, url, viaProxy) {
+  const token = ensureToken(TOKEN_FILE);
+  if (tokenAuth(req.headers, token)) return true;
+  if (req.method === 'GET' && sameToken(url.searchParams.get('token'), token)) {
+    res.writeHead(302, { 'Set-Cookie': authCookie(token, { viaProxy }), Location: (viaProxy ? '/devhub' : '') + stripTokenParam(url.pathname + url.search), 'Cache-Control': 'no-store' });
+    res.end();
+    return false;
+  }
+  const msg = tokenHelp(TOKEN_FILE, PORT);
+  if (req.method === 'GET' && url.pathname === '/api/server') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ devhub: true, tokenRequired: true, version: VERSION })); return false; }
+  const html = req.method === 'GET' && !url.pathname.startsWith('/api/') && /text\/html/.test(req.headers.accept || '');
+  res.writeHead(401, { 'Content-Type': html ? 'text/html; charset=utf-8' : 'application/json', 'Cache-Control': 'no-store' });
+  res.end(html ? `<!doctype html><meta charset="utf-8"><title>devhub 需要 token</title><body style="font:15px/1.7 system-ui;max-width:36rem;margin:12vh auto;padding:0 1.2rem"><h1>需要 token</h1><p>${msg.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>` : JSON.stringify({ error: msg, tokenRequired: true }));
+  return false;
+}
+
+/**
  * 管理介面請求處理。viaProxy=true 表示從 https://<proxy.host>/devhub 進來（路徑含 /devhub 前綴），
  * 只接受來自 127.0.0.1 的連線。
  */
 async function admin(req, res, viaProxy = false) {
+  for (const [k, v] of Object.entries(ADMIN_SECURITY_HEADERS)) res.setHeader(k, v); // 含被拒絕與錯誤回應
   try {
     // 防 DNS rebinding／跨站請求（啟動指令可由網頁設定，等同本機遠端執行）；細節見 security.mjs
     const denied = checkAdminRequest({ method: req.method, headers: req.headers, remoteAddr: req.socket.remoteAddress, viaProxy, port: PORT, httpsPort: HTTPS_PORT, publicHost: RT.host });
     if (denied) throw new HttpError(denied.status, denied.message);
+    // 每個請求重讀：server.requireToken／adminViaProxy 改了立即生效，不必重啟。設定檔壞掉時 adminViaProxy 用預設，
+    // requireToken 以「token 檔存在」為準（寧可多擋，不可因為設定檔壞掉就放行）。
+    let settings;
+    try { settings = JSON.parse(fs.readFileSync(SERVICES_FILE, 'utf8')); } catch { settings = fs.existsSync(TOKEN_FILE) ? { server: { requireToken: true } } : {}; }
+    if (viaProxy && !adminViaProxyOf(settings)) throw new HttpError(404, 'Not found'); // server.adminViaProxy=false：代理網域不提供管理入口
     const url = new URL(req.url, `http://${req.headers.host}`);
     if (viaProxy) { // 管理介面在 /devhub/（頁面以相對路徑呼叫 API，所以 /devhub 需補斜線）
       if (/^\/devhub$/i.test(url.pathname)) { res.writeHead(302, { Location: '/devhub/' + url.search }); return res.end(); }
       url.pathname = url.pathname.slice('/devhub'.length) || '/';
     }
+    if (requireTokenOf(settings) && !passToken(req, res, url, viaProxy)) return;
+    const gate = url.pathname.startsWith('/api/') ? apiGate(req.headers) : null; // 舊到不被接受的 CLI：回清楚的 426，不是難懂的錯誤
+    if (gate) throw new HttpError(gate.status, gate.message, { apiVersion: API_VERSION, minCliApi: MIN_CLI_API });
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     const asset = ADMIN_ASSETS[url.pathname];
     const file = asset ? asset : url.pathname === '/' ? ['index.html', 'text/html; charset=utf-8'] : null;
     if (req.method === 'GET' && file) {
-      const body = fs.readFileSync(path.join(ROOT, file[0]));
+      let body = ASSETS.read(file[0]);
+      // 頁面記下載入時的介面雜湊，之後與 /api/state 回報的比對：不同就提示重新整理（見 index.html）
+      if (file[0] === 'index.html') body = Buffer.from(body.toString('utf8').replace('<head>', `<head>\n<meta name="devhub-assets" content="${ASSETS.current().hash}">`));
       const r = staticResponse(file[1], body, req.headers['if-none-match']);
       res.writeHead(r.status, r.headers);
       return res.end(r.status === 304 ? undefined : body);

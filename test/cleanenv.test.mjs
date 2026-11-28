@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { sanitizeEnv, isStripped, envPassthroughOf, readEnvPassthrough } from '../cleanenv.mjs';
 import { startServer, serverPaths } from '../serverctl.mjs';
 import { sessionHint } from '../scripts/session-hint.mjs';
+import { waitFor } from './wait.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -98,7 +99,7 @@ process.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { workt
   });
   try {
     let st;
-    for (let i = 0; i < 50; i++) { try { st = await req('GET', '/api/state'); break; } catch { await sleep(100); } }
+    st = await waitFor(async () => { const s = await req('GET', '/api/state'); return s.worktreeSource === 'orca' && s; }, { what: 'devhub 啟動並取得 orca 清單（首次請求可能在背景抓取完成前回來）' });
     assert.equal(st.worktreeSource, 'orca');
     assert.deepEqual(st.worktrees.repoA.map((w) => w.path), [wt]);
     const orcaNames = fs.readFileSync(seen, 'utf8').split('\n');
@@ -107,7 +108,7 @@ process.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { workt
     // 服務子程序：沒有 session 變數，服務自己設定的 env 照常注入
     const r = await req('POST', '/api/services/api/start', { worktree: wt });
     assert.ok(!r.error, r.error);
-    for (let i = 0; i < 50 && !fs.existsSync(svcEnvFile); i++) await sleep(100);
+    await waitFor(() => fs.existsSync(svcEnvFile) && /^PATH=/m.test(fs.readFileSync(svcEnvFile, 'utf8')), { what: '服務寫完環境檔（env > 檔案會先建立空檔）' });
     const svcNames = fs.readFileSync(svcEnvFile, 'utf8').split('\n').map((l) => l.split('=')[0]);
     for (const k of Object.keys(POLLUTED)) assert.equal(svcNames.includes(k), false, `服務看到 ${k}`);
     assert.ok(svcNames.includes('MY_OWN'));

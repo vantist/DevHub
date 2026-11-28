@@ -1,0 +1,166 @@
+[← Back to README](../../README.en.md)｜[Docs index](README.md)｜[繁體中文](../development.md)
+
+# Development and maintenance
+
+Contents: [Testing](#testing)・[File layout](#file-layout)・[Security model](#security-model)・[Design system](#design-system)・[Deploying the intro page](#deploying-the-intro-page)・[Documentation i18n](#documentation-i18n)・[Release and versioning](#release-and-versioning)
+
+## Testing
+
+```sh
+npm ci
+node --test test/    # run the tests
+```
+
+The tests include a docs link check (`test/docs-links.test.mjs`): relative links and anchors inside the README, `docs/*.md`, `skills/`, `commands/` and `site/index.html` must point to existing files and headings. Run it after adding or renaming docs or headings.
+
+In integration tests, whenever you wait for a condition to become true, always use `waitFor(fn, {timeout, what})` from `test/wait.mjs` (it polls until the condition holds or throws on timeout); don't use a fixed `sleep` or a bounded loop: under high load the former is merely slower, while the latter fails intermittently.
+
+## File layout
+
+| File | Description |
+|---|---|
+| `devhub.mjs` | Main program: HTTP server, management API, process management, stacks, proxy startup order |
+| `index.html` | Admin UI (a single file, no build step) |
+| `platform.mjs` | Platform layer: operating-system differences (POSIX／Windows) in port listeners, process names, start／stop, paths, file permissions and bind addresses |
+| `worktrees.mjs` | Without Orca, gets worktrees from the configured `repos` through `git worktree list --porcelain` |
+| `proxy.mjs` | Built-in reverse proxy: route matching, HTTP／WebSocket forwarding |
+| `certs.mjs` | Let's Encrypt (DNS-01) certificate issuance, storage and renewal; the Cloudflare provider |
+| `dnsproviders.mjs` | DNS provider selection and the DuckDNS implementation (set／clear TXT, wait for propagation) |
+| `netproxy.mjs` | `HTTPS_PROXY`／`HTTP_PROXY`／`NO_PROXY` support |
+| `config.mjs` | Config file location and first-time creation |
+| `security.mjs` | Host／Origin／header checks for the management API |
+| `svc.mjs` | Service edit validation, prestart decisions |
+| `health.mjs` | `dependsOn` resolution and dependency ordering, `healthcheck` validation and probing, continuous health state |
+| `cli.mjs`, `bin/devhub.mjs` | The devhub CLI (a thin client of the management API) and its entry point |
+| `cli-admin.mjs`, `cliutil.mjs`, `clihelp.mjs` | The CLI's proxy／certificate／machine／config commands, shared helpers (exit codes, `--set`, `--yes` confirmation) and grouped help; the CLI imports only these zero-dependency files |
+| `mcp.mjs` | `devhub mcp`: a stdio MCP server whose tools build CLI arguments and then call `main` in `cli.mjs`; zero dependencies (the official SDK is used only as a client in `test/mcp.test.mjs`) |
+| `release.mjs`, `assets.mjs`, `migrate.mjs` | The three pieces behind restart-free updates: `release.mjs` (the core file list and hash, `coreVersion` comparison, management API protocol version and gate), `assets.mjs` (the server serves UI assets from the newest installed, core-compatible version directory), `migrate.mjs` (`schemaVersion` and migrations for `services.json`／`state.json`, backups, refusing newer formats); `scripts/core-hash.mjs` bumps `coreVersion` |
+| `serverctl.mjs` | The logic of `devhub server`: server.json, single-instance detection, background start／stop, autoStart; shared by the CLI and the server, zero dependencies |
+| `notify.mjs` | The pure logic of browser notifications (shared by the browser and tests): `diffState` produces events from the before and after states, `createNotifier` decides whether to send by preference／tab visibility／debounce, and `notifySupport` checks availability; the Notification calls and preference storage are in `index.html` |
+| `updatecheck.mjs` | The admin UI's new-version check service: runs `pluginupdate.mjs --refresh` in a child process (without blocking the event loop) and provides `GET /api/update` and `POST /api/update/check`; automatic checks run once an hour and manual ones are spaced 10 seconds apart, and `DEVHUB_NO_UPDATE_CHECK=1` turns it off |
+| `pluginupdate.mjs` | Plugin auto-update: the autoUpdate switch in Claude Code's `settings.json` (idempotent, with backup) and the remote version check (cached, in the background); shared by the CLI `devhub plugin` and the SessionStart hook, zero dependencies |
+| `scripts/session-hint.mjs` | Claude Code's SessionStart hook: hints at devhub's state and starts it when autoStart is on |
+| `audit.mjs`, `claims.mjs` | Operation audit log, agent claims |
+| `skills/devhub/SKILL.md` | The skill for agents |
+| `lib.mjs`, `stackstate.mjs` | Pure logic for stack expansion, start／stop planning, GitLab names and so on |
+| `services.example.json` | Config example |
+| `site/index.html`, `site/en/index.html` | The intro page: one complete static page each in Traditional Chinese (`/`) and English (`/en/`), sharing `site/site.css`, `site/site.js` and the images, with no external resources |
+| `test/` | Unit and integration tests (`test/fixtures` holds generic example routes) |
+
+Personal settings, certificates, `cf.env` and `.devhub/` (state, logs, cache) are either outside the repo or listed in `.gitignore`.
+
+## Security model
+
+**Threat model**: devhub is a long-running local service that can start arbitrary commands, so what it guards is "who can give commands to the management API".
+
+| Who | What they can reach | Protection |
+|---|---|---|
+| Machines on the same network segment | The management API binds only 127.0.0.1; on macOS the proxy binds all interfaces (an OS limitation), and the connection layer drops sources other than 127.0.0.1／::1 | Cannot connect |
+| Any website in the browser | Can send fetch／forms／img／iframe to `http://127.0.0.1:4999` | Origin, Sec-Fetch-Site, a custom header plus JSON, frame-ancestors, and no CORS headers sent |
+| A DNS-rebinding website | A domain resolving to 127.0.0.1 | Host allowlist; the proxy's TLS certificate contains no other domains |
+| Other local processes／other users on the same machine | Can connect directly to 127.0.0.1:4999 | **Not protected by default** (equivalent to owner privileges); on shared hosts enable `server.requireToken` (see "Admin API token") |
+| Other dev services under the same domain (proxy `/other-path`) | Same origin as `/devhub/` | **Not protected by default**; set `server.adminViaProxy: false` to turn off the proxy entry, or enable the token (the cookie is limited to the `/devhub` path) (see below) |
+
+Start commands can be set from the web page, which amounts to local remote execution, so every management API request must pass:
+
+- **Local sources only**: the admin UI binds only 127.0.0.1; both the proxy's `/devhub` and the whole proxy accept only connections from 127.0.0.1.
+- **Host check**: only `127.0.0.1:<port>`, `localhost:<port>` and the configured `proxy.host` are accepted (against DNS rebinding).
+- **Cross-site protection**: a non-navigation request from a browser that carries `Sec-Fetch-Site` with a value other than `same-origin`／`none` is always rejected (this also blocks cross-site GETs without an `Origin`); when `Origin` is present it must be the same origin as Host; state-changing requests (POST／PUT／DELETE) must carry `X-Devhub: 1` and `Content-Type: application/json`, which a cross-site simple request can't do. When calling with curl, send both headers.
+- **Response headers**: every response of the admin UI carries `Content-Security-Policy` (same-origin resources, same-origin connections, `frame-ancestors 'none'`, no `<base>`／forms／`<object>`), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer` and `Cross-Origin-Resource-Policy: same-origin`; the page can't be embedded, which prevents tricking someone into clicking "Restart" or "Stop" (clickjacking). The page is a single file, so the CSP still allows inline script／style.
+- **Actor and session are only labels**: `X-Devhub-Actor` and `X-Devhub-Session` are used for display, audit and claim coordination between agents; they aren't a basis for authorization, which still comes from the local-source and header checks above.
+- **Allowlist**: the API accepts only the service keys in the config and the worktree paths Orca lists; external commands all have timeouts.
+- **Path validation**: `cwd`, `envFile`, the `cwd`／`watch` of `prestart`, the `context`／`file` of `build`, and `composeFile` must be relative paths inside the worktree: `..`, a leading `/` or `\`, Windows drive letters (`C:`) and NUL are rejected. Symbolic links aren't resolved and aren't guarded against (the config is written by the owner, and a worktree is a directory whose code gets executed anyway).
+- **Where commands bypass the shell**: external commands (git, podman, docker, orca, glab, lsof) are always argument arrays; only the owner's own `cmd`, `prestart` and `healthcheck.exec` go through a shell, which is the feature itself. A container's `createArgs`, `volumes` and `build.args` are likewise owner input (`createArgs` can carry `--privileged`), and whoever can change the config can already run commands, so the protection sits on "who can call the API".
+- **Secret masking**: `GET /api/config`／`devhub config export` and the environment snapshot (`devhub env`, the UI, MCP `devhub_env`) mask values whose names look like secrets (token, secret, password, api key, credential, private key, auth, dsn, jwt, cookie, bearer, salt, signing, connection string) as `***`, and mask the credentials in URLs inside other values as `user:***` (for example `postgres://app:***@db`). The audit log records only field names; the proxy log records only paths, not queries.
+- **File permissions**: the state and log directories are 0700, `state.json` and log files 0600 (existing log files keep their permissions, shielded by the 0700 directory); the config file, audit log and claims are 0600; the local CA private key, the ACME account key and the token file are 0600.
+- **Token protection**: the Cloudflare token is read only when requesting a certificate and never appears in logs, the UI or API responses. GitLab lookups reuse `glab`'s login, and devhub never touches a GitLab token.
+
+### Admin API token (optional)
+
+Off by default, with behavior exactly as before (a personal development machine is equivalent to "you yourself"). Enable it on shared hosts or when untrusted processes run on the same machine:
+
+```sh
+devhub server token on           # writes server.requireToken: true and creates a 0600 admin.token (in the config directory)
+devhub server token url          # prints the web login URL http://127.0.0.1:4999/?token=… (open it once)
+devhub server token regenerate   # new token; the old token and browser cookies become invalid immediately
+devhub server token off          # turns it off and deletes the token file
+```
+
+- **The CLI／MCP／plugin send it automatically**: the CLI reads `admin.token` on every request (`DEVHUB_TOKEN_FILE` can set the path) and sends `X-Devhub-Token`; MCP and the SessionStart hook go through the same CLI／serverctl, so no setup is needed. When calling with curl, send the header yourself: `curl -H "X-Devhub: 1" -H "X-Devhub-Token: $(cat ~/.config/devhub/admin.token)" …`.
+- **The web page**: the first time, open it with `?token=`; the server exchanges it for an `HttpOnly; SameSite=Strict` cookie (through the proxy domain it adds `Secure` and limits the path to `/devhub`, so other dev services on the same domain don't receive it) and redirects to a URL without the token. `?token=` works only for GET.
+- **A missing or wrong token** returns 401 with a message explaining how to get one (`devhub server token url`); a browser opening the page sees the same explanation page. `GET /api/server` without a token still returns minimal information (`devhub: true`), so that `devhub server status／start` recognizes it as devhub.
+- This is an **additional layer**: the Host／Origin／`Sec-Fetch-Site`／custom header checks still pass first; the token is 32 random bytes, compared in constant time. `server.requireToken` is reread on every request, so changes take effect immediately; if the config file is broken but the token file is still there, a token is still required.
+- The UI offers no switch (after enabling, the UI would immediately be locked out, and a login URL is needed first); the Settings panel only shows that it is enabled and where the token file is.
+- Trade-off: the cookie is scoped to the host name (127.0.0.1) regardless of port, so other local services on other ports of the same host will see it in requests (HttpOnly only blocks page JS); to avoid that, use the header approach (the CLI), or don't run untrusted services on other ports of 127.0.0.1.
+
+### Disabling the proxy entry (server.adminViaProxy)
+
+Default `true` (keeping `https://<host>/devhub/` available). With `false` (`devhub server proxy-admin off` or the checkbox in the Settings panel), `/devhub` on the proxy domain always returns 404, and the admin UI is only at `http://127.0.0.1:4999`; being a different origin, a dev website with an XSS hole under the same domain can't reach it. It takes effect immediately. After turning it off, admin pages already open on the proxy domain stop working; open the 127.0.0.1 URL instead.
+
+### Masking env values (reveal)
+
+The `conf` of each service returned by `GET /api/state` masks the values of `env`, the container `environment` and `build.args` by the secret rules by default (see "Secret masking" above), and `devhub service show` does the same. For the original values add `?reveal=1` to the API or `--reveal` to the CLI; the UI's edit form fetches the originals with reveal automatically when opened. Saving (`POST`／`PUT /api/services`, `service add／update`) rejects fields whose value is `***` (or has `:***@` inside a URL) with an explanation, to avoid writing masked display values back and overwriting real secrets; with only `--set`, `service update` automatically builds on the original values and is unaffected. MCP has no tool that shows configuration (`devhub_env` always masks), so an agent can't get the originals through MCP.
+
+### Known trade-offs (not addressed)
+
+- **Without `server.requireToken`**, other processes or users on the same machine can call 127.0.0.1:4999 directly and run commands; without `server.adminViaProxy: false`, other dev services of the same origin under the proxy domain can call the management API. Both are optional and off by default to keep existing usage.
+- **`--reveal` has no extra authorization**: anyone who can call the API (including an agent's CLI) can get the originals; to block that, enable the token and don't let the agent read the token file. Sensitive values can also go in `envFile` instead (not in the config file, and masked in the environment snapshot).
+- **Version probing on Windows**: `requires` runs `<tool> --version` by tool name (a fixed list such as node and python); on Windows it looks in the service's cwd first, so an executable with the same name in the project directory would be run. Project code is run by the start command anyway, so it isn't guarded separately.
+
+## State snapshot and performance
+
+- `GET /api/state` returns a background snapshot (refreshed about every 2.5 seconds, with only one computation running at a time; paused after 15 seconds with no reader) and doesn't compute within the request; `?refresh=1` waits for one forced recomputation. Before and after any non-GET operation it recomputes immediately, so a read after an operation always sees the new state; changes that happen outside devhub (such as a manually started process) are delayed by about 2.5 seconds at most.
+- External holders: the listeners of all ports are queried at once (on POSIX a single `lsof -nP -iTCP -sTCP:LISTEN`, on Windows a single `netstat -ano`), shared with a 3-second TTL; stop／takeover still query each port live.
+- Profiling: with `DEVHUB_PROFILE=1 node devhub.mjs`, the time of every external command and `computeState` sub-step, and event loop delays over 50ms, are written to stderr (`[profile] …`).
+- The UI keeps its 3-second polling (it reads only the snapshot, at almost zero cost; SSE would need separate handling of reconnection and proxy buffering, which isn't worth it), pauses while the tab is hidden, and catches up immediately when you switch back.
+
+## Design system
+
+The design tokens shared by the UI and the intro page are in [`ui/tokens.css`](../../ui/tokens.css), and the design rules are in [`design-system/devhub/MASTER.md`](../../design-system/devhub/MASTER.md).
+
+## Deploying the intro page
+
+The intro page is [`site/index.html`](../../site/index.html) (Traditional Chinese) and [`site/en/index.html`](../../site/en/index.html) (English): two complete static pages that share `site/site.css`, `site/site.js` and `site/img/`, with no external resources and no runtime translation. The language switch is in the header navigation and links to the same anchor in the other language; `<html lang>`, `canonical` and `hreflang` are set, and **there is no automatic redirect by browser language** (to avoid confusing search engines and shared links; users click the switch themselves).
+
+- **Local preview**: open `site/index.html` directly in a browser, or run `python3 -m http.server -d site 8000` and open <http://127.0.0.1:8000> (English at <http://127.0.0.1:8000/en/>).
+- **Live page**: <https://devhub.vantist.dev> (Cloudflare Workers static assets, Worker name `devhub`, public, no Access).
+- **Updating the page**: first `npx wrangler login` (once), then `npm run deploy:site`. The script expands `site/` (including the symlinked `ui/`) into a temporary directory, checks that there are no symlinks, `preview/`, `package.json`, `*.mjs`, `design-system`, `test` or sensitive information, and deploys with a temporary wrangler config (custom domain `devhub.vantist.dev`, `workers_dev` off); add `-- --dry-run` to only check and list the files. The script also confirms that `en/index.html` exists. **Don't put a `wrangler.jsonc` in the repo root or run `wrangler deploy`／`wrangler pages`**, otherwise the whole repo gets uploaded as assets.
+- **GitLab Pages isn't enabled**: the self-hosted GitLab doesn't support Cloudflare's Git integration, so the wrangler upload above is used instead.
+
+## Documentation i18n
+
+The intro page and the docs support Traditional Chinese (zh-TW, the default and the primary source) and English (en). The admin UI (`index.html`) is out of scope and is currently Traditional Chinese only.
+
+| Content | Traditional Chinese | English |
+|---|---|---|
+| Intro page | `site/index.html` | `site/en/index.html` |
+| README | `README.md` | `README.en.md` |
+| Docs | `docs/*.md` | `docs/en/*.md` (same file name) |
+| Changelog | `CHANGELOG.md` | No English version is maintained (the Traditional Chinese one is authoritative) |
+
+**When you change the Chinese, update the English too.** When you add, rename or delete `docs/*.md`, handle the same-named file in `docs/en/` as well; when you add or adjust a section (`id`) on the intro page, change both languages. English should read naturally and be technically precise, not word-for-word; code, commands, config fields and file names aren't translated, and the admin UI's button names are translated into English in the English docs.
+
+- **Terminology**: Traditional Chinese uses Taiwan usage, with fixed translations in the [glossary](glossary.md); add new terms to the glossary before writing docs.
+- **Language switch**: the last link on the first line of each doc points to the matching page in the other language; the first line of an English doc is `[← Back to README](../../README.en.md)｜[Docs index](README.md)｜[繁體中文](../<file name>)`.
+- **Anchors**: English headings differ, so links inside English docs must point to anchors of the English docs, never reuse Chinese anchors.
+- **Checks**: `test/i18n.test.mjs` confirms that every `docs/*.md` has a counterpart in `docs/en/` (and vice versa), that the navigation tables in both languages have the same rows in the same order, that the intro page's section `id`s and link counts match across both languages, and that the language switch links exist; `test/docs-links.test.mjs` also checks the links and anchors of the English docs. A missed translation makes the tests fail.
+
+## Release and versioning
+
+A plugin user's automatic and manual updates both decide whether there is a new version by the plugin's **`version` string**, and don't update when the version is unchanged (observed: changing only content without a version bump makes `claude plugin update` report already at the latest version). So any change you want users to receive (code, skill, commands, hooks) needs a version bump:
+
+1. Change `version` in `package.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` and `.antigravity-plugin/plugin.json` together; a test (`test/plugin.test.mjs`) checks that all four match.
+2. The plugin entry in `.claude-plugin/marketplace.json` doesn't carry a `version`, so that it can't disagree with `plugin.json` and overwrite it.
+3. The remote version check (`pluginupdate.mjs`) goes by `.claude-plugin/plugin.json` on `main`, so it works without tags (this repo doesn't tag); when bumping, also add an entry to `CHANGELOG.md`, and users get the notice only after you push to `main`.
+4. For the user-side update mechanism see [Automatic updates](agents.md#automatic-updates).
+
+### Compatibility and migration checklist before releasing
+
+Whether an update needs the devhub server restarted is declared by the `devhub` field in `package.json`: `coreVersion` (an integer), `coreHash` (a hash of the core files' contents), `configSchema` and `stateSchema` (the format versions of `services.json` and `state.json`). The **core files** are the `.mjs` files reachable by `import` from `devhub.mjs` (`node scripts/core-hash.mjs` lists them); the UI (`index.html`, `ui/`, front-end modules), the CLI, MCP, hooks and the skill are not core.
+
+1. **You changed a core file**: run `node scripts/core-hash.mjs --bump` (`coreVersion` +1, `coreHash` updated). `test/release.test.mjs` compares the hash and fails if you forget. Changes only to the UI, CLI or docs need no bump, and users don't have to restart after updating.
+2. **You changed the format of the config or state file** (adding, renaming or moving fields): add a migration to `migrate.mjs`, increment `CONFIG_SCHEMA`／`STATE_SCHEMA`, then run `--bump` (it also writes `configSchema` and `stateSchema`, which the update notice uses to say "the config will be converted automatically"). A migration must be idempotent and must not mutate its input; put fixtures of old formats in `test/fixtures/legacy/`, and `test/migrate.test.mjs` checks that each loads, is idempotent, and behaves the same before and after conversion.
+3. **Backward compatibility**: when the server loads an old format it converts it automatically after backing it up as `<file name>.bak-<time>`; when it meets a format newer than its own it refuses to start, writes nothing and tells you to upgrade. Don't add ad-hoc old-field handling outside migrations (`readyCmd` and `rewriteHeaders` are already folded into a migration).
+4. **Management API**: adding fields or new APIs doesn't need a protocol bump, but a new CLI calling a new API against an old server must get a clear message (handled centrally: 404 "API not found" → run `devhub server restart`); bump `API_VERSION` (`release.mjs`) only when removing an API or changing the meaning of an existing one, and use `MIN_CLI_API` to decide whether old CLIs are still accepted (old CLIs get a 426 with upgrade instructions).
+5. **Verify**: `node --test test/` (including `test/update-flow.test.mjs`, which simulates two plugin version directories and checks that a UI-only change doesn't restart, that only a core change prompts a restart while the managed process keeps its pid, that old formats are converted automatically and that newer formats are refused). If you changed Windows behavior, also run the manual acceptance in [windows-acceptance.md](windows-acceptance.md).
+6. Bump the version and `CHANGELOG.md` as above; note in the changelog whether this update "needs a restart" and "converts the config".

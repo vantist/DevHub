@@ -9,6 +9,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { waitFor } from './wait.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -52,7 +53,7 @@ before(async () => {
   writeConfig({ api: { kind: 'container', container: 'app-api', repo: 'app', build: './api', port: apiPort, stopTimeoutSec: 3 } });
   env = { ...process.env, PATH: `${path.join(tmp, 'bin')}:${process.env.PATH}`, FAKE_PODMAN_STATE: stateFile, DEVHUB_URL: `http://127.0.0.1:${port}`, DEVHUB_ACTOR: 'tester', DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), ORCA_CLI_COMMAND: '/usr/bin/false' };
   devhub = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
-  for (let i = 0; i < 50; i++) { try { await raw('GET', '/api/state'); break; } catch { await sleep(100); } }
+  await waitFor(() => raw('GET', '/api/state'), { what: 'devhub 啟動' });
   listener = net.createServer().listen(apiPort, '127.0.0.1'); // 模擬容器發布 port 後可連線
 });
 after(() => { devhub?.kill('SIGKILL'); listener?.close(); });
@@ -159,8 +160,7 @@ test('取消建置：建置中按停止會終止建置程序，啟動失敗且�
   setFake((s) => { s.buildHang = true; });
   const runs = calls('run').length;
   const start = raw('POST', '/api/services/api/start', {});
-  let st;
-  for (let i = 0; i < 50 && (st = await svc()).status !== 'building'; i++) await sleep(100);
+  const st = await waitFor(async () => { const s = await svc(); return s.status === 'building' && s; }, { what: '進入 building' });
   assert.equal(st.status, 'building');
   assert.deepEqual(st.building, { i: 0, n: 1 });
   assert.equal((await raw('POST', '/api/services/api/stop', {})).body.cancelledBuild, true);

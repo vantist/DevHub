@@ -1,0 +1,6 @@
+{
+  "selected": { "api": "/work/my-project", "web": "/work/my-project" },
+  "procs": { "api": { "pid": 4242, "worktree": "/work/my-project", "startedAt": 1700000000000 } },
+  "activeStacks": { "All": ["api", "web"] },
+  "prestart": { "web": { "hash": "abc123", "at": 1700000000000 } }
+}

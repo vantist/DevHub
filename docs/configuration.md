@@ -1,17 +1,17 @@
-[← 回 README](../README.md)｜[文件導覽](README.md)
+[← 回 README](../README.md)｜[文件導覽](README.md)｜[English](en/configuration.md)
 
 # 設定檔參考
 
 設定檔位置與首次建立見 [getting-started.md](getting-started.md#設定檔位置)。完整範例見 repo 根目錄的 `services.example.json`。
 
-目錄：[格式](#格式)・[欄位說明](#欄位說明)・[prestart](#prestart)・[組合 stacks](#組合-stacks)・[依賴與健康檢查](#依賴與健康檢查)・[容器服務](#容器服務)・[proxy.rules](#proxyrules)・[環境變數](#環境變數)
+目錄：[格式](#格式)・[欄位說明](#欄位說明)・[prestart](#prestart)・[組合 stacks](#組合-stacks)・[依賴與健康檢查](#依賴與健康檢查)・[容器服務](#容器服務)・[proxy.rules](#proxyrules)・[環境變數](#環境變數)・[設定檔格式版本](#設定檔格式版本)
 
 ## 格式
 
 ```jsonc
 {
   "stackTimeoutSec": 120,              // 組合啟動時，等每個成員 port 就緒的逾時秒數
-  "server": { "autoStart": false },    // 選填：agent session 開始時自動啟動 devhub（預設 false），見 agents.md
+  "server": { "autoStart": false },    // 選填：agent session 開始時自動啟動 devhub（預設 false），見 agents.md；另有 requireToken、adminViaProxy，見下表
   "repos": { "my-app": "~/code/my-app" },  // 選用：沒有 Orca 時，以 git 取得 worktree（名稱 → 主 checkout 路徑）
   "proxy": {
     "host": "dev.example.com",         // 你的開發網域；空字串＝不啟用代理
@@ -47,6 +47,8 @@
 |---|---|
 | `stackTimeoutSec` | 預設 120。組合啟動與容器就緒等待的逾時秒數 |
 | `server.envPassthrough` | 選用，字串陣列。devhub 預設不把 agent session 的環境變數（`ORCA_*`、`CLAUDE_*`、`*_TOKEN` 等）傳給伺服器、服務與外部指令；列在這裡的名稱例外放行，見 [agents.md](agents.md#環境變數清理) |
+| `server.requireToken` | 選用，預設 `false`（行為與過去相同）。`true`＝管理 API 需要 token：CLI／MCP 自動讀 `admin.token` 帶 `X-Devhub-Token`，網頁用 `devhub server token url` 的網址登入換 cookie；用 `devhub server token on\|off\|regenerate\|url` 管理，見 [development.md](development.md#管理-api-token選用) |
+| `server.adminViaProxy` | 選用，預設 `true`。`false`＝代理網域的 `/devhub/` 回 404，管理介面只能用 `http://127.0.0.1:4999`；`devhub server proxy-admin on\|off` 或設定面板切換 |
 | `server.autoStart` | 選用，預設 `false`。`true`＝Claude Code 的 SessionStart hook 在 devhub 未執行時自動啟動它；可用 `devhub server autostart on\|off` 或介面「設定」切換，見 [agents.md](agents.md#啟動伺服器與自動啟動) |
 | `repos` | 選用。名稱對應主 checkout 路徑，見 [getting-started.md](getting-started.md#沒有-orca-時使用-repos) |
 | `containerEngine` | 選用，`podman`（預設）或 `docker`，見 [containers.md](containers.md) |
@@ -284,3 +286,11 @@
 | `ORCA_CLI_COMMAND` | `orca` | Orca CLI 指令 |
 | `DEVHUB_URL` | `http://127.0.0.1:4999` | CLI 連線位址，只接受 127.0.0.1／localhost 的 http，見 [agents.md](agents.md) |
 | `DEVHUB_ACTOR` / `DEVHUB_SESSION` | `agent` / 自動推導 | CLI 的操作者與 session 標示，見 [agents.md](agents.md) |
+
+## 設定檔格式版本
+
+`services.json` 與 `state.json` 頂層各有整數 `schemaVersion`（沒有＝0，即 0.4.0 以前的舊格式）；不需要手寫，devhub 自己維護。
+
+- **舊格式自動轉換**：伺服器啟動時發現舊格式，先備份成 `services.json.bak-<時間>`（`state.json` 同理）再轉換並寫回，啟動訊息與 `server.log` 會記下轉換內容；轉換是冪等的。目前的轉換：回應標頭舊欄位 `rewriteHeaders`（含 `proxy.rules[].proxy` 內的）併入 `responseHeaders`，同一標頭兩邊都有時以 `responseHeaders` 為準；容器舊欄位 `readyCmd` 改寫成 `healthcheck: { "exec": "…", "timeoutSec": 15 }`（已有 `healthcheck` 時直接拿掉 `readyCmd`）。行為與轉換前相同。
+- **比自己新的格式會被拒絕**：用較新版 devhub 寫過的檔案再用舊版開啟（例如降版）時，伺服器拒絕啟動、不寫入、不備份，訊息說明要先更新 devhub；`devhub server autostart`、`server token` 等會改設定檔的指令同樣拒絕。要降版請還原對應的 `.bak-*` 備份。
+- **介面與 API 存檔**會蓋上目前的 `schemaVersion`；磁碟上若是舊格式（被舊版寫回、手動還原）會先備份再寫。

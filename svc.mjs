@@ -2,14 +2,14 @@
 import { mergeResponseHeaders } from './proxy.mjs';
 import { KINDS, validateContainerFields } from './container.mjs';
 import { parseDependsOn, dependsOnForStore, normalizeHealthcheck, orderByDeps } from './health.mjs';
-import { normalizeEnvFile, envFileForStore, normalizeRequires } from './repro.mjs';
+import { normalizeEnvFile, envFileForStore, normalizeRequires, isMaskedValue } from './repro.mjs';
 
 const KEY_RE = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
 const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export const WHEN = ['always', 'changed'];
 
-/** 相對路徑必須留在 worktree 內：不可為絕對路徑、不可含 `..` 區段。 */
-export const isSafeRelPath = (p) => typeof p === 'string' && !p.startsWith('/') && !p.split(/[\\/]/).includes('..');
+/** 相對路徑必須留在 worktree 內：不可為絕對路徑（含 Windows 的 `C:\`、`\\server` 與開頭反斜線）、不可含 `..` 區段或 NUL。 */
+export const isSafeRelPath = (p) => typeof p === 'string' && !/^[/\\]|^[A-Za-z]:|\0/.test(p) && !p.split(/[\\/]/).includes('..');
 
 /** 標準化 prestart 步驟並驗證；回傳乾淨的步驟陣列，錯誤丟 Error（訊息可直接顯示在編輯器）。 */
 export function normalizePrestart(steps) {
@@ -44,8 +44,15 @@ export function normalizePrestart(steps) {
 export function validateService(services, input, { isNew, orcaRepos = null }) {
   const key = typeof input.key === 'string' ? input.key.trim() : '';
   if (!KEY_RE.test(key)) throw new Error('key 只能用英數、底線、連字號，且以英文字母開頭（最長 40 字）');
-  if (isNew && key in services) throw new Error(`key 重複：${key}`);
-  if (!isNew && !(key in services)) throw new Error(`找不到服務：${key}`);
+  if (isNew && Object.hasOwn(services, key)) throw new Error(`key 重複：${key}`);
+  if (!isNew && !Object.hasOwn(services, key)) throw new Error(`找不到服務：${key}`);
+
+  // 顯示用的遮蔽值（***）不可存回：編輯要用 reveal 取得的原值，否則會把真實秘密蓋成 ***
+  for (const [field, obj] of [['env', input.env], ['environment', input.environment], ['build.args', input.build?.args]]) {
+    for (const [k, v] of Object.entries(obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : {})) {
+      if (isMaskedValue(v)) throw new Error(`${field}.${k} 的值是遮蔽後的 ***（/api/state 與 service show 預設遮蔽秘密）：請用 devhub service show ${key} --reveal（API：GET /api/state?reveal=1）取得原值再編輯，或直接填入真實值`);
+    }
+  }
 
   const kind = input.kind ?? 'process';
   if (!KINDS.includes(kind)) throw new Error(`kind 只能是 ${KINDS.join('、')}`);

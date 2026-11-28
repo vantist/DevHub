@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { TOOLS, buildArgv, actorOf, toolList } from '../mcp.mjs';
+import { waitFor, hasWorktrees } from './wait.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BIN = path.join(ROOT, 'bin/devhub.mjs');
@@ -99,7 +100,7 @@ before(async () => {
   fs.writeFileSync(orca, `#!/usr/bin/env node\nconst d = ${JSON.stringify(data)};\nconst a = process.argv.slice(2).join(' ');\nprocess.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { worktrees: d.worktrees } : { repos: d.repos } }));\n`, { mode: 0o755 });
   env = { ...process.env, DEVHUB_URL: `http://127.0.0.1:${port}`, DEVHUB_ACTOR: 'cli-tester', DEVHUB_SESSION: 'sess-cli', DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), ORCA_CLI_COMMAND: orca };
   devhub = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
-  for (let i = 0; i < 50; i++) { try { await state(); break; } catch { await sleep(100); } }
+  await waitFor(async () => hasWorktrees(await state()), { what: 'devhub 啟動並取得 worktree 清單' });
   // MCP server：不帶 DEVHUB_SESSION／DEVHUB_ACTOR，session 由 actor 與 cwd 推導（和 CLI 的 sess-cli 不同）
   const { DEVHUB_SESSION, DEVHUB_ACTOR, ...mcpEnv } = env;
   client = new Client({ name: 'mcp-tester', version: '1.0.0' });

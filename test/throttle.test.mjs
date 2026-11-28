@@ -10,6 +10,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createBackoff } from '../lib.mjs';
 import { createContainerManager } from '../container.mjs';
+import { waitFor } from './wait.mjs';
 
 test('退避：失敗後 30s→60s→…上限 5 分鐘，期間 blocked；成功即重置', () => {
   let t = 0;
@@ -56,7 +57,7 @@ before(async () => {
   fs.writeFileSync(orca, `#!/usr/bin/env node\nrequire('fs').appendFileSync(${JSON.stringify(countFile)}, process.argv.slice(2).join(' ') + '\\n');\nprocess.stderr.write('session 已過期');\nprocess.exit(1);\n`, { mode: 0o755 });
   const env = { ...process.env, HOME: tmp, DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), ORCA_CLI_COMMAND: orca };
   devhub = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
-  for (let i = 0; i < 50; i++) { try { await get('/api/server'); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
+  await waitFor(() => get('/api/server'), { what: 'devhub 啟動' });
 });
 after(() => { devhub?.kill('SIGKILL'); });
 

@@ -1,0 +1,202 @@
+[← Back to README](../../README.en.md)｜[Docs index](README.md)｜[繁體中文](../https-proxy.md)
+
+# HTTPS reverse proxy
+
+Contents: [Overview](#overview)・[Cloudflare](#cloudflare)・[DuckDNS](#duckdns)・[Local CA (without Let's Encrypt)](#local-ca-without-lets-encrypt)・[Your own certificate](#your-own-certificate)・[Advanced routing](#advanced-routing)・[Settings panel](#settings-panel)・[Corporate proxy](#corporate-proxy)・[Migrating from an existing reverse proxy](#migrating-from-an-existing-reverse-proxy)・[Troubleshooting](#troubleshooting)・[Limitations](#limitations)
+
+## Overview
+
+One process listens on 443／80 and forwards requests to each service by path prefix (or subdomain). HTTP/2 is supported on the browser side, and Let's Encrypt certificates (DNS-01) are issued and renewed automatically, so you don't need to install Caddy or nginx. For a service's path, port and `stripPrefix` see [configuration.md](configuration.md); for the operating-system differences in binding 443／80 see [getting-started.md](getting-started.md#binding-443-and-80).
+
+There are three certificate modes, chosen with `tls.mode` (unset = `letsencrypt`, so old configs need no change):
+
+| `tls.mode` | Certificate source | Needs |
+|---|---|---|
+| `letsencrypt` (default) | Let's Encrypt, DNS-01 validation, issued and renewed automatically | A domain plus a DNS provider token: **Cloudflare** (the domain is hosted on Cloudflare) or **DuckDNS** (a free `<name>.duckdns.org`) |
+| `local-ca` | devhub generates its own root CA and issues the server certificate, re-signing automatically before expiry | No domain or token; you trust the root CA once on your machine |
+| `custom` | Your own certificate and private key files | Two PEM files; devhub doesn't renew, just replace the files |
+
+If you don't want Let's Encrypt (no domain, offline, or your company doesn't allow external issuance), choose `local-ca`.
+
+At boot the proxy starts before the management API, so a proxy failure doesn't affect `127.0.0.1:4999`.
+
+## Cloudflare
+
+For new members with no existing setup.
+
+1. **Bring a domain**: have a domain or subdomain such as `dev.example.com` with DNS hosted on Cloudflare.
+2. **Point DNS to this machine**: add an A record `dev.example.com` → `127.0.0.1` (turn off the Cloudflare proxy, the grey cloud). This makes the browser connect to your own machine.
+3. **Create a Cloudflare API token**: in the Cloudflare dashboard go to My Profile → API Tokens → Create Token → Create Custom Token, with the permissions:
+   - Zone → Zone → Read
+   - Zone → DNS → Edit
+
+   Limit Zone Resources to the zone holding that domain. Copy the token after creating it (it is shown only once).
+4. **Create cf.env**:
+
+   ```sh
+   mkdir -p ~/.config/devhub
+   printf 'CLOUDFLARE_API_TOKEN=<your-token>\n' > ~/.config/devhub/cf.env
+   chmod 600 ~/.config/devhub/cf.env
+   ```
+
+   The format is a single line `CLOUDFLARE_API_TOKEN=<token>`. Keep the file at permission 600 and never put it in any repo. You can also set the environment variable `CLOUDFLARE_API_TOKEN` instead.
+5. **Set proxy.host**: in `services.json` put `"proxy": { "host": "dev.example.com", … }` and restart devhub. The first start requests a certificate automatically, which takes some tens of seconds (the header's Proxy row shows progress).
+6. After that, reach each service at `https://dev.example.com/<path>`.
+7. If the browser can't open it (the domain resolving to 127.0.0.1 is blocked by DNS rebinding protection), add a line `127.0.0.1 dev.example.com` to `/etc/hosts`, see [troubleshooting.md](troubleshooting.md).
+
+**Certificates and renewal**: the certificate and the ACME account key are stored in `certDir` (default `~/.config/devhub/certs/`, directory 700, key 600). At startup an existing certificate is reused if it has more than 30 days left; while devhub runs it checks every 12 hours and renews automatically near expiry, hot-reloading without a restart. The header's Proxy row shows the expiry date and offers manual renewal (two-step confirmation). Let's Encrypt rate-limits the same domain (5 duplicate certificates per week), so renew manually sparingly. The token is read only at issuance time and is never logged, displayed or written to other files.
+
+## DuckDNS
+
+Without a domain of your own, you can use a free [DuckDNS](https://www.duckdns.org) subdomain such as `<name>.duckdns.org`, with a name of your choosing.
+
+**No inbound access from the internet is needed**: DuckDNS's A record points to `127.0.0.1`, so the browser only ever connects to your own machine; this machine just needs to be able to **reach out** to `duckdns.org` and Let's Encrypt. After you get a certificate you can work offline for 90 days, but renewal (checked every 12 hours starting 30 days before expiry) needs outbound access.
+
+1. **Sign up and create a subdomain**: go to <https://www.duckdns.org>, sign in with a GitHub, Google or similar account, enter the name you want (such as `<name>`) in the domains field and press add domain.
+2. **Set the IP to 127.0.0.1**: on that domain's row, enter `127.0.0.1` in current ip and press update ip. You can also skip this step and set `"duckdnsSetIp": true` in the config, and devhub sets it before requesting the certificate.
+3. **Get the token and create the env file**: the token is at the top of the DuckDNS home page.
+
+   ```sh
+   mkdir -p ~/.config/devhub
+   printf 'DUCKDNS_TOKEN=<your-token>\n' > ~/.config/devhub/duckdns.env
+   chmod 600 ~/.config/devhub/duckdns.env
+   ```
+
+   Don't put the file in any repo. You can also set the environment variable `DUCKDNS_TOKEN` (it takes precedence over the file).
+4. **Set `tls.dnsProvider`**: in `services.json`:
+
+   ```json
+   "proxy": { "host": "<name>.duckdns.org", "rules": [] },
+   "tls": { "dnsProvider": "duckdns" }
+   ```
+
+   `proxy.host` must be a single-level `<name>.duckdns.org`, otherwise the Proxy pill's popover shows why. `tls.duckdnsEnvFile` changes the env file location, and `tls.duckdnsSetIp` is described above.
+5. **First start**: `node devhub.mjs`. devhub sets DuckDNS's TXT record and notifies Let's Encrypt to validate only once public DNS (1.1.1.1, 8.8.8.8) can see it, usually within some tens of seconds; it waits up to about 3 minutes, and on timeout the Proxy row shows an error. When done, reach services at `https://<name>.duckdns.org/<path>`. If it won't open, see the `/etc/hosts` entry in [troubleshooting.md](troubleshooting.md).
+
+**Limitations and security**: DuckDNS allows only one TXT record per domain, so don't have two devhub instances requesting certificates for the same domain at once. The token is read only at issuance and renewal, and logs, the UI, error messages and request URLs (as recorded in the proxy log) always mask it as `token=***`.
+
+## Local CA (without Let's Encrypt)
+
+With `tls.mode` set to `local-ca`, devhub generates its own root CA on first start and uses it to issue the server certificate for `proxy.host`. **No domain, no DNS token and no outbound connection are needed**; the approach is the same as [mkcert](https://github.com/FiloSottile/mkcert) and Caddy's internal issuer.
+
+```json
+"proxy": { "host": "dev.localhost" },
+"tls": { "mode": "local-ca" }
+```
+
+1. **Choose a host name**: `dev.localhost` (or any `*.localhost`) is the least effort, since browsers always resolve it to the local machine per RFC 6761 and you don't need to edit hosts; you can also use your own domain (such as `devhub.test` or `dev.corp.example`) as long as DNS or `/etc/hosts` points it to `127.0.0.1`.
+2. **Start devhub**: it creates `rootCA.pem` (the root certificate, 10 years) and `rootCA-key.pem` (the private key, permission 600, directory 700) in `~/.config/devhub/ca/` (`%APPDATA%\devhub\ca\` on Windows), and the server certificate goes in `certs/local-ca/`.
+3. **Install trust** (once):
+
+   ```sh
+   devhub ca path     # prints the path of rootCA.pem
+   devhub ca trust    # prints the install commands for each platform
+   ```
+
+   The commands are only printed, and **you run them yourself**: devhub never elevates privileges or changes the system trust on its own. macOS uses `security add-trusted-cert` (the System keychain needs sudo, the login keychain doesn't); Linux uses `update-ca-certificates`／`update-ca-trust` (needs sudo) or `certutil` to write to Chrome／Firefox's NSS database; Windows uses `certutil -addstore` (no administrator needed for the current user). Node.js programs don't read the system trust, so also set `NODE_EXTRA_CA_CERTS=<path of rootCA.pem>`. Choosing "Local CA" in the Settings panel also shows the same path, fingerprint and commands.
+4. Open `https://dev.localhost/<path>`.
+
+![Settings panel: local CA](../tls-local-ca.png)
+
+- **Certificate details**: ECDSA P-256; the server certificate is valid for 365 days and covers `proxy.host`, `*.<host>`, `localhost`, `*.localhost`, `127.0.0.1` and `::1`; it is re-signed and hot-reloaded 30 days before expiry (with the same 12-hour check as Let's Encrypt). When the root CA or the host name changes, the old server certificate is detected and re-signed.
+- **The root CA private key is the trust anchor**: whoever gets `rootCA-key.pem` can issue a certificate for any website that your machine will trust. It exists only in the CA directory and never appears in logs, the management API, CLI output or a repo; don't copy it to another machine, put it in a synced folder or back it up to the cloud. devhub sets no Name Constraints, so install the trust only on your own development machine and don't hand it out to colleagues.
+- **Incomplete or expired CA files**: when only one file remains, the certificate and private key don't match, or the root CA has expired, devhub refuses to start the proxy and explains why; it doesn't recreate them automatically (that would invalidate trust you already installed). To recreate, delete the two files in `ca/` first, then install trust again.
+- **Switching back to Let's Encrypt**: the panel or `devhub tls apply --yes --set mode=letsencrypt --reissue` requests again using the existing settings (rate-limited, needs a second confirmation); switching to `local-ca` needs none, since nothing is requested externally.
+- The root CA is not removed from the system trust automatically: when you no longer need it, clear it with the removal commands listed by `devhub ca trust`.
+
+## Your own certificate
+
+If you already have a certificate signed by an internal company CA, or files you generated with mkcert／openssl:
+
+```json
+"proxy": { "host": "dev.corp.example" },
+"tls": { "mode": "custom", "certFile": "~/certs/dev.crt", "keyFile": "~/certs/dev.key" }
+```
+
+- Both files must be PEM, and the private key must be unencrypted. They are reread at startup and every 12 hours: the private key must match the certificate, it must not be expired and it must cover `proxy.host` (SAN); if any of these fails, the Proxy row shows the reason. **devhub doesn't renew**: after you replace the files, it hot-reloads automatically within 12 hours, or press manual renewal to reread immediately.
+- Paths are accepted only under the home directory. "Test connection" in the Settings panel runs the same checks.
+- Trust for the certificate is decided by the CA that issued it; if it is a self-signed CA, you still have to install trust on the machine (`devhub ca trust` handles only the root CA devhub generates itself).
+
+## Advanced routing
+
+All of this is optional and set on the service; a service without these settings behaves exactly as before. For the list of fields see [configuration.md](configuration.md#field-reference); in the UI it is the "Advanced routing" section of the service editor (collapsed by default, opened automatically when something is set).
+
+```json
+"shopApi": { "path": "/shop-api", "port": 5001, "stripPrefix": true },
+"docs":    { "host": "docs", "path": "/", "port": 5002 },
+"legacy":  { "path": "/old", "port": 5003, "rewritePrefix": "/v2", "timeout": 30,
+             "requestHeaders": { "X-Env": "dev", "Cookie": null }, "responseHeaders": { "X-Frame-Options": null } }
+```
+
+![Advanced routing fields when editing a service](../route-options.png)
+
+- **Subdomain (`host`)**: `"host": "docs"` expands to `docs.<proxy.host>`, and you can also write the full name. It coexists with path prefixes: `path: "/"` means all paths under that host name, or you can write just a prefix such as `/docs`. A service with `host` takes effect only on that host name and takes priority; a service without `host` applies to all host names (as before). The same `path` can be reused under different `host` values.
+  - **The certificate must cover the subdomain**: `local-ca` already includes `*.<proxy.host>` and needs nothing; `custom` needs your own certificate with a wildcard (`*.<host>`) or each subdomain; **in `letsencrypt` mode devhub requests only the single name `proxy.host`, with no wildcard, so subdomains give certificate errors**; use `local-ca` instead. Requesting wildcard certificates is deliberately not built in, since DuckDNS allows only one TXT record per domain, so validating `host` and `*.host` together would fail, and behavior other than Cloudflare's can't be guaranteed.
+  - The subdomain must resolve to `127.0.0.1`: `*.localhost` always resolves locally in browsers; a custom domain needs a DNS wildcard or one `/etc/hosts` line each.
+- **Path**: `stripPrefix: true` removes `path` before forwarding; `rewritePrefix: "/v2"` replaces `path` with `/v2` (`/shop/x` → `/v2/x`); choose one of the two.
+- **Headers**: `requestHeaders` and `responseHeaders` are `{name: value}`, and a value of `null` removes the header (names are case-insensitive). A `responseHeaders` value can also be `[{from, to}]` = replace a substring inside the existing header value (skipped when the header is absent, for example `"Content-Security-Policy": [{ "from": "frame-src 'self'", "to": "frame-src 'self' https://x" }]`). The old `rewriteHeaders` field is still readable and is merged into `responseHeaders` automatically (for the same header, `responseHeaders` wins). Request headers are applied after X-Forwarded-*, so they can override those too.
+- **Host and X-Forwarded-\***: by default the browser's `Host` is preserved and `X-Forwarded-For／Proto／Host` are overwritten (values sent by the client aren't trusted). `changeOrigin: true` changes the upstream `Host` to `127.0.0.1:<port>` (the original Host remains in `X-Forwarded-Host`); `xForwarded: false` sends no `X-Forwarded-*` at all.
+- **Timeout**: `timeout: 30` (seconds) = if the upstream sends no data for 30 seconds in a row, respond 504 and abort. It is an idle timeout, so a stream that keeps delivering data is unaffected; but SSE without a heartbeat for longer than that is cut. It doesn't apply to WebSocket. Without it there is no timeout.
+- **WebSocket and SSE**: WebSocket upgrades are forwarded as they are (HMR works, and path rewriting and header settings apply as well), while SSE and other streaming responses arrive chunk by chunk without buffering.
+- **HTTP/2**: the same 443 negotiates by ALPN; browsers use `h2`, WebSocket uses HTTP/1.1, and the backend is always HTTP/1.1. You can verify with `curl --http2`.
+- **Backend not running**: browsers (`Accept` includes `text/html`) see an explanation page listing the service name, the state devhub sees (not started／starting／building／stopping) and a button to open devhub; other clients (APIs, curl) still get the original plain-text 502, and a timeout is a 504.
+
+![Explanation page when the backend isn't running](../proxy-error.png)
+
+The `proxy` rules in `proxy.rules` also accept `rewritePrefix`, `requestHeaders`, `responseHeaders`, `changeOrigin`, `xForwarded` and `timeout`.
+
+**Trade-offs**: modeled on local-development usage of Caddy, Traefik, portless and nginx, devhub includes only the subset that takes a line or two of config and has clear value for local development (subdomains, rewriting, headers, timeouts, HTTP/2, the error page). **Not done**: multiple upstreams per route／load balancing (to alternate between worktrees, just give each service its own path or subdomain), HTTP/3, compression, caching, backend TLS, regular-expression rewriting and retries.
+
+## Settings panel
+
+The "Settings" icon button at the right of the header opens a panel where you can adjust the certificate mode (Let's Encrypt／local CA／your own certificate), `proxy.host`, `tls.dnsProvider`, each provider's env file path, the token, `tls.txtResolvers`, `tls.duckdnsSetIp` and the certificate directory without hand-editing `services.json`. The TXT resolvers, the A record and the certificate directory are advanced options in an expandable section.
+
+![Settings panel](../tls-panel.png)
+
+There are two separate switches at the top of the panel; ticking one writes the setting directly and it isn't part of the "Apply" flow: "Start devhub automatically when an agent session begins" (off by default, `server.autoStart`, see [agents.md](agents.md#starting-the-server-and-autostart)) and "Allow opening the admin UI through the proxy domain (/devhub/)" (on by default, `server.adminViaProxy`; when unticked, `/devhub/` on the proxy domain returns 404 and the admin UI is only at `http://127.0.0.1:4999`, see [development.md](development.md#disabling-the-proxy-entry-serveradminviaproxy)). When the management API has a token enabled, the panel also shows where the token file is.
+
+- **The token is write-only**: leaving the input empty = no change; the screen shows only "set／not set" and the file path, and API responses, error messages and logs never contain the token. "Clear token" removes that line from the env file when you apply. Writes are atomic (temporary file → rename), the file is 600 and its directory 700, and other variables and comments in the file are preserved as they were. A same-named environment variable (`CLOUDFLARE_API_TOKEN`／`DUCKDNS_TOKEN`) still takes precedence over the file, and the panel marks it.
+- **Test connection** (doesn't request a certificate): for Cloudflare it checks that the zone exists and DNS records are readable (when the zone returns permission information it also confirms DNS edit permission, otherwise it notes that this can't be confirmed without writing); DuckDNS has no read-only API, so it validates the token and subdomain by clearing that subdomain's TXT record with `clear=true` (normally empty; the A record is untouched); it also checks whether the host name resolves to `127.0.0.1` and, if not, suggests adding `127.0.0.1 <host>` to `/etc/hosts`. The result is shown inside the panel.
+- **Certificate mode**: choosing "Local CA" makes the panel show the root CA path, SHA-256 fingerprint and the trust commands for each platform (the current platform's expanded at the top); choosing "Your own certificate" shows the certificate and private key file fields; only "Let's Encrypt" has the DNS provider and token. After switching modes, applying re-issues／loads the certificate and hot-reloads it; only switching to Let's Encrypt needs a second confirmation.
+- **Apply**: writes the token first, then `services.json` (atomically). **In Let's Encrypt mode a certificate is requested again only when the host name or DNS provider changes**, with a second confirmation in the page (also enforced on the server), because Let's Encrypt limits the number of requests; when the host name changes and that host already has a valid certificate, it is reused, and when only the provider changes a new request is forced to validate the new provider. On success the certificate is hot-reloaded without a restart; after a host name change, open the new URL (the panel shows it, and it must resolve to `127.0.0.1`). Other field changes don't request certificates, and changing the certificate directory moves the existing certificate and ACME account key to the new directory.
+- **Rollback on failure**: if any step of certificate issuance or file writing fails, the env file is restored and the config isn't written; the old certificate and settings keep working and the panel shows the reason.
+- **Security**: the new API (`/api/tls*`) uses the same Host／Origin／`X-Devhub` checks. Path fields accept only paths under the home directory and reject `..`, relative paths and the home directory itself; the env file can't sit directly in the home directory (its directory is set to 700). Fields locked by environment variables (`DEVHUB_CF_ENV`, `DEVHUB_DUCKDNS_ENV`, `DEVHUB_CERT_ROOT`, `DEVHUB_DNS_PROVIDER`) can't be changed by the panel.
+
+TLS and certificate settings aren't exposed to the CLI; the token can only be entered in the UI.
+
+## Corporate proxy
+
+Outbound connections (Let's Encrypt, Cloudflare, DuckDNS) go through a corporate proxy according to environment variables:
+
+```sh
+HTTPS_PROXY=http://proxy.corp.example:8080 NO_PROXY=.corp.example node devhub.mjs
+```
+
+- `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` are supported (either case); `localhost` and `127.0.0.1` always connect directly and are unaffected.
+- It uses Node's built-in `http.setGlobalProxyFromEnv`, with no extra package. **The minimum is Node 22.21 (or 24.5)**; on an older version devhub prints a warning at startup and connects directly.
+- The admin UI and traffic the reverse proxy forwards to local services are unaffected.
+- DuckDNS's TXT propagation check uses both DNS-over-HTTPS (through fetch, so via the proxy) and UDP 53 against public resolvers, and passes when either finds it, so it also works when the corporate network blocks UDP 53.
+
+## Migrating from an existing reverse proxy
+
+Rewrite each `reverse_proxy` route as a service:
+
+1. Path match `/foo` and `/foo/*` → `path: "/foo"`.
+2. Forward target `127.0.0.1:5001` → `port: 5001`.
+3. If the prefix is stripped before forwarding (Caddy's `uri strip_prefix`, nginx's trailing slash on `proxy_pass`) → `stripPrefix: true`, otherwise `false`.
+4. Routes that only return fixed content or redirect → `respond`／`redirect` in `proxy.rules`; paths that are only forwarded and don't belong to a service (such as HMR) → a `proxy` rule, see [configuration.md](configuration.md#proxyrules).
+5. Replacing, adding or removing response headers (Caddy's `header_down`) → `responseHeaders`; request headers (`header_up`) → `requestHeaders`; splitting by host name (`@api host api.example.com`) → `host`, see [Advanced routing](#advanced-routing).
+
+Both before and after migrating, make sure the old reverse proxy process has really exited, otherwise 443／80 stays occupied (see [troubleshooting.md](troubleshooting.md)).
+
+## Troubleshooting
+
+Symptoms such as certificates, binding 443／80, DNS rebinding (`/etc/hosts`), corporate networks and DuckDNS propagation timeouts are collected in [troubleshooting.md](troubleshooting.md).
+
+## Limitations
+
+- DNS providers supported in Let's Encrypt mode: Cloudflare and DuckDNS (DNS-01). Other providers must be added to `dnsproviders.mjs` yourself (implementing `setTxt` and `removeTxt` is enough); for a domain on neither, use `local-ca` or `custom`.
+- The local CA issues only for `proxy.host` (a single host name plus wildcard subdomains) and doesn't support several unrelated domains; you install trust yourself and devhub never elevates privileges; there is no revocation (CRL／OCSP) or root CA rotation, so changing the root CA means deleting the files and recreating them.
+- Your own certificate isn't renewed, and encrypted private keys aren't supported.
+- HTTP/2 (ALPN) is supported on the browser side and the backend is always HTTP/1.1; there is no HTTP/3, compression or caching; WebSocket over HTTP/2 (extended CONNECT) isn't supported, and browsers fall back to HTTP/1.1.
+- There are no multiple upstreams or load balancing; Let's Encrypt mode doesn't request wildcard certificates, so subdomain routes need `local-ca` or your own wildcard certificate.

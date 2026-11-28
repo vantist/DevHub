@@ -8,6 +8,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { waitFor } from './wait.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -25,7 +26,7 @@ before(async () => {
   fs.writeFileSync(path.join(tmp, 'services.json'), JSON.stringify({ repos: { app: main, broken: path.join(tmp, 'nope') }, services: { api: { path: '/api', port: await freePort(), repo: 'app', cwd: '.', cmd: 'echo hi' } }, stacks: {} }));
   const env = { ...process.env, DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), ORCA_CLI_COMMAND: path.join(tmp, 'no-such-orca') };
   devhub = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
-  for (let i = 0; i < 50; i++) { try { await getState(); break; } catch { await sleep(100); } }
+  await waitFor(() => getState(), { what: 'devhub 啟動' });
 });
 after(() => devhub?.kill('SIGKILL'));
 

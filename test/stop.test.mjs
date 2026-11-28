@@ -4,6 +4,7 @@ import net from 'node:net';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { terminate, groupAlive } from '../stop.mjs';
+import { waitFor } from './wait.mjs';
 
 const FAKE = new URL('../testdata/fakesvc.mjs', import.meta.url).pathname;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -15,8 +16,7 @@ const listenerPids = (port) => promisify(execFile)('lsof', ['-ti', `tcp:${port}`
 async function launch(cmd, port) {
   const child = spawn('/bin/sh', ['-c', cmd], { detached: true, stdio: 'ignore' });
   child.unref();
-  for (let i = 0; i < 50 && !(await isListening(port)); i++) await sleep(100);
-  assert.ok(await isListening(port), '假服務未啟動');
+  await waitFor(() => isListening(port), { what: `假服務監聽 ${port}` });
   return child.pid;
 }
 

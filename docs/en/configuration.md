@@ -1,0 +1,296 @@
+[← Back to README](../../README.en.md)｜[Docs index](README.md)｜[繁體中文](../configuration.md)
+
+# Configuration reference
+
+For the config file location and first-time creation see [getting-started.md](getting-started.md#config-file-location). For a full example see `services.example.json` in the repo root.
+
+Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#prestart)・[Stacks](#stacks)・[Dependencies and health checks](#dependencies-and-health-checks)・[Container services](#container-services)・[proxy.rules](#proxyrules)・[Environment variables](#environment-variables)・[Config format version](#config-format-version)
+
+## Format
+
+```jsonc
+{
+  "stackTimeoutSec": 120,              // when a stack starts, seconds to wait for each member's port to be ready
+  "server": { "autoStart": false },    // optional: start devhub automatically when an agent session begins (default false), see agents.md; there are also requireToken and adminViaProxy, see the table below
+  "repos": { "my-app": "~/code/my-app" },  // optional: get worktrees with git when there is no Orca (name → main checkout path)
+  "proxy": {
+    "host": "dev.example.com",         // your dev domain; empty string = proxy disabled
+    "cfEnvFile": "~/.config/devhub/cf.env",   // file holding CLOUDFLARE_API_TOKEN
+    "certDir": "~/.config/devhub/certs",      // directory for certificates and the ACME account key
+    "rules": []                        // special rules, see below
+  },
+  "tls": {                             // optional; omit the whole block = Let's Encrypt + Cloudflare
+    "mode": "letsencrypt",             // "letsencrypt" (default) | "local-ca" (local self-signed CA, no domain or token needed) | "custom" (your own certFile／keyFile)
+    "certFile": "~/certs/dev.crt", "keyFile": "~/certs/dev.key",  // needed only when mode is custom
+    "dnsProvider": "cloudflare",       // "cloudflare" (default) or "duckdns"
+    "duckdnsEnvFile": "~/.config/devhub/duckdns.env",  // duckdns: file holding DUCKDNS_TOKEN
+    "duckdnsSetIp": false,             // duckdns: true = devhub sets the A record to 127.0.0.1 before requesting
+    "txtResolvers": { "doh": ["https://cloudflare-dns.com/dns-query", "https://dns.google/resolve"], "udp": ["1.1.1.1", "8.8.8.8"] }  // duckdns: resolvers for the propagation check (optional, defaults as shown)
+  },
+  "services": {
+    "myApi": {
+      "path": "/myapp-api", "port": 5001, "stripPrefix": true,   // proxy route
+      "role": "backend",               // role suffix for display
+      "repo": "my-project",            // Orca project name (displayName in orca repo list)
+      "cwd": "src/Api",                // subdirectory inside the worktree
+      "cmd": "dotnet run --launch-profile Api",   // run with /bin/sh -c (cmd.exe /d /s /c on Windows)
+      "env": { "PORT": "5001" }        // optional, environment variables
+    }
+  },
+  "stacks": { "My App": ["myApi", "myWeb"], "All": ["@My App", "@Other"] }
+}
+```
+
+## Field reference
+
+| Field | Description |
+|---|---|
+| `stackTimeoutSec` | Default 120. Timeout in seconds for stack startup and for waiting for containers to be ready |
+| `server.envPassthrough` | Optional, an array of strings. By default devhub doesn't pass an agent session's environment variables (`ORCA_*`, `CLAUDE_*`, `*_TOKEN` and so on) to the server, services and external commands; names listed here are let through as exceptions, see [agents.md](agents.md#environment-cleanup) |
+| `server.autoStart` | Optional, default `false`. `true` = Claude Code's SessionStart hook starts devhub automatically when it isn't running; toggle it with `devhub server autostart on\|off` or "Settings" in the UI, see [agents.md](agents.md#starting-the-server-and-autostart) |
+| `server.requireToken` | Optional, default `false` (behavior as before). `true` = the management API needs a token: the CLI／MCP read `admin.token` automatically and send `X-Devhub-Token`, and the web logs in with the URL from `devhub server token url` and exchanges it for a cookie; manage it with `devhub server token on\|off\|regenerate\|url`, see [development.md](development.md#admin-api-token-optional) |
+| `server.adminViaProxy` | Optional, default `true`. `false` = `/devhub/` on the proxy domain returns 404 and the admin UI is only at `http://127.0.0.1:4999`; toggle it with `devhub server proxy-admin on\|off` or the Settings panel |
+| `repos` | Optional. Names map to main checkout paths, see [getting-started.md](getting-started.md#using-repos-without-orca) |
+| `containerEngine` | Optional, `podman` (default) or `docker`, see [containers.md](containers.md) |
+| `services.<key>` | The key is the service identifier and must be unique. Only a service with `path` and `port` becomes a proxy route |
+| `path` | Path prefix, which must start with `/`. Matches both `/x` and `/x/*`, case-insensitively. `/devhub` can't be used (reserved for the admin UI) |
+| `port` | The port the service actually listens on (1–65535); it can't repeat another service's |
+| `stopTimeoutSec` | Stop deadline (seconds, default 10, 1–300): after SIGTERM wait for the whole process group to end and the port to be released, then SIGKILL everything on timeout; while stopping you can press "Force stop" to SIGKILL immediately. For Windows behavior see [windows.md](windows.md#limits-of-graceful-stop) |
+| `stripPrefix` | `true`: remove `path` before forwarding (for pure API backends); `false`: keep the prefix (the service itself supports a base path, such as a frontend dev server's `PUBLIC_URL`) |
+| `host` | Optional. A subdomain; `api` expands to `api.<proxy.host>`, and the full name is also accepted. It applies only on that host name, and `path` can be `/` for all paths. The certificate must cover the subdomain, see [https-proxy.md](https-proxy.md#advanced-routing) |
+| `rewritePrefix` | Optional. Replaces `path` with this prefix before forwarding (`/a/x` → `/v2/x`); can't be combined with `stripPrefix: true` |
+| `requestHeaders`／`responseHeaders` | Optional. `{ "name": "value" }`, where a `null` value removes the header; a `responseHeaders` value can also be `[{ "from": "…", "to": "…" }]` = substring replacement (for example to change a small part of a CSP). The old `rewriteHeaders` field is merged into `responseHeaders` when read, and only the new field remains after saving in the UI |
+| `changeOrigin` | Optional. `true`: change the upstream `Host` to `127.0.0.1:<port>` (the original Host is kept by default) |
+| `xForwarded` | Optional. `false`: don't send `X-Forwarded-*` (by default they are sent and overwritten) |
+| `timeout` | Optional, seconds (1–3600). Respond 504 when the upstream is idle longer than this; without it there is no timeout |
+| `repo` / `cwd` / `cmd` | How to start. The service's actual working directory = the selected worktree path + `cwd` (must not contain `..`). A row without `repo` or `cmd` shows "Not configured" |
+| `env` | Optional, extra environment variables (taking precedence over `envFile`). devhub adds `~/.local/bin` to the child process's `PATH` |
+| `envFile` | Optional (process services). `.env`-style files relative to the worktree, see [Reproducible runtime environment](#reproducible-runtime-environment) |
+| `requires` | Optional (process services). Tool version requirements such as `{ "node": ">=22" }`, checked before startup, see [Reproducible runtime environment](#reproducible-runtime-environment) |
+| `role` / `label` | `role` is a display suffix (such as `my-project · backend`); `label` overrides the whole display name |
+| `remote` | Optional. When the project isn't in Orca, the source used to look up the GitLab name, such as `git.example.com/group/project` |
+| `prestart` | Steps before startup, see below |
+| `dependsOn` | Optional. Services this one depends on, whose condition must be met before startup, see [Dependencies and health checks](#dependencies-and-health-checks) |
+| `healthcheck` | Optional (process and container services). Readiness and continuous health checks; without it only the port is checked (for containers also the image's health), see [Readiness model](#readiness-model) |
+| `kind` | `process` (default), `container`, `compose`, see below |
+| `proxy.host` | The dev domain. Empty disables the proxy; the admin UI still works |
+| `proxy.cfEnvFile` | File holding `CLOUDFLARE_API_TOKEN`, default `~/.config/devhub/cf.env` |
+| `proxy.certDir` | Certificate directory, default `~/.config/devhub/certs` |
+| `proxy.rules` | Declarative special rules, taking precedence over service routes, see below |
+| `tls.mode` | Certificate source: `letsencrypt` (default; this is what you get if unset), `local-ca` (devhub generates a root CA and issues from it, see [https-proxy.md](https-proxy.md#local-ca-without-lets-encrypt)) or `custom`. Old configs need no change |
+| `tls.certFile`, `tls.keyFile` | `custom` only: a PEM certificate and an unencrypted private key, with paths under the home directory |
+| `tls.dnsProvider` | DNS-01 provider: `cloudflare` (default, also when there is no `tls` block) or `duckdns`. Old configs need no change |
+| `tls.duckdnsEnvFile` | `duckdns` only, the file holding `DUCKDNS_TOKEN`, default `~/.config/devhub/duckdns.env` |
+| `tls.txtResolvers` | `duckdns` only, optional. Resolvers for the propagation check: `doh` (DoH URLs, via the proxy) and `udp` (IPs), each overridable, an empty array = disabled |
+| `tls.duckdnsSetIp` | `duckdns` only, default `false`. When `true`, the A record is set to `127.0.0.1` before requesting a certificate |
+| `stacks` | Stacks: a name maps to an array of members, written as service keys; `"@stack name"` references another stack |
+
+When you edit a service in the UI, saving first validates that the key is unique, that path and port don't conflict, that `cmd` isn't blank, that `cwd` has no `..`, and that stacks have no circular references.
+
+## prestart
+
+A service can define a pre-start step `{ "cmd", "cwd", "when", "watch" }` (`cwd` and `watch` are relative to the worktree):
+
+- `when: "always"`: runs on every start.
+- `when: "changed"`: runs only when there is no earlier successful record (including after switching worktree), the git HEAD differs, or a file in `watch` (a folder, a file, or a glob containing `*`, skipping `node_modules`) is newer than the last success time.
+- Steps run in order, and if any fails the start aborts and shows the reason. For example `npm ci` with `watch: ["web/package-lock.json"]`.
+
+"Rebuild" forces every prestart step to run, see [usage.md](usage.md#prestart-and-rebuild).
+
+## Stacks
+
+A member of `stacks` can be a service key or `"@stack name"` (references another stack, and can nest). Startup follows member order, waiting for the previous one to be ready before starting the next, with the timeout `stackTimeoutSec`; when a member has `dependsOn`, order follows the dependency graph instead (see the next section). For how to operate them see [usage.md](usage.md#stacks).
+
+## Dependencies and health checks
+
+Both fields are optional, and without them behavior is exactly as in older versions. Field names follow docker compose (the `depends_on` condition and the `healthcheck` interval／timeout／retries／start_period); times are always in seconds and fields end in `Sec`.
+
+```jsonc
+"shopApi": {
+  "dependsOn": { "shopDb": "service_healthy" },   // shorthand ["shopDb"] = service_started
+  "healthcheck": { "http": "/health" }            // one line is enough
+}
+```
+
+**dependsOn**: `["a", "b"]` or `{ "a": "service_healthy" }` (`{ "a": { "condition": "service_healthy" } }` is also accepted).
+
+| condition | Meaning |
+|---|---|
+| `service_started` (default) | The dependency's port is listening (for containers, it is running) |
+| `service_healthy` | The dependency's health check passes; equivalent to `service_started` when the dependency has no `healthcheck`; for container services it looks at the health the engine reports (including `readyCmd`) |
+
+- When a stack starts or restarts, members are ordered by the dependency graph (dependencies first, the rest keeping their original order); a dependency that isn't in the stack is pulled in automatically (like compose) and stopped together when the stack stops (kept if it still belongs to another running stack). "Start all" on a project works the same way.
+- Before a downstream service starts, devhub waits for each dependency to meet its condition (timeout `stackTimeoutSec`). On failure the downstream doesn't start and the rest is aborted, with an error naming the reason, for example `web not started: dependency db did not reach service_healthy within 120 seconds (http /health HTTP 503)`; if the dependency itself exits first it fails immediately. (The actual message is in Chinese: `web 未啟動：依賴 db 未達 service_healthy，120 秒內未通過（http /health HTTP 503）`.)
+- When you start a service on its own, its dependencies must already be ready, otherwise it returns 409 (`devhub` CLI exit 1) and says who to start first; devhub doesn't start dependencies for you.
+- Validation on save: dependencies must exist, may not depend on themselves and may not form a cycle (the error message includes the path, such as `dependency cycle: a → b → a`). When a handwritten config has a cycle, starting returns 400 with the same message. A service that others depend on can't be deleted.
+- `service_completed_successfully` isn't supported yet (devhub manages long-running services); the error message explains.
+
+**healthcheck** (process services): choose one of `http`, `tcp` and `exec`.
+
+```jsonc
+"healthcheck": { "http": "/health" }                                  // GET 127.0.0.1:<port>/health, passes on 200–399
+"healthcheck": { "http": { "path": "/ping", "status": [200, 204] } } // accepts only the listed status codes
+"healthcheck": { "tcp": true }                                       // can connect to the service port; you can also write another port number
+"healthcheck": { "exec": "curl -fs localhost:5000/ping", "intervalSec": 10, "retries": 5, "startPeriodSec": 30 }
+```
+
+| Field | Default | Range | Description |
+|---|---|---|---|
+| `intervalSec` | 5 | 1–3600 | Probe interval |
+| `timeoutSec` | 3 | 1–60 | Timeout of a single probe (an exec timeout terminates the command) |
+| `retries` | 3 | 1–20 | How many consecutive failures count as unhealthy |
+| `startPeriodSec` | 0 | 0–3600 | Start grace period: failures within this time before the first success aren't counted |
+
+- `exec` runs through a shell in the worktree the service runs in (plus `cwd`), and exit 0 passes. `http`／`tcp` connect straight to the service port without going through the devhub proxy.
+- States: `starting` (before the first success) → `healthy` → `unhealthy` (consecutive failures reach `retries`); one success returns it to `healthy`. It is shown in the service matrix's state column (hover over unhealthy for the last error) and in `health` and `healthError` of `devhub status --json`. A process service without `healthcheck` has no `health` field. Probing is driven by the background snapshot (every 2.5 seconds while someone has the UI open or calls the API) and doesn't happen when nobody is querying; `unhealthy` is informational only, and **a service is never restarted automatically**.
+- Container services can also set `healthcheck` (`exec` runs inside the container, `http`／`tcp` connect from the host to the published port); a compose service's health check is written in the compose file and devhub reads the result the engine reports. See the next section and [containers.md](containers.md).
+
+![Service editor: dependency and health check fields](../service-editor.png)
+
+## Readiness model
+
+There is only one definition of "ready": the service state is `running` and `health` is neither `starting` nor `unhealthy`. The UI, `devhub status --json` (`ready`, `health`, `healthError`), `service_healthy` in `dependsOn` and stack startup waits all use the same test; the sources only differ in how they get `health`:
+
+| Service | Ready conditions (in order) | health comes from |
+|---|---|---|
+| Process | port listening → if there is a `healthcheck`, it must pass | `healthcheck` (probed by devhub) |
+| Container (`kind: container`) | container running → if the image has a healthcheck, it must be healthy → port listening → if there is a `healthcheck`, it must pass | Reported by the engine, merged with devhub's `healthcheck` (any unhealthy → unhealthy, any starting → starting) |
+| compose | all members running → no member health in progress or failing → port listening | Member health reported by the engine |
+
+Field correspondence (moving toward process-compose's `readiness_probe` and docker compose's `healthcheck`):
+
+| Field | Applies to | Description |
+|---|---|---|
+| `healthcheck` | Process, container | The unified probe settings (`http`／`tcp`／`exec` plus interval／timeout／retries／start_period). A process's `exec` runs in the worktree; a container's `exec` runs inside the container (whitespace-separated arguments, not through a shell), and `http`／`tcp` connect from the host to the published `port` |
+| `readyCmd` | Container | **The old form, equivalent to `healthcheck: { "exec": "<readyCmd>", "timeoutSec": 15 }`**; old configs need no change and behave the same; use either it or `healthcheck` (writing both is rejected). New configs should use `healthcheck` |
+| The image's `HEALTHCHECK` | Container, compose | Run by the engine; devhub reads the result and nothing needs configuring |
+
+There is exactly one difference: with the old `readyCmd`, the state stayed "Starting" until it passed; now it matches process services: `starting` before it passes, `unhealthy` after consecutive failures reach `retries` (default 3) (the state is still running, with no automatic restart), and back to `healthy` once it recovers.
+
+**Not done**: process-compose splits readiness (can it take traffic) and liveness (restart on failure) into two probe sets; devhub has only one set, and `unhealthy` never restarts a service automatically. In development, automatic restarts often hide problems; use `devhub restart` when you need one.
+
+## Reproducible runtime environment
+
+The goal is that "a different machine, a different worktree or a different agent gets the same service environment". All of it is optional, and without it behavior is as before; when you want it, it is a line or two:
+
+```jsonc
+"shopApi": {
+  "envFile": [".env", ".env.local"],              // relative to the worktree; later files override earlier ones
+  "env": { "PORT": "5601" },                      // takes precedence over envFile
+  "requires": { "node": ">=22", "dotnet": "10" }  // check tool versions before startup
+}
+```
+
+![Environment snapshot](../env-repro.png)
+
+**envFile** (process services): a string or a list; an item can be written as `{ "path": ".env.local", "required": false }` (the file may be missing). Paths are relative to the worktree (not `cwd`) and must not contain `..`.
+
+- Precedence (low → high): the inherited environment cleaned by devhub (see [agents.md](agents.md#environment-cleanup)) → `envFile` (later files in the list win) → the config's `env`.
+- Format: `KEY=VALUE`, `export KEY=VALUE`, `#` comments, single quotes (literal) and double quotes (supporting `\n` `\t` `\"` `\\`); in an unquoted value, whitespace followed by `#` is an inline comment. **No variable expansion** (`$HOME` is kept literally). A malformed file reports only the file name and line number and never echoes the content.
+- If a required file is missing, unreadable or malformed, the service doesn't start (400), and the message says which file.
+- Container services have no worktree and keep using `environment`; `envFile` isn't supported.
+
+**requires** (process services): `{ "tool": "version requirement" }`. Version requirement syntax: `22` (prefix match, `22.x.y`), `22.1`, `>=22`, `>=22.1 <24`, `^22.1` (same major and not lower), `~22.1` (same minor and not lower). Tool names are arbitrary (`node`, `dotnet`, `python`, `go`, `java`…, with `nodejs`／`golang` treated as aliases); versions are obtained with `<tool> --version` (python uses `python3`, go uses `go version`, java uses `java -version`), using the `PATH` from when devhub started.
+
+- **On a mismatch the service doesn't start** (400), with a message containing the requirement, the current version and suggestions, for example `needs node >=22 (source requires): currently 20.1.0; try: nvm install 22 && nvm use 22, fnm use 22, mise use node@22, asdf install nodejs 22`; when `mise` is detected it also suggests changing `cmd` to `mise exec node@22 -- <original command>`. **devhub never installs or switches versions automatically.** (The actual message is in Chinese.)
+- After switching versions, restart devhub so that services see the new `PATH` (devhub inherits the environment from when it started).
+- **Auto-detection**: without `requires`, devhub also reads `mise.toml`／`.mise.toml` (`[tools]`), `.tool-versions`, `.nvmrc`, `.node-version` and `global.json` (`sdk.version`, approximating its rollForward rule as "same major, not lower") in the service's `cwd` and the worktree root, and for the same tool the first one found wins (`cwd` first). A detected mismatch **only warns** (written to that service's log and the environment snapshot) and doesn't block startup: old configs never declared requirements, so they mustn't suddenly stop starting just because the repo has a `.nvmrc`. Forms that can't be compared, such as `lts/*` and `system`, are skipped. To block, write `requires` explicitly.
+
+**Environment snapshot**: shows "the environment the service will actually use", which helps with reproduction and handing over to an agent. The service editor's "Environment snapshot" button (based on the saved settings), `devhub env <service>` and the MCP tool `devhub_env` all give the same data (`GET /api/services/:key/env`): the worktree and `cwd`, the declared environment variables and where each comes from (`env` or which envFile), whether the envFile exists, whether `requires` and the tool versions detected from version files match, and the readiness probe. Values of variables whose names contain token／secret／password／key／credential／auth are masked as `***` (the same rule as `devhub config export`); problems in the config are listed under `errors` rather than failing, which makes it easy to see why it won't start. A process service needs a worktree: selected, running, or given with `--worktree`／`--here`.
+
+**When you need the toolchain fully pinned**: devhub only *checks* versions and doesn't manage tools. To pin even compilers, libraries and system packages into a reproducible environment (the same declaration yielding a bit-for-bit identical environment on every machine), use [devenv](https://devenv.sh/) (Nix) or mise／asdf to prepare the environment first, and let devhub start the services; devhub doesn't integrate with Nix.
+
+## Container services
+
+A service gets one more `kind`: `process` (default, the original behavior), `container` or `compose`. The engine defaults to `podman`; to use Docker set `"containerEngine": "docker"` at the top level.
+
+```jsonc
+{
+  "services": {
+    "postgres": {
+      "kind": "container",
+      "container": "some-postgres",        // name of an existing container (only A-Za-z0-9_.- allowed)
+      "port": 5432,                        // optional; with a port, readiness waits for it to listen
+      "healthcheck": { "exec": "pg_isready -h 127.0.0.1 -p 5432" },  // optional; runs inside the container, ready only on success (the old form "readyCmd": "…" still works, see "Readiness model")
+      "stopTimeoutSec": 20,
+      "image": "docker.io/library/postgres:16",       // optional; used to create the container only when it doesn't exist
+      "createArgs": ["-p", "5432:5432", "-e", "POSTGRES_PASSWORD=change-me"]  // optional; used only at creation, one item per argument
+    },
+    "api": {
+      "kind": "container",
+      "container": "my-api",
+      "repo": "my-app",                    // with repo, the build path is relative to the selected worktree
+      "build": "./api",                    // build from a Containerfile／Dockerfile; the minimal form, details below
+      "port": 8080                         // without ports, defaults to 8080:8080
+    },
+    "billing-mq": {
+      "kind": "compose",
+      "project": "billing-mq",             // compose project name (-p)
+      "repo": "billing",                   // optional; with repo, composeFile is relative to the selected worktree, otherwise it must be absolute
+      "composeFile": "deploy/compose.yml",
+      "port": 15673
+    }
+  },
+  "stacks": { "Demo API": ["postgres", "demoapi"] }   // containers start first, in order
+}
+```
+
+- `path` and `port` are both optional: a TCP service (a database) has no `path` and only shows its port; a proxy route exists only when `path` is set.
+- The same container name or compose project name can't be used by two services.
+- For behavior and limitations see [containers.md](containers.md).
+
+**Build from a Containerfile／Dockerfile** (`kind: "container"`, field names follow Docker Compose):
+
+```jsonc
+"build": "./api"                                   // context; finds Containerfile automatically, then Dockerfile
+"build": { "context": "./api", "file": "Containerfile.dev", "args": { "NODE_ENV": "development" }, "target": "dev" }
+"ports": ["8080:80"], "environment": { "LOG_LEVEL": "debug" }, "volumes": ["data:/var/lib/app", "./seed:/seed"]
+```
+
+| Field | Description |
+|---|---|
+| `build` | A string = the context, or an object `{context, file, args, target}`. With `repo`, paths are relative to the selected worktree (no `..`; switching worktree builds that worktree's files); without `repo`, the context must be an absolute path. `file` is relative to the context; without it devhub looks for `Containerfile` then `Dockerfile` |
+| `image` | Optional. With `build` it is the image name; if omitted it is named automatically `devhub/<repo>-<key>:<worktree folder>` (`devhub/<key>:latest` without a repo) |
+| `ports` | Optional, `host:container`. With `build` and no `ports`, `port:port` is published by default |
+| `environment` | Optional, `{name: value}` |
+| `volumes` | Optional, `source:container path[:ro]`; the source can be a volume name, an absolute path, or, with `build`, a `./path` relative to the worktree |
+
+Like `createArgs`, `ports`, `environment` and `volumes` are used only when the container is created; without `build` they can also be used with `image` (the container is created only if it doesn't exist). `createArgs` can still carry other `run` arguments. A `compose` service doesn't use `build` (the build is written in the compose file).
+
+## proxy.rules
+
+Each has a `path` (an exact match by default, or a prefix match with `prefix: true`) and exactly one action:
+
+- `respond`: respond directly, for example `{ "path": "/web/env-config.js", "respond": { "status": 200, "headers": { "Content-Type": "application/javascript" }, "body": "window.__env__ = {...};" } }`.
+- `redirect`: for example `{ "path": "/web", "redirect": { "to": "/web/", "status": 302, "keepQuery": true } }`, which adds the trailing slash for a frontend.
+- `proxy`: forward to the given port, optionally stripping a given prefix, for example the HMR WebSocket: `{ "path": "/web/ws", "proxy": { "port": 5201, "stripPrefix": "/web" } }`. It also accepts `rewritePrefix`, `requestHeaders`, `responseHeaders`, `changeOrigin`, `xForwarded` and `timeout`, with the same meaning as the service fields.
+
+## Environment variables
+
+These take precedence over the config file.
+
+| Environment variable | Default | Description |
+|---|---|---|
+| `DEVHUB_PORT` | `4999` | Admin UI port, bound to 127.0.0.1 only |
+| `DEVHUB_HTTPS_PORT` / `DEVHUB_HTTP_PORT` | `443` / `80` | Reverse proxy listening ports |
+| `DEVHUB_PROXY` | enabled | Set to `off` to disable the reverse proxy |
+| `DEVHUB_CONFIG` | `~/.config/devhub/services.json` | Config file location |
+| `DEVHUB_CF_ENV` | the configured `proxy.cfEnvFile` | cf.env path; you can also set `CLOUDFLARE_API_TOKEN` directly |
+| `DEVHUB_CA_DIR` | `~/.config/devhub/ca` | Directory of the local CA's (`local-ca`) root certificate and private key |
+| `DEVHUB_CERT_ROOT` | the configured `proxy.certDir` | Certificate directory |
+| `DEVHUB_DNS_PROVIDER` | the configured `tls.dnsProvider` | Overrides the DNS provider |
+| `DEVHUB_DUCKDNS_ENV` / `DUCKDNS_TOKEN` | the configured `tls.duckdnsEnvFile` | DuckDNS env file path; or provide the token directly as an environment variable |
+| `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` | none | Send outbound connections through a corporate proxy, see [https-proxy.md](https-proxy.md#corporate-proxy) |
+| `DEVHUB_ACME_ENV` | `production` | Set to `staging` to use Let's Encrypt staging (for validating the flow; the certificate is stored in `certs/staging/` and browsers don't trust it) |
+| `DEVHUB_STATE_DIR` | `./.devhub` | State and log directory |
+| `ORCA_CLI_COMMAND` | `orca` | Orca CLI command |
+| `DEVHUB_URL` | `http://127.0.0.1:4999` | CLI connection address; only http on 127.0.0.1／localhost is accepted, see [agents.md](agents.md) |
+| `DEVHUB_ACTOR` / `DEVHUB_SESSION` | `agent` / derived automatically | The CLI's actor and session labels, see [agents.md](agents.md) |
+
+## Config format version
+
+`services.json` and `state.json` each carry an integer `schemaVersion` at the top level (missing means 0, the format before 0.4.0); you don't write it by hand, devhub maintains it.
+
+- **Old formats are converted automatically**: when the server starts and finds an old format, it first backs it up as `services.json.bak-<time>` (the same for `state.json`), then converts and writes it back, and the start-up message and `server.log` record what was converted; conversion is idempotent. The current conversions: the old response-header field `rewriteHeaders` (including the one inside `proxy.rules[].proxy`) is merged into `responseHeaders`, with `responseHeaders` winning when a header appears in both; the old container field `readyCmd` is rewritten as `healthcheck: { "exec": "…", "timeoutSec": 15 }` (when `healthcheck` already exists, `readyCmd` is simply dropped). Behavior is the same as before the conversion.
+- **A newer format is refused**: when a file written by a newer devhub is opened with an older one (for example after a downgrade), the server refuses to start, writes nothing and makes no backup, and the message says to update devhub first; commands that edit the config such as `devhub server autostart` and `server token` refuse too. To downgrade, restore the matching `.bak-*` backup.
+- **Saving from the UI or API** stamps the current `schemaVersion`; if the file on disk is an old format (written back by an older version, or restored by hand) it is backed up first.

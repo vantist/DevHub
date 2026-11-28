@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>devhub — Local dev server console</title>
+<meta name="description" content="One page to manage every local dev server, worktree and HTTPS URL.">
+<meta name="color-scheme" content="light dark">
+<link rel="canonical" href="https://devhub.vantist.dev/en/">
+<link rel="alternate" hreflang="zh-Hant-TW" href="https://devhub.vantist.dev/">
+<link rel="alternate" hreflang="en" href="https://devhub.vantist.dev/en/">
+<link rel="alternate" hreflang="x-default" href="https://devhub.vantist.dev/">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../ui/tokens.css">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="#top"><img src="../icon.svg" alt="">devhub</a>
+    <nav aria-label="Page sections">
+      <a href="#pain">Why</a><a href="#features">Features</a><a href="#how">How it works</a><a href="#start">Quick start</a><a href="#update">Updating</a><a href="#compare">Compare</a><a class="lang" href="../" hreflang="zh-Hant-TW" lang="zh-Hant-TW" data-lang-switch>繁體中文</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<div class="wrap hero" id="top">
+  <div>
+    <h1><span>One page to manage</span><span>every local dev server,</span><span>worktree and HTTPS URL</span></h1>
+    <p class="lead">devhub is a Node program that runs on your machine. Start and stop each project’s services from a web page, pick a worktree for every service, and put all of them under one HTTPS domain with the built-in reverse proxy.</p>
+    <div class="cta">
+      <a class="btn primary" href="#start">Quick start</a>
+      <a class="btn" href="https://github.com/vantist/DevHub">View source</a>
+          </div>
+    <ul class="routes" aria-label="Path prefix examples">
+      <li><span class="dot" aria-hidden="true"></span><b>dev.example.com<u>/shop</u></b><span>:5602 frontend</span></li>
+      <li><span class="dot" aria-hidden="true"></span><b>dev.example.com<u>/shop-api</u></b><span>:5601 backend</span></li>
+      <li><span class="dot" aria-hidden="true"></span><b>dev.example.com<u>/devhub</u></b><span>admin UI</span></li>
+    </ul>
+  </div>
+  <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div>
+    <img src="../img/screenshot.png" width="977" height="700" alt="devhub main screen: stack cards on top, and below them a service matrix listing each service’s path, port, worktree and running state.">
+  </figure>
+</div>
+
+<section id="pain" class="wrap" aria-labelledby="h-pain">
+  <h2 id="h-pain">Five annoyances of local development</h2>
+  <p class="sub">None of these is hard on its own, but together they waste time every day.</p>
+  <ul class="pain">
+    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l5 5-5 5M12 18h8"/></svg><div><strong>Many services, tedious startup</strong><span>A few projects, a terminal each for frontend and backend, and you have to remember the order and the commands.</span></div></li>
+    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 5-12 2-12 6.6"/></svg><div><strong>Testing from different worktrees</strong><span>To run another branch you stop the old one, change directory and start again.</span></div></li>
+    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M14 7l5 5-5 5"/></svg><div><strong>Ports and paths must match production</strong><span>Production (IIS) uses fixed path prefixes. Running on localhost with a random port won’t reproduce the same problems.</span></div></li>
+    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><div><strong>HTTPS is needed</strong><span>Cookies, CSP and iframe embedding behave differently over HTTP.</span></div></li>
+    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5"/></svg><div><strong>Agents need to restart servers themselves</strong><span>Let an agent verify its own changes instead of asking you to restart things by hand every time.</span></div></li>
+  </ul>
+</section>
+
+<section id="features" class="wrap" aria-labelledby="h-feat">
+  <h2 id="h-feat">What devhub does</h2>
+    <div class="feat">
+    <article class="card wide">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/></svg></span><span>Service matrix</span></h3>
+      <p>One row per service showing state, port and worktree, with start, stop, restart and logs. Services of the same project are grouped under a project row.</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="../img/screenshot.png" width="977" height="700" loading="lazy" alt="Service matrix: all of acme-shop is running, billing is partly running; a database container sits next to process services, marked with a container icon; the header shows Proxy, certificate and Podman status pills."></figure>
+    </article>
+    <article class="card wide">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg></span><span>One-click stacks with conflict protection</span></h3>
+      <p>A group of services starts in order, each waiting for the previous one’s port to be ready. Services can declare <code>dependsOn</code>, which switches ordering to the dependency graph and starts downstream services only once their dependency reaches <code>service_healthy</code>. Stacks can include other stacks, shared members run only once, and when worktrees differ the conflicts are listed for you to choose, defaulting to the worktree you just picked.</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="../img/stack-editor.png" width="980" height="900" loading="lazy" alt="Stack editor: the Everything stack contains the Shop and Billing stacks and the Docs Site service, in order; drag to reorder."></figure>
+    </article>
+    <article class="card wide">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg></span><span>Service dependencies and health checks</span></h3>
+      <p>Services declare dependencies and conditions with <code>dependsOn</code> (<code>service_started</code>, <code>service_healthy</code>); startup follows the dependency graph and detects cycles. If a dependency is unhealthy, downstream services don’t start, and devhub tells you which dependency is stuck and on what. <code>healthcheck</code> supports http, tcp and exec, with interval, timeout, retries and a start grace period, and the result is shown continuously in the UI and in <code>devhub status --json</code>. Field names follow docker compose; without one, the old port-only behavior is kept. Container services can set <code>healthcheck</code> too (<code>exec</code> runs inside the container, <code>http</code>/<code>tcp</code> connect from the host to the published port); the old <code>readyCmd</code> field is an alias of <code>healthcheck.exec</code>. Processes, containers and compose all expose the same “ready” state (<code>ready</code> and <code>health</code> in <code>devhub status --json</code>).</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="../img/health-status.png" width="980" height="520" loading="lazy" alt="Service matrix: Shop DB and the backend are healthy; the frontend’s health check keeps failing, so it shows unhealthy."></figure>
+    </article>
+    <article class="card wide">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h10l4 4v12H5z"/><path d="M9 13l2 2 4-4"/></svg></span><span>Reproducible runtime environment</span></h3>
+      <p>A service can read <code>.env</code> through <code>envFile</code> (relative to the worktree, merged with <code>env</code>, which wins) and declare tool versions with <code>requires</code> (for example <code>{"node": ">=22"}</code>). Versions are checked before startup; on a mismatch the service does not start and devhub suggests how to switch with nvm, fnm, mise or asdf. <strong>It never installs anything.</strong> Without <code>requires</code>, devhub also reads <code>.nvmrc</code>, <code>global.json</code>, <code>.tool-versions</code> and <code>mise.toml</code>; mismatches there only warn in the log. <code>devhub env &lt;service&gt;</code> (also the UI’s “Environment snapshot” and MCP) shows the service’s actual cwd, environment variables (sensitive values masked, with their source) and tool versions, which makes problems easy to reproduce or hand to an agent. devhub only checks and never pins the toolchain; to pin even compilers and system packages, use devenv (Nix). The env values of a service’s config are masked by default in the API and in <code>devhub service show</code>; add <code>--reveal</code> only when you need the originals.</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="../img/env-repro.png" width="980" height="1380" loading="lazy" alt="Environment snapshot at the bottom of the service editor: worktree, cwd, envFile, version checks for node and go (a go mismatch is explained in red with a suggestion), and environment variables from .env, .env.local and the config’s env, with passwords and tokens masked as ***."></figure>
+    </article>
+    <article class="card">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 5-12 2-12 6.6"/></svg></span><span>Worktree switching and auto-detection</span></h3>
+      <p>Pick a worktree per service, then press “Restart” and it comes up from the new directory on the same port. The list comes from Orca and refreshes in the background every 30 seconds.</p>
+    </article>
+    <article class="card">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></span><span>prestart and rebuild</span></h3>
+      <p>Runs <code>npm ci</code> and builds automatically before startup, and can be limited to when the relevant files changed. “Rebuild” forces a rerun, and a failure never touches the running service.</p>
+    </article>
+    <article class="card">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span><span>Settings panel</span></h3>
+      <p>“Settings” in the header adjusts the domain, DNS provider and token without hand-editing JSON. The token is write-only and never appears on screen or in logs.</p>
+    </article>
+    <article class="card wide">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l5 5-5 5M12 18h8"/></svg></span><span>Docked logs</span></h3>
+      <p>Logs dock at the bottom of the page without covering the list; the row you clicked stays visible and highlighted.</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="../img/log-dock.png" width="980" height="700" loading="lazy" alt="Logs docked at the bottom of the screen, with the service list still visible above."></figure>
+    </article>
+    <article class="card wide">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><span>Built-in reverse proxy and Let's Encrypt</span></h3>
+      <p>One process listens on 443/80 and forwards to each service by path prefix. Pick one of three certificate options: Let's Encrypt (DNS-01 with automatic issuance and renewal, via Cloudflare or DuckDNS), a local CA that devhub generates itself (no domain or token needed; you trust the root CA once), or your own certificate files. No separate Caddy or nginx. Each route can optionally use a subdomain (such as <code>api.dev.localhost</code>, alongside path prefixes), prefix stripping or rewriting, request and response headers added or removed, and a timeout. HTTP/2 is supported on the browser side, WebSocket (including HMR) and SSE are forwarded correctly, and when a backend isn’t running you get an explanation page instead of a bare 502. Routes without these options behave as before.</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="../img/tls-panel.png" width="980" height="799" loading="lazy" alt="Proxy and certificate settings panel: certificate mode (Let's Encrypt, local CA, your own certificate), DNS provider, token and a connection test."></figure>
+    </article>
+    <article class="card wide">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/></svg></span><span>Edit services and stacks in the UI</span></h3>
+      <p>Add, edit and delete services and stacks right on the page. devhub checks that path and port don’t conflict before saving, and writes straight back to the config file. The edit form shows only the required fields by default; optional ones are grouped by topic into expandable sections.</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="../img/service-editor.png" width="980" height="1711" loading="lazy" alt="Service editor: by default only type, key, project, cwd, cmd, path and port; the other optional fields are collapsed into expandable sections (environment, readiness and dependencies, advanced routing, prestart, display), each showing how many fields are set; sections with values open automatically."></figure>
+    </article>
+    <article class="card wide">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg></span><span>Podman/Docker containers</span></h3>
+      <p>Existing containers, compose projects and process services sit in the same list. A container can also set <code>build</code> (for example <code>"build": "./api"</code>) to build from a Containerfile or Dockerfile; if the context is unchanged it isn’t rebuilt, and build output goes to the log panel and can be cancelled. Put them in a stack to start in order (a database before the API, say) and wait for the port, the image’s health check or <code>healthcheck</code> (the old <code>readyCmd</code> still works). The podman machine starts automatically if it isn’t running; the header can start and stop the machine, listing affected containers before it stops. Logs, stop deadline and force stop, the CLI and the activity log are all supported. devhub never deletes your containers or volumes; it only removes stale, labeled containers it created itself.</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="../img/container-editor.png" width="980" height="1226" loading="lazy" alt="Add container service: the required fields are container name, image, path and port; build (context, file, args, target) and container parameters (ports, volumes, environment, createArgs) are in expandable sections."></figure>
+    </article>
+    <article class="card full">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5"/></svg></span><span>CLI, MCP, claims and audit for agents</span></h3>
+      <p>An agent can restart all the services of a worktree, or just one; specify it by service name, port or proxy path.</p>
+      <pre><code>devhub restart --here --json
+devhub restart 5411
+devhub restart /webApi --here
+devhub logs demoapi --tail 100</code></pre>
+      <div class="tablewrap"><table class="exits" style="min-width:0">
+        <thead><tr><th scope="col">exit code</th><th scope="col">Meaning</th></tr></thead>
+        <tbody>
+          <tr><td><code>0</code></td><td>Success</td></tr>
+          <tr><td><code>1</code></td><td>Failure (including not found, or matching several services)</td></tr>
+          <tr><td><code>2</code></td><td>Usage error</td></tr>
+          <tr><td><code>3</code></td><td>Conflict; confirm, then add <code>--force-switch</code></td></tr>
+          <tr><td><code>4</code></td><td>Cannot reach devhub</td></tr>
+          <tr><td><code>5</code></td><td>Claimed by another session; cannot be overridden</td></tr>
+        </tbody>
+      </table></div>
+      <p>Installing the plugin brings the skill and the CLI together; Claude Code also gets <code>/devhub:restart</code>, <code>/devhub:status</code> and <code>/devhub:logs</code>. A restart claims the worktree automatically so other agents can’t switch it away. There is also a stdio MCP server (<code>devhub mcp</code>), registered automatically by the Claude Code plugin. Every operation records its actor and can be reviewed in the “Activity log”.</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="../img/audit-panel.png" width="977" height="640" loading="lazy" alt="Activity log panel docked at the bottom of the screen, listing operations from agents and the UI; failed operations are marked red with the reason."></figure>
+    </article>
+  </div>
+</section>
+
+<section id="how" class="wrap" aria-labelledby="h-how">
+  <h2 id="h-how">One process, three jobs</h2>
+  <p class="sub">devhub is a reverse proxy, a management API and a process manager at once. Your services remain ordinary child processes whose output goes to files, so restarting devhub doesn’t interrupt them.</p>
+  <div class="diagram">
+    <svg viewBox="0 0 880 400" role="img" aria-labelledby="dg-t dg-d">
+      <title id="dg-t">devhub architecture diagram</title>
+      <desc id="dg-d">The browser reaches devhub’s proxy over HTTPS, which forwards to each service by path prefix. The management API and process manager get worktrees from Orca and start the services; agents call the management API through the CLI; Podman or Docker containers and compose projects are started and stopped through the engine CLI.</desc>
+      <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="arrow" d="M0 0L10 5L0 10z"/></marker></defs>
+
+      <rect class="box" x="10" y="40" width="150" height="64" rx="10"/>
+      <text class="t" x="85" y="68" text-anchor="middle">Browser</text><text class="m" x="85" y="88" text-anchor="middle">https://domain/path</text>
+      <rect class="box" x="10" y="250" width="150" height="64" rx="10"/>
+      <text class="t" x="85" y="278" text-anchor="middle">agent</text><text class="m" x="85" y="298" text-anchor="middle">devhub CLI</text>
+
+      <rect class="hub" x="250" y="20" width="270" height="330" rx="16"/>
+      <text class="t" x="385" y="46" text-anchor="middle" style="font-size:16px">devhub</text>
+      <rect class="box" x="272" y="64" width="226" height="64" rx="8"/>
+      <text class="t" x="385" y="92" text-anchor="middle">Reverse proxy</text><text class="m" x="385" y="112" text-anchor="middle">443/80 · path prefix · certs</text>
+      <rect class="box" x="272" y="150" width="226" height="64" rx="8"/>
+      <text class="t" x="385" y="178" text-anchor="middle">Management API + web UI</text><text class="m" x="385" y="198" text-anchor="middle">127.0.0.1:4999</text>
+      <rect class="box" x="272" y="236" width="226" height="64" rx="8"/>
+      <text class="t" x="385" y="264" text-anchor="middle">Process manager</text><text class="m" x="385" y="284" text-anchor="middle">start/stop · prestart · stacks</text>
+
+      <rect class="box" x="640" y="20" width="230" height="150" rx="10"/>
+      <text class="t" x="755" y="46" text-anchor="middle">Services (local ports)</text>
+      <text class="m" x="755" y="74" text-anchor="middle">/shop-api → :5601</text>
+      <text class="m" x="755" y="96" text-anchor="middle">/shop → :5602</text>
+      <text class="m" x="755" y="118" text-anchor="middle">/billing-api → :5611</text>
+      <text class="m" x="755" y="146" text-anchor="middle">… from the chosen worktree</text>
+      <rect class="box" x="640" y="200" width="230" height="64" rx="10"/>
+      <text class="t" x="755" y="228" text-anchor="middle">Orca</text><text class="m" x="755" y="248" text-anchor="middle">worktree list</text>
+      <rect class="box" x="640" y="290" width="230" height="64" rx="10"/>
+      <text class="t" x="755" y="318" text-anchor="middle">Podman/Docker containers</text><text class="m" x="755" y="338" text-anchor="middle">existing containers · compose</text>
+
+      <path class="ln flow" d="M160 72H250" marker-end="url(#ah)"/>
+      <path class="ln" d="M160 282H230V182H250" marker-end="url(#ah)"/>
+      <path class="ln flow" d="M520 96H600V80H640" marker-end="url(#ah)"/>
+      <path class="ln" d="M520 268H570V122H640" marker-end="url(#ah)"/>
+      <path class="ln" d="M640 232H580V182H520" marker-end="url(#ah)"/>
+      <path class="ln" d="M520 290H600V322H640" marker-end="url(#ah)"/>
+    </svg>
+  </div>
+  <p class="legend">The blue flowing line is the request path.</p>
+</section>
+
+<section id="start" class="wrap" aria-labelledby="h-start">
+  <h2 id="h-start">Four steps, details in the docs</h2>
+  <p class="sub">Requires Node.js 20 or later and Git; runs on macOS, Linux and Windows (native).</p>
+  <ol class="steps">
+    <li class="qs"><h3>Install the plugin</h3><div class="qb">
+      <p>Agent-first, no clone needed. Pick the agent you use:</p>
+      <div data-tabs>
+      <div class="panel" data-tab="Claude Code"><h4>Claude Code</h4><div class="code"><pre><code>claude plugin marketplace add https://github.com/vantist/DevHub.git
+claude plugin install devhub@devhub</code></pre></div></div>
+      <div class="panel" data-tab="Codex"><h4>Codex</h4><div class="code"><pre><code>codex plugin marketplace add https://github.com/vantist/DevHub.git
+codex plugin add devhub@devhub</code></pre></div></div>
+      <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>git clone https://github.com/vantist/DevHub.git &lt;dir&gt;
+agy plugin install &lt;dir&gt;</code></pre></div></div>
+      </div>
+      <p>For updates see <a href="#update">Updating</a>. The server, CLI and skill are installed together; no <code>npm link</code> needed.</p>
+      <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/en/agents.md#automatic-updates">Docs: Using devhub with agents</a></p></div></li>
+    <li class="qs"><h3>Start and first-time setup</h3><div class="qb">
+      <div class="code"><pre><code>devhub server start</code></pre></div>
+      <p>Open <code>http://127.0.0.1:4999</code>. The first start copies the example into your config file:</p>
+      <div class="paths"><span>macOS/Linux</span><div class="code"><pre><code>~/.config/devhub/services.json</code></pre></div><span>Windows</span><div class="code"><pre><code>%APPDATA%\devhub\services.json</code></pre></div></div>
+      <p>On the page click “Add service” and fill in the project, <code>cmd</code>, <code>path</code> and <code>port</code>; create a stack if you need one.</p>
+      <p>Alternative: clone and run (good for working on devhub itself):</p>
+      <div class="code"><pre><code>git clone https://github.com/vantist/DevHub.git
+cd DevHub
+npm ci
+node devhub.mjs</code></pre></div>
+      <p>Connecting through a corporate proxy needs Node 22.21 (or 24.5) or later. The Orca CLI is optional; without it devhub uses <code>repos</code> from the config file.</p>
+      <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/en/getting-started.md#install-and-start">Docs: Installation and first-time setup</a></p></div></li>
+    <li class="qs"><h3>Let an agent restart services</h3><div class="qb">
+      <div class="code"><pre><code>devhub restart --here --json
+devhub restart 5411
+devhub restart /webApi --here</code></pre></div>
+      <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/en/agents.md">Docs: CLI commands</a></p></div></li>
+    <li class="qs"><h3>HTTPS (optional)</h3><div class="qb">
+      <ol><li>Get a domain and point its A record to <code>127.0.0.1</code></li><li>Get a token (Cloudflare, or free DuckDNS)</li><li>Enter the domain and token in “Settings” in the header</li><li>Once the certificate is issued, open <code>https://domain/path</code></li></ol>
+      <p>No domain? In “Settings” choose “Local CA”, use <code>dev.localhost</code> as the host name, then trust the root CA once with the command <code>devhub ca trust</code> prints.</p>
+      <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/en/https-proxy.md">Docs: HTTPS setup</a></p></div></li>
+  </ol>
+</section>
+
+<section id="update" class="wrap" aria-labelledby="h-update">
+  <h2 id="h-update">Updating</h2>
+  <ol class="steps">
+    <li class="qs"><h3>Update manually</h3><div class="qb">
+      <div data-tabs>
+      <div class="panel" data-tab="Claude Code"><h4>Claude Code</h4><div class="code"><pre><code>/devhub:update</code></pre></div>
+        <p>Or run these yourself; the new version applies after you restart Claude Code:</p><div class="code"><pre><code>claude plugin marketplace update devhub
+claude plugin update devhub@devhub</code></pre></div></div>
+      <div class="panel" data-tab="Codex"><h4>Codex</h4><div class="code"><pre><code>codex plugin marketplace upgrade devhub
+codex plugin add devhub@devhub</code></pre></div>
+        <p>It also upgrades automatically at startup.</p></div>
+      <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>git -C &lt;dir&gt; pull
+agy plugin install &lt;dir&gt;</code></pre></div>
+        <p>There is no auto-update.</p></div>
+      <div class="panel" data-tab="git clone"><h4>git clone</h4><div class="code"><pre><code>git pull</code></pre></div></div>
+      </div>
+      <p>If devhub is already running, restart it only when the core changed (the update notice says so; your services are not affected):</p>
+      <div class="code"><pre><code>devhub server restart</code></pre></div></div></li>
+    <li class="qs"><h3>Auto-update</h3><div class="qb">
+      <p>Off by default in Claude Code; run either one to turn it on:</p>
+      <div class="code"><pre><code>/devhub:update
+devhub plugin autoupdate on</code></pre></div>
+      <p>It goes by the plugin version number, so nothing updates unless the version was bumped. A failed background update gives no notice; <code>devhub plugin check</code> shows the reason.</p></div></li>
+    <li class="qs"><h3>Does an update need a restart?</h3><div class="qb">
+      <p>Most updates don't need the devhub server restarted: the server swaps the admin UI in live and a page reload is enough; the CLI, MCP, hooks and skill are new processes every time anyway. Only core changes (process management, proxy, TLS, the management API) need a restart.</p>
+      <p>A restart doesn't stop managed processes or containers; the new server adopts them from <code>state.json</code> (same pid), while the proxy and admin UI are briefly unreachable for a few seconds. The notice says "no restart needed, just reload the page" or "the devhub server needs a restart (your services are not affected)", and notes when an update converts the config format automatically (backed up first).</p>
+      <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/en/agents.md#does-an-update-need-a-restart">Docs: Does an update need a restart?</a></p></div></li>
+    <li class="qs"><h3>New-version check</h3><div class="qb">
+      <p>The SessionStart hook and a "New version x.y.z" pill in the admin UI header both notify you; they only notify and never update. The network is touched at most once an hour, and clones are checked too (except by the hook).</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="../img/update-pill.png" width="2200" height="1040" loading="lazy" alt="The admin UI header shows a New version pill; its popover explains the update steps for your install method, with a Check now button."></figure>
+      <div class="code"><pre><code>devhub plugin check</code></pre></div>
+      <p>Checks manually. To turn the check off, set the environment variable:</p>
+      <div class="code"><pre><code>DEVHUB_NO_UPDATE_CHECK=1</code></pre></div>
+      <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/en/agents.md#automatic-updates">Docs: Automatic updates</a></p></div></li>
+  </ol>
+</section>
+
+<section id="compare" class="wrap" aria-labelledby="h-cmp">
+  <h2 id="h-cmp">How devhub differs from similar tools</h2>
+  <p class="sub">Each tool starts from a different place; most complement devhub rather than replace it.</p>
+  <div class="tablewrap" tabindex="0" role="region" aria-label="Tool comparison table, scrolls horizontally">
+<table class="cmp">
+<caption>✓ Yes  Partial: available but limited or positioned differently  ✗ Not offered in the official docs. Checked on 2026-11-27.</caption>
+<thead><tr><th scope="col">Tool</th><th scope="col">Multi-service start/stop</th><th scope="col">Ordered start/readiness checks</th><th scope="col">worktree switching</th><th scope="col">HTTPS + custom domain</th><th scope="col">Path-prefix routing</th><th scope="col">Container integration</th><th scope="col">Web UI</th><th scope="col">Agent CLI/claim/audit</th><th scope="col">Cross-platform</th><th scope="col">Installation</th><th scope="col">License and maintenance</th></tr></thead>
+<tbody>
+<tr class="me"><th scope="row">devhub</th><td class="y"><b>✓</b> Service matrix, stacks</td><td class="y"><b>✓</b> <code>dependsOn</code> dependency graph (<code>service_started</code>/<code>service_healthy</code>); <code>healthcheck</code> http/tcp/exec, with one shared readiness state for processes and containers; readiness only, no liveness and no auto-restart</td><td class="y"><b>✓</b> Chosen per service (Orca or git)</td><td class="y"><b>✓</b> Let's Encrypt DNS-01 (Cloudflare/DuckDNS), local self-signed CA, your own certificate</td><td class="y"><b>✓</b> Path prefixes and subdomains; prefix stripping/rewriting, headers, timeouts</td><td class="y"><b>✓</b> Existing containers and compose; containers can be built from a Containerfile/Dockerfile (content hash decides whether to rebuild); only removes containers it created</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> CLI, claims, activity log, MCP (9 tools wrapping common CLI operations), new-version notice in the header; browser notifications while the page is in the background</td><td class="p"><b>Partial</b> Three platforms; Windows still to be fully verified</td><td>plugin or clone, Node 20+</td><td>Public project</td></tr>
+<tr class="g"><th colspan="12" scope="colgroup">Process and multi-service management</th></tr>
+<tr><th scope="row"><a href="https://github.com/ddollar/foreman">Foreman</a></th><td class="y"><b>✓</b> Procfile</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>Partial</b> Ruby gem, no OS list</td><td><code>gem install foreman</code></td><td>MIT; last push 2025-07</td></tr>
+<tr><th scope="row"><a href="https://github.com/DarthSim/overmind">Overmind</a></th><td class="y"><b>✓</b> Procfile + tmux</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>Partial</b> Can restart a single process</td><td class="p"><b>Partial</b> Linux/BSD/macOS, no Windows</td><td>Needs tmux first</td><td>MIT; v2.5.1 (2024-03)</td></tr>
+<tr><th scope="row"><a href="https://github.com/Unitech/pm2">PM2</a></th><td class="y"><b>✓</b> Includes Node cluster load balancing</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>Partial</b> PM2+ cloud monitoring</td><td class="p"><b>Partial</b> CLI</td><td class="y"><b>✓</b> Linux/macOS/Windows</td><td>npm</td><td>AGPL-3.0; v7.1.2 (2026-11)</td></tr>
+<tr><th scope="row"><a href="https://github.com/pvolok/dekit">dekit (formerly mprocs)</a></th><td class="y"><b>✓</b> <code>dekit.yaml</code></td><td class="y"><b>✓</b> <code>deps</code> + <code>ready</code> (such as matching the log)</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>Partial</b> Terminal TUI</td><td class="p"><b>Partial</b> CLI for humans and agents</td><td class="y"><b>✓</b> macOS/Linux/Windows</td><td>install script, npm, PyPI</td><td>MIT; v0.10.3 (2026-10)</td></tr>
+<tr><th scope="row"><a href="https://github.com/F1bonacc1/process-compose">process-compose</a></th><td class="y"><b>✓</b></td><td class="y"><b>✓</b> depends_on + liveness/readiness</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b> Positioned for non-container apps</td><td class="p"><b>Partial</b> TUI + REST API</td><td class="p"><b>Partial</b> MCP server, REST API</td><td class="y"><b>✓</b> Releases include Windows builds</td><td>Single Go binary</td><td>Apache-2.0; v1.124.0 (2026-10)</td></tr>
+<tr><th scope="row"><a href="https://github.com/cachix/devenv">devenv</a></th><td class="y"><b>✓</b> <code>processes</code></td><td class="y"><b>✓</b> Dependency order + readiness probe</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>Partial</b> Builds OCI images; doesn’t manage existing containers</td><td class="n"><b>✗</b></td><td class="p"><b>Partial</b> MCP only looks up packages and options</td><td class="p"><b>Partial</b> Nix: Linux/macOS (including WSL2)</td><td>Needs Nix</td><td>Apache-2.0; v2.4.0 (2026-09)</td></tr>
+<tr><th scope="row"><a href="https://docs.tilt.dev/">Tilt</a></th><td class="y"><b>✓</b> Tiltfile</td><td class="p"><b>Partial</b> Has a resource-dependency guide</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> Kubernetes, Docker Compose</td><td class="y"><b>✓</b> Tilt UI</td><td class="p"><b>Partial</b> <code>tilt</code> CLI</td><td class="y"><b>✓</b> macOS/Linux/Windows</td><td>install script, Homebrew, Scoop</td><td>Apache-2.0; v0.37.9 (2026-11)</td></tr>
+<tr><th scope="row"><a href="https://docs.docker.com/compose/how-tos/startup-order/">Docker Compose/Podman Compose</a></th><td class="y"><b>✓</b> Containers only</td><td class="y"><b>✓</b> Conditions such as <code>service_healthy</code></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="n"><b>✗</b></td><td class="p"><b>Partial</b> CLI</td><td class="p"><b>Partial</b> Depends on the container engine</td><td>Docker/Podman</td><td>Compose: Apache-2.0, v5.8.1; Podman Compose: GPL-2.0, v1.6.0</td></tr>
+<tr class="g"><th colspan="12" scope="colgroup">Local domains and HTTPS</th></tr>
+<tr><th scope="row"><a href="https://caddyserver.com/docs/automatic-https">Caddy, manual setup</a></th><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> Local CA for internal names; DNS-01 needs a DNS provider plugin</td><td class="y"><b>✓</b> <code>handle_path</code> strips the prefix</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> Multi-platform</td><td>package managers, xcaddy</td><td>Apache-2.0; v2.11.9 (2026-11)</td></tr>
+<tr><th scope="row"><a href="https://github.com/traefik/traefik">Traefik</a></th><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> Let's Encrypt</td><td class="y"><b>✓</b> <code>PathPrefix</code> rule</td><td class="p"><b>Partial</b> Routes generated from Docker/Swarm</td><td class="p"><b>Partial</b> Read-only dashboard</td><td class="n"><b>✗</b></td><td class="p"><b>Partial</b> No OS list</td><td>binary, Docker image</td><td>MIT; v3.8.0 (2026-11)</td></tr>
+<tr><th scope="row"><a href="https://laravel.com/docs/12.x/valet">Laravel Valet/Herd</a></th><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>Partial</b> <code>*.test</code>; <code>valet secure</code> adds TLS</td><td class="n"><b>✗</b> Separated by domain; can proxy to a port</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>Partial</b> Valet is macOS only; Herd is macOS/Windows</td><td>Homebrew + Composer</td><td>Valet: MIT; v4.14.0 (2026-11)</td></tr>
+<tr><th scope="row"><a href="https://github.com/puma/puma-dev">puma-dev</a></th><td class="p"><b>Partial</b> Manages Rack apps; others are proxied via a port file</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> <code>.test</code> + local CA</td><td class="n"><b>✗</b> Domain mapped from the directory name</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>Partial</b> macOS/Linux</td><td>Homebrew, releases</td><td>BSD-3; v0.18.3 (2023-02)</td></tr>
+<tr><th scope="row"><a href="https://github.com/vercel-labs/portless">portless</a></th><td class="p"><b>Partial</b> <code>portless run</code> wraps a command; a monorepo can have several</td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> worktree branches become subdomains</td><td class="y"><b>✓</b> <code>.localhost</code> + local CA, HTTP/2</td><td class="n"><b>✗</b> Separated by subdomain</td><td class="p"><b>Partial</b> Can alias to an existing port</td><td class="p"><b>Partial</b> <code>portless.localhost</code> routes page</td><td class="p"><b>Partial</b> CLI, skill, MCP (doesn’t start services)</td><td class="p"><b>Partial</b> macOS/Linux; the README covers a Windows service</td><td>npm</td><td>Apache-2.0; v0.18.1 (2026-11)</td></tr>
+<tr><th scope="row"><a href="https://github.com/peterldowns/localias">localias</a></th><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> <code>https://x.test</code>, Caddy underneath</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>Partial</b> macOS/Linux/WSL2</td><td>release binaries</td><td>MIT; v3.0.0 (2025-11)</td></tr>
+<tr><th scope="row"><a href="https://github.com/typicode/hotel">hotel</a></th><td class="y"><b>✓</b> Start/stop from the browser</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>Partial</b> Local domains/https; needs proxy setup</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> macOS/Linux/Windows</td><td>npm</td><td>MIT; last commit 2023-10</td></tr>
+<tr><th scope="row"><a href="https://github.com/FiloSottile/mkcert">mkcert + nginx</a></th><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>Partial</b> mkcert only makes certificates; nginx is configured by hand</td><td class="p"><b>Partial</b> nginx is configured by hand</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td>Homebrew etc.</td><td>mkcert: BSD-3; last release v1.4.4 (2022-04)</td></tr>
+<tr class="g"><th colspan="12" scope="colgroup">worktree- and agent-oriented</th></tr>
+<tr><th scope="row"><a href="https://github.com/pioootrek/worktree-control">Worktree Control</a></th><td class="y"><b>✓</b> Node/Django servers</td><td class="n"><b>✗</b></td><td class="y"><b>✓</b> Switches on a single dev port</td><td class="n"><b>✗</b> Docs describe a setup with Caddy</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> MCP, CLI, claims</td><td class="p"><b>Partial</b> Verified on Linux x64 only</td><td>npm</td><td>MIT; v0.2.0 (2026-11); the author says the interface may change</td></tr>
+<tr><th scope="row"><a href="https://devwebui.lunarwerx.com/">DevWebUI</a></th><td class="y"><b>✓</b> Start/stop, CPU/memory/logs</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> MCP (31 tools)</td><td class="y"><b>✓</b> Bun from source; includes a Windows tray app</td><td>source from GitHub</td><td>PolyForm Noncommercial: commercial use needs a separate license; v0.8.7 (2026-08)</td></tr>
+<tr><th scope="row"><a href="https://github.com/generalaction/emdash">Emdash</a></th><td class="n"><b>✗</b> The README doesn’t mention dev servers</td><td class="n"><b>✗</b></td><td class="p"><b>Partial</b> One worktree per agent; no services involved</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>Partial</b> Desktop app</td><td class="p"><b>Partial</b> Manages agents, not services</td><td class="y"><b>✓</b> macOS/Windows/Linux</td><td>installers, Homebrew</td><td>Apache-2.0; v1.2.13 (2026-11)</td></tr>
+</tbody>
+</table>
+</div>
+  <div class="pick">
+    <h3>When to pick something else</h3>
+    <dl>
+      <dt>Process management<br><small>Foreman, Overmind, PM2, dekit, process-compose, devenv</small></dt>
+      <dd>You just want to start a set of processes in a terminal or CI and don’t care about URLs or worktrees. process-compose’s dependencies and probes are more complete than devhub’s (liveness and readiness probes, conditions such as <code>process_completed_successfully</code>, automatic restart on failure), and devenv can pin the whole toolchain (needs Nix). devhub’s dependencies are only <code>service_started</code>/<code>service_healthy</code>, it has one probe (readiness), and unhealthy never restarts a service automatically. For environments it only handles <code>envFile</code> and tool version checks, and neither pins nor installs toolchains; if you need full pinning, use devenv.</dd>
+      <dt>Containers and Kubernetes<br><small>Tilt, Docker/Podman Compose, Garden</small></dt>
+      <dd>If all your services run in containers or Kubernetes, use those. devhub’s container support stops at building, starting and stopping single containers (no multi-stage orchestration, networking or Kubernetes); it is not a container orchestrator.</dd>
+      <dt>Local domains and certificates<br><small>Caddy, Traefik, Valet, puma-dev, portless, localias, mkcert</small></dt>
+      <dd>You only want memorable URLs and trusted certificates: portless or localias need no registered domain and no configuration; for PHP on a Mac use Valet or Herd; if you already know Caddy or Traefik, configure it yourself. devhub’s certificates can be Let's Encrypt (needs a domain and a DNS token, or DuckDNS) or a local CA it generates (no domain needed, but you install the trust yourself: devhub only prints the per-platform commands, with no one-click install like mkcert). Its proxy only does path prefixes, subdomains, headers and timeouts, with no load balancing or caching.</dd>
+      <dt>worktrees and agents<br><small>Worktree Control, DevWebUI, Emdash</small></dt>
+      <dd>For an MCP with more tools, look at Worktree Control or DevWebUI (DevWebUI has 31 tools, devhub only 9). To run several coding agents at once, each in its own worktree with a PR workflow, pick Emdash or Conductor (a Mac app; its site doesn’t say whether it is open source). They mostly don’t handle HTTPS or path prefixes and can be used alongside devhub. DevWebUI needs a license for commercial use.</dd>
+    </dl>
+  </div>
+  <div class="lim">
+    <h3>devhub’s current limitations</h3>
+    <ul>
+      <li>Runs on macOS, Linux and Windows. Windows has no SIGTERM, so console services without a window cannot stop gracefully; devhub always ends the process tree with <code>taskkill /T /F</code>, and it still needs full verification on real Windows. On Windows, IIS/HTTP.sys may occupy 443/80; devhub explains why but never stops IIS automatically.</li>
+      <li>The worktree list comes from the Orca CLI first; without Orca it comes from <code>git worktree list</code> for the config’s <code>repos</code>. With neither, you can’t pick a worktree or start services.</li>
+      <li>Dependency conditions are only <code>service_started</code> and <code>service_healthy</code>; <code>service_completed_successfully</code> is not supported yet. Health checks probe only when someone queries the state (UI open, or a CLI/API call), and unhealthy is display-only, with no automatic restart (<code>restart</code> policy).</li>
+      <li>The reproducible environment covers only <code>envFile</code> and tool version <em>checks</em>: it doesn’t install, switch versions or pin the toolchain (use devenv, mise or asdf for that). Versions come from the <code>PATH</code> at devhub startup, so restart devhub after switching; <code>envFile</code> does no variable expansion and supports process services only; auto-detected version files only warn, and <code>global.json</code>’s rollForward is approximated as “same major, not lower”.</li>
+      <li>The MCP server has only 9 tools (status, environment snapshot, start, restart, stop, logs and claims), and none for editing services and stacks, the proxy or TLS. Only the Claude Code plugin registers it automatically; Codex and Antigravity need a manual config entry.</li>
+      <li>Browser notifications work only while the admin UI tab is open (no service worker or server push). Background tabs get their timers throttled by the browser (Chrome drops to once a minute after about 5 minutes), so notifications can be delayed by up to a minute; https or localhost is required.</li>
+      <li>The management API has no token by default. Its protection is binding to 127.0.0.1 only, Host/Origin/<code>Sec-Fetch-Site</code> checks, a custom header and CSP, which block other websites in the browser. Other processes or users on the same machine, and other dev sites that share the proxy domain’s origin, can still call it; to block them, enable <code>server.requireToken</code> (a single fixed token, with no accounts, roles or expiry) and turn off <code>server.adminViaProxy</code>. Both are off by default, so the defaults aren’t recommended on shared hosts. The token’s cookie is scoped to the host name regardless of port.</li>
+      <li>The env values of service configs are masked by default in the API and the CLI (judged by field names and the credentials inside URLs, so a value whose name doesn’t look secret isn’t masked), but <code>--reveal</code> has no extra authorization: anyone who can call the API can get the originals.</li>
+      <li>The new-version notice only compares the version number and core version on the remote <code>main</code> and never updates or restarts automatically; an update that changes the core still needs the devhub server restarted, during which the proxy and admin UI are unreachable for a few seconds (managed services are unaffected), and adopting managed processes on restart has not been verified on a real Windows machine yet. A single failure while offline is not shown; only 3 failures in a row are flagged in the header.</li>
+      <li>Container builds support only <code>context</code>, <code>file</code>, <code>args</code> and <code>target</code>: no secrets, ssh or multi-platform. Changes are detected by content hash; if the context is too large (over 20,000 files or 1 GB), add a <code>.dockerignore</code> first. The engine is picked from the config only (podman or Docker) with no automatic fallback, and images devhub builds are not cleaned up automatically.</li>
+      <li>The proxy is deliberately small: HTTP/2 on the browser side, always HTTP/1.1 to the backend, no HTTP/3; no multiple upstreams per route (load balancing), compression or caching, and WebSocket over HTTP/2 is not forwarded (it uses HTTP/1.1).</li>
+      <li>Subdomain routes need a certificate that covers <code>*.hostname</code>: the local CA includes it, but in Let's Encrypt mode devhub only requests a certificate for the single host name, with no wildcard. To use subdomains, switch to the local CA or bring your own wildcard certificate.</li>
+      <li>The local CA issues only for a single <code>proxy.host</code> and its subdomains. You install trust for the root CA yourself (devhub only prints the commands and never elevates privileges), and there is no revocation or rotation. Let's Encrypt mode supports only Cloudflare and DuckDNS.</li>
+    </ul>
+  </div>
+  <p class="src">Sources: <a href="https://github.com/ddollar/foreman">Foreman</a>, <a href="https://github.com/DarthSim/overmind">Overmind</a>, <a href="https://github.com/Unitech/pm2">PM2</a>, <a href="https://github.com/pvolok/dekit">dekit</a>, <a href="https://github.com/F1bonacc1/process-compose">process-compose</a>, <a href="https://github.com/cachix/devenv">devenv</a>, <a href="https://github.com/tilt-dev/tilt">Tilt</a>, <a href="https://docs.docker.com/compose/how-tos/startup-order/">Compose</a>, <a href="https://github.com/containers/podman-compose">Podman Compose</a>, <a href="https://github.com/garden-io/garden">Garden</a>, <a href="https://caddyserver.com/docs/automatic-https">Caddy</a>, <a href="https://caddyserver.com/docs/caddyfile/directives/handle_path">Caddy handle_path</a>, <a href="https://github.com/traefik/traefik">Traefik</a>, <a href="https://laravel.com/docs/12.x/valet">Valet</a>, <a href="https://github.com/puma/puma-dev">puma-dev</a>, <a href="https://github.com/vercel-labs/portless">portless</a>, <a href="https://github.com/peterldowns/localias">localias</a>, <a href="https://github.com/typicode/hotel">hotel</a>, <a href="https://github.com/FiloSottile/mkcert">mkcert</a>, <a href="https://github.com/pioootrek/worktree-control">Worktree Control</a>, <a href="https://devwebui.lunarwerx.com/">DevWebUI</a>, <a href="https://github.com/generalaction/emdash">Emdash</a>, <a href="https://www.conductor.build/">Conductor</a>. Licenses, versions and dates come from each GitHub repo.</p>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>devhub — Local dev server console</span>
+    <a href="https://github.com/vantist/DevHub">Source repository</a>
+  </div>
+</footer>
+<script src="../site.js"></script>
+</body>
+</html>

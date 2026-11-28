@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { applySets } from '../cliutil.mjs';
 import { redactConfig } from '../config.mjs';
 import { COMMAND_DOCS } from '../clihelp.mjs';
+import { waitFor, hasWorktrees } from './wait.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BIN = path.join(ROOT, 'bin/devhub.mjs');
@@ -102,7 +103,7 @@ before(async () => {
   fs.writeFileSync(podState, JSON.stringify({ machine: true, containers: { 'ext-db': { state: 'running', startedAt: Date.now(), image: 'postgres:16' }, 'ext-cache': { state: 'exited', startedAt: 0, image: 'redis:7' } }, calls: [] }));
   env = { ...process.env, HOME: home, PATH: `${path.join(tmp, 'bin')}:${process.env.PATH}`, FAKE_PODMAN_STATE: podState, DEVHUB_URL: `http://127.0.0.1:${port}`, DEVHUB_ACTOR: 'tester', DEVHUB_SESSION: 'sess-main', DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), ORCA_CLI_COMMAND: orca };
   devhub = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
-  for (let i = 0; i < 50; i++) { try { await state(); break; } catch { await sleep(100); } }
+  await waitFor(async () => hasWorktrees(await state()), { what: 'devhub 啟動並取得 worktree 清單' });
 });
 
 after(async () => {
@@ -252,7 +253,7 @@ test('stop --force：強制結束「停止中」的服務；沒有停止中的�
   assert.equal(none.code, 1);
   assert.match(none.json.error, /不在停止中|forcestop|停止中/);
   const slow = cli(['stop', 'stubborn']); // 忽略 SIGTERM，要等 30 秒期限
-  await sleep(1200);
+  await waitFor(async () => (await svc('stubborn')).status === 'stopping', { what: 'stubborn 進入停止中' });
   const t0 = Date.now();
   const f = await cj(['stop', 'stubborn', '--force']);
   assert.equal(f.code, 0, f.stdout);
@@ -265,7 +266,7 @@ test('stop --force：強制結束「停止中」的服務；沒有停止中的�
 
 test('start --takeover：port 被外部程序占用時接管（走 takeover API）；沒加 --takeover 拒絕', async () => {
   extra = spawn(process.execPath, ['-e', `require('net').createServer().listen(${ports[0]}, '127.0.0.1'); setInterval(()=>{},1000)`], { stdio: 'ignore' });
-  for (let i = 0; i < 50 && !(await listening(ports[0])); i++) await sleep(100);
+  await waitFor(() => listening(ports[0]), { what: `port ${ports[0]} 開始監聽` });
   assert.equal((await svc('api')).status, 'occupied');
   const no = await cj(['start', 'api', '--worktree', wt.main]);
   assert.equal(no.code, 1);

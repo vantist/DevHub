@@ -1,5 +1,21 @@
 # 變更紀錄
 
+## 0.5.0
+
+**升級須知**：從 0.4.0 更新後**需要重啟 devhub 伺服器**（核心變更；受管服務不受影響，pid 不變），且**啟動時會自動轉換設定檔與狀態檔**（轉換前備份成 `<檔名>.bak-<時間>`）。
+
+- **更新免重啟，僅核心變更才需重啟**：管理介面由伺服器從已安裝的最新、核心相容的 plugin 版本目錄提供（`assets.mjs`），plugin 更新後頁面偵測到變化顯示「介面已更新」、重新整理即套用；CLI、MCP、hook、skill 本來就是新程序。每個版本在 `package.json` 宣告 `devhub.coreVersion`（核心檔案＝`devhub.mjs` 往下 import 的 `.mjs`），更新提示（頁首膠囊、`/api/update`、SessionStart hook、`devhub plugin check`、`server status`）分別說「不需重啟，重新整理即可」「需要重啟 devhub 伺服器（服務不受影響）」「需重啟伺服器」「介面已更新」；`scripts/core-hash.mjs --bump` 升核心版本，`test/release.test.mjs` 比對核心雜湊，忘了升就失敗。重啟 devhub 伺服器本來就不會停掉受管程序（獨立程序群組、pid 記在 `state.json`，新伺服器接管，實測 pid 不變、連線不中斷），文件補上說明與限制。**這次更新需要重啟**（核心變更）。
+- **設定檔與狀態檔格式版本與 migration**：`services.json`、`state.json` 頂層加 `schemaVersion`（`migrate.mjs`）；舊格式載入時先備份成 `<檔名>.bak-<時間>` 再自動轉換（冪等），`rewriteHeaders`→`responseHeaders`、容器 `readyCmd`→`healthcheck.exec` 收進同一套 migration；比自己新的格式拒絕啟動與寫入並提示升級（CLI 改設定的指令同樣拒絕）。更新提示會註明「啟動時會自動轉換設定」。**這次更新會轉換設定檔與狀態檔**（備份後）。
+- **管理 API 協定版本**：`/api/server` 回報 `coreVersion`、`apiVersion`、設定與狀態格式版本；CLI 送 `X-Devhub-Api`。新 CLI 遇到沒有某支 API 的舊伺服器會說明要 `devhub server restart`；舊 CLI（0.3.x、0.4.0）對新伺服器照常運作，之後若停止支援舊 CLI 會得到 426 與更新指引。
+- **發版檢查清單與測試**：`docs/development.md` 新增「發布前相容與 migration 檢查清單」；新增舊版（0.3.2、0.4.0）設定與狀態 fixture 的載入測試，以及模擬兩個 plugin 版本目錄的端到端測試（只改介面不重啟、核心有變才提示重啟且受管程序 pid 不變、較新格式拒絕）。
+
+- **介紹首頁與文件支援繁體中文與英文**：介紹首頁新增英文版 `/en/`（中英各自完整的靜態頁，頁首可切換語言），README 與 `docs/` 新增英文版（`README.en.md`、`docs/en/`），新增[術語表](docs/glossary.md)固定譯法；新增 `test/i18n.test.mjs` 檢查英文檔齊全、兩語系結構一致與用語殘留。變更紀錄只維護繁體中文。
+- **管理 API token（選用）**：`devhub server token on|off|regenerate|url`（或設定 `server.requireToken: true`）。預設關閉，行為與過去相同；啟用後產生 0600 的 `admin.token`，CLI、MCP、plugin 自動讀檔帶 `X-Devhub-Token`，網頁用 `?token=` 首次登入換成 `HttpOnly; SameSite=Strict` cookie（經代理加 `Secure`、路徑限 `/devhub`）；可重新產生；缺 token 的錯誤訊息說明取得方式。
+- **`server.adminViaProxy`**：預設 `true`；設 `false`（`devhub server proxy-admin off` 或設定面板勾選）時代理網域的 `/devhub/` 回 404，管理介面只能用 `http://127.0.0.1:4999`。
+- **env 值預設遮蔽**：`GET /api/state` 與 `devhub service show` 的 `env`、`environment`、`build.args` 預設遮成 `***`，`--reveal`（API `?reveal=1`）顯示原值；存檔拒絕值為 `***` 的欄位並說明；介面編輯表單自動取原值；`service update --set` 自動以原值為底。
+- **安全審查修正**：管理介面所有回應加上 `Content-Security-Policy`、`X-Frame-Options: DENY` 等標頭（防被嵌入後誘導點擊）；拒絕瀏覽器標示為跨站的非導覽請求（`Sec-Fetch-Site`）；路徑驗證擋掉 Windows 磁碟機與開頭反斜線；服務 key 不再誤認原型鏈上的名稱（`constructor` 等）；壞的百分比編碼回 400 而非 500；設定匯出與環境快照也遮蔽網址內的帳密（`postgres://u:***@host`）並擴充秘密欄位名稱（dsn、jwt、cookie…）；狀態與 Log 目錄 0700、檔案 0600；介面 `esc` 補上單引號。威脅模型與已知取捨見 [開發與維護](docs/development.md#安全模型)。
+- **測試穩定性**：整合測試以條件等待取代固定 sleep 與 5 秒啟動上限，高負載下不再偶發失敗。
+
 ## 0.4.0
 
 - **MCP server**：`devhub mcp` 讓 agent 直接查詢與操作服務（`devhub_status`、`devhub_env` 等）。
@@ -8,6 +24,8 @@
 - **反向代理進階**：子網域路由（`host`）、前綴改寫（`rewritePrefix`）、請求／回應標頭操作、Host 與 `X-Forwarded-*` 選項、上游逾時、瀏覽器端 HTTP/2、後端未啟動的說明頁；介面可編輯。
 - **容器由 Containerfile／Dockerfile 建置**：`build` 欄位、依 context 內容雜湊判斷是否重建，建置輸出進 Log 面板，可逾時與取消。
 - **就緒模型統一與可重現環境**：容器也能設 `healthcheck`；程序服務可設 `envFile` 與 `requires`（讀 `.nvmrc`、`global.json`、`.tool-versions`、`mise.toml`，僅警告）；`devhub env`、介面環境快照與 MCP `devhub_env`（敏感值遮蔽）。
+- **編輯表單精簡**：服務編輯預設只顯示必要欄位，選填欄位依主題（環境、就緒與依賴、進階路由、啟動前、建置、容器參數、顯示）收成可展開區塊，標題旁顯示已設定數量，有值時自動展開；環境快照按按鈕才顯示。存檔內容不變。
 - **管理介面新版提示**：背景檢查遠端版本，頁首顯示更新膠囊與依安裝方式的更新說明；`DEVHUB_NO_UPDATE_CHECK=1` 停用。
 - **plugin 自動更新**：`devhub plugin autoupdate`／`check` 與 `/devhub:update`，SessionStart hook 提示新版。
+- **修正：切換 worktree 後「全部重啟」**：組合卡片先選了新 worktree 再按「全部重啟」或「啟動其餘」，遇到成員正被其他組合使用時，衝突面板預設改為「切換到新 worktree 並重啟」，「保留目前 worktree」為次要選項，兩者差異寫在選項文字；按鈕依動作顯示「確定並重啟」。專案列的衝突面板同。
 - **合併回應標頭欄位**：舊的 `rewriteHeaders`（子字串替換）併入 `responseHeaders`，值可為字串（設定）、`null`（移除）或 `[{from,to}]`（子字串替換）；舊設定檔不用改仍可運作，介面存檔後只留新欄位，介面只剩一處。

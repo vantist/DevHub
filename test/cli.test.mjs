@@ -10,6 +10,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { findWorktree, actorHeader, conflictLines, defaultSession, parseTtl, resolveService } from '../cli.mjs';
+import { waitFor, hasWorktrees } from './wait.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BIN = path.join(ROOT, 'bin/devhub.mjs');
@@ -114,7 +115,7 @@ before(async () => {
   url = `http://127.0.0.1:${port}`;
   env = { ...process.env, DEVHUB_URL: url, DEVHUB_ACTOR: 'tester', DEVHUB_SESSION: 'sess-main', DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), ORCA_CLI_COMMAND: orca };
   devhub = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
-  for (let i = 0; i < 50; i++) { try { await state(); break; } catch { await sleep(100); } }
+  await waitFor(async () => hasWorktrees(await state()), { what: 'devhub 啟動並取得 worktree 清單' });
 });
 
 after(async () => {
@@ -372,8 +373,7 @@ test('claim：持有者之外的 session 不能停止／重啟／切換 worktree
 test('claim 到期自動失效；ttl 上限 4 小時', async () => {
   assert.equal((await cj(['claim', 'api', '--worktree', wt.main, '--ttl', '1s'], A)).code, 0);
   assert.equal((await cj(['stop', 'api'], B)).code === 5 || (await svc('api')).status === 'stopped', true); // 1 秒內可能已過期，兩種結果都合理，重點是下面
-  await sleep(1300);
-  assert.equal((await cj(['claims'], A)).json.claims.length, 0);
+  await waitFor(async () => (await cj(['claims'], A)).json.claims.length === 0, { what: '1 秒保留到期' }); // 以條件等待取代固定 sleep：高負載下不會太早檢查
   assert.equal((await cj(['start', 'api', '--worktree', wt.main], B)).code, 0);
   assert.equal((await cj(['stop', 'api'], B)).code, 0);
   assert.equal((await cj(['claim', 'api', '--worktree', wt.main, '--ttl', '5h'], A)).code, 1);

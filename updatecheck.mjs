@@ -4,6 +4,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { compareSemver } from './serverctl.mjs';
+import { coreDiffers, needsMigration } from './release.mjs';
 import { localInfo, readCache, FAIL_NOTICE_AT, CHECK_INTERVAL_MS, GIT_TIMEOUT_MS, UPDATE_CMD } from './pluginupdate.mjs';
 
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -25,9 +26,10 @@ export function refreshInChild({ root, env }) {
 
 /**
  * @param {{env?: object, root: string, version: string, now?: () => number, refresh?: Function}} o
- *   root：來源根目錄（含 .claude-plugin/plugin.json）；version：執行中的版本。
+ *   root：來源根目錄（含 .claude-plugin/plugin.json）；version、coreVersion：執行中伺服器的版本與核心版本；
+ *   assets：介面資產來源（assets.mjs），用它得知「已安裝的最新版本」與「介面目前用哪一版」。
  */
-export function createUpdateService({ env = process.env, root, version, now = Date.now, refresh = refreshInChild }) {
+export function createUpdateService({ env = process.env, root, version, coreVersion = null, release = { coreVersion }, assets = null, now = Date.now, refresh = refreshInChild }) {
   let inflight = null, procError = null, lastStart = 0;
   const enabled = () => env.DEVHUB_NO_UPDATE_CHECK !== '1';
 
@@ -36,12 +38,19 @@ export function createUpdateService({ env = process.env, root, version, now = Da
     let info;
     try { info = localInfo(root); } catch (e) { return { enabled: true, supported: false, local: version, error: maskCreds(e.message), checking: false, updateAvailable: false }; }
     const c = readCache(env) ?? {};
-    const available = !!c.remote && compareSemver(c.remote, version) > 0;
+    const cur = assets?.current();
+    // 已安裝的最高版本（來源目錄，或 plugin 快取裡新出現的版本目錄）；核心不同才需要重啟，其餘介面資產已即時換上
+    const inst = cur?.installed ?? { version: info.version, coreVersion: null };
+    const restartNeeded = compareSemver(inst.version, version) > 0 && coreDiffers({ coreVersion }, { coreVersion: inst.coreVersion });
+    const ahead = !!c.remote && compareSemver(c.remote, version) > 0, covered = ahead && compareSemver(inst.version, c.remote) >= 0;
+    const available = ahead && !(covered && !restartNeeded);
+    // 更新後要不要重啟：遠端沒宣告核心版本（舊版）視為要重啟
+    const restart = !available ? null : covered || coreDiffers(release, c.remoteRelease) ? 'server' : 'none';
     return {
       enabled: true, supported: true, kind: info.isClone ? 'clone' : 'plugin', local: version, remote: c.remote ?? null,
-      updateAvailable: available,
+      updateAvailable: available, restart, restartNeeded, migrates: available && needsMigration(release, c.remoteRelease), installed: inst.version, core: coreVersion, ui: cur?.version ?? version,
       // 來源（plugin／clone 目錄）已更新但執行中的伺服器還是舊版：只要重啟
-      restartOnly: available && compareSemver(info.version, c.remote) >= 0,
+      restartOnly: available && covered,
       checkedAt: c.checkedAt ?? null, failures: c.failures ?? 0, error: maskCreds(procError ?? c.error ?? null), checking: !!inflight,
       showError: !!(procError || (c.failures ?? 0) >= FAIL_NOTICE_AT), // 單次離線不打擾：連續失敗才在頁面顯示
       updateCmd: UPDATE_CMD, intervalMs: CHECK_INTERVAL_MS,

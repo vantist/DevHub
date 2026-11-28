@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupButtons, wtOptionList } from '../stackstate.mjs';
+import { groupButtons, wtOptionList, conflictOptions } from '../stackstate.mjs';
 
 const m = (key, status, configured = true) => ({ key, status, configured });
 
@@ -38,4 +38,17 @@ test('shouldToggleRow：空白處切換；互動元素與選取文字不切換',
   for (const t of ['button', 'select', 'a', 'input', 'label', '[data-no-toggle]']) assert.equal(shouldToggleRow(el(t)), false, t);
   assert.equal(shouldToggleRow(el(null), '選到的文字'), false);
   assert.equal(shouldToggleRow(null), false);
+});
+
+test('conflictOptions：worktree 不同 → 預設「切換並重啟」，保留現有為次要選項且文字寫明差異', () => {
+  const o = conflictOptions({ current: '/a', wanted: '/b', usedBy: ['s1', 's2'] }, (p) => `wt${p}`);
+  assert.deepEqual(o.map((x) => [x.value, x.checked]), [['switch', true], ['keep', false]]);
+  assert.match(o[0].label, /切換到 wt\/b 並重啟（影響 s1、s2）/);
+  assert.match(o[1].label, /保留 wt\/a/);
+});
+
+test('conflictOptions：worktree 相同 → 預設重啟，次要為不重啟', () => {
+  const o = conflictOptions({ current: '/a', wanted: '/a', usedBy: ['s1'] });
+  assert.deepEqual(o.map((x) => [x.value, x.checked]), [['switch', true], ['keep', false]]);
+  assert.match(o[0].label, /^重啟（影響 s1）/);
 });

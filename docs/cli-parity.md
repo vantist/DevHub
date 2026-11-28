@@ -1,4 +1,4 @@
-[← 回 README](../README.md)｜[文件導覽](README.md)
+[← 回 README](../README.md)｜[文件導覽](README.md)｜[English](en/cli-parity.md)
 
 # CLI 與介面功能對照
 
@@ -59,6 +59,7 @@
 | devhub 伺服器資訊 | （無；供 CLI 辨識實例） | `GET /api/server` | `devhub server status` | 已對齊 |
 | 新版檢查狀態與立即檢查 | 頁首「新版」膠囊與「更多 → 檢查新版」 | `GET /api/update`、`POST /api/update/check` | `devhub plugin check` | 排除：CLI 直接呼叫同一份 `refreshCheck`（共用快取檔），不需要伺服器在執行；API 只供頁面讀取背景檢查結果 |
 | 自動啟動開關 | 設定面板「自動啟動 devhub」 | `POST /api/server/autostart` | `devhub server autostart on` | 排除：CLI 直接寫設定檔的 `server.autoStart`（與介面同一個欄位），伺服器沒在執行時也能改，所以不經這條 API |
+| 代理網域的管理入口開關 | 設定面板「允許經代理網域（/devhub/）開啟管理介面」 | `POST /api/server/settings` | `devhub server proxy-admin on` | 排除：CLI 直接寫設定檔的 `server.adminViaProxy`（與介面同一個欄位），伺服器沒在執行時也能改，所以不經這條 API |
 | 啟動、停止、重啟 devhub 伺服器 | （無；介面本身依附伺服器） | — | `devhub server start`<br>`devhub server stop`<br>`devhub server restart` | CLI 專屬：不經管理 API，伺服器沒在執行時也能用 |
 | 設定檔路徑 | 頁面頂端的設定檔提示 | `GET /api/state` | `devhub config path` | 已對齊 |
 | 匯出目前設定（不含秘密） | （無） | `GET /api/config` | `devhub config export` | 已對齊 |

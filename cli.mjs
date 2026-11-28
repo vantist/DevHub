@@ -7,15 +7,17 @@ import { parseArgs } from 'node:util';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { formatElapsed } from './uptime.mjs';
+import { tokenHeader, tokenFile, readToken, ensureToken, generateToken } from './admintoken.mjs';
 import { plat } from './platform.mjs';
 import { hashSource } from './runtime.mjs';
 import { EXIT, CliError, usage, enc, intOpt, table, applySets, confirm } from './cliutil.mjs';
 import { runStdio } from './mcp.mjs';
-import { PLUGIN_ROOT, localInfo, claudeSettingsPath, setAutoUpdate, autoUpdateOf, refreshCheck, noticeFrom, UPDATE_CMD } from './pluginupdate.mjs';
+import { PLUGIN_ROOT, localInfo, claudeSettingsPath, setAutoUpdate, autoUpdateOf, refreshCheck, noticeFrom, restartText, UPDATE_CMD } from './pluginupdate.mjs';
+import { readRelease, coreHash, coreDiffers, needsMigration, API_VERSION } from './release.mjs';
 import { renderHelp, renderCommandHelp, COMMAND_DOCS } from './clihelp.mjs';
 import { parseDependsOn } from './health.mjs';
 import { cmdProxy, cmdTls, cmdCa, cmdMachine, cmdConfig } from './cli-admin.mjs';
-import { ROOT as CLI_ROOT, ServerError, serverPaths, managementPort, inspect as inspectServer, startServer, stopServer, updateInfo, compareSemver, readVersion, unknownMessage, readAutoStart, setAutoStart } from './serverctl.mjs';
+import { ROOT as CLI_ROOT, ServerError, serverPaths, managementPort, inspect as inspectServer, startServer, stopServer, updateInfo, compareSemver, readVersion, unknownMessage, readAutoStart, setAutoStart, readServerSetting, setServerSetting } from './serverctl.mjs';
 
 export { EXIT, CliError, applySets, COMMAND_DOCS };
 const ROOT = CLI_ROOT;
@@ -102,12 +104,12 @@ export function resolveService(services, token) {
 
 // ---------- HTTP ----------
 /** 只連本機的 http client；非 2xx 轉成 CliError（409 且含 conflicts → CONFLICT），連不上 → DOWN。 */
-export function createClient({ url, actor, session }) {
+export function createClient({ url, actor, session, env = process.env }) {
   let u;
   try { u = new URL(url); } catch { throw usage(`DEVHUB_URL 格式錯誤：${url}`); }
   if (u.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(u.hostname)) throw usage(`DEVHUB_URL 只能是本機 http 位址（127.0.0.1 或 localhost）：${url}`);
   const down = () => new CliError(`無法連到 devhub（${url}）。請先啟動：devhub server start（從 clone 啟動則 cd ${ROOT} && nohup node devhub.mjs > .devhub/devhub.log 2>&1 &；位址不同時用 DEVHUB_URL 指定）`, EXIT.DOWN);
-  const opts = (method, p, extra = {}) => ({ hostname: u.hostname, port: u.port || 80, path: p, method, headers: { 'X-Devhub': '1', 'X-Devhub-Actor': actor, ...(session ? { 'X-Devhub-Session': session } : {}), ...extra } });
+  const opts = (method, p, extra = {}) => ({ hostname: u.hostname, port: u.port || 80, path: p, method, headers: { 'X-Devhub': '1', 'X-Devhub-Api': String(API_VERSION), 'X-Devhub-Actor': actor, ...(session ? { 'X-Devhub-Session': session } : {}), ...tokenHeader(env), ...extra } });
   const netErr = (e) => (['ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH'].includes(e.code) ? down() : new CliError(`連線失敗：${e.message}`));
 
   const request = (method, p, body, { timeoutMs = 35 * 60_000 } = {}) => new Promise((resolve, reject) => {
@@ -120,6 +122,10 @@ export function createClient({ url, actor, session }) {
       res.on('end', () => {
         let j = {};
         try { j = raw ? JSON.parse(raw) : {}; } catch { /* 非 JSON：只用狀態碼 */ }
+        if (res.statusCode === 404 && j.error === '找不到 API') {
+          // 伺服器是更早的版本，還沒有這支 API（CLI 與介面隨 plugin 更新，伺服器核心要重啟才會換）
+          return reject(new CliError(`執行中的 devhub 伺服器版本較舊，不支援這個操作（${method} ${p.split('?')[0]}）。執行 devhub server restart 換成這份 CLI 的版本（它管理的服務不受影響）`, EXIT.FAIL, { status: 404, data: j }));
+        }
         if (res.statusCode >= 400) {
           const claimed = res.statusCode === 409 && j.claimBlocked;
           return reject(new CliError(claimed ? `${j.error}。不要搶：請回報使用者，或等保留到期／持有者 release` : j.error || `HTTP ${res.statusCode}`, claimed ? EXIT.CLAIMED : res.statusCode === 409 && j.conflicts ? EXIT.CONFLICT : EXIT.FAIL, { status: res.statusCode, data: j, ...(claimed ? { claims: j.claims } : {}) }));
@@ -161,7 +167,7 @@ const OPTIONS = {
   wait: { type: 'boolean', default: true }, timeout: { type: 'string' }, rebuild: { type: 'boolean' }, takeover: { type: 'boolean' },
   'force-switch': { type: 'boolean' }, 'force-older': { type: 'boolean' }, restart: { type: 'boolean' }, tail: { type: 'string' }, follow: { type: 'boolean' }, since: { type: 'string' },
   file: { type: 'string' }, session: { type: 'string' }, ttl: { type: 'string' }, claim: { type: 'boolean', default: true }, repo: { type: 'string' }, service: { type: 'string' }, limit: { type: 'string' }, help: { type: 'boolean' }, copy: { type: 'boolean', default: true },
-  'dry-run': { type: 'boolean' }, yes: { type: 'boolean' }, force: { type: 'boolean' }, override: { type: 'boolean' }, set: { type: 'string', multiple: true }, 'token-stdin': { type: 'boolean' }, 'token-file': { type: 'string' }, 'clear-token': { type: 'boolean' }, reissue: { type: 'boolean' },
+  'dry-run': { type: 'boolean' }, yes: { type: 'boolean' }, force: { type: 'boolean' }, override: { type: 'boolean' }, set: { type: 'string', multiple: true }, 'token-stdin': { type: 'boolean' }, reveal: { type: 'boolean' }, 'token-file': { type: 'string' }, 'clear-token': { type: 'boolean' }, reissue: { type: 'boolean' },
   members: { type: 'string' }, 'from-running': { type: 'boolean' }, 'keep-existing': { type: 'boolean' }, switch: { type: 'boolean' }, refresh: { type: 'boolean' }, key: { type: 'string' },
 };
 
@@ -178,7 +184,7 @@ async function readInput(ctx) {
   catch (e) { throw usage(`JSON 輸入無效：${e.message}`); }
 }
 
-const getState = (ctx, refresh = false) => ctx.client.get(`/api/state${refresh ? '?refresh=1' : ''}`);
+const getState = (ctx, refresh = false, reveal = false) => ctx.client.get(`/api/state${refresh || reveal ? `?${[refresh && 'refresh=1', reveal && 'reveal=1'].filter(Boolean).join('&')}` : ''}`);
 const svcOf = (st, key) => st.services.find((s) => s.key === key);
 const branchOf = (st, p) => (p ? Object.values(st.worktrees).flat().find((w) => w.path === p)?.branch || path.basename(p) : '');
 
@@ -559,7 +565,9 @@ async function cmdStack(ctx, [sub, name, extra]) {
 const keyFromName = (n) => n.replace(/[^A-Za-z0-9_-]/g, '-').replace(/^[^A-Za-z]+/, '') || 'container';
 
 async function cmdService(ctx, [sub, key]) {
-  const st = await getState(ctx), o = ctx.opts;
+  const o = ctx.opts;
+  // 預設拿遮蔽版（env 值是 ***）；show --reveal 要原值，update 只給 --set 時以現有設定為底，也要原值才不會把 *** 存回
+  const st = await getState(ctx, false, (sub === 'show' && !!o.reveal) || (sub === 'update' && !o.file && !!o.set?.length));
   const need = () => { if (!key) throw usage(`用法：devhub service ${sub} <服務>`); };
   const row = (s) => ({ key: s.key, kind: s.kind || 'process', label: s.label, project: s.project, repo: s.repo, role: s.role, path: s.path, port: s.port, configured: s.configured, status: s.status });
   /** 服務參數可用 key／port／路徑／名稱；找不到時列出候選。 */
@@ -569,7 +577,7 @@ async function cmdService(ctx, [sub, key]) {
   if (sub === 'list') { const rows = st.services.map(row); return { ok: true, json: { ok: true, services: rows }, text: table(rows, [['key', (r) => r.key], ['專案', (r) => r.project], ['角色', (r) => r.role || '-'], ['path', (r) => r.path ?? '-'], ['port', (r) => r.port ?? '-'], ['狀態', (r) => r.status]]) }; }
   if (sub === 'show') {
     const k = target(), s = svcOf(st, k), sr = statusRow(st, s);
-    return { ok: true, json: { ok: true, ...row(s), runtime: sr, conf: s.conf }, text: `${k}：${sr.status}${sr.port ? `，port ${sr.port}` : ''}${sr.pid ? `，pid ${sr.pid}` : ''}${sr.worktreeBranch ? `，worktree ${sr.worktreeBranch}` : ''}${sr.selectedWorktree ? `（選擇：${branchOf(st, sr.selectedWorktree)}）` : ''}\n${JSON.stringify(s.conf, null, 2)}` };
+    return { ok: true, json: { ok: true, ...row(s), runtime: sr, conf: s.conf, revealed: !!o.reveal }, text: `${k}：${sr.status}${sr.port ? `，port ${sr.port}` : ''}${sr.pid ? `，pid ${sr.pid}` : ''}${sr.worktreeBranch ? `，worktree ${sr.worktreeBranch}` : ''}${sr.selectedWorktree ? `（選擇：${branchOf(st, sr.selectedWorktree)}）` : ''}\n${JSON.stringify(s.conf, null, 2)}` };
   }
   if (sub === 'add') { const r = await ctx.client.request('POST', '/api/services', applySets(await input(), o.set)); return { ok: true, json: { ok: true, ...r }, text: `✔ 已新增服務 ${r.key}` }; }
   if (sub === 'update') {
@@ -634,7 +642,7 @@ async function cmdAudit(ctx) {
 
 // ----- devhub 伺服器本身（server 指令；不經管理 API，伺服器沒在執行時也能用） -----
 const serverCtx = (ctx) => ({ port: managementPort(ctx.env), paths: serverPaths(ctx.env), p: plat });
-const cliInfo = () => ({ root: ROOT, version: readVersion(ROOT), hash: (() => { try { return hashSource(ROOT); } catch { return null; } })() });
+const cliInfo = () => ({ root: ROOT, version: readVersion(ROOT), ...readRelease(ROOT), coreHash: (() => { try { return coreHash(ROOT); } catch { return null; } })(), hash: (() => { try { return hashSource(ROOT); } catch { return null; } })() });
 /** 本 CLI 相對執行中伺服器的版本關係（newer／same／older／unknown）。 */
 const relationOf = (st, cli) => { const c = st.version ? compareSemver(cli.version, st.version) : null; return c == null ? 'unknown' : c > 0 ? 'newer' : c < 0 ? 'older' : 'same'; };
 const serverErr = (e) => (e instanceof ServerError ? new CliError(e.message, e.kind === 'busy' ? EXIT.BUSY : e.kind === 'unknown' ? EXIT.UNKNOWN : e.kind === 'down' ? EXIT.DOWN : EXIT.FAIL) : e);
@@ -649,8 +657,8 @@ async function serverStatus(ctx) {
     return { ok: false, code: EXIT.DOWN, json: { ok: false, running: false, port: sc.port, autoStart, error: `devhub 未在執行（127.0.0.1:${sc.port}）` }, text: `devhub 未在執行（127.0.0.1:${sc.port}）${hint}` };
   }
   const info = updateInfo(st, cli, plat), hint = info?.message, uptimeSec = st.startedAt ? Math.floor((Date.now() - st.startedAt) / 1000) : null;
-  const text = [`devhub 執行中${via(st.managed)}`, `pid      ${st.pid ?? '未知'}`, `sourceRoot  ${st.sourceRoot ?? st.root ?? '未知'}`, `runtimeRoot ${st.runtimeRoot ?? st.root ?? '未知'}`, `version  ${st.version ?? '未知'}`, `uptime   ${uptimeSec == null ? '未知' : formatElapsed(uptimeSec * 1000)}`, `autoStart ${autoStart ? 'on' : 'off'}`, ...(hint ? [`提示：${hint}`] : [])].join('\n');
-  return { ok: true, json: { ok: true, running: true, managed: st.managed, port: sc.port, pid: st.pid, root: st.root, sourceRoot: st.sourceRoot, runtimeRoot: st.runtimeRoot, version: st.version, startedAt: st.startedAt, uptimeSec, autoStart, cli, updateAvailable: !!info?.restart, ...(info ? { relation: info.relation, hint } : { relation: relationOf(st, cli) }) }, text };
+  const text = [`devhub 執行中${via(st.managed)}`, `pid      ${st.pid ?? '未知'}`, `sourceRoot  ${st.sourceRoot ?? st.root ?? '未知'}`, `runtimeRoot ${st.runtimeRoot ?? st.root ?? '未知'}`, `version  ${st.version ?? '未知'}`, `core     ${st.coreVersion ?? '未知（舊版伺服器）'}（api ${st.apiVersion ?? '未知'}）`, `uptime   ${uptimeSec == null ? '未知' : formatElapsed(uptimeSec * 1000)}`, `autoStart ${autoStart ? 'on' : 'off'}`, ...(hint ? [`提示：${hint}`] : [])].join('\n');
+  return { ok: true, json: { ok: true, running: true, managed: st.managed, port: sc.port, pid: st.pid, root: st.root, sourceRoot: st.sourceRoot, runtimeRoot: st.runtimeRoot, version: st.version, coreVersion: st.coreVersion ?? null, startedAt: st.startedAt, uptimeSec, autoStart, cli, updateAvailable: !!info?.restart, ...(info ? { relation: info.relation, hint } : { relation: relationOf(st, cli) }) }, text };
 }
 
 const startText = (r) => [r.already ? `✔ devhub 已在執行${via(r.managed)}：pid ${r.pid ?? '未知'}，root ${r.root ?? '未知'}，version ${r.version ?? '未知'}` : `✔ 已啟動 devhub：pid ${r.pid}，http://127.0.0.1:${r.port}（log：${r.log}${r.runtimeRoot && r.sourceRoot && r.runtimeRoot !== r.sourceRoot ? `；執行複本：${r.runtimeRoot}` : ''}）`, ...r.notes.map((n) => `⚠ ${n}（管理 API 仍可使用）`)].join('\n');
@@ -686,9 +694,44 @@ async function serverAutostart(ctx, [v]) {
   return { ok: true, json: { ok: true, autoStart: v === 'on' }, text: v === 'on' ? '✔ autoStart 已開啟：plugin 的 SessionStart hook 會在 agent session 開始、devhub 未執行時自動啟動它' : '✔ autoStart 已關閉：只提示，不自動啟動' };
 }
 
+/** server token：管理 API 的選用 token（server.requireToken，預設 off）。on／off 直接寫設定檔，伺服器每個請求重讀，立即生效。 */
+async function serverToken(ctx, [v]) {
+  const { paths } = serverCtx(ctx), file = tokenFile(ctx.env), port = managementPort(ctx.env);
+  const on = readServerSetting(paths.config, 'requireToken') === true;
+  const url = () => `http://127.0.0.1:${port}/?token=${readToken(file) ?? ensureToken(file)}`;
+  try {
+    if (v === undefined || v === 'status') return { ok: true, json: { ok: true, requireToken: on, tokenFile: file, tokenExists: readToken(file) !== null }, text: `token ${on ? 'on' : 'off'}${on ? `（${file}）` : '：預設關閉；啟用 devhub server token on'}` };
+    if (v === 'on') {
+      setServerSetting(paths.config, 'requireToken', true);
+      ensureToken(file);
+      return { ok: true, json: { ok: true, requireToken: true, tokenFile: file }, text: `✔ 管理 API token 已啟用（token 檔 ${file}，0600）：CLI／MCP／plugin 自動讀檔；網頁請用 devhub server token url 取得登入網址；用 curl 呼叫請帶標頭 X-Devhub-Token（內容是該檔）` };
+    }
+    if (v === 'off') {
+      setServerSetting(paths.config, 'requireToken', false);
+      fs.rmSync(file, { force: true });
+      return { ok: true, json: { ok: true, requireToken: false }, text: '✔ 管理 API token 已關閉，token 檔已刪除（瀏覽器裡舊的 cookie 不再被檢查）' };
+    }
+    if (v === 'regenerate') {
+      generateToken(file);
+      return { ok: true, json: { ok: true, requireToken: on, tokenFile: file, regenerated: true }, text: `✔ 已重新產生 token（舊 token 與瀏覽器 cookie 立即失效）${on ? '；網頁請重新用 devhub server token url 登入' : '；目前未啟用（devhub server token on）'}` };
+    }
+    if (v === 'url') return { ok: true, json: { ok: true, url: url() }, text: url() };
+  } catch (e) { throw serverErr(e); }
+  throw usage('用法：devhub server token [status|on|off|regenerate|url]');
+}
+
+/** server proxy-admin：代理網域的 /devhub/ 管理入口開關（server.adminViaProxy，預設 on；off＝回 404，只能用 127.0.0.1）。 */
+async function serverProxyAdmin(ctx, [v]) {
+  const { paths } = serverCtx(ctx), on = readServerSetting(paths.config, 'adminViaProxy') !== false;
+  if (v === undefined) return { ok: true, json: { ok: true, adminViaProxy: on }, text: `proxy-admin ${on ? 'on' : 'off'}` };
+  if (!['on', 'off'].includes(v)) throw usage('用法：devhub server proxy-admin [on|off]');
+  try { setServerSetting(paths.config, 'adminViaProxy', v === 'on'); } catch (e) { throw serverErr(e); }
+  return { ok: true, json: { ok: true, adminViaProxy: v === 'on' }, text: v === 'on' ? '✔ 代理網域的 /devhub/ 管理入口已開啟' : '✔ 代理網域的 /devhub/ 管理入口已關閉（回 404）；請用 http://127.0.0.1:4999 開啟管理介面' };
+}
+
 async function cmdServer(ctx, [sub, ...rest]) {
-  const subs = { status: serverStatus, start: serverStart, stop: serverStop, restart: serverRestart, autostart: (c) => serverAutostart(c, rest) };
-  if (!subs[sub]) throw usage('用法：devhub server start|stop|restart|status|autostart [on|off]');
+  const subs = { status: serverStatus, start: serverStart, stop: serverStop, restart: serverRestart, autostart: (c) => serverAutostart(c, rest), token: (c) => serverToken(c, rest), 'proxy-admin': (c) => serverProxyAdmin(c, rest) };
+  if (!subs[sub]) throw usage('用法：devhub server start|stop|restart|status|autostart [on|off]|token [on|off|regenerate|url]|proxy-admin [on|off]');
   return subs[sub](ctx);
 }
 
@@ -701,7 +744,8 @@ async function cmdPlugin(ctx, [sub, v]) {
     const r = refreshCheck({ env: ctx.env, info });
     if (r.error) return { ok: false, code: EXIT.FAIL, json: { ok: false, local: r.local, error: r.error, failures: r.failures }, text: `✘ 無法取得遠端版本：${r.error}（本機 ${r.local}；常見原因：連不上 GitHub（網路或 proxy））` };
     const newer = noticeFrom({ remote: r.remote }, r.local);
-    return { ok: true, json: { ok: true, local: r.local, remote: r.remote, updateAvailable: !!newer }, text: newer ? `有新版 ${r.remote}（目前 ${r.local}）：${UPDATE_CMD}\n重開 Claude Code 後套用，之後 devhub server restart。` : `已是最新（${r.local}）。` };
+    const local = readRelease(PLUGIN_ROOT), restart = newer ? coreDiffers(local, r.remoteRelease) : null, migrates = newer && needsMigration(local, r.remoteRelease);
+    return { ok: true, json: { ok: true, local: r.local, remote: r.remote, updateAvailable: !!newer, ...(newer ? { restart: restart ? 'server' : 'none', migrates } : {}) }, text: newer ? `有新版 ${r.remote}（目前 ${r.local}）：${UPDATE_CMD}\n重開 Claude Code 後套用；${restartText(restart, migrates)}。` : `已是最新（${r.local}）。` };
   }
   if (sub === 'autoupdate') {
     const file = claudeSettingsPath(ctx.env);
@@ -751,7 +795,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), stdin
     const ctx = {
       opts, json, cwd, stdin, stderr, env, pollMs: 300,
       timeoutSec: opts.timeout === undefined ? 120 : intOpt(opts.timeout, 'timeout', 1),
-      session, client: createClient({ url: env.DEVHUB_URL || DEFAULT_URL, actor, session }),
+      session, client: createClient({ url: env.DEVHUB_URL || DEFAULT_URL, actor, session, env }),
       print: (s) => stdout.write(s + '\n'), write: (s) => stdout.write(s),
     };
     const r = await COMMANDS[cmd](ctx, rest);

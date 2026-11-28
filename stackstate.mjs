@@ -103,3 +103,22 @@ export function wtOptionList(list, cur) {
 export function shouldToggleRow(target, selection = '') {
   return !!target && !selection && !target.closest('button,select,a,input,label,[data-no-toggle]');
 }
+
+/**
+ * 衝突面板（成員正被其他組合使用）的選項。使用者已在介面選了 worktree 並按下啟動／重啟，
+ * 預設就是套用新選擇（switch 排第一、預選）；沿用現有是次要選項，文字寫明兩者差異。
+ * @param {{current:string, wanted:string, usedBy:string[]}} c 伺服器回報的衝突
+ * @param {(p:string)=>string} [wtLabel] worktree 路徑 → 顯示名稱
+ * @returns {{value:'switch'|'keep', label:string, checked:boolean}[]}
+ */
+export function conflictOptions(c, wtLabel = (p) => p) {
+  const by = c.usedBy.join('、');
+  if (c.current === c.wanted) return [
+    { value: 'switch', label: `重啟（影響 ${by}）`, checked: true },
+    { value: 'keep', label: '不重啟，沿用現有', checked: false },
+  ];
+  return [
+    { value: 'switch', label: `切換到 ${wtLabel(c.wanted)} 並重啟（影響 ${by}）`, checked: true },
+    { value: 'keep', label: `保留 ${wtLabel(c.current)}，不切換`, checked: false },
+  ];
+}

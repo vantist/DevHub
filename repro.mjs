@@ -2,7 +2,7 @@
 // 純邏輯：檔案系統與外部指令皆可注入。不安裝任何東西，只檢查並給出建議。
 import path from 'node:path';
 import { isSafeRelPath } from './svc.mjs';
-import { SECRET_KEY_RE } from './config.mjs';
+import { maskValue } from './config.mjs';
 
 const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -94,8 +94,23 @@ export function mergeServiceEnv(fileResult, env = {}) {
   return { vars, sources };
 }
 
-/** 名稱像秘密（token、secret、password、api key…）的值遮成 ***；其餘原樣。 */
-export const maskEnv = (vars) => Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, SECRET_KEY_RE.test(k) && v ? '***' : v]));
+/** 名稱像秘密（token、secret、password、api key…）的值遮成 ***；其餘只遮網址內的帳密（postgres://u:***@host）。 */
+export const maskEnv = (vars) => Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, maskValue(k, v)]));
+
+/** 值已被遮蔽（`***` 或網址內 `:***@`）：不可當成真實值存回設定檔。 */
+export const isMaskedValue = (v) => typeof v === 'string' && (v === '***' || /:\*\*\*@/.test(v));
+
+/**
+ * 服務設定的顯示版本：env、容器 environment、build.args 的值依 maskEnv 遮蔽，其餘原樣；不改原物件。
+ * /api/state 的 conf 預設用它（要原值加 reveal）。
+ */
+export function maskServiceConf(conf) {
+  if (!conf || typeof conf !== 'object') return conf;
+  const out = { ...conf };
+  for (const k of ['env', 'environment']) if (out[k] && typeof out[k] === 'object') out[k] = maskEnv(out[k]);
+  if (out.build && typeof out.build === 'object' && out.build.args) out.build = { ...out.build, args: maskEnv(out.build.args) };
+  return out;
+}
 
 // ---------- 版本比對 ----------
 const partsOf = (s) => (s.match(/\d+/g) ?? []).map(Number);

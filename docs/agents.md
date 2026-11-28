@@ -1,16 +1,16 @@
-[← 回 README](../README.md)｜[文件導覽](README.md)
+[← 回 README](../README.md)｜[文件導覽](README.md)｜[English](en/agents.md)
 
 # 給 agent 使用
 
 Claude Code、Codex 等 agent 在實作階段要重啟伺服器測試時，直接呼叫 `devhub` CLI，不必請人去介面操作。CLI 只是管理 API 的薄 client（零依賴，只連本機），所有驗證與衝突保護都在伺服器。
 
-目錄：[安裝成 agent plugin](#安裝成-agent-plugin)・[自動更新](#自動更新)・[啟動伺服器與自動啟動](#啟動伺服器與自動啟動)・[安裝 CLI 與 skill（不用 plugin）](#安裝-cli-與-skill不用-plugin)・[常用指令](#常用指令)・[需要使用者同意的操作](#需要使用者同意的操作)・[指定服務](#指定服務)・[exit code](#exit-code)・[保留 claim](#保留-claim)・[稽核](#稽核)・[MCP server](#mcp-server)
+目錄：[安裝成 agent plugin](#安裝成-agent-plugin)・[自動更新](#自動更新)・[更新要不要重啟](#更新要不要重啟)・[啟動伺服器與自動啟動](#啟動伺服器與自動啟動)・[安裝 CLI 與 skill（不用 plugin）](#安裝-cli-與-skill不用-plugin)・[常用指令](#常用指令)・[需要使用者同意的操作](#需要使用者同意的操作)・[指定服務](#指定服務)・[exit code](#exit-code)・[保留 claim](#保留-claim)・[管理 API token 與代理入口](#管理-api-token-與代理入口)・[稽核](#稽核)・[MCP server](#mcp-server)
 
 ## 安裝成 agent plugin
 
 推薦方式：以 repo 安裝，skill 與 CLI 一起到位，不必 `npm link`。repo 在 GitHub，公開可讀。
 
-| | Claude Code | Codex | agy（Antigravity） |
+| | Claude Code | Codex | Antigravity |
 |---|---|---|---|
 | 安裝 | `claude plugin marketplace add https://github.com/vantist/DevHub.git`<br>`claude plugin install devhub@devhub` | `codex plugin marketplace add https://github.com/vantist/DevHub.git`<br>`codex plugin add devhub@devhub` | `git clone https://github.com/vantist/DevHub.git <目錄>`<br>`agy plugin install <目錄>` |
 | 更新 | `claude plugin marketplace update devhub`<br>`claude plugin update devhub@devhub` | `codex plugin marketplace upgrade devhub`<br>`codex plugin add devhub@devhub`（重新安裝以套用新版） | `git -C <目錄> pull`<br>`agy plugin install <目錄>` |
@@ -18,10 +18,10 @@ Claude Code、Codex 等 agent 在實作階段要重啟伺服器測試時，直�
 
 - 也可用 SSH URL（`git@github.com:vantist/DevHub.git`）。Claude Code 的 `owner/repo` 簡寫一律指 github.com，必須給完整 URL。
 - Claude Code 也可在 session 內用 `/plugin marketplace add <URL>`、`/plugin install devhub@devhub`。
-- agy 的文件只列出 GitHub URL 與本機目錄兩種安裝來源，所以自架 GitLab 用「clone 後安裝本機目錄」。
-- 安裝後 agent 自動看得到 `devhub` skill；Claude Code 另有 `/devhub:restart`、`/devhub:status`、`/devhub:logs`、`/devhub:start`、`/devhub:stop`、`/devhub:update` 指令與 SessionStart 提示（預設只提示 devhub 有沒有在執行，不會啟動任何東西；開啟 autoStart 才會啟動，見下節）；agy 會把指令轉成 skill。
-- plugin 內含 CLI（`bin/devhub.mjs`，零依賴，只需 Node），從 plugin 叫用時一律用 plugin 自己的那份：Claude Code 的指令與 skill 執行 `node "${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs"`；沒有該變數的 Codex、agy 用 skill 所在目錄的 `../../bin/devhub.mjs`；只有從 clone 手動使用才用全域 `devhub`。
-- 各平台的設定檔：`.claude-plugin/`（Claude Code）、`.codex-plugin/` 與 `.agents/plugins/`（Codex）、`.antigravity-plugin/`（agy）。skill 與指令只有一份（`skills/`、`commands/`），三者共用；版本以 `package.json` 為準，測試會檢查各設定檔版本一致。
+- Antigravity 的文件只列出 GitHub URL 與本機目錄兩種安裝來源，所以自架 GitLab 用「clone 後安裝本機目錄」。
+- 安裝後 agent 自動看得到 `devhub` skill；Claude Code 另有 `/devhub:restart`、`/devhub:status`、`/devhub:logs`、`/devhub:start`、`/devhub:stop`、`/devhub:update` 指令與 SessionStart 提示（預設只提示 devhub 有沒有在執行，不會啟動任何東西；開啟 autoStart 才會啟動，見下節）；Antigravity 會把指令轉成 skill。
+- plugin 內含 CLI（`bin/devhub.mjs`，零依賴，只需 Node），從 plugin 叫用時一律用 plugin 自己的那份：Claude Code 的指令與 skill 執行 `node "${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs"`；沒有該變數的 Codex、Antigravity 用 skill 所在目錄的 `../../bin/devhub.mjs`；只有從 clone 手動使用才用全域 `devhub`。
+- 各平台的設定檔：`.claude-plugin/`（Claude Code）、`.codex-plugin/` 與 `.agents/plugins/`（Codex）、`.antigravity-plugin/`（Antigravity）。skill 與指令只有一份（`skills/`、`commands/`），三者共用；版本以 `package.json` 為準，測試會檢查各設定檔版本一致。
 
 ### 自動更新
 
@@ -29,7 +29,7 @@ Claude Code、Codex 等 agent 在實作階段要重啟伺服器測試時，直�
 |---|---|
 | Claude Code | 第三方 marketplace 預設**不**自動更新，`marketplace.json` 也無法預設開啟；在 Claude Code 執行 `/devhub:update`（等同 `devhub plugin autoupdate on` 加 `plugin check`），之後啟動 Claude Code 時背景更新，**重開後套用** |
 | Codex | git 型 marketplace 於 Codex 啟動時自動升級（無設定可開關）；要立即更新用上表指令 |
-| agy | 無自動更新；`git -C <目錄> pull` 後重新 `agy plugin install <目錄>` |
+| Antigravity | 無自動更新；`git -C <目錄> pull` 後重新 `agy plugin install <目錄>` |
 
 ```sh
 # plugin-only 使用者沒有全域 devhub：用 /devhub:update，或 node "<plugin 目錄>/bin/devhub.mjs" plugin ...
@@ -41,9 +41,28 @@ devhub plugin check                       # 立即比對遠端與本機版本，
 - `autoupdate on` 冪等：已設定就不寫檔；寫入前把原檔備份為 `settings.json.devhub-bak-<時間>`；只動 `extraKnownMarketplaces.devhub.autoUpdate`，其他設定、既有的 `source` 與縮排保留；檔案不是合法 JSON 就中止、不覆寫。沒有 devhub CLI 時（還沒啟動過）可手動在 `extraKnownMarketplaces.devhub` 補 `"autoUpdate": true`。
 - 更新依據是 `.claude-plugin/plugin.json` 的 `version`：版本沒變就不會更新（實測：只改內容不升版，`plugin update` 回報 already at the latest version）。所以每次發布都要升版，見[發布與升版](development.md#發布與升版)。
 - **新版提示**：SessionStart hook 比對遠端 `main` 的 plugin 版本與本機版本，有新版時請 agent 告知你更新指令，**只提示、不自動改動**。hook 只讀快取（每小時最多連網一次，背景執行、逾時 15 秒），所以新版通知在下一個 session 出現；git clone（開發者）不檢查；`DEVHUB_NO_UPDATE_CHECK=1` 可停用。
-- **管理介面也會提示**：devhub 伺服器背景檢查（與 hook 共用同一份快取與每小時節流），頁首出現「新版 x.y.z」膠囊，點開依安裝方式說明（plugin：`/devhub:update` 或更新指令，重開 Claude Code 後 `devhub server restart`；clone：`git pull` 後 `devhub server restart`），可「立即檢查」（同一個檢查 10 秒內不重複連網）。連續失敗 3 次才顯示低調的「版本檢查失敗」與原因（網址內帳密遮蔽）。`GET /api/update`、`POST /api/update/check` 提供資料；`DEVHUB_NO_UPDATE_CHECK=1` 時頁面也不檢查。與 hook 不同，clone 也會檢查。![新版膠囊](update-pill.png)
+- **管理介面也會提示**：devhub 伺服器背景檢查（與 hook 共用同一份快取與每小時節流），頁首出現「新版 x.y.z」膠囊，點開依安裝方式說明（plugin：`/devhub:update` 或更新指令，重開 Claude Code 後視提示決定要不要 `devhub server restart`；clone：`git pull` 後同理），可「立即檢查」（同一個檢查 10 秒內不重複連網）。連續失敗 3 次才顯示低調的「版本檢查失敗」與原因（網址內帳密遮蔽）。`GET /api/update`、`POST /api/update/check` 提供資料；`DEVHUB_NO_UPDATE_CHECK=1` 時頁面也不檢查。與 hook 不同，clone 也會檢查。![新版膠囊](update-pill.png)
 - 背景更新失敗**不會有提示**（常見原因：連不上 GitHub（網路或 proxy）、環境變數設了 `DISABLE_AUTOUPDATER` 或 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`，兩者都會一併停用 plugin 自動更新）。遠端檢查單次離線不打擾，連續失敗 3 次 hook 會提示原因；隨時可用 `devhub plugin check` 看實際錯誤。
-- 更新後若 devhub 已在執行，要 `devhub server restart` 才換成新版（SessionStart 提示會告知）。
+- 更新後若 devhub 已在執行：只改介面、CLI、MCP、hook、skill 的更新**不必重啟**；核心有變更才要 `devhub server restart`（SessionStart 提示與管理介面膠囊會明說，見[更新要不要重啟](#更新要不要重啟)）。
+
+### 更新要不要重啟
+
+多數更新**不必重啟 devhub 伺服器**，只有核心變更才要；每個版本在 `package.json` 宣告 `devhub.coreVersion`，更新提示與 `devhub server status` 據此告訴你這次要不要重啟、會不會轉換設定。
+
+| 部分 | 更新後怎麼生效 | 要重啟？ |
+|---|---|---|
+| 管理介面（`index.html`、`ui/`、前端模組） | 伺服器每幾秒檢查一次已安裝的 plugin 版本目錄，核心相同的新版出現就直接從它提供；開著的頁面偵測到後頁首出現「介面已更新」，重新整理即套用 | 否 |
+| CLI、MCP server、SessionStart hook、skill、指令 | 每次呼叫或每個 session 都是新程序，直接用新版 plugin 目錄 | 否 |
+| 伺服器核心（程序管理、代理、TLS、管理 API、設定與狀態格式） | 已載入執行中的程序，換版要 `devhub server restart`（只重啟 devhub 伺服器） | 是 |
+
+![不需重啟的新版](update-pill.png)
+![需要重啟 devhub 伺服器的新版](update-pill-restart.png)
+
+- **提示的三種文字**：新版尚未安裝時，膠囊與 SessionStart 提示說「不需重啟，重新整理頁面即可」或「需要重啟 devhub 伺服器（服務不受影響）」；新版已安裝但核心不同時膠囊顯示「需重啟伺服器」；介面已即時換上時顯示「介面已更新」。遠端沒宣告 `coreVersion`（舊版）時保守視為需要重啟。更新含設定檔或狀態檔的格式升級時，提示會加註「啟動時會自動轉換（先備份為 `.bak-<時間>`）」。
+- **重啟不會停掉服務**：受管程序以獨立程序群組啟動、輸出直接寫進 Log 檔，pid 記在 `state.json`；`devhub server stop／restart` 只送訊號給 devhub 本身，新伺服器啟動後依 `state.json` 接管（同一個 pid、同一份 Log），容器本來就由引擎管理。保留（claim）、活動紀錄、worktree 選擇與組合狀態都在檔案裡，重啟後延續。實測重啟期間服務的連線不中斷、pid 不變。
+- **重啟會短暫影響的**：HTTPS 代理（443／80）與管理介面在舊伺服器停止到新伺服器就緒之間連不上（通常數秒；同一個 port 只能有一個程序監聽，所以無法先起新的再關舊的）；進行中的組合啟動摘要與健康檢查歷史存在記憶體，重啟後重新計算；進行中的 prestart 與映像建置不再被追蹤，建議等它結束再重啟。
+- **Windows**：服務不使用程序群組，停止 devhub 時刻意不連帶結束它啟動的服務（不加 `/T`），接管同樣靠 `state.json` 的 pid；這條流程尚未在 Windows 實機驗證，驗收項目見 [windows-acceptance.md](windows-acceptance.md)。
+- **與舊版相容**：新伺服器載入舊格式的 `services.json`、`state.json` 時先備份再自動轉換（見[設定檔參考](configuration.md#設定檔格式版本)）；比自己新的格式拒絕啟動並說明；新 CLI 遇到舊伺服器、舊 CLI 遇到新伺服器都有明確行為（相容，或清楚說明要更新或重啟）。
 
 ## 啟動伺服器與自動啟動
 
@@ -52,11 +71,11 @@ plugin 目錄含完整的伺服器程式，安裝後不必 clone 就能啟動：
 ```sh
 devhub server start      # 複製到 ~/.config/devhub/runtime/ 後背景啟動；沒有 node_modules 時在複本內 npm ci --omit=dev
 devhub server status     # pid、sourceRoot、runtimeRoot、version、uptime；本 CLI 或來源比執行中新時提示 restart
-devhub server restart    # plugin 更新後必須執行：重建複本並換成新版
+devhub server restart    # 核心有變更時才需要（提示會告知）：重建複本並換成新版；受管服務不受影響
 devhub server stop       # 只停 devhub 本身，它管理的服務維持執行
 ```
 
-伺服器**不會綁在 agent session 上**：session 結束或關閉後它繼續執行，要停用 `devhub server stop`。它也不直接從 plugin 目錄執行，而是從設定目錄的 `runtime/<version>-<短雜湊>/` 複本執行（macOS／Linux 為 `~/.config/devhub/runtime`，Windows 為 `%APPDATA%\devhub\runtime`），plugin 更新或舊版目錄被清掉都不影響執行中的伺服器。**plugin 更新後要執行 `devhub server restart`** 才會換成新版。指令細節、單一實例規則與檔案位置見 [getting-started.md](getting-started.md#用-server-指令管理)。
+伺服器**不會綁在 agent session 上**：session 結束或關閉後它繼續執行，要停用 `devhub server stop`。它也不直接從 plugin 目錄執行，而是從設定目錄的 `runtime/<version>-<短雜湊>/` 複本執行（macOS／Linux 為 `~/.config/devhub/runtime`，Windows 為 `%APPDATA%\devhub\runtime`），plugin 更新或舊版目錄被清掉都不影響執行中的伺服器。核心有變更的 plugin 更新才需要 `devhub server restart` 換成新版（見[更新要不要重啟](#更新要不要重啟)）。指令細節、單一實例規則與檔案位置見 [getting-started.md](getting-started.md#用-server-指令管理)。
 
 **預設只能手動啟動。** 要在 agent session 開始時自動啟動，開啟 autoStart（預設 `false`）：
 
@@ -73,8 +92,8 @@ devhub server autostart off
 | `true` | devhub 未執行時，在背景執行 `devhub server start`（detached，最多等 8 秒確認可用，hook 的 timeout 為 12 秒），輸出一行結果；已在執行就只提示 |
 
 - hook 任何失敗（載入、偵測、讀設定、啟動）都只輸出提示，結束碼 0，不會讓 session 出錯。
-- 只有 Claude Code 有 SessionStart hook。Codex、agy 目前沒有對應的 plugin hook 機制，**只能手動啟動**（`devhub server start`）；skill 仍會要求 agent 在 devhub 沒在執行時先詢問使用者，不要自行啟動（autoStart 已開啟的 Claude Code session 除外）。
-- 多個 agent 同時開 session 也只會跑一份（單一實例）。plugin 更新後，執行中的仍是舊版複本：`devhub server status` 與 SessionStart 提示會告知來源已更新，執行 `devhub server restart` 換新。
+- 只有 Claude Code 有 SessionStart hook。Codex、Antigravity 目前沒有對應的 plugin hook 機制，**只能手動啟動**（`devhub server start`）；skill 仍會要求 agent 在 devhub 沒在執行時先詢問使用者，不要自行啟動（autoStart 已開啟的 Claude Code session 除外）。
+- 多個 agent 同時開 session 也只會跑一份（單一實例）。plugin 更新後，核心相同時介面已即時換新、不需重啟；核心有變更時執行中的仍是舊版複本，`devhub server status` 與 SessionStart 提示會告知，執行 `devhub server restart` 換新。
 
 ### 環境變數清理
 
@@ -143,7 +162,7 @@ devhub stack update <名稱> --members a,b    devhub stack rename <舊名> <新�
 **服務設定**
 
 ```sh
-devhub service list|show <服務>                      # show：狀態與完整設定
+devhub service list|show <服務> [--reveal]           # show：狀態與完整設定；env 值預設遮蔽成 ***，--reveal 顯示原值
 devhub service add --set key=foo --set path=/foo --set port=3000 --set cwd=. --set cmd="npm run dev"
 devhub service update <服務> --set env.PORT=3000      # 只給 --set：以目前設定為底合併；給 --file／stdin 的 JSON：整份取代
 devhub service delete <服務> --yes
@@ -153,6 +172,8 @@ devhub service import-container <容器名稱> [--key <key>] [--set key=value ..
 ```
 
 `--set` 可重複，欄位可用 `a.b` 指到巢狀；值能解析成 JSON 就用 JSON，否則是文字；`env.*` 一律文字。驗證與介面相同。
+
+`service show` 與 `GET /api/state` 的 `conf` 把 `env`、`environment`、`build.args` 的秘密值遮成 `***`（`postgres://u:***@h`）：agent 讀到的內容會進對話紀錄。要原值加 `--reveal`（API：`?reveal=1`）。存檔時值為 `***` 的欄位會被拒絕（避免把遮蔽值寫回、蓋掉真實秘密），訊息會說明；只給 `--set` 的 `service update` 自動以原值為底，不受影響；要用 `--file`／stdin 整份取代時，先 `service show <服務> --reveal --json` 取 `conf`。MCP 沒有顯示設定的 tool，`devhub_env` 永遠遮蔽。
 
 **觀察**
 
@@ -200,6 +221,8 @@ devhub machine stop --yes        # 停掉 machine 內所有容器；先列出受
 
 ```sh
 devhub server start|stop|restart|status|autostart [on|off]   # 見上節
+devhub server token [on|off|regenerate|url]     # 管理 API 的選用 token，見下方「管理 API token」
+devhub server proxy-admin [on|off]              # 代理網域的 /devhub/ 入口（預設 on）
 devhub config path               # 設定檔位置
 devhub config export             # 目前設定；名稱含 token／secret／password／key／credential／auth 的值遮成 ***
 devhub mcp                      # stdio MCP server（見下方「MCP server」；通常由 client 啟動，不手動執行）
@@ -250,6 +273,22 @@ $ devhub status shopApi --json
 
 人工解除他人的保留：介面服務列的🔒點兩次，CLI 用 `devhub release <服務> --override --yes`（寫入稽核，標出被解除的持有者）。介面的人工操作不受限，但會先在頁面內確認「此服務被 agent：X 保留至 hh:mm，仍要操作？」，確認後該保留失效並寫入稽核。服務列顯示鎖頭圖示與到期倒數，點擊兩次可手動解除。
 
+## 管理 API token 與代理入口
+
+預設都不啟用（行為與過去相同）。多人共用的主機，或不想讓同機其他程序直接呼叫管理 API 時：
+
+```sh
+devhub server token on           # 產生 0600 的 admin.token 並啟用 server.requireToken
+devhub server token url          # 網頁登入網址（開一次，換成 HttpOnly／SameSite=Strict cookie）
+devhub server token regenerate   # 換新 token，舊的與 cookie 立即失效
+devhub server token off
+devhub server proxy-admin off    # 代理網域的 /devhub/ 回 404，管理介面只用 http://127.0.0.1:4999
+```
+
+- **agent 不必設定**：CLI、MCP（同一份 CLI）與 SessionStart hook 自動讀 `admin.token`（`DEVHUB_TOKEN_FILE` 可指定路徑）並帶 `X-Devhub-Token`；沒有 token 時錯誤訊息會說明怎麼取得。自己用 curl 呼叫要帶 `X-Devhub: 1` 與 `X-Devhub-Token`。
+- `server token on／off／regenerate` 與 `proxy-admin` 直接改設定檔，伺服器每個請求重讀，立即生效；介面不能啟用 token（會把自己鎖在外面），設定面板可切換 `proxy-admin`。
+- 細節與取捨見 [development.md](development.md#管理-api-token選用)。
+
 ## 稽核
 
 所有改變狀態的操作（啟動、停止、重啟、接管、重新建置、組合與服務的新增修改刪除、代理設定、續期、保留的建立／延長／解除／到期／覆寫）追加到設定檔旁的 `audit.jsonl`（JSON Lines，600）：時間、actor（`ui`／`agent:<名稱>`／`mcp:<client 名稱>`）、來源、動作、對象、worktree、參數摘要、結果與原因、耗時。不記 token，也不記 env 值（服務設定只記改了哪些欄位）；唯讀查詢不記。超過 5000 筆或 30 天輪替，保留一份 `audit.1.jsonl`。
@@ -279,7 +318,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 
 - Claude Code：plugin 內的 `.mcp.json` 自動註冊（`node "${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs" mcp`），安裝 plugin 後即有，用 `/mcp` 查看。
 - Codex：`codex mcp add devhub -- node <plugin 目錄>/bin/devhub.mjs mcp`。Codex plugin 尚未自動註冊（未驗證其 plugin manifest 的 MCP 欄位與路徑展開）。
-- agy 與其他 client：在其 MCP 設定加入 command `node`、args `["<plugin 或 clone 目錄>/bin/devhub.mjs", "mcp"]`。
+- Antigravity 與其他 client：在其 MCP 設定加入 command `node`、args `["<plugin 或 clone 目錄>/bin/devhub.mjs", "mcp"]`。
 - 沒有 plugin：clone 後 `npm link`，command 用 `devhub`、args `["mcp"]`。
 
 **實作取捨**：server 端自行實作 MCP 的 stdio 協定（initialize、ping、tools/list、tools/call，約 150 行），不引入官方 `@modelcontextprotocol/sdk` 當執行期依賴——它帶 express、hono、zod 等數十個套件，plugin 從 git 安裝時不會執行 `npm install`，CLI 與 plugin 必須維持零依賴可直接執行。官方 SDK 只列為 devDependency，`test/mcp.test.mjs` 用它的 client 實際呼叫每個 tool，確認協定相容。

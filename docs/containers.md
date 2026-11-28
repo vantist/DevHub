@@ -1,10 +1,10 @@
-[← 回 README](../README.md)｜[文件導覽](README.md)
+[← 回 README](../README.md)｜[文件導覽](README.md)｜[English](en/containers.md)
 
 # Podman / Docker 容器
 
 部分服務（例如 PostgreSQL）跑在容器裡時，可以和程序服務一起管理。全部透過引擎的 CLI 呼叫（`podman start`、`stop -t`、`kill`、`inspect`、`logs -f`、`compose -p … up -d`），指令一律用參數陣列、不經 shell，不引入任何依賴。
 
-![新增容器服務](container-editor.png)
+![新增容器服務：必要欄位在上，建置與容器參數收合在下方](container-editor.png)
 
 目錄：[設定](#設定)・[由 Containerfile 建置](#由-containerfile-建置)・[行為](#行為)・[限制](#限制)
 

@@ -12,7 +12,7 @@ description: 在實作階段需要重啟、啟動、停止本機 dev server 來�
 本文以 `devhub` 代稱 CLI。**從 plugin 叫用時一律用 plugin 自己的那份**，不要用全域 `devhub`：全域的可能是 clone 的 `npm link`，版本與 plugin 不同。依序嘗試，用第一個可行的：
 
 1. Claude Code：`node "${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs"`（`${CLAUDE_PLUGIN_ROOT}` 由 Claude Code 代換，整段加雙引號；Windows 也適用）。
-2. 沒有 `${CLAUDE_PLUGIN_ROOT}`（Codex、agy）但知道本檔路徑：`node "<本檔所在目錄>/../../bin/devhub.mjs"`。
+2. 沒有 `${CLAUDE_PLUGIN_ROOT}`（Codex、Antigravity）但知道本檔路徑：`node "<本檔所在目錄>/../../bin/devhub.mjs"`。
 3. 都沒有（例如從 clone 手動使用）：全域 `devhub`（`command -v devhub`；Windows 用 `where devhub`）。
 
 CLI 只需 Node（零依賴），不必 `npm install`。devhub 伺服器本身也能從 plugin 目錄啟動（`devhub server start`，見「啟動 devhub 伺服器」），不必 clone。
@@ -58,7 +58,7 @@ devhub 沒在執行（exit 4，或 session 開始的提示說未執行）時：*
 
 ```sh
 devhub server start      # 複製到設定目錄的 runtime/ 後背景啟動（不綁 session 與 plugin 目錄；--no-copy 直接從這份目錄執行），等管理 API 可用才回傳；已在執行就回報 sourceRoot／runtimeRoot／version，不重複啟動
-devhub server status     # 是否執行、pid、sourceRoot、runtimeRoot、version、uptime；JSON 的 `relation`（newer／same／older／unknown）表示本 CLI 相對執行中伺服器的版本，`updateAvailable` 為 true 才建議 restart。未執行 exit 4
+devhub server status     # 是否執行、pid、sourceRoot、runtimeRoot、version、uptime；JSON 的 `relation`（newer／same／older／unknown）表示本 CLI 相對執行中伺服器的版本，`updateAvailable` 為 true 才建議 restart（核心相同的更新介面已即時套用，不會要求重啟；`coreVersion`、`apiVersion` 為伺服器的核心與協定版本）。未執行 exit 4
 devhub server restart    # 先停再用「這份」CLI 的目錄啟動（plugin 更新後換成新版）；只在使用者要求，或 status 的 `updateAvailable` 為 true 且使用者同意時執行；本 CLI 比執行中舊（`relation: older`）會被拒絕，不要加 `--force-older`，除非使用者明說要降版
 devhub server stop       # 只停止 devhub 本身（它管理的服務維持原狀）；只停 server 指令啟動的那份
 devhub server autostart [on|off]   # 開關 session 開始時自動啟動（預設 off）；只在使用者明說要改時執行
@@ -86,7 +86,8 @@ devhub server autostart [on|off]   # 開關 session 開始時自動啟動（預�
 - `--json` 在成功與失敗時都輸出單一 JSON；失敗為 `{"ok":false,"error":...}`。
 - 被外部程序占用的服務（`external: true`）需要 `--takeover` 才會停止或接管；系統程序占用一律不可操作。
 - 容器服務（`kind` 為 `container`／`compose`）沒有 pid 與 worktree，`--here` 不適用；明確指定名稱。
-- `service update` 只給 `--set` 時以目前設定合併；給 JSON 時整份取代（先 `service show <key> --json` 取 `conf`）。
+- `service update` 只給 `--set` 時以目前設定合併；給 JSON 時整份取代（先 `service show <key> --reveal --json` 取 `conf`）。`service show` 預設把 env 值遮成 `***`，存檔會拒絕 `***`；不要把含 `***` 的內容存回，也不要把 `--reveal` 的輸出貼給使用者或寫進文件。
+- 管理 API 若啟用了 token（`devhub server token on`），CLI 與 MCP 會自動讀 token 檔；token 檔內容不要印出或轉述。
 
 ## 先徵得使用者同意
 

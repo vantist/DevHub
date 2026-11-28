@@ -10,6 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { plat } from './platform.mjs';
 import { configPath, ensureConfig } from './config.mjs';
 import { writeJsonAtomic } from './lib.mjs';
+import { tokenHeader, withServerSetting } from './admintoken.mjs';
+import { coreDiffers, needsMigration } from './release.mjs';
+import { assertNotNewer, SchemaTooNewError } from './migrate.mjs';
 import { prepareRuntime, cleanupRuntimes, runtimeDirOf, runtimeHashOf, hashSource } from './runtime.mjs';
 export { hashSource };
 
@@ -83,14 +86,28 @@ export function setAutoStart(config, on, root = ROOT) {
   ensureConfig({ file: config, example: path.join(root, 'services.example.json') });
   let raw;
   try { raw = JSON.parse(fs.readFileSync(config, 'utf8')); } catch (e) { throw new ServerError(`設定檔不是有效的 JSON，未修改：${config}（${e.message}）`); }
+  try { assertNotNewer('config', raw, config); } catch (e) { if (e instanceof SchemaTooNewError) throw new ServerError(e.message); throw e; } // 較新版寫的設定：不改
   writeJsonAtomic(config, withAutoStart(raw, on), { mode: 0o600 });
+}
+
+/** 讀設定檔的 server.<key>（檔案不存在或壞掉回 undefined）。 */
+export function readServerSetting(config, key) {
+  try { return JSON.parse(fs.readFileSync(config, 'utf8'))?.server?.[key]; } catch { return undefined; }
+}
+/** 寫設定檔的 server.<key>（requireToken、adminViaProxy 等；沒有設定檔時先從範例建立，壞掉的設定檔不改）。 */
+export function setServerSetting(config, key, value, root = ROOT) {
+  ensureConfig({ file: config, example: path.join(root, 'services.example.json') });
+  let raw;
+  try { raw = JSON.parse(fs.readFileSync(config, 'utf8')); } catch (e) { throw new ServerError(`設定檔不是有效的 JSON，未修改：${config}（${e.message}）`); }
+  try { assertNotNewer('config', raw, config); } catch (e) { if (e instanceof SchemaTooNewError) throw new ServerError(e.message); throw e; }
+  writeJsonAtomic(config, withServerSetting(raw, key, value), { mode: 0o600 });
 }
 
 // ---------- 偵測 ----------
 /** GET 本機管理 API，回傳 {status, json}（非 JSON 時 json 為 null）；連線錯誤原樣 reject。 */
-export function httpGetJson(port, p, timeoutMs = 3000) {
+export function httpGetJson(port, p, timeoutMs = 3000, env = process.env) {
   return new Promise((resolve, reject) => {
-    const req = http.get({ hostname: '127.0.0.1', port, path: p, headers: { 'X-Devhub': '1' }, timeout: timeoutMs }, (res) => {
+    const req = http.get({ hostname: '127.0.0.1', port, path: p, headers: { 'X-Devhub': '1', ...tokenHeader(env) }, timeout: timeoutMs }, (res) => {
       let raw = '';
       res.setEncoding('utf8');
       res.on('data', (c) => { raw += c; });
@@ -129,7 +146,8 @@ export async function probe(port, get = httpGetJson, { budgetMs = PROBE_BUDGET_M
     if (r.status === 200 && r.json?.devhub === true) {
       const { pid, root, version, startedAt } = r.json;
       // 舊版伺服器沒有 sourceRoot／runtimeRoot：兩者都等於 root
-      return { kind: 'devhub', info: { pid, root, sourceRoot: r.json.sourceRoot ?? root, runtimeRoot: r.json.runtimeRoot ?? root, version, startedAt } };
+      // coreVersion／coreHash：舊版伺服器沒有（null＝未知，更新一律視為要重啟）
+      return { kind: 'devhub', info: { pid, root, sourceRoot: r.json.sourceRoot ?? root, runtimeRoot: r.json.runtimeRoot ?? root, version, startedAt, coreVersion: r.json.coreVersion ?? null, coreHash: r.json.coreHash ?? null, apiVersion: r.json.apiVersion ?? null, configSchema: r.json.configSchema ?? null, stateSchema: r.json.stateSchema ?? null } };
     }
     // 明確回應但不是 devhub 的新版格式：舊版 devhub 沒有 /api/server，改看 /api/state
     try { r = await attempt('/api/state'); } catch { return { kind: 'unknown' }; }
@@ -171,6 +189,7 @@ export async function inspect({ port, file, p = plat, get = httpGetJson, runtime
     runtimeRoot: pr.info?.runtimeRoot ?? (managed ? rec.runtimeRoot : null),
     version: pr.info?.version ?? (managed ? rec.version : null),
     startedAt: pr.info?.startedAt ?? (managed ? rec.startedAt : null),
+    coreVersion: pr.info?.coreVersion ?? null, coreHash: pr.info?.coreHash ?? null, apiVersion: pr.info?.apiVersion ?? null, configSchema: pr.info?.configSchema ?? null, stateSchema: pr.info?.stateSchema ?? null,
   };
 }
 
@@ -207,7 +226,9 @@ export function compareSemver(a, b) {
  * ③ 同版本、同來源，但內容雜湊已與執行複本不同（沒升版號的修改）。
  * 版本相同但來源目錄不同（例如 clone 與 plugin 並存）只給資訊，不建議重啟；本 CLI 較舊則警告別用它重啟。
  * @param {{running:boolean, managed?:boolean, root?:string|null, sourceRoot?:string|null, runtimeRoot?:string|null, version?:string|null}} st
- * @param {{root:string, version:string, hash?:string|null}} cli hash：這份 CLI 來源的內容雜湊（選填，給 ③）
+ * 核心相同（release.mjs 的 coreDiffers，兩邊都沒宣告視為不同）時，介面資產已由伺服器即時換上，restart=false 並說明不需重啟；
+ * 核心不同才 restart=true，並註明只重啟 devhub 伺服器、受管服務不受影響。
+ * @param {{root:string, version:string, hash?:string|null, coreVersion?:number|null, coreHash?:string|null}} cli hash：這份 CLI 來源的內容雜湊（選填，給 ③）
  * @returns {{relation:'newer'|'same'|'older'|'unknown', restart:boolean, message:string}|null} 沒有任何值得說的差異回傳 null
  */
 export function updateInfo(st, cli, p = plat) {
@@ -226,8 +247,12 @@ export function updateInfo(st, cli, p = plat) {
   const restartTip = st.managed ? '執行 devhub server restart 換成這份' : '此實例不是 devhub server 指令啟動的，請先自行停止它，再執行 devhub server start';
   if (relation === 'older') return { relation, restart: false, message: `${head}，本 CLI（${cli.version}，${cli.root}）比執行中的舊，不要用它重啟` };
   if (relation === 'newer' || srcNewer || hashDiff) {
+    const same = !coreDiffers({ coreVersion: st.coreVersion ?? null, coreHash: st.coreHash ?? null }, { coreVersion: cli.coreVersion ?? null, coreHash: cli.coreHash ?? null });
     const what = hashDiff ? `來源內容已變更（版本仍是 ${cli.version}）` : srcNewer && relation !== 'newer' ? `來源已更新為 ${srcVer}` : `目前這份 CLI 是 ${cli.version}（${cli.root}）`;
-    return { relation: relation === 'unknown' && srcNewer ? 'newer' : relation, restart: true, message: `${head}，${what}。${restartTip}` };
+    const rel = relation === 'unknown' && srcNewer ? 'newer' : relation;
+    if (same) return { relation: rel, restart: false, message: `${head}，${what}；核心相同，不需重啟，管理頁重新整理即可套用新版介面` };
+    const mig = needsMigration({ configSchema: st.configSchema, stateSchema: st.stateSchema }, cli) ? '；重啟時會自動轉換設定檔與狀態檔格式（先備份為 .bak-<時間>）' : '';
+    return { relation: rel, restart: true, message: `${head}，${what}。${restartTip}（核心有變更，只重啟 devhub 伺服器，它管理的服務不受影響${mig}）` };
   }
   if (rootDiff) return { relation, restart: false, message: `${head}，本 CLI 位於 ${cli.root}；版本${relation === 'same' ? '相同' : '無法比較'}，不建議重啟` };
   return null;

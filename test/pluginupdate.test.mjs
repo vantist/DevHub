@@ -112,7 +112,7 @@ test('fetchRemoteVersion：從本機 git repo 取遠端 HEAD 的 plugin 版本�
   fs.writeFileSync(path.join(work, '.claude-plugin', 'plugin.json'), JSON.stringify({ version: '9.8.7' }));
   git('add', '-A'); git('commit', '-qm', 'x');
   const env = envOf(tmp());
-  assert.equal(fetchRemoteVersion({ url: work, env }), '9.8.7');
+  assert.deepEqual(fetchRemoteVersion({ url: work, env }), { version: '9.8.7', release: { coreVersion: null, coreHash: null, configSchema: null, stateSchema: null } }); // work 沒有 package.json：核心版本未知
   assert.throws(() => fetchRemoteVersion({ url: path.join(work, 'nope'), env }), /.+/);
   assert.equal(readCache(env), null, 'fetch 本身不寫快取');
 });

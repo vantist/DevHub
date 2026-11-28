@@ -1,4 +1,4 @@
-[← 回 README](../README.md)｜[文件導覽](README.md)
+[← 回 README](../README.md)｜[文件導覽](README.md)｜[English](en/troubleshooting.md)
 
 # 疑難排解
 

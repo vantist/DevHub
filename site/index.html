@@ -6,183 +6,13 @@
 <title>devhub — 本機開發伺服器控制台</title>
 <meta name="description" content="一個頁面管好本機所有開發伺服器、worktree 與 HTTPS 網址。">
 <meta name="color-scheme" content="light dark">
+<link rel="canonical" href="https://devhub.vantist.dev/">
+<link rel="alternate" hreflang="zh-Hant-TW" href="https://devhub.vantist.dev/">
+<link rel="alternate" hreflang="en" href="https://devhub.vantist.dev/en/">
+<link rel="alternate" hreflang="x-default" href="https://devhub.vantist.dev/">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="ui/tokens.css">
-<style>
-*{box-sizing:border-box}
-html{scroll-behavior:smooth;scroll-padding-top:72px;-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:var(--text-base)/var(--lead-body) var(--font-sans);letter-spacing:var(--track-body);overflow-x:hidden;-webkit-font-smoothing:antialiased}
-/* 頂部一道冷色光暈取代格線底，內容往下捲時自然退場 */
-body::before{content:"";position:absolute;inset:0 0 auto;height:640px;z-index:-1;pointer-events:none;
-  background:radial-gradient(60% 100% at 78% 0,color-mix(in srgb,var(--accent) 16%,transparent),transparent 70%)}
-img,svg{max-width:100%}
-img{height:auto}
-a{color:var(--accent);text-underline-offset:.2em}
-:focus-visible{outline:2px solid var(--focus);outline-offset:3px;border-radius:var(--radius-xs)}
-.skip{position:absolute;left:-999px;top:8px;background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:var(--radius-sm);z-index:10}
-.skip:focus{left:8px}
-.wrap{max-width:72rem;margin-inline:auto;padding-inline:var(--gutter)}
-code,kbd{font-family:var(--font-mono);font-size:.88em;letter-spacing:0}
-:not(pre)>code{background:var(--surface-2);border:1px solid var(--line);padding:.05em .4em;border-radius:var(--radius-xs);overflow-wrap:anywhere}
-pre{background:var(--code-bg);color:var(--code-ink);padding:14px 16px;border-radius:var(--radius-sm);overflow-x:auto;margin:12px 0;font:13.5px/1.6 var(--font-mono)}
-
-/* 頂欄：半透明材質，內容在下方滑過 */
-header.top{position:sticky;top:0;z-index:5;background:var(--glass);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);box-shadow:0 1px 0 var(--line)}
-.bar{display:flex;align-items:center;gap:var(--space-4);min-height:56px;flex-wrap:wrap;padding-block:6px}
-.brand{display:flex;align-items:center;gap:10px;font:600 1.0625rem var(--font-mono);letter-spacing:-.01em;color:var(--ink);text-decoration:none}
-.brand img{width:26px;height:26px;border-radius:7px;box-shadow:var(--shadow-1)}
-nav{margin-left:auto;display:flex;gap:2px;flex-wrap:wrap;font-size:var(--text-sm)}
-nav a{color:var(--ink-2);text-decoration:none;padding:6px 12px;border-radius:var(--radius-pill);transition:background var(--dur-fast) var(--ease-out),color var(--dur-fast) var(--ease-out)}
-nav a:hover{color:var(--ink);background:var(--surface-2)}
-
-/* 按鈕：按下當下就有回饋 */
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 24px;border-radius:var(--radius-pill);font-weight:600;font-size:.9375rem;text-decoration:none;color:var(--ink);background:var(--surface);box-shadow:var(--shadow-1),inset 0 0 0 1px var(--line),var(--edge-top);transition:transform var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out)}
-.btn:hover{box-shadow:var(--shadow-2),inset 0 0 0 1px var(--line-strong),var(--edge-top)}
-.btn:active{transform:scale(var(--press-scale));transition-duration:var(--dur-instant)}
-.btn.primary{background:var(--accent);color:var(--accent-ink);box-shadow:var(--shadow-2),inset 0 1px 0 rgb(255 255 255 / .25)}
-
-/* hero */
-.hero{padding-block:var(--space-8) var(--space-7);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:var(--space-7);align-items:center}
-h1{font:700 var(--text-hero)/var(--lead-display) var(--font-display);letter-spacing:var(--track-display);margin:0 0 var(--space-5);text-wrap:balance}
-/* 以片語為單位換行，避免「本／機」這類詞中斷行 */
-h1 span{display:inline-block;white-space:nowrap}
-.lead{color:var(--ink-2);font-size:var(--text-lg);margin:0 0 var(--space-5);max-width:var(--measure)}
-.cta{display:flex;gap:var(--space-3);flex-wrap:wrap;align-items:center}
-.vpn{color:var(--ink-3);font-size:var(--text-sm)}
-/* 路由表：整頁最有辨識度的元素——本機網址如何對到各服務 */
-.routes{margin:var(--space-6) 0 0;padding:6px;list-style:none;background:var(--code-bg);color:var(--code-ink);border-radius:var(--radius-md);box-shadow:var(--shadow-2),inset 0 0 0 1px rgb(255 255 255 / .06);font:var(--text-sm)/1.4 var(--font-mono);max-width:30rem}
-.routes li{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:var(--radius-sm);flex-wrap:wrap}
-.routes li+li{box-shadow:0 -1px 0 rgb(255 255 255 / .07)}
-.routes b{font-weight:500;color:var(--code-mute);overflow-wrap:anywhere}
-.routes u{text-decoration:none;color:#fff;font-weight:600}
-.routes span:last-child{margin-left:auto;color:var(--code-mute)}
-.dot{width:8px;height:8px;border-radius:50%;background:#54d89a;box-shadow:0 0 0 3px rgb(84 216 154 / .18);flex:none}
-
-/* 螢幕截圖：視窗質感，大面積用較深的陰影 */
-.shot{margin:0;border-radius:var(--radius-md);overflow:hidden;background:var(--surface);box-shadow:var(--shadow-2),inset 0 0 0 1px var(--line)}
-.shot img{display:block;width:100%}
-.chrome{display:flex;gap:6px;padding:9px 12px;background:var(--surface-2);box-shadow:0 1px 0 var(--line)}
-.chrome i{width:9px;height:9px;border-radius:50%;background:var(--line-strong)}
-.hero .shot{box-shadow:var(--shadow-3),inset 0 0 0 1px var(--line);border-radius:var(--radius-lg)}
-
-section{padding-block:var(--space-8)}
-h2{font:700 var(--text-2xl)/var(--lead-title) var(--font-display);letter-spacing:var(--track-title);margin:0 0 var(--space-2);text-wrap:balance}
-.sub{color:var(--ink-2);margin:0 0 var(--space-6);max-width:var(--measure)}
-.ic{flex:none}
-
-/* pain：一組分組列表，而非五張一樣的卡片 */
-.pain{margin:0;padding:0;list-style:none;background:var(--surface);border-radius:var(--radius-lg);box-shadow:var(--shadow-1),inset 0 0 0 1px var(--line);overflow:hidden}
-.pain li{display:flex;gap:var(--space-4);align-items:flex-start;padding:var(--space-4) var(--space-5)}
-.pain li+li{box-shadow:inset 0 1px 0 var(--line)}
-.pain .ic{color:var(--accent);margin-top:2px}
-.pain strong{display:block;font-size:1.0625rem;letter-spacing:var(--track-title)}
-.pain span{color:var(--ink-2);font-size:.9375rem}
-.pain>li>div{min-width:0}
-
-/* features */
-.feat{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--space-4)}
-.card{grid-column:span 2;background:var(--surface);border-radius:var(--radius-lg);padding:var(--space-5);display:flex;flex-direction:column;gap:var(--space-3);min-width:0;box-shadow:var(--shadow-1),inset 0 0 0 1px var(--line),var(--edge-top)}
-.card.wide{grid-column:span 3}
-/* 內容最多的卡片橫跨整列：文字在左、截圖在右，避免撐高同列的鄰居 */
-.card.full{grid-column:1/-1}
-@media (min-width:861px){
-  .card.full{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--space-3) var(--space-6);align-content:start}
-  .card.full>*{grid-column:1}
-  .card.full>.shot{grid-column:2;grid-row:1/span 5;align-self:start;margin-top:0}
-}
-.card h3{margin:0;font:600 1.125rem/var(--lead-title) var(--font-display);letter-spacing:var(--track-title);display:flex;gap:var(--space-3);align-items:center;flex-wrap:wrap}
-.tile{display:grid;place-items:center;width:36px;height:36px;border-radius:var(--radius-sm);background:var(--accent-soft);color:var(--accent)}
-.card p{margin:0;color:var(--ink-2);font-size:.9375rem;line-height:var(--lead-dense)}
-.card .shot{margin-top:auto;box-shadow:inset 0 0 0 1px var(--line);border-radius:var(--radius-sm)}
-.card .chrome{padding:7px 10px}
-.card .shot img{aspect-ratio:16/9;object-fit:cover;object-position:top}
-
-/* diagram */
-.diagram{background:var(--surface);border-radius:var(--radius-lg);padding:var(--space-4);overflow-x:auto;box-shadow:var(--shadow-1),inset 0 0 0 1px var(--line)}
-.diagram svg{display:block;min-width:640px;width:100%;height:auto}
-.diagram .box{fill:var(--surface-2);stroke:var(--line);stroke-width:1.5}
-.diagram .hub{fill:color-mix(in srgb,var(--accent) 10%,var(--surface));stroke:var(--accent);stroke-width:2}
-.diagram text{fill:var(--ink);font:13px var(--font-sans)}
-.diagram .t{font-weight:700}
-.diagram .m{fill:var(--ink-3);font:12px var(--font-mono)}
-.diagram .ln{stroke:var(--ink-3);stroke-width:1.6;fill:none}
-.diagram .arrow{fill:var(--ink-3)}
-.diagram .flow{stroke:var(--accent);stroke-dasharray:6 6;animation:dash 1.4s linear infinite}
-@keyframes dash{to{stroke-dashoffset:-12}}
-.legend{margin:var(--space-3) 0 0;color:var(--ink-3);font-size:var(--text-sm)}
-
-/* steps：安裝流程是有順序的，每步一列，編號是內容的一部分 */
-.steps{margin:0;padding:0;list-style:none;counter-reset:s;border-bottom:1px solid var(--line)}
-.qs{counter-increment:s;display:grid;grid-template-columns:minmax(0,14rem) minmax(0,1fr);gap:var(--space-3) var(--space-6);padding-block:var(--space-6);border-top:1px solid var(--line)}
-.qs>h3{margin:0;font:600 1.125rem/var(--lead-title) var(--font-display);letter-spacing:var(--track-title);display:flex;align-items:center;gap:var(--space-3);align-self:start}
-.qs>h3::before{content:counter(s);flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font:600 .875rem var(--font-mono)}
-.qb{max-width:44rem;min-width:0}
-.qb p{margin:0 0 var(--space-3);color:var(--ink-2);font-size:.9375rem;line-height:var(--lead-dense)}
-.qb p:last-child{margin-bottom:0}
-.qb h4{margin:var(--space-4) 0 var(--space-2);font-size:var(--text-sm);color:var(--ink-2)}
-.qb ol{margin:0 0 var(--space-3);padding-left:1.4em;color:var(--ink-2);font-size:.9375rem;line-height:var(--lead-dense)}
-.qb ol li{margin:4px 0}
-.qb .go{margin-top:var(--space-4)}
-.code{display:flex;align-items:flex-start;gap:var(--space-2);margin:0 0 var(--space-3);padding:8px 8px 8px 0;background:var(--code-bg);border-radius:var(--radius-sm);box-shadow:inset 0 0 0 1px rgb(255 255 255 / .08)}
-.code pre{flex:1;min-width:0;margin:0;padding:6px 8px 6px 16px;background:none;border-radius:0;white-space:pre;overflow-x:auto}
-.cp{flex:none;min-height:32px;padding:0 12px;border:0;border-radius:var(--radius-pill);background:rgb(255 255 255 / .12);color:var(--code-ink);font:600 .8125rem var(--font-sans);cursor:pointer}
-.cp:hover{background:rgb(255 255 255 / .2)}
-.cp:focus-visible{outline:2px solid #fff;outline-offset:2px}
-.paths{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--space-2) var(--space-3);align-items:center;margin-bottom:var(--space-3)}
-.paths>span{color:var(--ink-2);font-size:var(--text-sm)}
-.paths .code{margin:0}
-.tabs{display:flex;gap:4px;margin:0 0 var(--space-2);flex-wrap:wrap}
-.tabs [role=tab]{min-height:36px;padding:0 16px;border:0;border-radius:var(--radius-pill);background:transparent;color:var(--ink-2);font:600 .875rem var(--font-sans);cursor:pointer}
-.tabs [role=tab]:hover{background:var(--surface-2);color:var(--ink)}
-.tabs [role=tab][aria-selected=true]{background:var(--accent);color:var(--accent-ink)}
-.js .panel>h4{display:none}
-@media (max-width:760px){
-  .qs{grid-template-columns:minmax(0,1fr);padding-block:var(--space-5)}
-  .paths{grid-template-columns:minmax(0,1fr)}
-}
-
-/* table */
-.tablewrap{overflow-x:auto;border-radius:var(--radius-lg);background:var(--surface);box-shadow:var(--shadow-1),inset 0 0 0 1px var(--line)}
-table{border-collapse:collapse;width:100%;min-width:760px;font-size:.90625rem;line-height:var(--lead-dense)}
-caption{text-align:left;padding:var(--space-3) var(--space-4);color:var(--ink-3);font-size:var(--text-sm)}
-th,td{padding:12px 14px;box-shadow:inset 0 1px 0 var(--line);text-align:left;vertical-align:top}
-thead th{background:var(--surface-2);box-shadow:none}
-tbody th{font-weight:600;white-space:nowrap}
-td.me,th.me{background:var(--accent-soft)}
-table.cmp{min-width:1500px;font-size:.84375rem}
-table.cmp th,table.cmp td{padding:10px 12px}
-table.cmp tbody th{white-space:normal;min-width:9rem;position:sticky;left:0;background:var(--surface);z-index:1;box-shadow:inset 0 1px 0 var(--line),1px 0 0 var(--line)}
-table.cmp tr.me th,table.cmp tr.me td{background:var(--accent-soft)}
-table.cmp tr.g th{position:static;background:var(--surface-2);font-size:var(--text-sm);color:var(--ink-2);padding:8px 12px}
-table.cmp td{min-width:7.5rem}
-table.cmp td b{font-weight:700;margin-right:.2em}
-td.y b{color:var(--ok,#1a7f4b)}td.p b{color:var(--warn)}td.n{color:var(--ink-3)}td.n b{color:var(--ink-3);font-weight:500}
-.pick{margin-top:var(--space-5);background:var(--surface);border-radius:var(--radius-md);padding:var(--space-4) var(--space-5);box-shadow:var(--shadow-1),inset 0 0 0 1px var(--line)}
-.pick h3{margin:0 0 var(--space-3);font-size:1rem}
-.pick dl{margin:0;display:grid;grid-template-columns:minmax(0,15rem) minmax(0,1fr);gap:var(--space-3) var(--space-5)}
-.pick dt{font-weight:600}.pick dt small{font-weight:400;color:var(--ink-3)}
-.pick dd{margin:0;color:var(--ink-2);font-size:.9375rem;line-height:var(--lead-dense)}
-@media (max-width:760px){.pick dl{grid-template-columns:minmax(0,1fr);gap:var(--space-1) 0}.pick dd{margin-bottom:var(--space-3)}}
-.src{color:var(--ink-3);font-size:var(--text-sm);margin-top:var(--space-5);overflow-wrap:anywhere}
-.lim{margin-top:var(--space-5);background:var(--surface);border-radius:var(--radius-md);padding:var(--space-4) var(--space-5);box-shadow:inset 3px 0 0 var(--warn),inset 0 0 0 1px var(--line)}
-.lim h3{margin:0 0 6px;font-size:1rem}
-.lim ul{margin:0;padding-left:1.2em;color:var(--ink-2)}
-.note{color:var(--ink-3);font-size:var(--text-sm);margin-top:var(--space-3)}
-
-footer{box-shadow:inset 0 1px 0 var(--line);padding-block:var(--space-6);color:var(--ink-3);font-size:var(--text-sm)}
-footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-between}
-
-@media (max-width:860px){
-  .hero{grid-template-columns:minmax(0,1fr);padding-block:var(--space-6) var(--space-5);gap:var(--space-6)}
-  .card,.card.wide,.card.full{grid-column:span 6}
-  nav{margin-left:-12px}
-  section{padding-block:var(--space-7)}
-}
-@media (prefers-reduced-motion:reduce){
-  html{scroll-behavior:auto}
-  *,*::before,*::after{animation:none!important;transition:none!important}
-}
-</style>
+<link rel="stylesheet" href="site.css">
 </head>
 <body>
 <a class="skip" href="#main">跳到主要內容</a>
@@ -191,7 +21,7 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
   <div class="wrap bar">
     <a class="brand" href="#top"><img src="icon.svg" alt="">devhub</a>
     <nav aria-label="頁面章節">
-      <a href="#pain">為什麼</a><a href="#features">功能</a><a href="#how">運作方式</a><a href="#start">快速開始</a><a href="#compare">比較</a>
+      <a href="#pain">為什麼</a><a href="#features">功能</a><a href="#how">運作方式</a><a href="#start">快速開始</a><a href="#update">更新</a><a href="#compare">比較</a><a class="lang" href="en/" hreflang="en" lang="en" data-lang-switch>English</a>
     </nav>
   </div>
 </header>
@@ -238,7 +68,7 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg></span><span>組合一鍵啟動與衝突保護</span></h3>
-      <p>一組服務依序啟動，等前一個 port 就緒才起下一個；服務可宣告 <code>dependsOn</code>，改依依賴圖排序、依賴達到 <code>service_healthy</code> 才起下游。組合可巢狀引用，共用成員只跑一份，worktree 不同時會列出衝突讓你選。</p>
+      <p>一組服務依序啟動，等前一個 port 就緒才起下一個；服務可宣告 <code>dependsOn</code>，改依依賴圖排序、依賴達到 <code>service_healthy</code> 才起下游。組合可巢狀引用，共用成員只跑一份，worktree 不同時會列出衝突讓你選，預設套用你剛選的 worktree。</p>
       <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/stack-editor.png" width="980" height="900" loading="lazy" alt="組合編輯器：Everything 組合依序包含 Shop、Billing 兩個組合與 Docs Site 服務，可拖曳調整順序。"></figure>
     </article>
     <article class="card wide">
@@ -248,8 +78,8 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h10l4 4v12H5z"/><path d="M9 13l2 2 4-4"/></svg></span><span>可重現的執行環境</span></h3>
-      <p>服務可用 <code>envFile</code> 讀 <code>.env</code>（相對於 worktree，與 <code>env</code> 合併，<code>env</code> 優先），用 <code>requires</code>（例如 <code>{"node": ">=22"}</code>）宣告工具版本，啟動前檢查，不符就不啟動並建議用 nvm、fnm、mise 或 asdf 怎麼切換，<strong>不會自動安裝</strong>。沒寫 <code>requires</code> 時也會讀 <code>.nvmrc</code>、<code>global.json</code>、<code>.tool-versions</code>、<code>mise.toml</code>，那些不符只在 Log 警告。<code>devhub env &lt;服務&gt;</code>（介面「環境快照」、MCP 也有）顯示服務實際的 cwd、環境變數（敏感值遮蔽、標示來源）與工具版本，方便重現問題或交給 agent。devhub 只檢查、不鎖定工具鏈；要連編譯器與系統套件都鎖定，請用 devenv（Nix）。</p>
-      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/env-repro.png" width="980" height="1210" loading="lazy" alt="服務編輯器底部的環境快照：worktree、cwd、envFile、node 與 go 的版本檢查（go 不符以紅字說明建議），以及來自 .env、.env.local 與設定檔 env 的環境變數，密碼與 token 以 *** 遮蔽。"></figure>
+      <p>服務可用 <code>envFile</code> 讀 <code>.env</code>（相對於 worktree，與 <code>env</code> 合併，<code>env</code> 優先），用 <code>requires</code>（例如 <code>{"node": ">=22"}</code>）宣告工具版本，啟動前檢查，不符就不啟動並建議用 nvm、fnm、mise 或 asdf 怎麼切換，<strong>不會自動安裝</strong>。沒寫 <code>requires</code> 時也會讀 <code>.nvmrc</code>、<code>global.json</code>、<code>.tool-versions</code>、<code>mise.toml</code>，那些不符只在 Log 警告。<code>devhub env &lt;服務&gt;</code>（介面「環境快照」、MCP 也有）顯示服務實際的 cwd、環境變數（敏感值遮蔽、標示來源）與工具版本，方便重現問題或交給 agent。devhub 只檢查、不鎖定工具鏈；要連編譯器與系統套件都鎖定，請用 devenv（Nix）。服務設定的 env 值在 API 與 <code>devhub service show</code> 預設遮蔽，要原值才加 <code>--reveal</code>。</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/env-repro.png" width="980" height="1380" loading="lazy" alt="服務編輯器底部的環境快照：worktree、cwd、envFile、node 與 go 的版本檢查（go 不符以紅字說明建議），以及來自 .env、.env.local 與設定檔 env 的環境變數，密碼與 token 以 *** 遮蔽。"></figure>
     </article>
     <article class="card">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 5-12 2-12 6.6"/></svg></span><span>worktree 切換與自動偵測</span></h3>
@@ -271,17 +101,17 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><span>內建反向代理與 Let's Encrypt</span></h3>
       <p>同一程序監聽 443／80，依路徑前綴轉送到各服務，憑證三選一：Let's Encrypt（DNS-01 自動申請與續期，Cloudflare 或 DuckDNS）、devhub 自己產生的本機 CA（不需網域與 token，根 CA 要自己安裝信任一次）、或自備憑證檔。不必另裝 Caddy 或 nginx。每條路由可選：子網域（如 <code>api.dev.localhost</code>，與路徑前綴並存）、去前綴或前綴改寫、加／移除請求與回應標頭、逾時；瀏覽器端支援 HTTP/2，WebSocket（含 HMR）與 SSE 正確轉送；後端沒啟動時顯示說明頁而不是裸 502。沒設定的路由行為不變。</p>
-      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/tls-panel.png" width="878" height="691" loading="lazy" alt="代理與憑證設定面板：可選憑證模式（Let's Encrypt、本機 CA、自備憑證）、DNS 供應商、token 與測試連線。"></figure>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/tls-panel.png" width="980" height="799" loading="lazy" alt="代理與憑證設定面板：可選憑證模式（Let's Encrypt、本機 CA、自備憑證）、DNS 供應商、token 與測試連線。"></figure>
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/></svg></span><span>介面編輯服務與組合</span></h3>
-      <p>服務與組合都能在頁面上新增、編輯、刪除，儲存前驗證 path、port 不衝突，直接寫回設定檔。</p>
-      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/service-editor.png" width="980" height="900" loading="lazy" alt="服務編輯器：設定專案、啟動指令、代理路由、停止逾時與 prestart 步驟。"></figure>
+      <p>服務與組合都能在頁面上新增、編輯、刪除，儲存前驗證 path、port 不衝突，直接寫回設定檔。編輯表單預設只顯示必要欄位，選填的依主題收在可展開的區塊。</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/service-editor.png" width="980" height="1711" loading="lazy" alt="服務編輯器：預設只有類型、key、專案、cwd、cmd、path、port，其餘選填欄位收成可展開的區塊（環境、就緒與依賴、進階路由、啟動前、顯示），標題旁顯示已設定的數量；有值的區塊自動展開。"></figure>
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg></span><span>Podman／Docker 容器</span></h3>
       <p>既有容器、compose 專案和程序服務同列；容器也可以設 <code>build</code>（例如 <code>"build": "./api"</code>）由 Containerfile 或 Dockerfile 建置，context 內容沒變就不重建，建置輸出進 Log 面板，可取消。一起放進組合依序啟動（例如資料庫排在 API 前面），可等 port、映像的健康檢查或 <code>healthcheck</code>（舊的 <code>readyCmd</code> 仍可用）就緒。podman machine 沒在執行時會自動啟動；頁首可啟停 machine，停止前會列出受影響的容器。Log、停止期限與強制停止、CLI 與活動紀錄都支援；不會刪除你的容器或 volume，只會移除 devhub 自己建立、帶標籤的過期容器。</p>
-      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/container-editor.png" width="977" height="1190" loading="lazy" alt="新增容器服務：填容器名稱、選填 image 與建立參數、建置區（context、file、args、target）、ports、volumes、就緒指令與 port；也可從現有容器匯入。"></figure>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/container-editor.png" width="980" height="1226" loading="lazy" alt="新增容器服務：必要欄位是容器名稱、image、path 與 port；建置（context、file、args、target）與容器參數（ports、volumes、environment、createArgs）收在可展開的區塊。"></figure>
     </article>
     <article class="card full">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5"/></svg></span><span>給 agent 用的 CLI、MCP、claim 與稽核</span></h3>
@@ -358,20 +188,15 @@ devhub logs demoapi --tail 100</code></pre>
   <ol class="steps">
     <li class="qs"><h3>安裝 plugin</h3><div class="qb">
       <p>以 agent 為主線，免 clone。選你用的 agent：</p>
-      <div id="agent-tabs">
+      <div data-tabs>
       <div class="panel" data-tab="Claude Code"><h4>Claude Code</h4><div class="code"><pre><code>claude plugin marketplace add https://github.com/vantist/DevHub.git
-claude plugin install devhub@devhub</code></pre></div>
-        <p>自動更新預設關閉。在 Claude Code 執行下列指令啟用，有新版時 SessionStart hook 與管理介面頁首會提示（只提示，不自動更新）：</p><div class="code"><pre><code>/devhub:update</code></pre></div>
-        <p>背景更新失敗不會提示；懷疑停在舊版時手動更新，重開後套用：</p><div class="code"><pre><code>claude plugin marketplace update devhub
-claude plugin update devhub@devhub</code></pre></div></div>
+claude plugin install devhub@devhub</code></pre></div></div>
       <div class="panel" data-tab="Codex"><h4>Codex</h4><div class="code"><pre><code>codex plugin marketplace add https://github.com/vantist/DevHub.git
-codex plugin add devhub@devhub</code></pre></div>
-        <p>啟動時自動升級；立即更新：</p><div class="code"><pre><code>codex plugin marketplace upgrade devhub</code></pre></div></div>
-      <div class="panel" data-tab="agy"><h4>agy</h4><div class="code"><pre><code>git clone https://github.com/vantist/DevHub.git <目錄>
-agy plugin install <目錄></code></pre></div>
-        <p>無自動更新：<code>git -C &lt;目錄&gt; pull</code> 後重新 <code>agy plugin install</code>。</p></div>
+codex plugin add devhub@devhub</code></pre></div></div>
+      <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>git clone https://github.com/vantist/DevHub.git &lt;目錄&gt;
+agy plugin install &lt;目錄&gt;</code></pre></div></div>
       </div>
-      <p>安裝與更新。伺服器、CLI 與 skill 一併安裝，不必 <code>npm link</code>。</p>
+      <p>安裝，更新見<a href="#update">更新</a>。伺服器、CLI 與 skill 一併安裝，不必 <code>npm link</code>。</p>
       <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/agents.md#自動更新">文件：給 agent 使用</a></p></div></li>
     <li class="qs"><h3>啟動與首次設定</h3><div class="qb">
       <div class="code"><pre><code>devhub server start</code></pre></div>
@@ -397,6 +222,44 @@ devhub restart /webApi --here</code></pre></div>
   </ol>
 </section>
 
+<section id="update" class="wrap" aria-labelledby="h-update">
+  <h2 id="h-update">更新</h2>
+  <ol class="steps">
+    <li class="qs"><h3>手動更新</h3><div class="qb">
+      <div data-tabs>
+      <div class="panel" data-tab="Claude Code"><h4>Claude Code</h4><div class="code"><pre><code>/devhub:update</code></pre></div>
+        <p>或自行執行，重開 Claude Code 後套用：</p><div class="code"><pre><code>claude plugin marketplace update devhub
+claude plugin update devhub@devhub</code></pre></div></div>
+      <div class="panel" data-tab="Codex"><h4>Codex</h4><div class="code"><pre><code>codex plugin marketplace upgrade devhub
+codex plugin add devhub@devhub</code></pre></div>
+        <p>啟動時也會自動升級。</p></div>
+      <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>git -C &lt;目錄&gt; pull
+agy plugin install &lt;目錄&gt;</code></pre></div>
+        <p>沒有自動更新。</p></div>
+      <div class="panel" data-tab="git clone"><h4>git clone</h4><div class="code"><pre><code>git pull</code></pre></div></div>
+      </div>
+      <p>devhub 已在執行時，只有核心變更才要重啟（更新提示會明說，服務不受影響）：</p>
+      <div class="code"><pre><code>devhub server restart</code></pre></div>
+      <p>更新。</p></div></li>
+    <li class="qs"><h3>自動更新</h3><div class="qb">
+      <p>Claude Code 預設關閉，執行下列任一個啟用：</p>
+      <div class="code"><pre><code>/devhub:update
+devhub plugin autoupdate on</code></pre></div>
+      <p>依 plugin 版本號判斷，沒升版就不會更新。背景更新失敗不會提示，可用 <code>devhub plugin check</code> 看原因。</p></div></li>
+    <li class="qs"><h3>更新要不要重啟</h3><div class="qb">
+      <p>多數更新不必重啟 devhub 伺服器：管理介面由伺服器即時換上，頁面重新整理即可；CLI、MCP、hook、skill 本來就是每次新程序。只有核心（程序管理、代理、TLS、管理 API）變更才要重啟。</p>
+      <p>重啟時受管服務的程序與容器不會被停掉，新伺服器依 <code>state.json</code> 接管（pid 不變）；代理與管理介面會短暫中斷數秒。提示文字會說「不需重啟，重新整理頁面即可」或「需要重啟 devhub 伺服器（服務不受影響）」，更新含設定格式升級時註明會自動轉換（先備份）。</p>
+      <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/agents.md#更新要不要重啟">文件：更新要不要重啟</a></p></div></li>
+    <li class="qs"><h3>新版檢查</h3><div class="qb">
+      <p>SessionStart hook 與管理介面頁首的「新版 x.y.z」都會提示，只提示、不更新。每小時最多連網一次，clone 也會檢查（hook 除外）。</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/update-pill.png" width="2200" height="1040" loading="lazy" alt="管理介面頁首出現「新版」膠囊，點開說明依安裝方式的更新步驟，並有「立即檢查」。"></figure>
+      <div class="code"><pre><code>devhub plugin check</code></pre></div>
+      <p>手動檢查。要關閉檢查，設環境變數：</p>
+      <div class="code"><pre><code>DEVHUB_NO_UPDATE_CHECK=1</code></pre></div>
+      <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/agents.md#自動更新">文件：自動更新</a></p></div></li>
+  </ol>
+</section>
+
 <section id="compare" class="wrap" aria-labelledby="h-cmp">
   <h2 id="h-cmp">與類似工具的差異</h2>
   <p class="sub">每個工具出發點不同，多數與 devhub 互補而非取代。</p>
@@ -405,7 +268,7 @@ devhub restart /webApi --here</code></pre></div>
 <caption>✓ 有　部分 有但受限或定位不同　✗ 官方文件未提供。查證日期 2026-11-27。</caption>
 <thead><tr><th scope="col">工具</th><th scope="col">多服務啟停</th><th scope="col">依序啟動／就緒檢查</th><th scope="col">worktree 切換</th><th scope="col">HTTPS＋自訂網域</th><th scope="col">路徑前綴路由</th><th scope="col">容器整合</th><th scope="col">網頁介面</th><th scope="col">agent CLI／claim／稽核</th><th scope="col">跨平台</th><th scope="col">安裝方式</th><th scope="col">授權與維護</th></tr></thead>
 <tbody>
-<tr class="me"><th scope="row">devhub</th><td class="y"><b>✓</b> 服務矩陣、組合</td><td class="y"><b>✓</b> <code>dependsOn</code> 依賴圖（<code>service_started</code>／<code>service_healthy</code>）；<code>healthcheck</code> http／tcp／exec，程序與容器共用同一個就緒狀態；只有 readiness，沒有 liveness 與自動重啟</td><td class="y"><b>✓</b> 每服務各自選（Orca 或 git）</td><td class="y"><b>✓</b> Let's Encrypt DNS-01（Cloudflare／DuckDNS）、本機自簽 CA、自備憑證</td><td class="y"><b>✓</b> 路徑前綴與子網域；去前綴／改寫、標頭、逾時</td><td class="y"><b>✓</b> 既有容器與 compose；容器可由 Containerfile／Dockerfile 建置（內容雜湊判斷是否重建），只移除自己建立的容器</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> CLI、claim、活動紀錄、MCP（9 個工具，包裝 CLI 的常用操作）、頁首新版提示</td><td class="p"><b>部分</b> 三平台；Windows 待完整驗證</td><td>plugin 或 clone，Node 20+</td><td>公開專案</td></tr>
+<tr class="me"><th scope="row">devhub</th><td class="y"><b>✓</b> 服務矩陣、組合</td><td class="y"><b>✓</b> <code>dependsOn</code> 依賴圖（<code>service_started</code>／<code>service_healthy</code>）；<code>healthcheck</code> http／tcp／exec，程序與容器共用同一個就緒狀態；只有 readiness，沒有 liveness 與自動重啟</td><td class="y"><b>✓</b> 每服務各自選（Orca 或 git）</td><td class="y"><b>✓</b> Let's Encrypt DNS-01（Cloudflare／DuckDNS）、本機自簽 CA、自備憑證</td><td class="y"><b>✓</b> 路徑前綴與子網域；去前綴／改寫、標頭、逾時</td><td class="y"><b>✓</b> 既有容器與 compose；容器可由 Containerfile／Dockerfile 建置（內容雜湊判斷是否重建），只移除自己建立的容器</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> CLI、claim、活動紀錄、MCP（9 個工具，包裝 CLI 的常用操作）、頁首新版提示；頁面在背景時的瀏覽器通知</td><td class="p"><b>部分</b> 三平台；Windows 待完整驗證</td><td>plugin 或 clone，Node 20+</td><td>公開專案</td></tr>
 <tr class="g"><th colspan="12" scope="colgroup">程序與多服務管理</th></tr>
 <tr><th scope="row"><a href="https://github.com/ddollar/foreman">Foreman</a></th><td class="y"><b>✓</b> Procfile</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>部分</b> Ruby gem，未列 OS</td><td><code>gem install foreman</code></td><td>MIT；最後推送 2025-07</td></tr>
 <tr><th scope="row"><a href="https://github.com/DarthSim/overmind">Overmind</a></th><td class="y"><b>✓</b> Procfile＋tmux</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>部分</b> 可單獨重啟一個程序</td><td class="p"><b>部分</b> Linux／BSD／macOS，無 Windows</td><td>需先裝 tmux</td><td>MIT；v2.5.1（2024-03）</td></tr>
@@ -451,8 +314,11 @@ devhub restart /webApi --here</code></pre></div>
       <li>worktree 清單優先來自 Orca CLI；沒有 Orca 時來自設定檔 <code>repos</code> 的 <code>git worktree list</code>，兩者都沒有就無法選 worktree、無法啟動服務。</li>
       <li>依賴條件只有 <code>service_started</code>、<code>service_healthy</code>，尚不支援 <code>service_completed_successfully</code>；健康檢查只在有人查詢狀態（介面開著或 CLI／API 呼叫）時探測，且 unhealthy 只是顯示，沒有自動重啟（<code>restart</code> 策略）。</li>
       <li>可重現環境只涵蓋 <code>envFile</code> 與工具版本「檢查」：不安裝、不切換版本、不鎖定工具鏈（要這些請用 devenv、mise 或 asdf）；版本取自 devhub 啟動時的 <code>PATH</code>，切換後要重啟 devhub；<code>envFile</code> 不做變數展開、只支援程序服務；自動偵測版本檔只警告，<code>global.json</code> 的 rollForward 以「同 major、不低於」近似。</li>
-      <li>MCP server 只有 9 個工具（狀態、環境快照、啟動、重啟、停止、Log、claim 相關），不含服務與組合的設定編輯、代理與 TLS；只有 Claude Code plugin 會自動註冊，Codex 與 agy 需手動加入設定。</li>
-      <li>新版提示只比對遠端 <code>main</code> 的版本號（ 與 git 免互動憑證），不會自動更新或重啟；離線時單次失敗不顯示，連續 3 次才在頁首標示。</li>
+      <li>MCP server 只有 9 個工具（狀態、環境快照、啟動、重啟、停止、Log、claim 相關），不含服務與組合的設定編輯、代理與 TLS；只有 Claude Code plugin 會自動註冊，Codex 與 Antigravity 需手動加入設定。</li>
+      <li>瀏覽器通知只在管理介面分頁開著時運作（沒有 service worker 與後端推播）；背景分頁會被瀏覽器節流計時器（Chrome 約 5 分鐘後降到每分鐘一次），通知可能延遲到一分鐘；需要 https 或 localhost。</li>
+      <li>管理 API 預設沒有 token：防護是只綁 127.0.0.1、Host／Origin／<code>Sec-Fetch-Site</code> 檢查、自訂標頭與 CSP，擋的是瀏覽器裡的其他網站。同機其他程序或使用者、以及代理網域下同源的其他 dev 網站仍能呼叫它，要擋請啟用 <code>server.requireToken</code>（單一固定 token，沒有帳號、角色或到期）並關閉 <code>server.adminViaProxy</code>；兩者預設都關，多人共用的主機不建議用預設值。token 的 cookie 以主機名稱為範圍、不分 port。</li>
+      <li>服務設定的 env 值對 API 與 CLI 預設遮蔽（依欄位名稱與網址內的帳密判斷，名稱看不出是秘密的值不會被遮），但 <code>--reveal</code> 沒有額外授權，能呼叫 API 的人都拿得到原值。</li>
+      <li>新版提示只比對遠端 <code>main</code> 的版本號與核心版本（ 與 git 免互動憑證），不會自動更新或重啟；核心變更的更新仍要重啟 devhub 伺服器，期間代理與管理介面中斷數秒（受管服務不受影響），重啟時接管受管程序在 Windows 上尚待實機驗證；離線時單次失敗不顯示，連續 3 次才在頁首標示。</li>
       <li>容器建置只支援 <code>context</code>、<code>file</code>、<code>args</code>、<code>target</code>，沒有 secrets、ssh、多平台；建置檔變更靠內容雜湊判斷，context 過大（超過 2 萬個檔案或 1 GB）要先加 <code>.dockerignore</code>；引擎只依設定選 podman 或 Docker，不會自動備援；devhub 產生的映像不會自動清除。</li>
       <li>代理功能刻意精簡：瀏覽器端支援 HTTP/2，後端一律 HTTP/1.1，沒有 HTTP/3；沒有同一路由多個上游（負載平衡）、壓縮與快取，也不轉送 HTTP/2 的 WebSocket（走 HTTP/1.1）。</li>
       <li>子網域路由要憑證涵蓋 <code>*.主機名稱</code>：本機 CA 已含；Let's Encrypt 模式 devhub 只申請單一主機名稱的憑證，不含萬用字元，要用子網域請改本機 CA 或自備萬用字元憑證。</li>
@@ -469,47 +335,6 @@ devhub restart /webApi --here</code></pre></div>
     <a href="https://github.com/vantist/DevHub">原始碼 Repository</a>
   </div>
 </footer>
-<script>
-(function(){
-  document.documentElement.classList.add('js');
-  var live=document.createElement('span');live.setAttribute('role','status');
-  live.style.cssText='position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)';
-  document.body.appendChild(live);
-  document.querySelectorAll('.code').forEach(function(c){
-    var pre=c.querySelector('pre');pre.tabIndex=0;
-    var b=document.createElement('button');b.type='button';b.className='cp';b.textContent='複製';
-    b.setAttribute('aria-label','複製指令');
-    var t;
-    b.onclick=function(){
-      var txt=pre.textContent.replace(/\n$/,'');
-      var ok=function(){b.textContent='已複製';live.textContent='已複製';clearTimeout(t);t=setTimeout(function(){b.textContent='複製';live.textContent=''},1600)};
-      var fail=function(){var r=document.createRange();r.selectNodeContents(pre);var s=getSelection();s.removeAllRanges();s.addRange(r)};
-      if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(ok,fail);else fail();
-    };
-    c.appendChild(b);
-  });
-  var root=document.getElementById('agent-tabs');
-  var panels=[].slice.call(root.querySelectorAll('.panel'));
-  var list=document.createElement('div');list.className='tabs';list.setAttribute('role','tablist');list.setAttribute('aria-label','agent 種類');
-  var tabs=panels.map(function(p,i){
-    var b=document.createElement('button');b.type='button';b.setAttribute('role','tab');
-    b.id='tab-'+i;b.textContent=p.dataset.tab;b.setAttribute('aria-controls','panel-'+i);
-    p.id='panel-'+i;p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby',b.id);
-    b.onclick=function(){sel(i,false)};
-    list.appendChild(b);return b;
-  });
-  function sel(n,focus){
-    tabs.forEach(function(b,i){var on=i===n;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;panels[i].hidden=!on});
-    if(focus)tabs[n].focus();
-  }
-  list.onkeydown=function(e){
-    var i=tabs.indexOf(document.activeElement),n=tabs.length,k=e.key;
-    if(i<0)return;
-    if(k==='ArrowRight')i=(i+1)%n;else if(k==='ArrowLeft')i=(i+n-1)%n;else if(k==='Home')i=0;else if(k==='End')i=n-1;else return;
-    e.preventDefault();sel(i,true);
-  };
-  root.insertBefore(list,root.firstChild);sel(0,false);
-})();
-</script>
+<script src="site.js"></script>
 </body>
 </html>

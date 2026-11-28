@@ -50,6 +50,7 @@ export function describeOp(method, [a, b, c], body = {}) {
   }
   if (a === 'proxy' && method === 'POST' && ['renew', 'rebind'].includes(b)) return { action: `proxy.${b}` };
   if (a === 'machine' && method === 'POST' && ['start', 'stop'].includes(b)) return { action: `machine.${b}` }; // 容器引擎的 podman machine 啟停
+  if (a === 'server' && method === 'POST' && b === 'settings') return { action: 'server.settings', params: { adminViaProxy: body.adminViaProxy === true } };
   if (a === 'server' && method === 'POST' && b === 'autostart') return { action: 'server.autostart', params: { enabled: body.enabled === true } };
   if (a === 'tls' && method === 'POST' && b === 'apply') return { action: 'tls.apply', params: { fields: names(body.settings), tokenProvided: !!body.token } };
   return null;
