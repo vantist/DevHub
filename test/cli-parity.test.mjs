@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COMMAND_DOCS } from '../clihelp.mjs';
+import { TOOLS } from '../mcp.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -46,16 +47,18 @@ export function serverRoutes(src = read('devhub.mjs')) {
   return [...routes].sort();
 }
 
-/** docs/cli-parity.md 的表格列：{功能, api:[route], cli:[command], status}。 */
+/** docs/cli-parity.md 的表格列：{功能, api:[route], cli:[command], mcp:[{tool, action}], mcpCell, status}。 */
 export function parityRows(md = read('docs/cli-parity.md')) {
   return md.split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| ---') && !l.startsWith('| 功能')).map((l) => {
     const cells = l.slice(1, -1).split(/(?<!\\)\|/).map((c) => c.trim());
-    assert.equal(cells.length, 5, `對照表欄位數必須是 5：${l.slice(0, 60)}`);
+    assert.equal(cells.length, 6, `對照表欄位數必須是 6：${l.slice(0, 60)}`);
     return {
       name: cells[0],
       api: [...cells[2].matchAll(/`((?:GET|POST|PUT|DELETE) \/api\/[^`]*)`/g)].map((m) => norm(m[1])),
       cli: [...cells[3].matchAll(/`devhub ([^`]+)`/g)].map((m) => m[1]),
-      status: cells[4],
+      mcp: cells[4].startsWith('排除：') ? [] : [...cells[4].matchAll(/`(devhub_\w+) ([\w-]+)`/g)].map((m) => ({ tool: m[1], action: m[2] })),
+      mcpCell: cells[4],
+      status: cells[5],
     };
   });
 }
@@ -127,4 +130,48 @@ test('每個 CLI 指令都出現在 skill 與 docs/agents.md（依類別列出�
     assert.match(skill, new RegExp(`devhub ${name}\\b`), `SKILL.md 沒提到 devhub ${name}`);
     assert.match(agents, new RegExp(`devhub ${name}\\b`), `docs/agents.md 沒提到 devhub ${name}`);
   }
+});
+
+/** CLI 指令字串 → `name` 或 `name sub`（指令有子指令時）。 */
+const cliKey = (cmd) => { const [name, sub] = cmd.split(/\s+/); return COMMAND_DOCS[name]?.subs ? `${name} ${sub}` : name; };
+
+test('MCP 欄：每列都是「tool action」（tool 與 action 真的存在且對應同一個 CLI 子指令）、「排除：理由」或「—」', () => {
+  const problems = [];
+  for (const r of parityRows()) {
+    const excluded = /^排除：.{6,}/.test(r.mcpCell), none = r.mcpCell === '—';
+    if (none && r.cli.length) problems.push(`「${r.name}」有 CLI 指令，MCP 欄不能是 —：補 tool action 或「排除：理由」`);
+    if (!none && !excluded && !r.mcp.length) problems.push(`「${r.name}」MCP 欄必須是 \`tool action\`、「排除：理由（至少 6 字）」或 —：${r.mcpCell}`);
+        const keys = r.cli.map(cliKey);
+    for (const { tool, action } of r.mcp) {
+      const t = TOOLS.find((x) => x.name === tool), spec = t?.actions[action];
+      if (!t) { problems.push(`「${r.name}」MCP tool 不存在：${tool}`); continue; }
+      if (!spec) { problems.push(`「${r.name}」${tool} 沒有 action ${action}（有：${Object.keys(t.actions).join('、')}）`); continue; }
+      const want = COMMAND_DOCS[spec.cmd[0]]?.subs ? spec.cmd.slice(0, 2).join(' ') : spec.cmd[0];
+      if (!keys.includes(want)) problems.push(`「${r.name}」${tool} ${action} 對應 CLI「${want}」，但這列的 CLI 指令是 ${keys.join('、') || '無'}`);
+    }
+  }
+  assert.deepEqual(problems, []);
+});
+
+test('MCP 的每個 tool／action 都列在對照表；每個 CLI 指令（含子指令）都在表中（mcp 指令本身除外）', () => {
+  const rows = parityRows(), listed = new Set(rows.flatMap((r) => r.mcp.map((m) => `${m.tool} ${m.action}`)));
+  const problems = [];
+  for (const t of TOOLS) for (const a of Object.keys(t.actions)) if (!listed.has(`${t.name} ${a}`)) problems.push(`MCP ${t.name} ${a} 沒有出現在對照表的 MCP 欄`);
+  const inTable = new Set(rows.flatMap((r) => r.cli.map(cliKey)));
+  for (const [name, d] of Object.entries(COMMAND_DOCS)) {
+    if (name === 'mcp') continue;
+    for (const key of d.subs ? d.subs.map((s) => `${name} ${s}`) : [name]) if (!inTable.has(key)) problems.push(`CLI 指令 devhub ${key} 沒有出現在對照表`);
+  }
+  assert.deepEqual(problems, []);
+});
+
+test('MCP 設計規則：需 --yes 的操作都要求 confirm；唯讀與破壞性標註一致；沒有 token、follow、reveal', () => {
+  const need = { service: ['delete'], stack: ['delete'], proxy: ['renew'], tls: ['apply'], machine: ['stop'], server: ['restart'], claim: ['release'] };
+  for (const [short, actions] of Object.entries(need)) {
+    const t = TOOLS.find((x) => x.name === `devhub_${short}`);
+    for (const a of actions) assert.ok(t.actions[a].params.includes('confirm') && t.actions[a].consent, `devhub_${short} ${a} 必須要求 confirm`);
+  }
+  for (const t of TOOLS) assert.ok(!(t.readOnly && t.destructive), `${t.name} 不能同時唯讀與破壞性`);
+  const params = new Set(TOOLS.flatMap((t) => Object.values(t.actions).flatMap((a) => a.params)));
+  for (const banned of ['token', 'tokenFile', 'follow', 'reveal', 'yes', 'clearToken']) assert.ok(!params.has(banned), `MCP 不該有參數 ${banned}`);
 });

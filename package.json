@@ -1,7 +1,7 @@
 {
   "name": "devhub",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
   "description": "本機 Dev Server 啟動器與內建反向代理",
   "scripts": {

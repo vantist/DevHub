@@ -196,7 +196,35 @@
 - 切換版本後要重啟 devhub，服務才看得到新的 `PATH`（devhub 繼承的是它啟動時的環境）。
 - **自動偵測**：沒寫 `requires` 也會讀服務 `cwd` 與 worktree 根目錄的 `mise.toml`／`.mise.toml`（`[tools]`）、`.tool-versions`、`.nvmrc`、`.node-version`、`global.json`（`sdk.version`，以「同 major、不低於」近似其 rollForward 規則），同一工具以先找到者為準（`cwd` 優先）。偵測到的不符**只警告**（寫進該服務 Log 與環境快照），不擋啟動——舊設定從來沒宣告過需求，不能因為 repo 裡有 `.nvmrc` 就突然起不來。`lts/*`、`system` 這類無法比對的寫法會略過。要擋下就明寫 `requires`。
 
-**環境快照**：看服務「實際會用到的環境」，方便重現與交給 agent。介面服務編輯器的「環境快照」按鈕（依已儲存的設定）、`devhub env <服務>`、MCP tool `devhub_env` 都是同一份資料（`GET /api/services/:key/env`）：worktree 與 `cwd`、宣告的環境變數與各自來源（`env` 或哪個 envFile）、envFile 是否存在、`requires` 與版本檔偵測到的工具版本是否相符、就緒探測。名稱含 token／secret／password／key／credential／auth 的變數值以 `***` 遮蔽（與 `devhub config export` 同一規則）；設定有問題時列在 `errors` 而不是失敗，方便看出為什麼起不來。程序服務需要 worktree：已選擇、執行中，或用 `--worktree`／`--here` 指定。
+### 版本檢查支援的工具與版本檔
+
+只檢查下列已知工具；自動偵測讀到的其他工具會略過。`requires` 的工具名稱可任意填，不在表內的用 `<工具> --version` 取版本。
+
+| 工具 | 取版本指令 |
+|---|---|
+| `node`、`dotnet`、`deno`、`bun`、`npm`、`pnpm`、`yarn`、`ruby`、`php` | `<工具> --version` |
+| `python` | `python3 --version`，失敗再試 `python --version` |
+| `go` | `go version` |
+| `java` | `java -version` |
+| `rust` | `rustc --version` |
+
+別名：`nodejs` 視為 `node`、`golang` 視為 `go`。
+
+| 自動偵測的版本檔（依序，同工具先找到者為準） | 對應工具與內容 |
+|---|---|
+| `mise.toml`、`.mise.toml` | `[tools]` 內所有已知工具 |
+| `.tool-versions` | asdf 格式，所有已知工具 |
+| `.nvmrc`、`.node-version` | `node` |
+| `global.json` | `dotnet`（`sdk.version`，同 major 且不低於） |
+
+| 工具 | 不符時的建議切換方式 |
+|---|---|
+| `node` | `nvm install`、`fnm use` |
+| 全部 | `mise use`、`asdf install` |
+| `dotnet` | 安裝指定 SDK 並讓 `PATH` 找到 |
+| 偵測到 `mise` | 另建議 `mise exec <工具>@<版本> -- <原指令>` |
+
+**環境快照**：看服務「實際會用到的環境」，方便重現與交給 agent。介面服務編輯器的「環境快照」按鈕（依已儲存的設定）、`devhub env <服務>`、MCP 的 `devhub_observe` action `env`（舊名 `devhub_env`） 都是同一份資料（`GET /api/services/:key/env`）：worktree 與 `cwd`、宣告的環境變數與各自來源（`env` 或哪個 envFile）、envFile 是否存在、`requires` 與版本檔偵測到的工具版本是否相符、就緒探測。名稱含 token／secret／password／key／credential／auth 的變數值以 `***` 遮蔽（與 `devhub config export` 同一規則）；設定有問題時列在 `errors` 而不是失敗，方便看出為什麼起不來。程序服務需要 worktree：已選擇、執行中，或用 `--worktree`／`--here` 指定。
 
 **需要完整鎖定工具鏈時**：devhub 只「檢查」版本、不管理工具。要連同編譯器、函式庫、系統套件都鎖定成可重現（同一份宣告在每台機器得到逐位元相同的環境），請用 [devenv](https://devenv.sh/)（Nix）或 mise／asdf 先把環境準備好，再讓 devhub 啟動服務；devhub 不整合 Nix。
 

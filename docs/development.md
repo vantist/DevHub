@@ -33,7 +33,7 @@ node --test test/    # 執行測試
 | `health.mjs` | `dependsOn` 解析與依賴排序、`healthcheck` 驗證與探測、持續健康狀態 |
 | `cli.mjs`、`bin/devhub.mjs` | devhub CLI（管理 API 的薄 client）與進入點 |
 | `cli-admin.mjs`、`cliutil.mjs`、`clihelp.mjs` | CLI 的代理／憑證／machine／設定指令、共用工具（exit code、`--set`、`--yes` 確認）與分組說明；CLI 只 import 這些零依賴檔 |
-| `mcp.mjs` | `devhub mcp`：stdio MCP server，tool 組出 CLI 參數後呼叫 `cli.mjs` 的 `main`；零依賴（官方 SDK 只在 `test/mcp.test.mjs` 當 client 用） |
+| `mcp.mjs` | `devhub mcp`：stdio MCP server，依類別分組的 tool（`action` 區分子操作）組出 CLI 參數後呼叫 `cli.mjs` 的 `main`；零依賴（官方 SDK 只在 `test/mcp.test.mjs` 當 client 用） |
 | `release.mjs`、`assets.mjs`、`migrate.mjs` | 更新免重啟的三塊：`release.mjs`（核心檔案清單與雜湊、`coreVersion` 比對、管理 API 協定版本與閘門）、`assets.mjs`（伺服器從已安裝的最新、核心相容的版本目錄提供介面資產）、`migrate.mjs`（`services.json`／`state.json` 的 `schemaVersion` 與 migration、備份、拒絕較新格式）；`scripts/core-hash.mjs` 升 `coreVersion` |
 | `serverctl.mjs` | `devhub server` 的邏輯：server.json、單一實例判斷、背景啟動／停止、autoStart；CLI 與伺服器共用，零依賴 |
 | `notify.mjs` | 瀏覽器通知的純邏輯（瀏覽器與測試共用）：`diffState` 由前後狀態產生事件、`createNotifier` 依偏好／分頁可見性／去抖動決定是否發送、`notifySupport` 判斷可用性；Notification 呼叫與偏好儲存在 `index.html` |
@@ -71,7 +71,7 @@ node --test test/    # 執行測試
 - **白名單**：API 只接受設定檔中的服務 key 與 Orca 列出的 worktree 路徑；外部指令皆設 timeout。
 - **路徑驗證**：`cwd`、`envFile`、`prestart` 的 `cwd`／`watch`、`build` 的 `context`／`file`、`composeFile` 必須是 worktree 內的相對路徑：拒絕 `..`、開頭 `/` 或 `\`、Windows 磁碟機（`C:`）與 NUL。符號連結不解析，不防（設定由擁有者寫，且 worktree 本來就是會執行其程式碼的目錄）。
 - **指令不經 shell 的範圍**：外部指令（git、podman、docker、orca、glab、lsof）一律參數陣列；只有擁有者自己設定的 `cmd`、`prestart`、`healthcheck.exec` 經 shell，這是功能本身。容器 `createArgs`、`volumes`、`build.args` 同理是擁有者輸入（`createArgs` 可帶 `--privileged`），能改設定的人本來就能執行指令，所以防護放在「誰能呼叫 API」。
-- **秘密遮蔽**：`GET /api/config`／`devhub config export`、環境快照（`devhub env`、介面、MCP `devhub_env`）把名稱像秘密（token、secret、password、api key、credential、private key、auth、dsn、jwt、cookie、bearer、salt、signing、connection string）的值遮成 `***`，其餘值內網址的帳密遮成 `user:***`（例如 `postgres://app:***@db`）。稽核紀錄只記欄位名稱；Proxy Log 只記路徑不記 query。
+- **秘密遮蔽**：`GET /api/config`／`devhub config export`、環境快照（`devhub env`、介面、MCP `devhub_observe` 的 `env`）把名稱像秘密（token、secret、password、api key、credential、private key、auth、dsn、jwt、cookie、bearer、salt、signing、connection string）的值遮成 `***`，其餘值內網址的帳密遮成 `user:***`（例如 `postgres://app:***@db`）。稽核紀錄只記欄位名稱；Proxy Log 只記路徑不記 query。
 - **檔案權限**：狀態目錄與 Log 目錄 0700、`state.json` 與 Log 檔 0600（既有的 Log 檔權限不變，由 0700 目錄擋住）；設定檔、稽核紀錄、保留 0600；本機 CA 私鑰、ACME 帳號金鑰、token 檔 0600。
 - **Token 保護**：Cloudflare token 只在申請憑證時讀取，不會出現在 Log、介面或 API 回應。GitLab 查詢沿用 `glab` 的登入，devhub 不碰 GitLab token。
 

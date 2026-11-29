@@ -173,7 +173,7 @@ devhub service import-container <容器名稱> [--key <key>] [--set key=value ..
 
 `--set` 可重複，欄位可用 `a.b` 指到巢狀；值能解析成 JSON 就用 JSON，否則是文字；`env.*` 一律文字。驗證與介面相同。
 
-`service show` 與 `GET /api/state` 的 `conf` 把 `env`、`environment`、`build.args` 的秘密值遮成 `***`（`postgres://u:***@h`）：agent 讀到的內容會進對話紀錄。要原值加 `--reveal`（API：`?reveal=1`）。存檔時值為 `***` 的欄位會被拒絕（避免把遮蔽值寫回、蓋掉真實秘密），訊息會說明；只給 `--set` 的 `service update` 自動以原值為底，不受影響；要用 `--file`／stdin 整份取代時，先 `service show <服務> --reveal --json` 取 `conf`。MCP 沒有顯示設定的 tool，`devhub_env` 永遠遮蔽。
+`service show` 與 `GET /api/state` 的 `conf` 把 `env`、`environment`、`build.args` 的秘密值遮成 `***`（`postgres://u:***@h`）：agent 讀到的內容會進對話紀錄。要原值加 `--reveal`（API：`?reveal=1`）。存檔時值為 `***` 的欄位會被拒絕（避免把遮蔽值寫回、蓋掉真實秘密），訊息會說明；只給 `--set` 的 `service update` 自動以原值為底，不受影響；要用 `--file`／stdin 整份取代時，先 `service show <服務> --reveal --json` 取 `conf`。MCP 的 `devhub_service show` 與 `devhub_observe env` 一律遮蔽，沒有 `--reveal`。
 
 **觀察**
 
@@ -297,21 +297,31 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 
 ## MCP server
 
-`devhub mcp` 是 stdio MCP server：把 CLI 的常用操作包成 tools，供支援 MCP 的 client 直接呼叫。每個 tool 只是組出 CLI 參數後呼叫同一份 `cli.mjs` 的 `main`（`--json`），所以行為、exit code、claim 規則與 CLI 完全一致，沒有另一套邏輯。
+`devhub mcp` 是 stdio MCP server：依類別把 CLI 的操作包成 13 個 tool，每個用 `action` 參數區分子操作，供支援 MCP 的 client 直接呼叫。每個 action 只是組出 CLI 參數後呼叫同一份 `cli.mjs` 的 `main`（`--json`），所以行為、exit code、claim 規則與 CLI 完全一致，沒有另一套邏輯。CLI 與 MCP 的逐項對照見 [cli-parity.md](cli-parity.md)（測試強制）。
 
-| tool | 對應 CLI | 主要參數 |
-|---|---|---|
-| `devhub_status` | `status` | `service`（服務或組合，省略＝全部） |
-| `devhub_restart`／`devhub_start` | `restart`／`start` | `services`、`here`、`worktree`、`wait`、`timeout`、`switch`、`keepExisting`、`takeover`、`rebuild` |
-| `devhub_stop` | `stop` | `services`、`here`、`worktree`、`takeover`、`force` |
-| `devhub_env` | `env` | `service`、`here`、`worktree` |
-| `devhub_logs` | `logs`（不含 `--follow`） | `service`、`tail`、`since` |
-| `devhub_claim`／`devhub_release`／`devhub_claims` | `claim`（含 `renew`）／`release`／`claims` | `services`、`here`、`worktree`、`ttl`、`renew` |
+| tool | action | 對應 CLI | 備註 |
+|---|---|---|---|
+| `devhub_ops` | `start`、`restart`、`stop`、`rebuild` | `start`、`restart`、`stop`、`rebuild` | `services`、`here`、`worktree`、`wait`、`timeout`、`switch`、`keepExisting`、`takeover`、`rebuild`、`force` |
+| `devhub_observe` | `status`、`logs`、`env`、`worktrees`、`audit` | 同名 | 唯讀；`logs` 用 `since` 輪詢（沒有 `--follow`） |
+| `devhub_claim` | `claim`、`renew`、`release`、`list` | `claim`、`claim renew`、`release`、`claims` | 省略 `action`＝`claim`；`release` 的 `override` 需 `confirm` |
+| `devhub_project` | `list`、`start`、`restart`、`stop` | `project …` | `name` 為專案或 repo |
+| `devhub_stack` | `list`、`show`、`create`、`update`、`rename`、`delete`、`start`、`restart`、`stop` | `stack …` | `members`、`fromRunning`、`json`；`delete` 需 `confirm` |
+| `devhub_service` | `list`、`show`、`add`、`update`、`delete`、`select`、`containers`、`import-container` | `service …` | `set`、`json`；`show` 一律遮蔽；`delete` 需 `confirm` |
+| `devhub_proxy` | `status`、`rebind`、`renew`、`logs` | `proxy …` | `renew` 需 `confirm` |
+| `devhub_tls` | `show`、`test`、`apply` | `tls …` | 不處理 token；`apply` 需 `confirm` |
+| `devhub_ca` | `path`、`trust` | `ca …` | 唯讀，只印指令 |
+| `devhub_machine` | `status`、`start`、`stop` | `machine …` | `stop` 需 `confirm` |
+| `devhub_server` | `status`、`start`、`stop`、`restart`、`autostart`、`proxy-admin` | `server …` | `restart` 需 `confirm`；不含 `token` |
+| `devhub_config` | `path`、`export` | `config …` | 唯讀 |
+| `devhub_plugin` | `check`、`autoupdate` | `plugin …` | `autoupdate on／off` 只在使用者明說時 |
 
-- 服務寫法與 CLI 相同（key、port、代理路徑、顯示名稱）；`here` 以 MCP server 的 cwd（或參數 `cwd`）找所屬 worktree。Claude Code 啟動 stdio server 時 cwd 是專案目錄；其他 client 若不是，請傳 `cwd`。
+- 參數寫在各 tool 的 `inputSchema`，tool 說明逐一列出每個 action 的參數與必填；不適用於該 action 的參數會被拒絕。服務寫法與 CLI 相同（key、port、代理路徑、顯示名稱）；`here` 以 MCP server 的 cwd（或參數 `cwd`）找所屬 worktree。Claude Code 啟動 stdio server 時 cwd 是專案目錄；其他 client 若不是，請傳 `cwd`。
+- **需要使用者同意的操作**（刪除服務與組合、`proxy renew`、`tls apply`、`machine stop`、`release` 的 `override`、`switch`、`server restart`）：CLI 的 `--yes` 在 MCP 改為必填 `confirm: true`。沒給時不呼叫 CLI，回 `isError`（`needsConfirm: true`、`exitCode: 8`）；**先向使用者說明並取得明確同意再傳**，不要自行補上。
+- **刻意不提供**：寫入 token（`tls apply` 的 token、`server token`，避免進對話紀錄，維持 CLI 的 stdin／檔案）、`logs --follow`（MCP 不能串流，改用 `since` 輪詢）、`service show --reveal`（MCP 一律遮蔽）。理由見 [cli-parity.md](cli-parity.md#排除與刻意的差異)。
+- 標註：`devhub_observe`、`devhub_ca`、`devhub_config` 標 `readOnlyHint`；含停止、刪除、覆寫等操作的 tool 標 `destructiveHint`。
 - 結果：`structuredContent` 是 CLI 的 `--json` 輸出加 `exitCode`；CLI 非 0 時 `isError` 為 `true`，內容仍含 `error`、`conflicts`、`claims`（exit 5 時不要搶，回報使用者）、`logTail`。參數不合法同樣回 `isError`，不是協定錯誤。
-- actor 是 `mcp:<client 名稱>`（取自 initialize 的 `clientInfo.name`），稽核與介面顯示為「mcp：名稱」。claim 的 session 由 actor 與 cwd 推導，所以 MCP 與 CLI 預設是不同 session；要共用就在 MCP server 的環境設 `DEVHUB_SESSION`。
-- 不提供：服務與組合的新增修改刪除、代理與 TLS、`release --override`、machine 等需要使用者同意的操作；這些請用 CLI 並先取得同意。
+- actor 是 `mcp:<client 名稱>`（取自 initialize 的 `clientInfo.name`），稽核與介面顯示為「mcp：名稱」。
+- **向下相容**：舊版 9 個 tool 名稱與參數照常運作（`devhub_status`、`devhub_env`、`devhub_logs`、`devhub_restart`、`devhub_start`、`devhub_stop`、`devhub_claim`、`devhub_release`、`devhub_claims`），不再列在 `tools/list`（`devhub_claim` 仍是分組 tool，省略 `action` 時行為同舊版）。唯一收緊：用 `switch` 換 worktree 現在需要 `confirm: true`（原本就屬於要先徵得同意的操作）。
 - 單一 tool 呼叫上限 40 分鐘（CLI 內部另有 `timeout`）；devhub 沒在執行時回 exit 4。
 
 **註冊**
@@ -321,8 +331,11 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 - Antigravity 與其他 client：在其 MCP 設定加入 command `node`、args `["<plugin 或 clone 目錄>/bin/devhub.mjs", "mcp"]`。
 - 沒有 plugin：clone 後 `npm link`，command 用 `devhub`、args `["mcp"]`。
 
-**實作取捨**：server 端自行實作 MCP 的 stdio 協定（initialize、ping、tools/list、tools/call，約 150 行），不引入官方 `@modelcontextprotocol/sdk` 當執行期依賴——它帶 express、hono、zod 等數十個套件，plugin 從 git 安裝時不會執行 `npm install`，CLI 與 plugin 必須維持零依賴可直接執行。官方 SDK 只列為 devDependency，`test/mcp.test.mjs` 用它的 client 實際呼叫每個 tool，確認協定相容。
+**實作取捨**：server 端自行實作 MCP 的 stdio 協定（initialize、ping、tools/list、tools/call，約 200 行），不引入官方 `@modelcontextprotocol/sdk` 當執行期依賴——它帶 express、hono、zod 等數十個套件，plugin 從 git 安裝時不會執行 `npm install`，CLI 與 plugin 必須維持零依賴可直接執行。官方 SDK 只列為 devDependency，`test/mcp.test.mjs` 用它的 client 實際呼叫每個分組 tool，確認協定相容。
 
 ## 為什麼 skill 與 MCP 並存
 
-skill 加 CLI 對所有能執行 shell 的 agent 都有效，且能做完整管理；MCP 提供結構化的 tool 呼叫與 schema，適合沒有 shell 或偏好 tool 的 client，但只涵蓋常用操作。兩者走同一份 CLI 邏輯。
+skill 加 CLI 對所有能執行 shell 的 agent 都有效；MCP 提供結構化的 tool 呼叫與 schema，現在涵蓋與 CLI 相同的功能（排除項目見上）。兩者走同一份 CLI 邏輯。
+
+- **有 MCP 的 client 優先用 MCP**（參數有 schema、錯誤與需同意的操作有結構化回應）；CLI 當備援：client 沒有 MCP、MCP 沒連上，或要做 MCP 刻意不提供的事（寫入 token、`logs --follow`、`--reveal`）。
+- **同一個 agent 不要混用 MCP 與 CLI**：兩者的 actor 不同（MCP 是 `mcp:<client>`，CLI 是 `agent`），claim 的 session 由 actor 與 worktree 推導，所以 MCP 保留的服務，同一個 agent 改用 CLI 操作會被擋（exit 5），反之亦然。非得混用時，在 MCP server 的環境與 CLI 都設同一個 `DEVHUB_SESSION`。

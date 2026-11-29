@@ -1,5 +1,13 @@
 # 變更紀錄
 
+## 0.6.0
+
+**升級須知**：從 0.5.0 更新後**不需要重啟 devhub 伺服器**（核心檔案未變，`coreVersion` 維持 1），也**不會轉換設定檔與狀態檔**（格式版本未變）。已開啟的 agent session 重開後才會看到新的 MCP tool。**行為收緊**：MCP 舊的 `devhub_restart`、`devhub_start` 若用 `switch` 換 worktree，現在需要 `confirm: true`，缺少時回錯誤、不呼叫 CLI。
+
+- **MCP server 功能與 CLI 一致，改為依類別分組**：原本 9 個 tool 只涵蓋常用操作；現在 13 個分組 tool 用 `action` 參數區分子操作，涵蓋 CLI 全部功能（`devhub_ops`、`devhub_observe`、`devhub_claim`、`devhub_project`、`devhub_stack`、`devhub_service`、`devhub_proxy`、`devhub_tls`、`devhub_ca`、`devhub_machine`、`devhub_server`、`devhub_config`、`devhub_plugin`）。需要 `--yes` 的操作（刪除服務與組合、`proxy renew`、`tls apply`、`machine stop`、`release` 的 `override`、`switch`、`server restart`）在 MCP 改為必填 `confirm: true`，缺少時回錯誤、不呼叫 CLI；唯讀分組標 `readOnlyHint`、含破壞性操作的標 `destructiveHint`。刻意不提供：寫入 token、`logs --follow`（改用 `since` 輪詢）、`service show --reveal`（MCP 一律遮蔽）。**向下相容**：舊 9 個 tool 名稱與參數照常運作（不再列在 `tools/list`），唯一收緊是用 `switch` 換 worktree 現在需要 `confirm: true`。`docs/cli-parity.md` 新增「MCP」欄，`test/cli-parity.test.mjs` 解析 `mcp.mjs` 強制每列指到存在的 tool 與 action。`docs/agents.md` 與 skill 改為「有 MCP 的 client 優先用 MCP、CLI 備援，同一個 agent 不要混用（actor 與 claim session 不同，需要時設 `DEVHUB_SESSION`）」。只改 MCP、文件與 skill，**不需重啟 devhub 伺服器**（下次 MCP server 程序啟動即套用；已開啟的 session 重開才會看到新 tool）。
+
+- **修正「傳送測試通知」按了沒反應也沒提示**：失敗原因過去只寫進 console，使用者看不到。現在按下當下重新檢查權限，並在面板內顯示結果：被封鎖、非安全來源、瀏覽器拒絕建立（附錯誤）、瀏覽器未回報已顯示都有明確說明；macOS 系統通知被關、專注模式等瀏覽器偵測不到的情況附檢查清單。切回頁面時自動重新讀取權限。只改介面，不需重啟。
+
 ## 0.5.0
 
 **升級須知**：從 0.4.0 更新後**需要重啟 devhub 伺服器**（核心變更；受管服務不受影響，pid 不變），且**啟動時會自動轉換設定檔與狀態檔**（轉換前備份成 `<檔名>.bak-<時間>`）。

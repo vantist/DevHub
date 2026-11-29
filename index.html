@@ -67,7 +67,7 @@ header.top.logging{box-shadow:inset 4px 0 var(--accent),0 1px 0 var(--line)}
 .pop .steps{margin:0 0 10px;padding-left:18px}.pop .steps li{margin:0 0 4px}.pop code{overflow-wrap:anywhere}
 .pop .nt{margin:0 0 10px;color:var(--ink-3)}
 .pop .acts{display:flex;gap:8px;flex-wrap:wrap}
-.ntf{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}.ntf label{display:flex;gap:8px;align-items:center;margin:0 0 6px}.ntf .na{margin:0 0 8px}.ntf details{margin:0 0 8px}.ntf summary{cursor:pointer;color:var(--ink-3)}.ntf .kinds{margin-top:6px}
+.ntf{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}.ntf label{display:flex;gap:8px;align-items:center;margin:0 0 6px}.ntf .na{margin:0 0 8px;white-space:pre-line}.ntf details{margin:0 0 8px}.ntf summary{cursor:pointer;color:var(--ink-3)}.ntf .kinds{margin-top:6px}
 @keyframes flash{from{background:var(--warn-bg,#fd53)}to{background:transparent}}tr.flash td{animation:flash 1.8s ease-out}@media(prefers-reduced-motion:reduce){tr.flash td{animation:none}}
 @media(max-width:640px){
   header.top{gap:6px}
@@ -156,7 +156,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 import { stackStatus, startButton, jobSummary, groupButtons, wtOptionList, shouldToggleRow, conflictOptions } from './stackstate.mjs';
 import { tickElapsed, formatSeconds, formatElapsed } from './uptime.mjs';
 import { proxyPill, certPill, machinePill, updatePill, updateNote, popReduce } from './headerstate.mjs';
-import { parsePrefs, notifySupport, createNotifier, diffState, KINDS } from './notify.mjs';
+import { parsePrefs, notifySupport, notifyTestMessage, createNotifier, diffState, KINDS } from './notify.mjs';
 import { clampLogHeight, defaultLogHeight, dockScrollDelta, isAtBottom } from './logdock.mjs';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -520,9 +520,22 @@ $('#ntf').addEventListener('change', async (e) => {
   } else if (e.target.dataset.nk) { NP.kinds[e.target.dataset.nk] = e.target.checked; savePrefs(); }
   renderNotify();
 });
-$('#ntf').addEventListener('click', (e) => {
-  if (e.target.id === 'ntfTest') showNotes([{ kind: 'test', key: 'test', title: 'devhub 通知已開啟', body: '分頁在背景時，服務狀態變化會這樣提醒你', tag: 'devhub:test' }]);
+$('#ntf').addEventListener('click', async (e) => {
+  if (e.target.id !== 'ntfTest') return;
+  // 權限可能在開啟後被改成封鎖，所以按下當下重新評估；結果一律顯示在面板內，不只寫 console
+  const support = supportNow(); let error, shown;
+  if (support.usable) {
+    try {
+      const n = new Notification('devhub 通知已開啟', { body: '分頁在背景時，服務狀態變化會這樣提醒你', tag: 'devhub:test', renotify: true });
+      n.onclick = () => { n.close(); window.focus(); };
+      shown = await new Promise((ok) => { n.onshow = () => ok(true); n.onerror = () => ok(false); setTimeout(() => ok(false), 2000); });
+    } catch (err) { error = err.message; console.warn('devhub 測試通知失敗', err); }
+  }
+  const r = notifyTestMessage({ support, error, shown });
+  ntfMsg = r.text; renderNotify();
 });
+// 使用者去瀏覽器／系統設定改權限後切回本頁，面板要跟著更新（輪詢只在標頭狀態改變時才重繪）
+window.addEventListener('focus', renderNotify);
 $('#ntf').addEventListener('toggle', (e) => { if (e.target.id === 'ntfKinds') ntfOpen = e.target.open; }, true);
 
 async function load(refresh) { try { S = await call('GET', '/api/state' + (refresh ? '?refresh=1' : '')); if (PAGE_ASSETS && S.assets && S.assets !== PAGE_ASSETS && !uiStale) { uiStale = true; renderUpdate(); toast('介面已更新，重新整理本頁即可套用（不需重啟）', true); } announceJobs(); announceOps(); render(); notifyTick(); } catch (e) { toast(e.message); } }

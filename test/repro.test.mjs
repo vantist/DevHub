@@ -144,3 +144,31 @@ test('checkRequires：工具沒裝 → 不符（found 為 null，建議文字說
   assert.deepEqual([ok.errors, ok.warnings], [[], []]);
   assert.match(suggestFix({ tool: 'dotnet', spec: '>=10', found: '9.0.1' }), /安裝 \.NET SDK 10/);
 });
+
+// 文件與介紹首頁列出的工具／版本檔必須與 repro.mjs 一致：新增工具卻忘了更新文件時失敗
+test('文件與介紹首頁列出的版本檢查工具與版本檔與 repro.mjs 一致', async () => {
+  const fs = await import('node:fs');
+  const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+  // 直接解析 repro.mjs 原始碼，不為了測試而 export（repro.mjs 是核心檔案，改動會觸發 coreVersion 升版）
+  const list = (name) => [...new RegExp(`const ${name} = \\[([^\\]]*)\\]`).exec(read('repro.mjs'))[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  const KNOWN_TOOLS = list('KNOWN_TOOLS'), VERSION_FILES = list('VERSION_FILES');
+  assert.ok(KNOWN_TOOLS.length >= 13 && VERSION_FILES.length >= 6);
+  const codes = (s) => [...s.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+  const firstCol = (md, header) => {
+    const lines = md.split('\n'), i = lines.findIndex((l) => l.startsWith('|') && l.includes(header));
+    const rows = [];
+    for (let k = i + 2; k < lines.length && lines[k].startsWith('|'); k++) rows.push(lines[k].split('|')[1]);
+    return rows.map(codes).flat();
+  };
+  for (const [f, tools, files] of [['docs/configuration.md', '取版本指令', '自動偵測的版本檔'], ['docs/en/configuration.md', 'Version command', 'Auto-detected version file']]) {
+    const md = read(f);
+    assert.deepEqual(firstCol(md, tools).sort(), [...KNOWN_TOOLS].sort(), f);
+    assert.deepEqual(firstCol(md, files), VERSION_FILES, f);
+  }
+  for (const f of ['site/index.html', 'site/en/index.html']) {
+    const html = read(f);
+    const tags = (kind) => [...new RegExp(`data-tags="${kind}">(.*)</p>`).exec(html)[1].matchAll(/<code>([^<]+)<\/code>/g)].map((m) => m[1]);
+    assert.deepEqual(tags('tools'), KNOWN_TOOLS, f);
+    assert.deepEqual(tags('files'), VERSION_FILES, f);
+  }
+});

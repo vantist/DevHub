@@ -4,69 +4,82 @@
 
 Every feature of the UI and the management API can be driven from the `devhub` CLI, so agents can manage devhub themselves. This table is the single source of truth: `test/cli-parity.test.mjs` parses the API routes in `devhub.mjs`, and every route must appear here with the status "Aligned" (the CLI command must really exist and the CLI source must really call that route) or "Excluded: reason". If you add an API without updating this table and the CLI, the test fails.
 
+The "MCP" column is the mapping for `devhub mcp` (see [Using devhub with agents](agents.md#mcp-server)): `tool action`, or "Excluded: reason". The test parses the tool definitions in `mcp.mjs` and fails when a cell points to a tool or action that doesn't exist, when the mapped CLI subcommand doesn't match, when a CLI command is missing from the table, or when an MCP action isn't listed in the table.
+
 For command usage see [Using devhub with agents](agents.md) or `devhub <command> --help`.
 
-| Feature | Where in the UI | API | CLI command | Status |
-|---|---|---|---|---|
-| Start a service | "Start" on the service row | `POST /api/services/:key/start` | `devhub start <service>` | Aligned |
-| Restart a service | "Restart" on the service row | `POST /api/services/:key/restart` | `devhub restart <service>` | Aligned |
-| Stop a service | "Stop" on the service row | `POST /api/services/:key/stop` | `devhub stop <service>` | Aligned |
-| Force stop | "Force" on a stopping service row | `POST /api/services/:key/forcestop` | `devhub stop <service> --force` | Aligned |
-| Take over an occupied port | "Take over" on the service row | `POST /api/services/:key/takeover` | `devhub start <service> --takeover` | Aligned |
-| Rebuild (prestart; for containers, rebuild the image) | "Rebuild" on the service row | `POST /api/services/:key/rebuild` | `devhub rebuild <service>` | Aligned |
-| Choose a worktree (without start／stop) | worktree dropdown on service and project rows | `POST /api/services/:key/select` | `devhub service select <service> --worktree <path>` | Aligned |
-| View a service's full config | Service editor | `GET /api/state` | `devhub service show <service>` | Aligned |
-| Environment snapshot (cwd, environment variables, envFile, tool versions, readiness probe) | "Environment snapshot" in the service editor | `GET /api/services/:key/env` | `devhub env <service>` | Aligned |
-| Add a service | "Add" in the service editor | `POST /api/services` | `devhub service add` | Aligned |
-| Edit a service | "Save" in the service editor | `PUT /api/services/:key` | `devhub service update <service>` | Aligned |
-| Delete a service | "Delete" in the service editor | `DELETE /api/services/:key` | `devhub service delete <service> --yes` | Aligned |
-| List containers on the engine | "Import from an existing container" in the editor | `GET /api/containers` | `devhub service containers` | Aligned |
-| Import an existing container as a service | "Import from an existing container" in the editor | `GET /api/containers`<br>`POST /api/services` | `devhub service import-container <container name>` | Aligned |
-| Project row: start／restart all | "Start all" and "Restart all" on the project row | `POST /api/groups/:name/start` | `devhub project start <project>`<br>`devhub project restart <project>` | Aligned |
-| Project row: stop all | "Stop all" on the project row | `POST /api/groups/:name/stop` | `devhub project stop <project>` | Aligned |
-| Keep existing or switch on conflict | Conflict panel on project rows and stack cards | `POST /api/groups/:name/start`<br>`POST /api/stacks/:name/start` | `devhub project start <project> --keep-existing`<br>`devhub stack start <name> --switch` | Aligned |
-| Stack list and state | Stack cards | `GET /api/state` | `devhub stack list`<br>`devhub stack show <name>` | Aligned |
-| Stack: start／restart | "Start" and "Restart" on the stack card | `POST /api/stacks/:name/start` | `devhub stack start <name>`<br>`devhub stack restart <name>` | Aligned |
-| Stack: stop | "Stop" on the stack card | `POST /api/stacks/:name/stop` | `devhub stack stop <name>` | Aligned |
-| Create a stack (specifying members) | Stack editor | `POST /api/stacks` | `devhub stack create <name> --members a,b` | Aligned |
-| Create a stack from running services | "Save as stack" in the stack bar | `POST /api/stacks` | `devhub stack create <name> --from-running` | Aligned |
-| Change stack members and order | Stack editor | `PUT /api/stacks/:name` | `devhub stack update <name> --members a,b` | Aligned |
-| Rename a stack | Stack editor | `PUT /api/stacks/:name` | `devhub stack rename <old name> <new name>` | Aligned |
-| Delete a stack | "Delete" on the stack card | `DELETE /api/stacks/:name` | `devhub stack delete <name> --yes` | Aligned |
-| Service state overview | Service matrix | `GET /api/state` | `devhub status` | Aligned |
-| worktree list and immediate refresh | "Refresh" in the header | `GET /api/state` | `devhub worktrees --refresh` | Aligned |
-| Service log (tail) | "Log" on the service row | `GET /api/logs/:key/text` | `devhub logs <service> --tail N` | Aligned |
-| Service log (follow) | Log drawer | `GET /api/logs/:key` | `devhub logs <service> --follow` | Aligned |
-| Clear the log view | "Clear" in the log drawer | — | — | UI only: it just clears the text on screen and leaves the log file alone, so the CLI has no counterpart |
-| Proxy log | Header Proxy → "Log" | `GET /api/proxy/logs/text`<br>`GET /api/proxy/logs` | `devhub proxy logs`<br>`devhub proxy logs --follow` | Aligned |
-| Query and filter the audit log | Header "Activity log" | `GET /api/audit` | `devhub audit` | Aligned |
-| Claim a service | (only agents can claim) | `POST /api/claims` | `devhub claim <service>` | Aligned |
-| Extend a claim | (agents only) | `POST /api/claims/:key/renew` | `devhub claim renew <service>` | Aligned |
-| Release your own claim | 🔒 on the service row | `POST /api/claims/:key/release` | `devhub release <service>` | Aligned |
-| List claims | 🔒 on the service row | `GET /api/claims` | `devhub claims` | Aligned |
-| Manually release someone else's claim | "Release" on the 🔒 of a service row | `POST /api/claims/:key/release` | `devhub release <service> --override --yes` | Aligned |
-| Continue after overriding a claim | Confirmation dialog when claimed | — (the `overrideClaim` flag of start／restart／stop) | — | Excluded: `overrideClaim` is available only to the UI (actor ui); agents are always refused, which is a deliberate security rule locked in by a test. To act on a service someone else has claimed, an agent uses `release --override --yes` to release it first and then operates, leaving an audit record |
-| Proxy state | Header Proxy pill | `GET /api/state` | `devhub proxy status` | Aligned |
-| Rebind 443／80 | Proxy → "Rebind" | `POST /api/proxy/rebind` | `devhub proxy rebind` | Aligned |
-| Certificate renewal | Certificate → "Renew" | `POST /api/proxy/renew` | `devhub proxy renew --yes` | Aligned |
-| View proxy and certificate settings | Settings panel | `GET /api/tls` | `devhub tls show` | Aligned |
-| Test the connection | "Test connection" in the Settings panel | `POST /api/tls/test` | `devhub tls test` | Aligned |
-| Apply settings, write or clear the token | "Apply" and "Clear token" in the Settings panel | `POST /api/tls/apply` | `devhub tls apply --yes` | Aligned |
-| View the local root CA path and trust instructions | Settings panel (when the certificate mode is local CA) | `GET /api/ca` | `devhub ca path`, `devhub ca trust` | Aligned |
-| Podman machine state | Header Machine pill | `GET /api/state` | `devhub machine status` | Aligned |
-| Start the Podman machine | Machine → "Start" | `POST /api/machine/start` | `devhub machine start` | Aligned |
-| Stop the Podman machine | Machine → "Stop" | `POST /api/machine/stop` | `devhub machine stop --yes` | Aligned |
-| devhub server information | (none; lets the CLI identify the instance) | `GET /api/server` | `devhub server status` | Aligned |
-| New-version check state and immediate check | Header "New version" pill and "More → Check for updates" | `GET /api/update`, `POST /api/update/check` | `devhub plugin check` | Excluded: the CLI calls the same `refreshCheck` directly (sharing the cache file) and doesn't need the server running; the API is only for the page to read the background check result |
-| Admin entry switch on the proxy domain | "Allow opening the admin UI through the proxy domain (/devhub/)" in the Settings panel | `POST /api/server/settings` | `devhub server proxy-admin on` | Excluded: the CLI writes the config's `server.adminViaProxy` directly (the same field as the UI), so it works even when the server isn't running and doesn't go through this API |
-| Autostart switch | "Autostart devhub" in the Settings panel | `POST /api/server/autostart` | `devhub server autostart on` | Excluded: the CLI writes the config's `server.autoStart` directly (the same field as the UI), so it works even when the server isn't running and doesn't go through this API |
-| Start, stop and restart the devhub server | (none; the UI itself depends on the server) | — | `devhub server start`<br>`devhub server stop`<br>`devhub server restart` | CLI only: bypasses the management API and works even when the server isn't running |
-| Config file path | The config file notice at the top of the page | `GET /api/state` | `devhub config path` | Aligned |
-| Export the current config (without secrets) | (none) | `GET /api/config` | `devhub config export` | Aligned |
-| Expand／collapse project rows, popovers, drag-to-reorder in the editor, light／dark theme | The whole page | — | — | UI only: purely visual actions with no server state; use `stack update --members` for stack member order |
+| Feature | Where in the UI | API | CLI command | MCP | Status |
+|---|---|---|---|---|---|
+| Start a service | "Start" on the service row | `POST /api/services/:key/start` | `devhub start <service>` | `devhub_ops start` | Aligned |
+| Restart a service | "Restart" on the service row | `POST /api/services/:key/restart` | `devhub restart <service>` | `devhub_ops restart` | Aligned |
+| Stop a service | "Stop" on the service row | `POST /api/services/:key/stop` | `devhub stop <service>` | `devhub_ops stop` | Aligned |
+| Force stop | "Force" on a stopping service row | `POST /api/services/:key/forcestop` | `devhub stop <service> --force` | `devhub_ops stop` | Aligned |
+| Take over an occupied port | "Take over" on the service row | `POST /api/services/:key/takeover` | `devhub start <service> --takeover` | `devhub_ops start` | Aligned |
+| Rebuild (prestart; for containers, rebuild the image) | "Rebuild" on the service row | `POST /api/services/:key/rebuild` | `devhub rebuild <service>` | `devhub_ops rebuild` | Aligned |
+| Choose a worktree (without start／stop) | worktree dropdown on service and project rows | `POST /api/services/:key/select` | `devhub service select <service> --worktree <path>` | `devhub_service select` | Aligned |
+| Service list | Service matrix | `GET /api/state` | `devhub service list` | `devhub_service list` | Aligned |
+| View a service's full config | Service editor | `GET /api/state` | `devhub service show <service>` | `devhub_service show` (always masked; no `--reveal`) | Aligned |
+| Environment snapshot (cwd, environment variables, envFile, tool versions, readiness probe) | "Environment snapshot" in the service editor | `GET /api/services/:key/env` | `devhub env <service>` | `devhub_observe env` | Aligned |
+| Add a service | "Add" in the service editor | `POST /api/services` | `devhub service add` | `devhub_service add` | Aligned |
+| Edit a service | "Save" in the service editor | `PUT /api/services/:key` | `devhub service update <service>` | `devhub_service update` | Aligned |
+| Delete a service | "Delete" in the service editor | `DELETE /api/services/:key` | `devhub service delete <service> --yes` | `devhub_service delete` (needs confirm) | Aligned |
+| List containers on the engine | "Import from an existing container" in the editor | `GET /api/containers` | `devhub service containers` | `devhub_service containers` | Aligned |
+| Import an existing container as a service | "Import from an existing container" in the editor | `GET /api/containers`<br>`POST /api/services` | `devhub service import-container <container name>` | `devhub_service import-container` | Aligned |
+| Project row: start／restart all | "Start all" and "Restart all" on the project row | `POST /api/groups/:name/start` | `devhub project start <project>`<br>`devhub project restart <project>` | `devhub_project start`<br>`devhub_project restart` | Aligned |
+| Project row: stop all | "Stop all" on the project row | `POST /api/groups/:name/stop` | `devhub project stop <project>` | `devhub_project stop` | Aligned |
+| Project list | Project rows | `GET /api/state` | `devhub project list` | `devhub_project list` | Aligned |
+| Keep existing or switch on conflict | Conflict panel on project rows and stack cards | `POST /api/groups/:name/start`<br>`POST /api/stacks/:name/start` | `devhub project start <project> --keep-existing`<br>`devhub stack start <name> --switch` | `devhub_project start`<br>`devhub_stack start` | Aligned |
+| Stack list and state | Stack cards | `GET /api/state` | `devhub stack list`<br>`devhub stack show <name>` | `devhub_stack list`<br>`devhub_stack show` | Aligned |
+| Stack: start／restart | "Start" and "Restart" on the stack card | `POST /api/stacks/:name/start` | `devhub stack start <name>`<br>`devhub stack restart <name>` | `devhub_stack start`<br>`devhub_stack restart` | Aligned |
+| Stack: stop | "Stop" on the stack card | `POST /api/stacks/:name/stop` | `devhub stack stop <name>` | `devhub_stack stop` | Aligned |
+| Create a stack (specifying members) | Stack editor | `POST /api/stacks` | `devhub stack create <name> --members a,b` | `devhub_stack create` | Aligned |
+| Create a stack from running services | "Save as stack" in the stack bar | `POST /api/stacks` | `devhub stack create <name> --from-running` | `devhub_stack create` | Aligned |
+| Change stack members and order | Stack editor | `PUT /api/stacks/:name` | `devhub stack update <name> --members a,b` | `devhub_stack update` | Aligned |
+| Rename a stack | Stack editor | `PUT /api/stacks/:name` | `devhub stack rename <old name> <new name>` | `devhub_stack rename` | Aligned |
+| Delete a stack | "Delete" on the stack card | `DELETE /api/stacks/:name` | `devhub stack delete <name> --yes` | `devhub_stack delete` (needs confirm) | Aligned |
+| Service state overview | Service matrix | `GET /api/state` | `devhub status` | `devhub_observe status` | Aligned |
+| worktree list and immediate refresh | "Refresh" in the header | `GET /api/state` | `devhub worktrees --refresh` | `devhub_observe worktrees` | Aligned |
+| Service log (tail) | "Log" on the service row | `GET /api/logs/:key/text` | `devhub logs <service> --tail N` | `devhub_observe logs` | Aligned |
+| Service log (follow) | Log drawer | `GET /api/logs/:key` | `devhub logs <service> --follow` | Excluded: MCP cannot stream; poll `devhub_observe logs` with the `since` parameter | Aligned |
+| Clear the log view | "Clear" in the log drawer | — | — | — | UI only: it just clears the text on screen and leaves the log file alone, so the CLI has no counterpart |
+| Proxy log (tail) | Header Proxy → "Log" | `GET /api/proxy/logs/text` | `devhub proxy logs` | `devhub_proxy logs` | Aligned |
+| Proxy log (follow) | Header Proxy → "Log" | `GET /api/proxy/logs` | `devhub proxy logs --follow` | Excluded: MCP cannot stream; poll `devhub_proxy logs` with the `since` parameter | Aligned |
+| Query and filter the audit log | Header "Activity log" | `GET /api/audit` | `devhub audit` | `devhub_observe audit` | Aligned |
+| Claim a service | (only agents can claim) | `POST /api/claims` | `devhub claim <service>` | `devhub_claim claim` | Aligned |
+| Extend a claim | (agents only) | `POST /api/claims/:key/renew` | `devhub claim renew <service>` | `devhub_claim renew` | Aligned |
+| Release your own claim | 🔒 on the service row | `POST /api/claims/:key/release` | `devhub release <service>` | `devhub_claim release` | Aligned |
+| List claims | 🔒 on the service row | `GET /api/claims` | `devhub claims` | `devhub_claim list` | Aligned |
+| Manually release someone else's claim | "Release" on the 🔒 of a service row | `POST /api/claims/:key/release` | `devhub release <service> --override --yes` | `devhub_claim release` (`override`, needs confirm) | Aligned |
+| Continue after overriding a claim | Confirmation dialog when claimed | — (the `overrideClaim` flag of start／restart／stop) | — | — | Excluded: `overrideClaim` is available only to the UI (actor ui); agents are always refused, which is a deliberate security rule locked in by a test. To act on a service someone else has claimed, an agent uses `release --override --yes` to release it first and then operates, leaving an audit record |
+| Proxy state | Header Proxy pill | `GET /api/state` | `devhub proxy status` | `devhub_proxy status` | Aligned |
+| Rebind 443／80 | Proxy → "Rebind" | `POST /api/proxy/rebind` | `devhub proxy rebind` | `devhub_proxy rebind` | Aligned |
+| Certificate renewal | Certificate → "Renew" | `POST /api/proxy/renew` | `devhub proxy renew --yes` | `devhub_proxy renew` (needs confirm) | Aligned |
+| View proxy and certificate settings | Settings panel | `GET /api/tls` | `devhub tls show` | `devhub_tls show` | Aligned |
+| Test the connection | "Test connection" in the Settings panel | `POST /api/tls/test` | `devhub tls test` | `devhub_tls test` | Aligned |
+| Apply settings, write or clear the token | "Apply" and "Clear token" in the Settings panel | `POST /api/tls/apply` | `devhub tls apply --yes` | `devhub_tls apply` (needs confirm; no token) | Aligned |
+| View the local root CA path and trust instructions | Settings panel (when the certificate mode is local CA) | `GET /api/ca` | `devhub ca path`, `devhub ca trust` | `devhub_ca path`<br>`devhub_ca trust` | Aligned |
+| Podman machine state | Header Machine pill | `GET /api/state` | `devhub machine status` | `devhub_machine status` | Aligned |
+| Start the Podman machine | Machine → "Start" | `POST /api/machine/start` | `devhub machine start` | `devhub_machine start` | Aligned |
+| Stop the Podman machine | Machine → "Stop" | `POST /api/machine/stop` | `devhub machine stop --yes` | `devhub_machine stop` (needs confirm) | Aligned |
+| devhub server information | (none; lets the CLI identify the instance) | `GET /api/server` | `devhub server status` | `devhub_server status` | Aligned |
+| New-version check state and immediate check | Header "New version" pill and "More → Check for updates" | `GET /api/update`, `POST /api/update/check` | `devhub plugin check` | `devhub_plugin check` | Excluded: the CLI calls the same `refreshCheck` directly (sharing the cache file) and doesn't need the server running; the API is only for the page to read the background check result |
+| Admin entry switch on the proxy domain | "Allow opening the admin UI through the proxy domain (/devhub/)" in the Settings panel | `POST /api/server/settings` | `devhub server proxy-admin on` | `devhub_server autostart` | Excluded: the CLI writes the config's `server.adminViaProxy` directly (the same field as the UI), so it works even when the server isn't running and doesn't go through this API |
+| Autostart switch | "Autostart devhub" in the Settings panel | `POST /api/server/autostart` | `devhub server autostart on` | `devhub_server proxy-admin` | Excluded: the CLI writes the config's `server.autoStart` directly (the same field as the UI), so it works even when the server isn't running and doesn't go through this API |
+| Start, stop and restart the devhub server | (none; the UI itself depends on the server) | — | `devhub server start`<br>`devhub server stop`<br>`devhub server restart` | `devhub_server start`<br>`devhub_server stop`<br>`devhub_server restart` (restart needs confirm) | CLI only: bypasses the management API and works even when the server isn't running |
+| View and set Claude Code plugin auto-update | (none) | — | `devhub plugin autoupdate` | `devhub_plugin autoupdate`（`on`／`off` 只在使用者明說時） | CLI only: edits the user's Claude Code `settings.json` directly, bypassing the management API |
+| Optional management API token | (none; the Settings panel only toggles the proxy entry) | — | `devhub server token` | 排除：token 與登入網址會出現在輸出並進入對話紀錄；維持只在 CLI 操作 | CLI only: edits the config and `admin.token` directly, bypassing the management API |
+| Config file path | The config file notice at the top of the page | `GET /api/state` | `devhub config path` | `devhub_config path` | Aligned |
+| Export the current config (without secrets) | (none) | `GET /api/config` | `devhub config export` | `devhub_config export` | Aligned |
+| Expand／collapse project rows, popovers, drag-to-reorder in the editor, light／dark theme | The whole page | — | — | — | UI only: purely visual actions with no server state; use `stack update --members` for stack member order |
 
 ## Exclusions and deliberate differences
 
 - **Clear the log view** and **Continue after overriding a claim**: see the reasons in the table above.
 - A token can only be written from stdin or a file (`--token-stdin`, `--token-file`); it is never accepted as a command-line argument and is never printed. The UI can take a token as input, but the CLI can't take one as an argument, so that it stays out of shell history and process lists.
 - Operations that need `--yes`: deleting services and stacks, certificate renewal, applying TLS settings, stopping the Podman machine, and overriding someone else's claim. In non-interactive mode they are always refused without `--yes` (exit 8); an interactive terminal asks.
+- **Deliberately not in MCP**:
+  - Writing tokens (`--token-stdin`, `--token-file` and `--clear-token` of `tls apply`, and all of `server token`): tokens and login URLs must stay out of the conversation transcript, so they remain CLI-only via stdin or a file.
+  - `logs --follow` and `proxy logs --follow`: an MCP tool call can't stream; poll with the `since` parameter instead (note the time of the last line and query again).
+  - `service show --reveal`: MCP always masks env and secret values (results go into the transcript); this keeps the current rule.
+  - `--file` (reading a local file): pass a JSON object through the `json` parameter instead; `server restart --force-older` (downgrade) is CLI-only.
+- `--yes` in MCP: the operations that need `--yes` in the CLI (deleting services and stacks, `proxy renew`, `tls apply`, `machine stop`, `release --override`), plus `--switch` and `server restart`, require `confirm: true` in MCP. Without it the call fails (`needsConfirm: true`, `exitCode: 8`) and the CLI isn't invoked; get the user's explicit consent before calling.

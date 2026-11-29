@@ -173,7 +173,7 @@ devhub service import-container <container name> [--key <key>] [--set key=value 
 
 `--set` can be repeated and a field can reach into nesting with `a.b`; a value is JSON if it parses as JSON, otherwise text; `env.*` is always text. Validation is the same as in the UI.
 
-In `service show` and in the `conf` of `GET /api/state`, secret values of `env`, `environment` and `build.args` are masked as `***` (`postgres://u:***@h`): what an agent reads ends up in the conversation record. For the original values add `--reveal` (API: `?reveal=1`). Saving rejects fields whose value is `***` (to avoid writing masked values back and overwriting real secrets), with an explanatory message; `service update` with only `--set` automatically builds on the original values and is unaffected; to replace the whole config with `--file`／stdin, first take `conf` from `service show <service> --reveal --json`. MCP has no tool that shows configuration, and `devhub_env` always masks.
+In `service show` and in the `conf` of `GET /api/state`, secret values of `env`, `environment` and `build.args` are masked as `***` (`postgres://u:***@h`): what an agent reads ends up in the conversation record. For the original values add `--reveal` (API: `?reveal=1`). Saving rejects fields whose value is `***` (to avoid writing masked values back and overwriting real secrets), with an explanatory message; `service update` with only `--set` automatically builds on the original values and is unaffected; to replace the whole config with `--file`／stdin, first take `conf` from `service show <service> --reveal --json`. MCP's `devhub_service show` and `devhub_observe env` always mask, with no `--reveal`.
 
 **Observing**
 
@@ -297,21 +297,31 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:name] [--service <key>] [--since 
 
 ## MCP server
 
-`devhub mcp` is a stdio MCP server: it wraps the CLI's common operations as tools that a client supporting MCP can call directly. Each tool just builds CLI arguments and calls `main` of the same `cli.mjs` (`--json`), so behavior, exit codes and claim rules are exactly those of the CLI, with no separate logic.
+`devhub mcp` is a stdio MCP server: it groups the CLI's operations by category into 13 tools, each with an `action` parameter that selects the sub-operation, for clients that support MCP to call directly. Each action just builds CLI arguments and calls `main` of the same `cli.mjs` (`--json`), so behavior, exit codes and claim rules are exactly those of the CLI, with no separate logic. For the item-by-item mapping between the CLI and MCP see [cli-parity.md](cli-parity.md) (enforced by tests).
 
-| tool | Corresponding CLI | Main parameters |
-|---|---|---|
-| `devhub_status` | `status` | `service` (a service or stack; omitted = all) |
-| `devhub_restart`／`devhub_start` | `restart`／`start` | `services`, `here`, `worktree`, `wait`, `timeout`, `switch`, `keepExisting`, `takeover`, `rebuild` |
-| `devhub_stop` | `stop` | `services`, `here`, `worktree`, `takeover`, `force` |
-| `devhub_env` | `env` | `service`, `here`, `worktree` |
-| `devhub_logs` | `logs` (without `--follow`) | `service`, `tail`, `since` |
-| `devhub_claim`／`devhub_release`／`devhub_claims` | `claim` (including `renew`)／`release`／`claims` | `services`, `here`, `worktree`, `ttl`, `renew` |
+| tool | actions | Corresponding CLI | Notes |
+|---|---|---|---|
+| `devhub_ops` | `start`, `restart`, `stop`, `rebuild` | `start`, `restart`, `stop`, `rebuild` | `services`, `here`, `worktree`, `wait`, `timeout`, `switch`, `keepExisting`, `takeover`, `rebuild`, `force` |
+| `devhub_observe` | `status`, `logs`, `env`, `worktrees`, `audit` | same names | read-only; poll `logs` with `since` (no `--follow`) |
+| `devhub_claim` | `claim`, `renew`, `release`, `list` | `claim`, `claim renew`, `release`, `claims` | omitted `action` = `claim`; `override` on `release` needs `confirm` |
+| `devhub_project` | `list`, `start`, `restart`, `stop` | `project …` | `name` is a project or repo |
+| `devhub_stack` | `list`, `show`, `create`, `update`, `rename`, `delete`, `start`, `restart`, `stop` | `stack …` | `members`, `fromRunning`, `json`; `delete` needs `confirm` |
+| `devhub_service` | `list`, `show`, `add`, `update`, `delete`, `select`, `containers`, `import-container` | `service …` | `set`, `json`; `show` is always masked; `delete` needs `confirm` |
+| `devhub_proxy` | `status`, `rebind`, `renew`, `logs` | `proxy …` | `renew` needs `confirm` |
+| `devhub_tls` | `show`, `test`, `apply` | `tls …` | no token handling; `apply` needs `confirm` |
+| `devhub_ca` | `path`, `trust` | `ca …` | read-only, prints commands only |
+| `devhub_machine` | `status`, `start`, `stop` | `machine …` | `stop` needs `confirm` |
+| `devhub_server` | `status`, `start`, `stop`, `restart`, `autostart`, `proxy-admin` | `server …` | `restart` needs `confirm`; no `token` |
+| `devhub_config` | `path`, `export` | `config …` | read-only |
+| `devhub_plugin` | `check`, `autoupdate` | `plugin …` | `autoupdate on／off` only when the user says so |
 
-- Services are written as in the CLI (key, port, proxy path, display name); `here` finds the worktree from the MCP server's cwd (or the `cwd` parameter). When Claude Code starts a stdio server its cwd is the project directory; if another client doesn't, pass `cwd`.
+- Parameters are in each tool's `inputSchema`, and the tool description lists the parameters and required ones of every action; a parameter that doesn't apply to the action is rejected. Services are written as in the CLI (key, port, proxy path, display name); `here` finds the worktree from the MCP server's cwd (or the `cwd` parameter). When Claude Code starts a stdio server its cwd is the project directory; if another client doesn't, pass `cwd`.
+- **Operations that need the user's consent** (deleting services and stacks, `proxy renew`, `tls apply`, `machine stop`, `override` on `release`, `switch`, `server restart`): the CLI's `--yes` becomes a required `confirm: true` in MCP. Without it the CLI isn't called and the result is `isError` (`needsConfirm: true`, `exitCode: 8`); **explain to the user and get explicit consent before passing it**, never add it yourself.
+- **Deliberately not provided**: writing tokens (the token of `tls apply`, `server token`; to keep them out of the conversation record they stay CLI-only via stdin／file), `logs --follow` (MCP can't stream; poll with `since`), `service show --reveal` (MCP always masks). Reasons in [cli-parity.md](cli-parity.md#exclusions-and-deliberate-differences).
+- Annotations: `devhub_observe`, `devhub_ca` and `devhub_config` carry `readOnlyHint`; tools that contain stop, delete, override and similar operations carry `destructiveHint`.
 - Results: `structuredContent` is the CLI's `--json` output plus `exitCode`; when the CLI exits non-zero, `isError` is `true`, and the content still contains `error`, `conflicts`, `claims` (on exit 5 don't grab it, report to the user) and `logTail`. Invalid parameters also return `isError` rather than a protocol error.
-- The actor is `mcp:<client name>` (taken from `clientInfo.name` in initialize), shown as "mcp: name" in the audit log and the UI. A claim's session is derived from the actor and cwd, so MCP and the CLI are different sessions by default; to share one, set `DEVHUB_SESSION` in the MCP server's environment.
-- Not provided: adding／editing／deleting services and stacks, the proxy and TLS, `release --override`, machine and other operations that need the user's consent; use the CLI for those, after getting consent.
+- The actor is `mcp:<client name>` (taken from `clientInfo.name` in initialize), shown as "mcp: name" in the audit log and the UI.
+- **Backward compatible**: the old 9 tool names and parameters keep working (`devhub_status`, `devhub_env`, `devhub_logs`, `devhub_restart`, `devhub_start`, `devhub_stop`, `devhub_claim`, `devhub_release`, `devhub_claims`) but are no longer listed in `tools/list` (`devhub_claim` is still a grouped tool, and omitting `action` behaves as before). The one tightening: changing worktrees with `switch` now needs `confirm: true` (it was already an operation that required consent first).
 - A single tool call is capped at 40 minutes (the CLI has its own `timeout` internally); when devhub isn't running it returns exit 4.
 
 **Registration**
@@ -321,8 +331,11 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:name] [--service <key>] [--since 
 - Antigravity and other clients: add to their MCP settings the command `node` and args `["<plugin or clone directory>/bin/devhub.mjs", "mcp"]`.
 - Without the plugin: after cloning, `npm link`, then use the command `devhub` and args `["mcp"]`.
 
-**Implementation trade-off**: the server implements MCP's stdio protocol itself (initialize, ping, tools/list, tools/call, about 150 lines) and doesn't take the official `@modelcontextprotocol/sdk` as a runtime dependency, since it pulls in dozens of packages such as express, hono and zod, and a plugin installed from git doesn't run `npm install`, so the CLI and plugin must stay zero-dependency and directly runnable. The official SDK is listed only as a devDependency, and `test/mcp.test.mjs` uses its client to call every tool for real to confirm protocol compatibility.
+**Implementation trade-off**: the server implements MCP's stdio protocol itself (initialize, ping, tools/list, tools/call, about 200 lines) and doesn't take the official `@modelcontextprotocol/sdk` as a runtime dependency, since it pulls in dozens of packages such as express, hono and zod, and a plugin installed from git doesn't run `npm install`, so the CLI and plugin must stay zero-dependency and directly runnable. The official SDK is listed only as a devDependency, and `test/mcp.test.mjs` uses its client to call every grouped tool for real to confirm protocol compatibility.
 
 ## Why the skill and MCP coexist
 
-The skill plus the CLI works for every agent that can run a shell and supports full management; MCP offers structured tool calls with a schema, which suits clients without a shell or that prefer tools, but covers only the common operations. Both go through the same CLI logic.
+The skill plus the CLI works for every agent that can run a shell; MCP offers structured tool calls with a schema and now covers the same features as the CLI (exclusions above). Both go through the same CLI logic.
+
+- **Prefer MCP when the client has it** (parameters have a schema, and errors and consent-gated operations have structured responses); keep the CLI as a fallback: the client has no MCP, MCP isn't connected, or you need something MCP deliberately omits (writing tokens, `logs --follow`, `--reveal`).
+- **Don't mix MCP and the CLI in the same agent**: their actors differ (MCP is `mcp:<client>`, the CLI is `agent`), and a claim's session is derived from the actor and worktree, so a service claimed through MCP is blocked (exit 5) when the same agent operates it through the CLI, and vice versa. If you must mix them, set the same `DEVHUB_SESSION` in the MCP server's environment and for the CLI.

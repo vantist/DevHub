@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { diffState, createNotifier, parsePrefs, notifySupport, DEFAULT_PREFS, KINDS, DEBOUNCE_MS } from '../notify.mjs';
+import { diffState, createNotifier, parsePrefs, notifySupport, notifyTestMessage, DEFAULT_PREFS, KINDS, DEBOUNCE_MS } from '../notify.mjs';
 
 const svc = (key, o = {}) => ({ key, label: key, status: 'running', ...o });
 const snap = (services, extra = {}) => ({ services, stacks: {}, jobs: {}, ...extra });
@@ -102,4 +102,19 @@ test('notifySupport：不支援、非安全來源、被封鎖、未詢問、已�
   const d = s({ permission: 'denied' }); assert.equal(d.state, 'denied'); assert.equal(d.usable, false); assert.match(d.text, /網址列/);
   assert.deepEqual([s({ permission: 'default' }).state, s({ permission: 'default' }).usable], ['default', true]);
   assert.equal(s({ permission: 'granted' }).state, 'granted');
+});
+
+test('notifyTestMessage：失敗一律有明確訊息，不靜默', () => {
+  const ok = notifySupport({ supported: true, secure: true, permission: 'granted' });
+  const denied = notifySupport({ supported: true, secure: true, permission: 'denied' });
+  const insecure = notifySupport({ supported: true, secure: false, permission: 'granted' });
+  assert.match(notifyTestMessage({ support: denied }).text, /封鎖/);
+  assert.equal(notifyTestMessage({ support: denied }).ok, false);
+  assert.match(notifyTestMessage({ support: insecure }).text, /安全來源/);
+  const err = notifyTestMessage({ support: ok, error: 'Illegal constructor' });
+  assert.equal(err.ok, false); assert.match(err.text, /Illegal constructor/); assert.match(err.text, /專注模式/);
+  const noShow = notifyTestMessage({ support: ok, shown: false });
+  assert.equal(noShow.ok, false); assert.match(noShow.text, /系統設定/);
+  const good = notifyTestMessage({ support: ok, shown: true });
+  assert.equal(good.ok, true); assert.match(good.text, /沒看到/);
 });

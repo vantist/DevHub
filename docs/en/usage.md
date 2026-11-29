@@ -114,6 +114,7 @@ After turning on "More → Browser notifications", state changes are announced w
 - The state comes from the page's existing 3-second polling; once notifications are on, the tab keeps polling in the background too (it doesn't poll in the background when they are off). Browsers throttle timers in background tabs (Chrome drops to once a minute after about 5 minutes hidden), so notifications can be delayed by up to a minute. When you need instant notification, use an agent／the CLI's `devhub status` instead.
 - Notifications are only sent while the page is open (no service worker, and no server push); close the tab and there are none.
 - Notifications need a secure origin: `https://<host>/devhub/` (the proxy domain) or `http://127.0.0.1`／`localhost`. When unsupported or blocked, the switch is disabled and shows why; when blocked, change "Notifications" to allow in the site settings next to the browser's address bar, then reload. ![Permission help](../notify-denied.png)
+- "Send test notification" always reports its result in the panel instead of failing silently: a blocked permission, an insecure origin, the browser refusing to create the notification (with its error), or the browser not reporting the notification as shown each explain why. Environment problems the browser can't detect (the browser's notifications turned off in macOS system settings, Focus mode, full screen) come with a checklist. The panel re-reads the permission when you switch back to the page, so no reload is needed.
 
 ## Activity log
 

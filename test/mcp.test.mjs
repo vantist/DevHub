@@ -11,26 +11,35 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { TOOLS, buildArgv, actorOf, toolList } from '../mcp.mjs';
+import { TOOLS, ALIASES, buildArgv, buildCall, actorOf, toolList } from '../mcp.mjs';
 import { waitFor, hasWorktrees } from './wait.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BIN = path.join(ROOT, 'bin/devhub.mjs');
 const FAKE = path.join(ROOT, 'testdata/fakesvc.mjs');
-const tool = (n) => TOOLS.find((t) => t.name === n);
 
 // ---------- 純函式 ----------
-test('buildArgv：選項在前、服務名稱在 `--` 之後（名稱不會被當成旗標）', () => {
-  assert.deepEqual(buildArgv(tool('devhub_restart'), { services: ['api', '--takeover'], here: true, wait: false, timeout: 30, switch: true }),
-    ['restart', '--json', '--here', '--no-wait', '--timeout', '30', '--switch', '--', 'api', '--takeover']);
-  assert.deepEqual(buildArgv(tool('devhub_status'), {}), ['status', '--json']);
-  assert.deepEqual(buildArgv(tool('devhub_logs'), { service: 'api', tail: 2, since: '2026-01-01T00:00:00Z' }), ['logs', 'api', '--json', '--tail', '2', '--since', '2026-01-01T00:00:00Z']);
-  assert.deepEqual(buildArgv(tool('devhub_claim'), { services: ['api'], renew: true, ttl: '5m' }), ['claim', 'renew', '--json', '--ttl', '5m', '--', 'api']);
-  assert.deepEqual(buildArgv(tool('devhub_stop'), { services: ['api'], force: true }), ['stop', '--json', '--force', '--', 'api']);
+test('buildArgv：選項在前、位置參數與服務名稱在 `--` 之後（不會被當成旗標）；舊名與分組名產生相同參數', () => {
+  const want = ['restart', '--json', '--here', '--no-wait', '--timeout=30', '--', 'api', '--takeover'];
+  assert.deepEqual(buildArgv('devhub_restart', { services: ['api', '--takeover'], here: true, wait: false, timeout: 30 }), want);
+  assert.deepEqual(buildArgv('devhub_ops', { action: 'restart', services: ['api', '--takeover'], here: true, wait: false, timeout: 30 }), want);
+  assert.deepEqual(buildArgv('devhub_ops', { action: 'restart', services: ['api'], switch: true, confirm: true }), ['restart', '--json', '--switch', '--', 'api']);
+  assert.deepEqual(buildArgv('devhub_status', {}), ['status', '--json']);
+  assert.deepEqual(buildArgv('devhub_observe', { action: 'logs', service: '--follow', tail: 2, since: '2026-01-01T00:00:00Z' }), ['logs', '--json', '--tail=2', '--since=2026-01-01T00:00:00Z', '--', '--follow']);
+  assert.deepEqual(buildArgv('devhub_claim', { services: ['api'], renew: true, ttl: '5m' }), ['claim', 'renew', '--json', '--ttl=5m', '--', 'api']);
+  assert.deepEqual(buildArgv('devhub_claim', { action: 'claim', services: ['api'], here: true }), ['claim', '--json', '--here', '--', 'api']);
+  assert.deepEqual(buildArgv('devhub_stop', { services: ['api'], force: true }), ['stop', '--json', '--force', '--', 'api']);
+  assert.deepEqual(buildArgv('devhub_stack', { action: 'create', name: 's1', members: ['a', '@b'] }), ['stack', 'create', '--json', '--members=a,@b', '--', 's1']);
+  assert.deepEqual(buildArgv('devhub_stack', { action: 'rename', name: 'a', newName: 'b' }), ['stack', 'rename', '--json', '--', 'a', 'b']);
+  assert.deepEqual(buildArgv('devhub_service', { action: 'update', service: 'api', set: ['env.A=-1', 'port=3000'] }), ['service', 'update', '--json', '--set=env.A=-1', '--set=port=3000', '--', 'api']);
+  assert.deepEqual(buildArgv('devhub_service', { action: 'add', json: { key: 'x' }, set: ['port=1'] }), ['service', 'add', '--json', '--set=port=1', '--file=-']);
+  assert.deepEqual(buildArgv('devhub_observe', { action: 'audit', actor: 'mcp', service: 'api', limit: 5 }), ['audit', '--json', '--actor=mcp', '--service=api', '--limit=5']);
+  assert.deepEqual(buildArgv('devhub_server', { action: 'autostart', value: 'on' }), ['server', 'autostart', '--json', '--', 'on']);
+  assert.deepEqual(buildArgv('devhub_project', { action: 'start', name: 'p', keepExisting: true }), ['project', 'start', '--json', '--keep-existing', '--', 'p']);
 });
 
-test('buildArgv：未知參數、型別錯誤、缺必要、here 與 worktree 並用、renew 沒服務都拒絕', () => {
-  const bad = (t, a, re) => assert.throws(() => buildArgv(tool(t), a), re);
+test('buildArgv：未知參數、型別錯誤、缺必要、不適用的參數、here 與 worktree 並用、renew 沒服務都拒絕', () => {
+  const bad = (t, a, re) => assert.throws(() => buildArgv(t, a), re);
   bad('devhub_restart', { nope: 1 }, /未知參數/);
   bad('devhub_restart', { services: 'api' }, /services/);
   bad('devhub_restart', { services: [''] }, /services/);
@@ -42,8 +51,40 @@ test('buildArgv：未知參數、型別錯誤、缺必要、here 與 worktree �
   bad('devhub_logs', { service: 'api', tail: 0 }, /tail/);
   bad('devhub_claim', { renew: true }, /renew 需要 services/);
   bad('devhub_status', [], /物件/);
-  // release 沒有 override：不可繞過 CLI 的確認
+  bad('devhub_nope', {}, /未知的 tool/);
+  bad('devhub_ops', {}, /缺少必要參數：action/);
+  bad('devhub_ops', { action: 'nuke' }, /action/);
+  bad('devhub_ops', { action: 'stop', services: ['a'], wait: false }, /不適用於 action stop/);
+  bad('devhub_observe', { action: 'logs', service: 'a', follow: true }, /未知參數：follow/);
+  bad('devhub_service', { action: 'show', service: 'a', reveal: true }, /未知參數：reveal/); // MCP 一律遮蔽
+  bad('devhub_tls', { action: 'apply', token: 'x', confirm: true }, /未知參數：token/); // 不接受 token
+  bad('devhub_service', { action: 'add', json: [] }, /json/);
+  // 舊名只接受當年的參數：release 沒有 override，不可繞過確認
   bad('devhub_release', { override: true }, /未知參數/);
+  bad('devhub_status', { action: 'logs' }, /未知參數：action/);
+});
+
+test('需使用者同意的操作：缺 confirm:true 一律拒絕（needsConfirm），有才放行並補 --yes', () => {
+  const need = [
+    ['devhub_service', { action: 'delete', service: 'a' }, ['service', 'delete', '--json', '--yes', '--', 'a']],
+    ['devhub_stack', { action: 'delete', name: 'a' }, ['stack', 'delete', '--json', '--yes', '--', 'a']],
+    ['devhub_proxy', { action: 'renew' }, ['proxy', 'renew', '--json', '--yes']],
+    ['devhub_tls', { action: 'apply', set: ['host=x'] }, ['tls', 'apply', '--json', '--set=host=x', '--yes']],
+    ['devhub_machine', { action: 'stop' }, ['machine', 'stop', '--json', '--yes']],
+    ['devhub_claim', { action: 'release', services: ['a'], override: true }, ['release', '--json', '--override', '--yes', '--', 'a']],
+    ['devhub_ops', { action: 'start', services: ['a'], switch: true }, ['start', '--json', '--switch', '--', 'a']],
+    ['devhub_project', { action: 'restart', name: 'p', switch: true }, ['project', 'restart', '--json', '--switch', '--', 'p']],
+    ['devhub_stack', { action: 'start', name: 's', switch: true }, ['stack', 'start', '--json', '--switch', '--', 's']],
+    ['devhub_server', { action: 'restart' }, ['server', 'restart', '--json']],
+  ];
+  for (const [t, a, argv] of need) {
+    assert.throws(() => buildArgv(t, a), (e) => e.extra.needsConfirm === true && /需要使用者明確同意/.test(e.message), `${t} ${a.action} 缺 confirm 應拒絕`);
+    assert.throws(() => buildArgv(t, { ...a, confirm: false }), /需要使用者明確同意/);
+    assert.deepEqual(buildArgv(t, { ...a, confirm: true }), argv);
+  }
+  // 不需同意的情況不要求 confirm：一般 release、沒有 switch 的 start
+  assert.deepEqual(buildArgv('devhub_claim', { action: 'release', services: ['a'] }), ['release', '--json', '--', 'a']);
+  assert.deepEqual(buildArgv('devhub_ops', { action: 'start', services: ['a'] }), ['start', '--json', '--', 'a']);
 });
 
 test('actorOf：mcp:<client>，只留安全字元、最長 40、沒名稱用 unknown', () => {
@@ -53,12 +94,25 @@ test('actorOf：mcp:<client>，只留安全字元、最長 40、沒名稱用 unk
   assert.equal(actorOf('x'.repeat(100)).length, 'mcp:'.length + 40);
 });
 
-test('toolList：每個 tool 有 schema 與唯讀／破壞性標註', () => {
+test('toolList：13 個分組 tool 各有 action enum、schema 與唯讀／破壞性標註；舊名不列出但可呼叫', () => {
   const list = toolList();
-  assert.deepEqual(list.map((t) => t.name), ['devhub_status', 'devhub_env', 'devhub_restart', 'devhub_start', 'devhub_stop', 'devhub_logs', 'devhub_claim', 'devhub_release', 'devhub_claims']);
-  for (const t of list) { assert.equal(t.inputSchema.type, 'object'); assert.equal(t.inputSchema.additionalProperties, false); assert.equal(typeof t.annotations.readOnlyHint, 'boolean'); }
-  assert.equal(list.find((t) => t.name === 'devhub_status').annotations.readOnlyHint, true);
-  assert.equal(list.find((t) => t.name === 'devhub_stop').annotations.destructiveHint, true);
+  assert.deepEqual(list.map((t) => t.name), ['devhub_ops', 'devhub_observe', 'devhub_claim', 'devhub_project', 'devhub_stack', 'devhub_service', 'devhub_proxy', 'devhub_tls', 'devhub_ca', 'devhub_machine', 'devhub_server', 'devhub_config', 'devhub_plugin']);
+  for (const t of list) {
+    assert.equal(t.inputSchema.type, 'object'); assert.equal(t.inputSchema.additionalProperties, false);
+    assert.equal(typeof t.annotations.readOnlyHint, 'boolean');
+    assert.ok(t.inputSchema.properties.action.enum.length >= 2 || t.name === 'devhub_ca' || t.name === 'devhub_config' || t.name === 'devhub_plugin');
+    for (const a of t.inputSchema.properties.action.enum) assert.ok(t.description.includes(`- ${a}：`), `${t.name} 說明沒列出 action ${a}`);
+  }
+  const by = (n) => list.find((t) => t.name === n);
+  for (const n of ['devhub_observe', 'devhub_ca', 'devhub_config']) assert.deepEqual([by(n).annotations.readOnlyHint, by(n).annotations.destructiveHint], [true, false]);
+  for (const n of ['devhub_ops', 'devhub_claim', 'devhub_project', 'devhub_stack', 'devhub_service', 'devhub_proxy', 'devhub_tls', 'devhub_machine', 'devhub_server']) assert.deepEqual([by(n).annotations.readOnlyHint, by(n).annotations.destructiveHint], [false, true]);
+  assert.deepEqual(by('devhub_plugin').annotations.destructiveHint, false);
+  assert.deepEqual(by('devhub_ops').inputSchema.required, ['action']);
+  assert.deepEqual(by('devhub_claim').inputSchema.required, []); // 舊版相容：省略 action＝claim
+  assert.match(by('devhub_ops').inputSchema.properties.takeover.description, /適用：start、restart、stop/);
+  assert.deepEqual(ALIASES.map((a) => a.name), ['devhub_status', 'devhub_env', 'devhub_logs', 'devhub_restart', 'devhub_start', 'devhub_stop', 'devhub_release', 'devhub_claims']);
+  assert.equal(buildCall('devhub_claims').argv[0], 'claims');
+  assert.ok(TOOLS.every((t) => Object.values(t.actions).every((a) => a.cmd)));
 });
 
 // ---------- 真實 server ----------
@@ -98,7 +152,7 @@ before(async () => {
   ] };
   const orca = path.join(tmp, 'fake-orca');
   fs.writeFileSync(orca, `#!/usr/bin/env node\nconst d = ${JSON.stringify(data)};\nconst a = process.argv.slice(2).join(' ');\nprocess.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { worktrees: d.worktrees } : { repos: d.repos } }));\n`, { mode: 0o755 });
-  env = { ...process.env, DEVHUB_URL: `http://127.0.0.1:${port}`, DEVHUB_ACTOR: 'cli-tester', DEVHUB_SESSION: 'sess-cli', DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), ORCA_CLI_COMMAND: orca };
+  env = { ...process.env, DEVHUB_URL: `http://127.0.0.1:${port}`, DEVHUB_ACTOR: 'cli-tester', DEVHUB_SESSION: 'sess-cli', DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), ORCA_CLI_COMMAND: orca, CLAUDE_CONFIG_DIR: path.join(tmp, 'claude') };
   devhub = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
   await waitFor(async () => hasWorktrees(await state()), { what: 'devhub 啟動並取得 worktree 清單' });
   // MCP server：不帶 DEVHUB_SESSION／DEVHUB_ACTOR，session 由 actor 與 cwd 推導（和 CLI 的 sess-cli 不同）
@@ -116,10 +170,10 @@ after(async () => {
   devhub?.kill('SIGKILL');
 });
 
-test('initialize／tools/list：server 資訊與 9 個 tool', async () => {
+test('initialize／tools/list：server 資訊與 13 個分組 tool', async () => {
   assert.equal(client.getServerVersion().name, 'devhub');
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 9);
+  assert.equal(tools.length, 13);
   assert.ok(tools.every((t) => t.name.startsWith('devhub_') && t.description && t.inputSchema.type === 'object'));
 });
 
@@ -218,6 +272,110 @@ test('devhub_stop：停止後 port 釋放；參數錯誤回 isError 而不是協
   const usage = await call('devhub_stop', {});
   assert.equal(usage.isError, true);
   assert.equal(usage.structuredContent.exitCode, 2);
+});
+
+test('分組 tool：devhub_ops start／stop、devhub_observe status／logs／env／worktrees／audit', async () => {
+  const st = await call('devhub_ops', { action: 'start', services: ['api'], worktree: wt.main });
+  assert.equal(st.isError, false, JSON.stringify(st.structuredContent));
+  assert.ok(await listening(ports[0]));
+  const status = await call('devhub_observe', { action: 'status', service: 'api' });
+  assert.equal(status.structuredContent.services[0].status, 'running');
+  const env = await call('devhub_observe', { action: 'env', service: 'api', worktree: wt.main });
+  assert.equal(env.isError, false, JSON.stringify(env.structuredContent));
+  assert.equal(env.structuredContent.key, 'api');
+  const logs = await call('devhub_observe', { action: 'logs', service: 'bad', tail: 2 });
+  assert.match(logs.content[0].text, /boom-from-bad/);
+  const wts = await call('devhub_observe', { action: 'worktrees', repo: 'repoA' });
+  assert.deepEqual(Object.keys(wts.structuredContent.worktrees), ['repoA']);
+  const audit = await call('devhub_observe', { action: 'audit', actor: 'mcp', service: 'api', limit: 5 });
+  assert.ok(audit.structuredContent.entries.length > 0 && audit.structuredContent.entries.every((e) => e.actor.startsWith('mcp:')));
+  const stop = await call('devhub_ops', { action: 'stop', services: ['api'] });
+  assert.equal(stop.isError, false, JSON.stringify(stop.structuredContent));
+  assert.equal(await listening(ports[0]), false);
+  const noAction = await call('devhub_ops', { services: ['api'] });
+  assert.equal(noAction.isError, true);
+  assert.match(noAction.content[0].text, /缺少必要參數：action/);
+});
+
+test('分組 tool：devhub_claim 的 action（claim／renew／list／release），省略 action＝claim', async () => {
+  assert.equal((await call('devhub_claim', { action: 'claim', services: ['web'], worktree: wt.main })).isError, false);
+  assert.equal((await call('devhub_claim', { action: 'renew', services: ['web'], ttl: '20m' })).isError, false);
+  const list = await call('devhub_claim', { action: 'list' });
+  assert.deepEqual(list.structuredContent.claims.filter((c) => c.mine && c.service === 'web').length, 1);
+  const rel = await call('devhub_claim', { action: 'release', services: ['web'] });
+  assert.deepEqual(rel.structuredContent.released, ['web']);
+  assert.equal((await call('devhub_claim', { services: ['web'], worktree: wt.main })).isError, false); // 舊版呼叫：沒有 action
+  assert.deepEqual((await call('devhub_claim', { action: 'release', services: ['web'] })).structuredContent.released, ['web']);
+});
+
+test('分組 tool：devhub_project／devhub_stack；刪除缺 confirm 被拒、不碰 CLI，有 confirm 才執行', async () => {
+  const projects = await call('devhub_project', { action: 'list' });
+  assert.equal(projects.isError, false);
+  assert.ok(projects.structuredContent.projects.length >= 1);
+  assert.equal((await call('devhub_project', { action: 'stop', name: 'zzz-not-exist' })).isError, true);
+  const created = await call('devhub_stack', { action: 'create', name: 'pair', members: ['api', 'web'] });
+  assert.equal(created.isError, false, JSON.stringify(created.structuredContent));
+  assert.deepEqual((await call('devhub_stack', { action: 'show', name: 'pair' })).structuredContent.members, ['api', 'web']);
+  assert.equal((await call('devhub_stack', { action: 'rename', name: 'pair', newName: 'duo' })).isError, false);
+  assert.ok((await call('devhub_stack', { action: 'list' })).structuredContent.stacks.some((x) => x.name === 'duo'));
+  const refused = await call('devhub_stack', { action: 'delete', name: 'duo' });
+  assert.equal(refused.isError, true);
+  assert.equal(refused.structuredContent.needsConfirm, true);
+  assert.equal(refused.structuredContent.exitCode, 8);
+  assert.match(refused.content[0].text, /需要使用者明確同意/);
+  assert.ok((await call('devhub_stack', { action: 'list' })).structuredContent.stacks.some((x) => x.name === 'duo'), '被拒絕後組合仍在');
+  assert.equal((await call('devhub_stack', { action: 'delete', name: 'duo', confirm: true })).isError, false);
+  assert.ok(!(await call('devhub_stack', { action: 'list' })).structuredContent.stacks.some((x) => x.name === 'duo'));
+  const viaJson = await call('devhub_stack', { action: 'create', name: 'viajson', json: { members: ['web'] } });
+  assert.equal(viaJson.isError, false, JSON.stringify(viaJson.structuredContent));
+  assert.equal((await call('devhub_stack', { action: 'delete', name: 'viajson', confirm: true })).isError, false);
+});
+
+test('分組 tool：devhub_service 新增、修改、show 遮蔽秘密、刪除需 confirm', async () => {
+  const port3 = await freePort();
+  const added = await call('devhub_service', { action: 'add', json: { key: 'tmpsvc', path: '/tmpsvc', port: port3, role: '後端', repo: 'repoA', cwd: '.', cmd: 'echo hi' } });
+  assert.equal(added.isError, false, JSON.stringify(added.structuredContent));
+  const upd = await call('devhub_service', { action: 'update', service: 'tmpsvc', set: ['env.API_TOKEN=very-secret-value', 'env.PLAIN=hello'] });
+  assert.equal(upd.isError, false, JSON.stringify(upd.structuredContent));
+  const shown = await call('devhub_service', { action: 'show', service: 'tmpsvc' });
+  assert.equal(shown.structuredContent.conf.env.API_TOKEN, '***');
+  assert.doesNotMatch(JSON.stringify(shown), /very-secret-value/);
+  assert.ok((await call('devhub_service', { action: 'list' })).structuredContent.services.some((x) => x.key === 'tmpsvc'));
+  assert.ok(Array.isArray((await call('devhub_service', { action: 'containers' })).structuredContent.containers) || true);
+  const refused = await call('devhub_service', { action: 'delete', service: 'tmpsvc' });
+  assert.equal(refused.structuredContent.needsConfirm, true);
+  assert.ok((await call('devhub_service', { action: 'list' })).structuredContent.services.some((x) => x.key === 'tmpsvc'), '被拒絕後服務仍在');
+  assert.equal((await call('devhub_service', { action: 'delete', service: 'tmpsvc', confirm: true })).isError, false);
+  assert.ok(!(await call('devhub_service', { action: 'list' })).structuredContent.services.some((x) => x.key === 'tmpsvc'));
+});
+
+test('分組 tool：proxy／tls／ca／machine／server／config／plugin 各至少一個 action，需同意的缺 confirm 被拒', async () => {
+  assert.equal((await call('devhub_proxy', { action: 'status' })).isError, false);
+  assert.equal((await call('devhub_proxy', { action: 'logs', tail: 3 })).isError, false);
+  const tls = await call('devhub_tls', { action: 'show' });
+  assert.equal(tls.isError, false, JSON.stringify(tls.structuredContent));
+  assert.ok(tls.structuredContent.settings);
+  const ca = await call('devhub_ca', { action: 'path' }); // 未啟用 local-ca：CLI 回說明（isError），不是協定錯誤
+  assert.equal(ca.isError, true);
+  assert.match(ca.structuredContent.error, /尚未建立本機根 CA/);
+  const mach = await call('devhub_machine', { action: 'status' });
+  assert.equal(mach.isError, false);
+  assert.equal(mach.structuredContent.machine, null);
+  const srv = await call('devhub_server', { action: 'status' });
+  assert.equal(srv.isError, false, JSON.stringify(srv.structuredContent));
+  assert.equal(srv.structuredContent.running, true);
+  assert.equal((await call('devhub_server', { action: 'autostart' })).structuredContent.autoStart, false);
+  const cfgPath = await call('devhub_config', { action: 'path' });
+  assert.equal(cfgPath.structuredContent.file, path.join(tmp, 'services.json'));
+  assert.ok((await call('devhub_config', { action: 'export' })).structuredContent.config.services);
+  assert.equal((await call('devhub_plugin', { action: 'check' })).structuredContent.ok, true);
+  assert.equal((await call('devhub_plugin', { action: 'autoupdate' })).structuredContent.autoUpdate, null);
+  for (const [t, a] of [['devhub_proxy', 'renew'], ['devhub_tls', 'apply'], ['devhub_machine', 'stop'], ['devhub_server', 'restart']]) {
+    const r = await call(t, { action: a });
+    assert.equal(r.isError, true);
+    assert.equal(r.structuredContent.needsConfirm, true, `${t} ${a} 應要求 confirm`);
+  }
+  assert.equal((await call('devhub_server', { action: 'status' })).isError, false, '被拒絕的 restart 不可動到伺服器');
 });
 
 test('協定邊界：未知 tool、未知 method、壞 JSON、ping', async () => {

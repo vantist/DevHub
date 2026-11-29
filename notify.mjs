@@ -126,3 +126,24 @@ export function createNotifier({ debounceMs = DEBOUNCE_MS } = {}) {
     },
   };
 }
+
+/** 測試通知送出後，瀏覽器偵測不到的環境問題：只能請使用者逐項檢查。 */
+export const NOTIFY_CHECKLIST = [
+  'macOS：系統設定 → 通知 → 你的瀏覽器（Chrome／Edge／Safari…）→ 允許通知',
+  'macOS：專注模式（勿擾）要關閉，或把瀏覽器加入允許的 App',
+  '瀏覽器網站設定：本站的「通知」要是允許（不是封鎖或靜音）',
+  '瀏覽器若在全螢幕或螢幕分享中，系統可能暫時不顯示通知',
+].map((t) => `・${t}`).join('\n');
+
+/**
+ * 把「傳送測試通知」的結果轉成要顯示給使用者的訊息，不吞任何失敗。
+ * @param {{support: ReturnType<typeof notifySupport>, error?: string, shown?: boolean}} r
+ *   support：按下當下重新評估的支援狀態；error：建立通知丟出的錯誤；shown：瀏覽器是否回報 show 事件
+ * @returns {{ok:boolean, text:string}}
+ */
+export function notifyTestMessage({ support, error, shown }) {
+  if (!support.usable) return { ok: false, text: support.text };
+  if (error) return { ok: false, text: `瀏覽器拒絕建立通知：${error}\n若沒有看到通知，請檢查：\n${NOTIFY_CHECKLIST}` };
+  if (shown === false) return { ok: false, text: `已送出，但瀏覽器沒有回報通知已顯示。請檢查：\n${NOTIFY_CHECKLIST}` };
+  return { ok: true, text: `已送出測試通知。沒看到的話請檢查：\n${NOTIFY_CHECKLIST}` };
+}

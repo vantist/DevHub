@@ -196,7 +196,35 @@ The goal is that "a different machine, a different worktree or a different agent
 - After switching versions, restart devhub so that services see the new `PATH` (devhub inherits the environment from when it started).
 - **Auto-detection**: without `requires`, devhub also reads `mise.toml`／`.mise.toml` (`[tools]`), `.tool-versions`, `.nvmrc`, `.node-version` and `global.json` (`sdk.version`, approximating its rollForward rule as "same major, not lower") in the service's `cwd` and the worktree root, and for the same tool the first one found wins (`cwd` first). A detected mismatch **only warns** (written to that service's log and the environment snapshot) and doesn't block startup: old configs never declared requirements, so they mustn't suddenly stop starting just because the repo has a `.nvmrc`. Forms that can't be compared, such as `lts/*` and `system`, are skipped. To block, write `requires` explicitly.
 
-**Environment snapshot**: shows "the environment the service will actually use", which helps with reproduction and handing over to an agent. The service editor's "Environment snapshot" button (based on the saved settings), `devhub env <service>` and the MCP tool `devhub_env` all give the same data (`GET /api/services/:key/env`): the worktree and `cwd`, the declared environment variables and where each comes from (`env` or which envFile), whether the envFile exists, whether `requires` and the tool versions detected from version files match, and the readiness probe. Values of variables whose names contain token／secret／password／key／credential／auth are masked as `***` (the same rule as `devhub config export`); problems in the config are listed under `errors` rather than failing, which makes it easy to see why it won't start. A process service needs a worktree: selected, running, or given with `--worktree`／`--here`.
+### Supported tools and version files
+
+Only the known tools below are checked; other tools found by auto-detection are skipped. Tool names in `requires` can be anything; those not listed use `<tool> --version`.
+
+| Tool | Version command |
+|---|---|
+| `node`, `dotnet`, `deno`, `bun`, `npm`, `pnpm`, `yarn`, `ruby`, `php` | `<tool> --version` |
+| `python` | `python3 --version`, then `python --version` on failure |
+| `go` | `go version` |
+| `java` | `java -version` |
+| `rust` | `rustc --version` |
+
+Aliases: `nodejs` is treated as `node`, `golang` as `go`.
+
+| Auto-detected version file (in order; first found wins per tool) | Tool and content |
+|---|---|
+| `mise.toml`, `.mise.toml` | every known tool under `[tools]` |
+| `.tool-versions` | asdf format, every known tool |
+| `.nvmrc`, `.node-version` | `node` |
+| `global.json` | `dotnet` (`sdk.version`, same major and not lower) |
+
+| Tool | Suggested way to switch on a mismatch |
+|---|---|
+| `node` | `nvm install`, `fnm use` |
+| all | `mise use`, `asdf install` |
+| `dotnet` | install the given SDK and make it reachable on `PATH` |
+| `mise` detected | also `mise exec <tool>@<version> -- <original command>` |
+
+**Environment snapshot**: shows "the environment the service will actually use", which helps with reproduction and handing over to an agent. The service editor's "Environment snapshot" button (based on the saved settings), `devhub env <service>` and the MCP `devhub_observe` action `env` (old name `devhub_env`) all give the same data (`GET /api/services/:key/env`): the worktree and `cwd`, the declared environment variables and where each comes from (`env` or which envFile), whether the envFile exists, whether `requires` and the tool versions detected from version files match, and the readiness probe. Values of variables whose names contain token／secret／password／key／credential／auth are masked as `***` (the same rule as `devhub config export`); problems in the config are listed under `errors` rather than failing, which makes it easy to see why it won't start. A process service needs a worktree: selected, running, or given with `--worktree`／`--here`.
 
 **When you need the toolchain fully pinned**: devhub only *checks* versions and doesn't manage tools. To pin even compilers, libraries and system packages into a reproducible environment (the same declaration yielding a bit-for-bit identical environment on every machine), use [devenv](https://devenv.sh/) (Nix) or mise／asdf to prepare the environment first, and let devhub start the services; devhub doesn't integrate with Nix.
 

@@ -4,69 +4,82 @@
 
 介面與管理 API 的每個功能都能從 `devhub` CLI 操作，讓 agent 能自行管理 devhub。這張表是唯一的來源：`test/cli-parity.test.mjs` 解析 `devhub.mjs` 的 API 路由，每條路由都必須出現在這裡，且狀態是「已對齊」（CLI 指令必須真的存在、CLI 原始碼真的呼叫該路由）或「排除：理由」。新增 API 卻沒更新這張表與 CLI，測試會失敗。
 
+「MCP」欄是 `devhub mcp`（見 [給 agent 使用](agents.md#mcp-server)）的對應：`tool action`，或「排除：理由」；測試解析 `mcp.mjs` 的 tool 定義，欄位指到不存在的 tool 或 action、對應的 CLI 子指令不一致、每個 CLI 指令沒出現在表中、MCP 的 action 沒列在表中，都會失敗。
+
 指令用法見 [給 agent 使用](agents.md) 或 `devhub <指令> --help`。
 
-| 功能 | 介面位置 | API | CLI 指令 | 狀態 |
-|---|---|---|---|---|
-| 啟動服務 | 服務列「啟動」 | `POST /api/services/:key/start` | `devhub start <服務>` | 已對齊 |
-| 重啟服務 | 服務列「重啟」 | `POST /api/services/:key/restart` | `devhub restart <服務>` | 已對齊 |
-| 停止服務 | 服務列「停止」 | `POST /api/services/:key/stop` | `devhub stop <服務>` | 已對齊 |
-| 強制停止 | 停止中的服務列「強制」 | `POST /api/services/:key/forcestop` | `devhub stop <服務> --force` | 已對齊 |
-| 接管被占用的 port | 服務列「接管」 | `POST /api/services/:key/takeover` | `devhub start <服務> --takeover` | 已對齊 |
-| 重新建置（prestart；容器為重建映像） | 服務列「重新建置」 | `POST /api/services/:key/rebuild` | `devhub rebuild <服務>` | 已對齊 |
-| 改選 worktree（不啟停） | 服務列、專案列的 worktree 下拉 | `POST /api/services/:key/select` | `devhub service select <服務> --worktree <路徑>` | 已對齊 |
-| 查看服務完整設定 | 服務編輯器 | `GET /api/state` | `devhub service show <服務>` | 已對齊 |
-| 環境快照（cwd、環境變數、envFile、工具版本、就緒探測） | 服務編輯器「環境快照」 | `GET /api/services/:key/env` | `devhub env <服務>` | 已對齊 |
-| 新增服務 | 服務編輯器「新增」 | `POST /api/services` | `devhub service add` | 已對齊 |
-| 修改服務 | 服務編輯器「儲存」 | `PUT /api/services/:key` | `devhub service update <服務>` | 已對齊 |
-| 刪除服務 | 服務編輯器「刪除」 | `DELETE /api/services/:key` | `devhub service delete <服務> --yes` | 已對齊 |
-| 列出引擎上的容器 | 編輯器「從現有容器匯入」 | `GET /api/containers` | `devhub service containers` | 已對齊 |
-| 匯入現有容器為服務 | 編輯器「從現有容器匯入」 | `GET /api/containers`<br>`POST /api/services` | `devhub service import-container <容器名稱>` | 已對齊 |
-| 專案列：全部啟動／重啟 | 專案列「全部啟動」「全部重啟」 | `POST /api/groups/:name/start` | `devhub project start <專案>`<br>`devhub project restart <專案>` | 已對齊 |
-| 專案列：全部停止 | 專案列「全部停止」 | `POST /api/groups/:name/stop` | `devhub project stop <專案>` | 已對齊 |
-| 衝突時沿用現有或切換 | 專案列、組合卡的衝突面板 | `POST /api/groups/:name/start`<br>`POST /api/stacks/:name/start` | `devhub project start <專案> --keep-existing`<br>`devhub stack start <名稱> --switch` | 已對齊 |
-| 組合清單與狀態 | 組合卡片 | `GET /api/state` | `devhub stack list`<br>`devhub stack show <名稱>` | 已對齊 |
-| 組合：啟動／重啟 | 組合卡「啟動」「重啟」 | `POST /api/stacks/:name/start` | `devhub stack start <名稱>`<br>`devhub stack restart <名稱>` | 已對齊 |
-| 組合：停止 | 組合卡「停止」 | `POST /api/stacks/:name/stop` | `devhub stack stop <名稱>` | 已對齊 |
-| 建立組合（指定成員） | 組合編輯器 | `POST /api/stacks` | `devhub stack create <名稱> --members a,b` | 已對齊 |
-| 由執行中服務建立組合 | 組合列「存成組合」 | `POST /api/stacks` | `devhub stack create <名稱> --from-running` | 已對齊 |
-| 修改組合成員與順序 | 組合編輯器 | `PUT /api/stacks/:name` | `devhub stack update <名稱> --members a,b` | 已對齊 |
-| 組合改名 | 組合編輯器 | `PUT /api/stacks/:name` | `devhub stack rename <舊名> <新名>` | 已對齊 |
-| 刪除組合 | 組合卡「刪除」 | `DELETE /api/stacks/:name` | `devhub stack delete <名稱> --yes` | 已對齊 |
-| 服務狀態總覽 | 服務矩陣 | `GET /api/state` | `devhub status` | 已對齊 |
-| worktree 清單與立即重新整理 | 頁首「重新整理」 | `GET /api/state` | `devhub worktrees --refresh` | 已對齊 |
-| 服務 Log（尾端） | 服務列「Log」 | `GET /api/logs/:key/text` | `devhub logs <服務> --tail N` | 已對齊 |
-| 服務 Log（持續追蹤） | Log 抽屜 | `GET /api/logs/:key` | `devhub logs <服務> --follow` | 已對齊 |
-| 清除 Log 畫面 | Log 抽屜「清除」 | — | — | 介面專屬：只清空畫面上的文字，不動 Log 檔，CLI 沒有對應操作 |
-| Proxy Log | 頁首 Proxy →「Log」 | `GET /api/proxy/logs/text`<br>`GET /api/proxy/logs` | `devhub proxy logs`<br>`devhub proxy logs --follow` | 已對齊 |
-| 稽核紀錄查詢與篩選 | 頁首「活動紀錄」 | `GET /api/audit` | `devhub audit` | 已對齊 |
-| 保留（claim）服務 | （只有 agent 能保留） | `POST /api/claims` | `devhub claim <服務>` | 已對齊 |
-| 延長保留 | （只有 agent） | `POST /api/claims/:key/renew` | `devhub claim renew <服務>` | 已對齊 |
-| 解除自己的保留 | 服務列🔒 | `POST /api/claims/:key/release` | `devhub release <服務>` | 已對齊 |
-| 列出保留 | 服務列🔒 | `GET /api/claims` | `devhub claims` | 已對齊 |
-| 人工解除他人的保留 | 服務列🔒「解除」 | `POST /api/claims/:key/release` | `devhub release <服務> --override --yes` | 已對齊 |
-| 覆寫保留後繼續操作 | 被保留時的確認對話框 | —（start／restart／stop 的 `overrideClaim` 旗標） | — | 排除：`overrideClaim` 只有介面（actor ui）能用，agent 一律被拒是刻意的安全規則並有測試鎖定；agent 要動別人保留的服務，改用 `release --override --yes` 解除後再操作，並留下稽核 |
-| 代理狀態 | 頁首 Proxy 膠囊 | `GET /api/state` | `devhub proxy status` | 已對齊 |
-| 重新綁定 443／80 | Proxy →「重新綁定」 | `POST /api/proxy/rebind` | `devhub proxy rebind` | 已對齊 |
-| 憑證續期 | 憑證 →「續期」 | `POST /api/proxy/renew` | `devhub proxy renew --yes` | 已對齊 |
-| 查看代理與憑證設定 | 設定面板 | `GET /api/tls` | `devhub tls show` | 已對齊 |
-| 測試連線 | 設定面板「測試連線」 | `POST /api/tls/test` | `devhub tls test` | 已對齊 |
-| 套用設定、寫入或清除 token | 設定面板「套用」「清除 token」 | `POST /api/tls/apply` | `devhub tls apply --yes` | 已對齊 |
-| 查看本機根 CA 路徑與信任指引 | 設定面板（憑證模式為本機 CA 時） | `GET /api/ca` | `devhub ca path`、`devhub ca trust` | 已對齊 |
-| Podman machine 狀態 | 頁首 Machine 膠囊 | `GET /api/state` | `devhub machine status` | 已對齊 |
-| 啟動 Podman machine | Machine →「啟動」 | `POST /api/machine/start` | `devhub machine start` | 已對齊 |
-| 停止 Podman machine | Machine →「停止」 | `POST /api/machine/stop` | `devhub machine stop --yes` | 已對齊 |
-| devhub 伺服器資訊 | （無；供 CLI 辨識實例） | `GET /api/server` | `devhub server status` | 已對齊 |
-| 新版檢查狀態與立即檢查 | 頁首「新版」膠囊與「更多 → 檢查新版」 | `GET /api/update`、`POST /api/update/check` | `devhub plugin check` | 排除：CLI 直接呼叫同一份 `refreshCheck`（共用快取檔），不需要伺服器在執行；API 只供頁面讀取背景檢查結果 |
-| 自動啟動開關 | 設定面板「自動啟動 devhub」 | `POST /api/server/autostart` | `devhub server autostart on` | 排除：CLI 直接寫設定檔的 `server.autoStart`（與介面同一個欄位），伺服器沒在執行時也能改，所以不經這條 API |
-| 代理網域的管理入口開關 | 設定面板「允許經代理網域（/devhub/）開啟管理介面」 | `POST /api/server/settings` | `devhub server proxy-admin on` | 排除：CLI 直接寫設定檔的 `server.adminViaProxy`（與介面同一個欄位），伺服器沒在執行時也能改，所以不經這條 API |
-| 啟動、停止、重啟 devhub 伺服器 | （無；介面本身依附伺服器） | — | `devhub server start`<br>`devhub server stop`<br>`devhub server restart` | CLI 專屬：不經管理 API，伺服器沒在執行時也能用 |
-| 設定檔路徑 | 頁面頂端的設定檔提示 | `GET /api/state` | `devhub config path` | 已對齊 |
-| 匯出目前設定（不含秘密） | （無） | `GET /api/config` | `devhub config export` | 已對齊 |
-| 展開／收合專案列、彈出面板、編輯器拖曳排序、深淺色 | 整個頁面 | — | — | 介面專屬：純畫面操作，沒有伺服器狀態；組合成員順序用 `stack update --members` |
+| 功能 | 介面位置 | API | CLI 指令 | MCP | 狀態 |
+|---|---|---|---|---|---|
+| 啟動服務 | 服務列「啟動」 | `POST /api/services/:key/start` | `devhub start <服務>` | `devhub_ops start` | 已對齊 |
+| 重啟服務 | 服務列「重啟」 | `POST /api/services/:key/restart` | `devhub restart <服務>` | `devhub_ops restart` | 已對齊 |
+| 停止服務 | 服務列「停止」 | `POST /api/services/:key/stop` | `devhub stop <服務>` | `devhub_ops stop` | 已對齊 |
+| 強制停止 | 停止中的服務列「強制」 | `POST /api/services/:key/forcestop` | `devhub stop <服務> --force` | `devhub_ops stop` | 已對齊 |
+| 接管被占用的 port | 服務列「接管」 | `POST /api/services/:key/takeover` | `devhub start <服務> --takeover` | `devhub_ops start` | 已對齊 |
+| 重新建置（prestart；容器為重建映像） | 服務列「重新建置」 | `POST /api/services/:key/rebuild` | `devhub rebuild <服務>` | `devhub_ops rebuild` | 已對齊 |
+| 改選 worktree（不啟停） | 服務列、專案列的 worktree 下拉 | `POST /api/services/:key/select` | `devhub service select <服務> --worktree <路徑>` | `devhub_service select` | 已對齊 |
+| 服務清單 | 服務矩陣 | `GET /api/state` | `devhub service list` | `devhub_service list` | 已對齊 |
+| 查看服務完整設定 | 服務編輯器 | `GET /api/state` | `devhub service show <服務>` | `devhub_service show`（一律遮蔽，沒有 `--reveal`） | 已對齊 |
+| 環境快照（cwd、環境變數、envFile、工具版本、就緒探測） | 服務編輯器「環境快照」 | `GET /api/services/:key/env` | `devhub env <服務>` | `devhub_observe env` | 已對齊 |
+| 新增服務 | 服務編輯器「新增」 | `POST /api/services` | `devhub service add` | `devhub_service add` | 已對齊 |
+| 修改服務 | 服務編輯器「儲存」 | `PUT /api/services/:key` | `devhub service update <服務>` | `devhub_service update` | 已對齊 |
+| 刪除服務 | 服務編輯器「刪除」 | `DELETE /api/services/:key` | `devhub service delete <服務> --yes` | `devhub_service delete`（需 confirm） | 已對齊 |
+| 列出引擎上的容器 | 編輯器「從現有容器匯入」 | `GET /api/containers` | `devhub service containers` | `devhub_service containers` | 已對齊 |
+| 匯入現有容器為服務 | 編輯器「從現有容器匯入」 | `GET /api/containers`<br>`POST /api/services` | `devhub service import-container <容器名稱>` | `devhub_service import-container` | 已對齊 |
+| 專案列：全部啟動／重啟 | 專案列「全部啟動」「全部重啟」 | `POST /api/groups/:name/start` | `devhub project start <專案>`<br>`devhub project restart <專案>` | `devhub_project start`<br>`devhub_project restart` | 已對齊 |
+| 專案列：全部停止 | 專案列「全部停止」 | `POST /api/groups/:name/stop` | `devhub project stop <專案>` | `devhub_project stop` | 已對齊 |
+| 專案清單 | 專案列 | `GET /api/state` | `devhub project list` | `devhub_project list` | 已對齊 |
+| 衝突時沿用現有或切換 | 專案列、組合卡的衝突面板 | `POST /api/groups/:name/start`<br>`POST /api/stacks/:name/start` | `devhub project start <專案> --keep-existing`<br>`devhub stack start <名稱> --switch` | `devhub_project start`<br>`devhub_stack start` | 已對齊 |
+| 組合清單與狀態 | 組合卡片 | `GET /api/state` | `devhub stack list`<br>`devhub stack show <名稱>` | `devhub_stack list`<br>`devhub_stack show` | 已對齊 |
+| 組合：啟動／重啟 | 組合卡「啟動」「重啟」 | `POST /api/stacks/:name/start` | `devhub stack start <名稱>`<br>`devhub stack restart <名稱>` | `devhub_stack start`<br>`devhub_stack restart` | 已對齊 |
+| 組合：停止 | 組合卡「停止」 | `POST /api/stacks/:name/stop` | `devhub stack stop <名稱>` | `devhub_stack stop` | 已對齊 |
+| 建立組合（指定成員） | 組合編輯器 | `POST /api/stacks` | `devhub stack create <名稱> --members a,b` | `devhub_stack create` | 已對齊 |
+| 由執行中服務建立組合 | 組合列「存成組合」 | `POST /api/stacks` | `devhub stack create <名稱> --from-running` | `devhub_stack create` | 已對齊 |
+| 修改組合成員與順序 | 組合編輯器 | `PUT /api/stacks/:name` | `devhub stack update <名稱> --members a,b` | `devhub_stack update` | 已對齊 |
+| 組合改名 | 組合編輯器 | `PUT /api/stacks/:name` | `devhub stack rename <舊名> <新名>` | `devhub_stack rename` | 已對齊 |
+| 刪除組合 | 組合卡「刪除」 | `DELETE /api/stacks/:name` | `devhub stack delete <名稱> --yes` | `devhub_stack delete`（需 confirm） | 已對齊 |
+| 服務狀態總覽 | 服務矩陣 | `GET /api/state` | `devhub status` | `devhub_observe status` | 已對齊 |
+| worktree 清單與立即重新整理 | 頁首「重新整理」 | `GET /api/state` | `devhub worktrees --refresh` | `devhub_observe worktrees` | 已對齊 |
+| 服務 Log（尾端） | 服務列「Log」 | `GET /api/logs/:key/text` | `devhub logs <服務> --tail N` | `devhub_observe logs` | 已對齊 |
+| 服務 Log（持續追蹤） | Log 抽屜 | `GET /api/logs/:key` | `devhub logs <服務> --follow` | 排除：MCP 無法串流；改用 `devhub_observe logs` 的 `since` 參數輪詢 | 已對齊 |
+| 清除 Log 畫面 | Log 抽屜「清除」 | — | — | — | 介面專屬：只清空畫面上的文字，不動 Log 檔，CLI 沒有對應操作 |
+| Proxy Log（尾端） | 頁首 Proxy →「Log」 | `GET /api/proxy/logs/text` | `devhub proxy logs` | `devhub_proxy logs` | 已對齊 |
+| Proxy Log（持續追蹤） | 頁首 Proxy →「Log」 | `GET /api/proxy/logs` | `devhub proxy logs --follow` | 排除：MCP 無法串流；改用 `devhub_proxy logs` 的 `since` 參數輪詢 | 已對齊 |
+| 稽核紀錄查詢與篩選 | 頁首「活動紀錄」 | `GET /api/audit` | `devhub audit` | `devhub_observe audit` | 已對齊 |
+| 保留（claim）服務 | （只有 agent 能保留） | `POST /api/claims` | `devhub claim <服務>` | `devhub_claim claim` | 已對齊 |
+| 延長保留 | （只有 agent） | `POST /api/claims/:key/renew` | `devhub claim renew <服務>` | `devhub_claim renew` | 已對齊 |
+| 解除自己的保留 | 服務列🔒 | `POST /api/claims/:key/release` | `devhub release <服務>` | `devhub_claim release` | 已對齊 |
+| 列出保留 | 服務列🔒 | `GET /api/claims` | `devhub claims` | `devhub_claim list` | 已對齊 |
+| 人工解除他人的保留 | 服務列🔒「解除」 | `POST /api/claims/:key/release` | `devhub release <服務> --override --yes` | `devhub_claim release`（需 confirm） | 已對齊 |
+| 覆寫保留後繼續操作 | 被保留時的確認對話框 | —（start／restart／stop 的 `overrideClaim` 旗標） | — | — | 排除：`overrideClaim` 只有介面（actor ui）能用，agent 一律被拒是刻意的安全規則並有測試鎖定；agent 要動別人保留的服務，改用 `release --override --yes` 解除後再操作，並留下稽核 |
+| 代理狀態 | 頁首 Proxy 膠囊 | `GET /api/state` | `devhub proxy status` | `devhub_proxy status` | 已對齊 |
+| 重新綁定 443／80 | Proxy →「重新綁定」 | `POST /api/proxy/rebind` | `devhub proxy rebind` | `devhub_proxy rebind` | 已對齊 |
+| 憑證續期 | 憑證 →「續期」 | `POST /api/proxy/renew` | `devhub proxy renew --yes` | `devhub_proxy renew`（需 confirm） | 已對齊 |
+| 查看代理與憑證設定 | 設定面板 | `GET /api/tls` | `devhub tls show` | `devhub_tls show` | 已對齊 |
+| 測試連線 | 設定面板「測試連線」 | `POST /api/tls/test` | `devhub tls test` | `devhub_tls test` | 已對齊 |
+| 套用設定、寫入或清除 token | 設定面板「套用」「清除 token」 | `POST /api/tls/apply` | `devhub tls apply --yes` | `devhub_tls apply`（需 confirm；不含 token） | 已對齊 |
+| 查看本機根 CA 路徑與信任指引 | 設定面板（憑證模式為本機 CA 時） | `GET /api/ca` | `devhub ca path`、`devhub ca trust` | `devhub_ca path`<br>`devhub_ca trust` | 已對齊 |
+| Podman machine 狀態 | 頁首 Machine 膠囊 | `GET /api/state` | `devhub machine status` | `devhub_machine status` | 已對齊 |
+| 啟動 Podman machine | Machine →「啟動」 | `POST /api/machine/start` | `devhub machine start` | `devhub_machine start` | 已對齊 |
+| 停止 Podman machine | Machine →「停止」 | `POST /api/machine/stop` | `devhub machine stop --yes` | `devhub_machine stop`（需 confirm） | 已對齊 |
+| devhub 伺服器資訊 | （無；供 CLI 辨識實例） | `GET /api/server` | `devhub server status` | `devhub_server status` | 已對齊 |
+| 新版檢查狀態與立即檢查 | 頁首「新版」膠囊與「更多 → 檢查新版」 | `GET /api/update`、`POST /api/update/check` | `devhub plugin check` | `devhub_plugin check` | 排除：CLI 直接呼叫同一份 `refreshCheck`（共用快取檔），不需要伺服器在執行；API 只供頁面讀取背景檢查結果 |
+| 自動啟動開關 | 設定面板「自動啟動 devhub」 | `POST /api/server/autostart` | `devhub server autostart on` | `devhub_server autostart` | 排除：CLI 直接寫設定檔的 `server.autoStart`（與介面同一個欄位），伺服器沒在執行時也能改，所以不經這條 API |
+| 代理網域的管理入口開關 | 設定面板「允許經代理網域（/devhub/）開啟管理介面」 | `POST /api/server/settings` | `devhub server proxy-admin on` | `devhub_server proxy-admin` | 排除：CLI 直接寫設定檔的 `server.adminViaProxy`（與介面同一個欄位），伺服器沒在執行時也能改，所以不經這條 API |
+| 啟動、停止、重啟 devhub 伺服器 | （無；介面本身依附伺服器） | — | `devhub server start`<br>`devhub server stop`<br>`devhub server restart` | `devhub_server start`<br>`devhub_server stop`<br>`devhub_server restart`（restart 需 confirm） | CLI 專屬：不經管理 API，伺服器沒在執行時也能用 |
+| 查看與設定 Claude Code 的 plugin 自動更新 | （無） | — | `devhub plugin autoupdate` | `devhub_plugin autoupdate`（`on`／`off` 只在使用者明說時） | CLI 專屬：直接改使用者的 Claude Code `settings.json`，不經管理 API |
+| 管理 API 的選用 token | （無；設定面板只切換代理入口） | — | `devhub server token` | 排除：token 與登入網址會出現在輸出並進入對話紀錄；維持只在 CLI 操作 | CLI 專屬：直接改設定檔與 `admin.token`，不經管理 API |
+| 設定檔路徑 | 頁面頂端的設定檔提示 | `GET /api/state` | `devhub config path` | `devhub_config path` | 已對齊 |
+| 匯出目前設定（不含秘密） | （無） | `GET /api/config` | `devhub config export` | `devhub_config export` | 已對齊 |
+| 展開／收合專案列、彈出面板、編輯器拖曳排序、深淺色 | 整個頁面 | — | — | — | 介面專屬：純畫面操作，沒有伺服器狀態；組合成員順序用 `stack update --members` |
 
 ## 排除與刻意的差異
 
 - **清除 Log 畫面**、**覆寫保留後繼續操作**：見上表的理由。
 - token 只能從 stdin 或檔案寫入（`--token-stdin`、`--token-file`），不接受命令列參數，也絕不輸出；介面可以輸入、CLI 不能把 token 放在參數裡，這是為了不進 shell 歷史與程序清單。
 - 需要 `--yes` 的操作：刪除服務與組合、憑證續期、套用 TLS 設定、停止 Podman machine、覆寫他人的保留。非互動模式沒有 `--yes` 一律拒絕（exit 8）；互動終端機會詢問。
+- **MCP 刻意不提供**：
+  - 寫入 token（`tls apply` 的 `--token-stdin`、`--token-file`、`--clear-token`，`server token` 全部）：token 與登入網址不能進對話紀錄，維持 CLI 以 stdin 或檔案。
+  - `logs --follow`、`proxy logs --follow`：MCP 工具呼叫不能串流，改用 `since` 參數輪詢（記下上次最後一行的時間再查）。
+  - `service show --reveal`：MCP 一律遮蔽 env 與秘密值（結果會進對話紀錄），維持現行規則。
+  - `--file`（讀本機檔案）：改用 `json` 參數直接傳 JSON 物件；`server restart --force-older`（降版）只在 CLI。
+- MCP 的 `--yes`：CLI 需要 `--yes` 的操作（刪除服務與組合、`proxy renew`、`tls apply`、`machine stop`、`release --override`）與 `--switch`、`server restart`，在 MCP 都改為必填 `confirm: true`，缺少時回錯誤（`needsConfirm: true`、`exitCode: 8`）、不呼叫 CLI；呼叫前必須先取得使用者明確同意。
