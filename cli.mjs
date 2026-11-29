@@ -10,7 +10,7 @@ import { formatElapsed } from './uptime.mjs';
 import { tokenHeader, tokenFile, readToken, ensureToken, generateToken } from './admintoken.mjs';
 import { plat } from './platform.mjs';
 import { hashSource } from './runtime.mjs';
-import { EXIT, CliError, usage, enc, intOpt, table, applySets, confirm } from './cliutil.mjs';
+import { EXIT, CliError, usage, enc, intOpt, parseDuration, WAIT_CLAIM_MAX_SEC, table, applySets, confirm } from './cliutil.mjs';
 import { runStdio } from './mcp.mjs';
 import { PLUGIN_ROOT, localInfo, claudeSettingsPath, setAutoUpdate, autoUpdateOf, refreshCheck, noticeFrom, restartText, UPDATE_CMD } from './pluginupdate.mjs';
 import { readRelease, coreHash, coreDiffers, needsMigration, API_VERSION } from './release.mjs';
@@ -64,10 +64,13 @@ export function defaultSession(actor, cwd, git = (d) => execFileSync('git', ['-C
 }
 
 /** ttl 參數：`90`（秒）、`30m`、`2h`；回傳秒數。 */
-export function parseTtl(v) {
-  const m = /^(\d+)([smh]?)$/.exec(String(v));
-  if (!m || Number(m[1]) < 1) throw usage('--ttl 格式：秒數，或 30m、2h');
-  return Number(m[1]) * { '': 1, s: 1, m: 60, h: 3600 }[m[2]];
+export const parseTtl = (v) => parseDuration(v, 'ttl');
+
+/** --wait-claim：同 --ttl 格式，上限 WAIT_CLAIM_MAX_SEC；回傳毫秒。 */
+export function parseWaitClaim(v) {
+  const sec = parseDuration(v, 'wait-claim');
+  if (sec > WAIT_CLAIM_MAX_SEC) throw usage(`--wait-claim 上限 ${WAIT_CLAIM_MAX_SEC / 60} 分鐘`);
+  return sec * 1000;
 }
 
 /** 衝突的可讀說明（每個衝突一行）。 */
@@ -104,7 +107,7 @@ export function resolveService(services, token) {
 
 // ---------- HTTP ----------
 /** 只連本機的 http client；非 2xx 轉成 CliError（409 且含 conflicts → CONFLICT），連不上 → DOWN。 */
-export function createClient({ url, actor, session, env = process.env }) {
+export function createClient({ url, actor, session, env = process.env, waitClaimMs = 0, onClaimWait = () => {}, claimPollMs = 3000, signal }) {
   let u;
   try { u = new URL(url); } catch { throw usage(`DEVHUB_URL 格式錯誤：${url}`); }
   if (u.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(u.hostname)) throw usage(`DEVHUB_URL 只能是本機 http 位址（127.0.0.1 或 localhost）：${url}`);
@@ -112,7 +115,7 @@ export function createClient({ url, actor, session, env = process.env }) {
   const opts = (method, p, extra = {}) => ({ hostname: u.hostname, port: u.port || 80, path: p, method, headers: { 'X-Devhub': '1', 'X-Devhub-Api': String(API_VERSION), 'X-Devhub-Actor': actor, ...(session ? { 'X-Devhub-Session': session } : {}), ...tokenHeader(env), ...extra } });
   const netErr = (e) => (['ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH'].includes(e.code) ? down() : new CliError(`連線失敗：${e.message}`));
 
-  const request = (method, p, body, { timeoutMs = 35 * 60_000 } = {}) => new Promise((resolve, reject) => {
+  const once = (method, p, body, { timeoutMs = 35 * 60_000 } = {}) => new Promise((resolve, reject) => {
     const data = body === undefined ? null : JSON.stringify(body);
     const headers = method === 'GET' ? {} : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data ?? '') };
     const req = http.request(opts(method, p, headers), (res) => {
@@ -138,6 +141,39 @@ export function createClient({ url, actor, session, env = process.env }) {
     req.end(data ?? undefined);
   });
 
+  const client = { waitedMs: 0 };
+  const aborted = () => new CliError('已取消等待保留（呼叫端取消或連線中斷），未執行任何動作', EXIT.FAIL, { waitedMs: client.waitedMs });
+  /**
+   * 被他人保留（exit 5）時，--wait-claim 內輪詢重送同一個請求，直到取得或逾時。「取得」由伺服器單一請求原子完成（檢查與寫入之間沒有 await），
+   * 所以多個等待者只會有一個成功。等待期間不持有任何保留，Ctrl+C 直接結束就不會留下東西。renew／release 與 GET 不等待。
+   * ponytail: 輪詢（3 秒＋抖動，最晚在持有者到期時重試）、同時多個等待者誰先拿到不保證；要先來先得再做伺服器端 FIFO 佇列。
+   */
+  const request = async (method, p, body, o) => {
+    const t0 = Date.now(), end = t0 + waitClaimMs, waitable = waitClaimMs > 0 && method !== 'GET' && !/\/claims\/[^/]+\/(renew|release)$/.test(p);
+    for (;;) {
+      if (waitable && signal?.aborted) throw aborted();
+      try {
+        const r = await once(method, p, body, o);
+        if (waitable && signal?.aborted) { // 取消的同時剛好取得：立刻還回去，不執行原動作
+          if (p === '/api/claims') for (const k of body.services ?? []) await once('POST', `/api/claims/${enc(k)}/release`, {}).catch(() => {});
+          throw aborted();
+        }
+        return r;
+      } catch (e) {
+        if (!waitable || e.code !== EXIT.CLAIMED) throw e;
+        const left = end - Date.now(), cs = e.extra.claims ?? [];
+        if (left <= 0) {
+          throw new CliError(`等了 ${Math.round((Date.now() - t0) / 1000)} 秒仍被保留：${e.extra.data.error}。不要搶：請回報使用者`, EXIT.CLAIMED, { ...e.extra, waitedMs: client.waitedMs });
+        }
+        if (!client.noticed) { client.noticed = true; onClaimWait(cs, waitClaimMs); }
+        const expiry = cs.length ? Math.max(...cs.map((c) => c.expiresAt)) - Date.now() + 50 : Infinity; // 持有者到期後立刻再試
+        const ms = Math.max(50, Math.min(left, expiry, claimPollMs + Math.random() * 1000));
+        await new Promise((r) => { const t = setTimeout(done, ms); function done() { clearTimeout(t); signal?.removeEventListener('abort', done); r(); } signal?.addEventListener('abort', done, { once: true }); });
+        client.waitedMs += ms;
+      }
+    }
+  };
+
   /** 追蹤 SSE（Log）：每個 data 事件呼叫 onText；連線結束或 signal 中止時 resolve。 */
   const follow = (p, onText, signal) => new Promise((resolve, reject) => {
     const req = http.request(opts('GET', p), (res) => {
@@ -158,7 +194,7 @@ export function createClient({ url, actor, session, env = process.env }) {
     signal?.addEventListener('abort', () => req.destroy());
     req.end();
   });
-  return { request, follow, get: (p) => request('GET', p) };
+  return Object.assign(client, { request, follow, get: (p) => request('GET', p) });
 }
 
 // ---------- 指令 ----------
@@ -166,7 +202,7 @@ const OPTIONS = {
   json: { type: 'boolean' }, actor: { type: 'string' }, here: { type: 'boolean' }, worktree: { type: 'string' },
   wait: { type: 'boolean', default: true }, timeout: { type: 'string' }, rebuild: { type: 'boolean' }, takeover: { type: 'boolean' },
   'force-switch': { type: 'boolean' }, 'force-older': { type: 'boolean' }, restart: { type: 'boolean' }, tail: { type: 'string' }, follow: { type: 'boolean' }, since: { type: 'string' },
-  file: { type: 'string' }, session: { type: 'string' }, ttl: { type: 'string' }, claim: { type: 'boolean', default: true }, repo: { type: 'string' }, service: { type: 'string' }, limit: { type: 'string' }, help: { type: 'boolean' }, copy: { type: 'boolean', default: true },
+  file: { type: 'string' }, session: { type: 'string' }, ttl: { type: 'string' }, 'wait-claim': { type: 'string' }, claim: { type: 'boolean', default: true }, repo: { type: 'string' }, service: { type: 'string' }, limit: { type: 'string' }, help: { type: 'boolean' }, copy: { type: 'boolean', default: true },
   'dry-run': { type: 'boolean' }, yes: { type: 'boolean' }, force: { type: 'boolean' }, override: { type: 'boolean' }, set: { type: 'string', multiple: true }, 'token-stdin': { type: 'boolean' }, reveal: { type: 'boolean' }, 'token-file': { type: 'string' }, 'clear-token': { type: 'boolean' }, reissue: { type: 'boolean' },
   members: { type: 'string' }, 'from-running': { type: 'boolean' }, 'keep-existing': { type: 'boolean' }, switch: { type: 'boolean' }, refresh: { type: 'boolean' }, key: { type: 'string' },
 };
@@ -356,6 +392,7 @@ async function claimServices(ctx, names, st, tgt) {
   for (const [worktree, services] of await claimTargets(ctx, names, st, tgt)) claims.push(...(await ctx.client.request('POST', '/api/claims', { services, worktree, ttlSec })).claims);
   return claims;
 }
+const describeHeld = (c) => `${c.service} 被 ${c.actor} 保留至 ${hhmm(c.expiresAt)}`;
 const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
 const claimText = (claims) => `已保留 ${claims.map((c) => c.service).join('、')} 至 ${hhmm(Math.min(...claims.map((c) => c.expiresAt)))}（devhub release 可提前解除）`;
 
@@ -774,7 +811,7 @@ const COMMANDS = {
  * CLI 主流程；回傳 exit code。--json 時成功與失敗都輸出單一 JSON（失敗為 {ok:false, error, ...}）。
  * @param {string[]} argv 不含 node 與腳本
  */
-export async function main(argv, { env = process.env, cwd = process.cwd(), stdin = process.stdin, stdout = process.stdout, stderr = process.stderr } = {}) {
+export async function main(argv, { env = process.env, cwd = process.cwd(), stdin = process.stdin, stdout = process.stdout, stderr = process.stderr, signal } = {}) {
   const json = argv.includes('--json');
   try {
     // token 只能經 stdin／檔案（--token-stdin、--token-file）；命令列參數會進 shell 歷史與程序清單，一律拒絕（不回顯值）
@@ -792,20 +829,25 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), stdin
     // audit 的 --actor 是篩選條件，呼叫者身分只能由 DEVHUB_ACTOR 指定
     const actor = actorHeader(cmd === 'audit' ? env.DEVHUB_ACTOR : opts.actor ?? env.DEVHUB_ACTOR);
     const session = opts.session ?? env.DEVHUB_SESSION ?? defaultSession(actor, cwd);
+    const waitClaimMs = opts['wait-claim'] === undefined ? 0 : parseWaitClaim(opts['wait-claim']);
     const ctx = {
       opts, json, cwd, stdin, stderr, env, pollMs: 300,
       timeoutSec: opts.timeout === undefined ? 120 : intOpt(opts.timeout, 'timeout', 1),
-      session, client: createClient({ url: env.DEVHUB_URL || DEFAULT_URL, actor, session, env }),
+      session, client: createClient({
+        url: env.DEVHUB_URL || DEFAULT_URL, actor, session, env, waitClaimMs, signal,
+        claimPollMs: Number(env.DEVHUB_CLAIM_POLL_MS) || undefined, // 測試用：縮短輪詢間隔
+        onClaimWait: (cs, ms) => { if (!json) stderr.write(`${cs.map(describeHeld).join('；') || '服務被保留'}；等待中（最多 ${formatElapsed(ms)}）…\n`); },
+      }),
       print: (s) => stdout.write(s + '\n'), write: (s) => stdout.write(s),
     };
     const r = await COMMANDS[cmd](ctx, rest);
     if (r.quiet) return EXIT.OK;
-    if (json) stdout.write(JSON.stringify(r.json) + '\n');
+    if (json) stdout.write(JSON.stringify(waitClaimMs ? { ...r.json, waitedMs: ctx.client.waitedMs } : r.json) + '\n');
     else if (r.text) (r.ok ? stdout : stderr).write(r.text + '\n');
     return r.ok ? EXIT.OK : r.code ?? EXIT.FAIL;
   } catch (e) {
     const ce = e instanceof CliError ? e : new CliError(e.message);
-    if (json) stdout.write(JSON.stringify({ ok: false, error: ce.message, ...(ce.extra.conflicts ? { conflicts: ce.extra.conflicts } : {}), ...(ce.extra.claims ? { claims: ce.extra.claims } : {}), ...(ce.extra.logTail ? { logTail: ce.extra.logTail } : {}) }) + '\n');
+    if (json) stdout.write(JSON.stringify({ ok: false, error: ce.message, ...(ce.extra.conflicts ? { conflicts: ce.extra.conflicts } : {}), ...(ce.extra.claims ? { claims: ce.extra.claims } : {}), ...(ce.extra.waitedMs !== undefined ? { waitedMs: ce.extra.waitedMs } : {}), ...(ce.extra.logTail ? { logTail: ce.extra.logTail } : {}) }) + '\n');
     else stderr.write(`錯誤：${ce.message}\n`);
     return ce.code;
   }

@@ -258,7 +258,7 @@ Every command that takes a service (status, start, stop, restart, logs, rebuild,
 | 2 | Usage error |
 | 3 | Conflict: the service is in use by a running stack on another worktree; it never switches silently and returns the conflict, and after confirming you add `--switch` (old name `--force-switch`) or `--keep-existing` |
 | 4 | Cannot reach devhub |
-| 5 | The service is claimed by another session; `--force-switch` can't override it |
+| 5 | The service is claimed by another session; `--force-switch` can't override it; also returned when `--wait-claim` times out |
 | 6 | `devhub server`: the management API's port is held by a process that isn't devhub (that process is never stopped); 6 is returned only when `/api/server` explicitly responds and isn't devhub |
 | 7 | `devhub server`: cannot confirm whether the port holds devhub (requests kept timing out or failing for about 3 seconds, possibly just started or busy); it is not "occupied", so retry later, and `start`／`stop` touch no process |
 | 8 | Confirmation needed: a destructive or outward-facing operation lacks `--yes`, or one that would request a certificate again lacks `--reissue` |
@@ -270,6 +270,11 @@ A restart on the same worktree proceeds directly even when the service belongs t
 ## Claims
 
 When several agents each work in their own worktree, a claim prevents them from switching the same service away from each other: `devhub restart --here` first claims that repo's services by default (`--no-claim` turns it off), held until the TTL (default 30 minutes, set with `--ttl`, up to 4 hours) or `devhub release`; the holder can extend it with `devhub claim renew`. For a claimed service, other sessions can't stop, restart or switch its worktree (a 409 is returned, CLI exit 5, naming the holder and expiry); a start on the same worktree is unaffected. The session is derived from the actor and worktree by default, and can be set with `--session` or `DEVHUB_SESSION`. The data is stored in `claims.json` next to the config file and expires automatically.
+
+**Waiting for a claim**: with `--wait-claim <duration>` (same format as `--ttl`: `90`, `30m`, `2h`; max 30 minutes), being blocked by someone else's claim doesn't exit 5 immediately. The CLI waits until the holder releases or the claim expires, then acquires it and carries on with the original action; on timeout it still exits 5, saying how long it waited and who holds it now. Works with `claim`, `start`／`stop`／`restart` (including the automatic claim of `--here`), `project` and `stack`; without it nothing changes. Example: `devhub restart api --here --wait-claim 5m`.
+- It is not a queue: every few seconds (with jitter, and right when the holder's claim expires) the CLI re-sends the request and the server decides atomically who gets it; with several waiters, who wins is not guaranteed (first-come-first-served would need a FIFO queue). No devhub server restart is needed.
+- Nothing is held while waiting, so Ctrl+C simply ends it; don't write your own retry loop, and don't grab the claim. In non-JSON mode stderr shows the holder and expiry; `--json` prints a single JSON at the end with an extra `waitedMs` (also on failure).
+- The option is `--wait-claim` because `--wait`／`--no-wait` already mean "wait until the service is ready". The MCP parameter is `waitClaim`, capped at 5 minutes (MCP clients often have a call timeout: keep it ≤ 120 seconds and below the client's timeout; when the client cancels the call (`notifications/cancelled`) or disconnects, the wait stops at once: the original action is not run and no claim is left behind).
 
 To manually release someone else's claim: click the 🔒 on the service row in the UI twice, and in the CLI use `devhub release <service> --override --yes` (written to the audit log, marking the holder that was released). Manual actions in the UI aren't restricted but first ask for confirmation in the page, "This service is claimed by agent: X until hh:mm; operate anyway?", and after you confirm the claim becomes invalid and is written to the audit log. The service row shows a lock icon with an expiry countdown, and clicking twice releases it manually.
 
@@ -303,7 +308,7 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:name] [--service <key>] [--since 
 |---|---|---|---|
 | `devhub_ops` | `start`, `restart`, `stop`, `rebuild` | `start`, `restart`, `stop`, `rebuild` | `services`, `here`, `worktree`, `wait`, `timeout`, `switch`, `keepExisting`, `takeover`, `rebuild`, `force` |
 | `devhub_observe` | `status`, `logs`, `env`, `worktrees`, `audit` | same names | read-only; poll `logs` with `since` (no `--follow`) |
-| `devhub_claim` | `claim`, `renew`, `release`, `list` | `claim`, `claim renew`, `release`, `claims` | omitted `action` = `claim`; `override` on `release` needs `confirm` |
+| `devhub_claim` | `claim`, `renew`, `release`, `list` | `claim`, `claim renew`, `release`, `claims` | omitted `action` = `claim`; `override` on `release` needs `confirm`; `waitClaim` on `claim` waits for someone else's claim (max 5 minutes) |
 | `devhub_project` | `list`, `start`, `restart`, `stop` | `project …` | `name` is a project or repo |
 | `devhub_stack` | `list`, `show`, `create`, `update`, `rename`, `delete`, `start`, `restart`, `stop` | `stack …` | `members`, `fromRunning`, `json`; `delete` needs `confirm` |
 | `devhub_service` | `list`, `show`, `add`, `update`, `delete`, `select`, `containers`, `import-container` | `service …` | `set`, `json`; `show` is always masked; `delete` needs `confirm` |

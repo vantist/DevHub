@@ -49,6 +49,7 @@
 | 延長保留 | （只有 agent） | `POST /api/claims/:key/renew` | `devhub claim renew <服務>` | `devhub_claim renew` | 已對齊 |
 | 解除自己的保留 | 服務列🔒 | `POST /api/claims/:key/release` | `devhub release <服務>` | `devhub_claim release` | 已對齊 |
 | 列出保留 | 服務列🔒 | `GET /api/claims` | `devhub claims` | `devhub_claim list` | 已對齊 |
+| 等待他人的保留 | （只有 agent；介面會提示「此服務被保留」） | `POST /api/claims`（CLI 輪詢重送，伺服器不需變更） | `devhub claim <服務> --wait-claim 5m` | `devhub_claim claim`（`waitClaim`，上限 5 分鐘） | 已對齊 |
 | 人工解除他人的保留 | 服務列🔒「解除」 | `POST /api/claims/:key/release` | `devhub release <服務> --override --yes` | `devhub_claim release`（需 confirm） | 已對齊 |
 | 覆寫保留後繼續操作 | 被保留時的確認對話框 | —（start／restart／stop 的 `overrideClaim` 旗標） | — | — | 排除：`overrideClaim` 只有介面（actor ui）能用，agent 一律被拒是刻意的安全規則並有測試鎖定；agent 要動別人保留的服務，改用 `release --override --yes` 解除後再操作，並留下稽核 |
 | 代理狀態 | 頁首 Proxy 膠囊 | `GET /api/state` | `devhub proxy status` | `devhub_proxy status` | 已對齊 |

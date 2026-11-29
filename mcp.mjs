@@ -3,11 +3,14 @@
 // 用官方 @modelcontextprotocol/sdk 的 client 驗證（test/mcp.test.mjs，devDependency）。CLI 與 MCP 的對照見 docs/cli-parity.md（test/cli-parity.test.mjs 強制）。
 import readline from 'node:readline';
 import { readVersion, ROOT } from './serverctl.mjs';
+import { parseDuration } from './cliutil.mjs';
 
 const LATEST = '2025-06-18';
 const SUPPORTED = [LATEST, '2025-03-26', '2024-11-05'];
 /** 單次 tool 呼叫的總上限（毫秒）：CLI 內部另有各自的等待逾時，這裡是最後防線。 */
 export const CALL_LIMIT_MS = 40 * 60_000;
+/** waitClaim 的 MCP 端上限（秒）：MCP client 常有數十秒到數分鐘的呼叫逾時，等太久 client 先放棄、結果卻在背景才取得保留。 */
+export const MCP_WAIT_CLAIM_MAX_SEC = 5 * 60;
 const JSON_INPUT_LIMIT = 256 * 1024;
 
 const str = (description) => ({ type: 'string', description });
@@ -33,6 +36,7 @@ const P = {
   rebuild: bool('先執行 prestart 建置'),
   force: bool('強制結束「正在停止中」的服務'),
   restart: bool('建置後重啟服務'),
+  waitClaim: str('被其他 session 保留時等待多久再放棄，例：30、90、2m（上限 5 分鐘；建議 ≤ 120 秒，並小於 MCP client 的呼叫逾時）；持有者 release 或保留到期後自動取得並繼續，逾時仍 exit 5。省略＝不等待'),
   ttl: str('例：90、30m、2h（預設 30 分鐘，上限 4 小時）'),
   renew: bool('延長既有保留（需 services）；等同 action=renew'),
   override: bool('解除「他人」的保留（需 confirm；只在使用者明說時）'),
@@ -59,13 +63,13 @@ const val = (f) => (v) => [`--${f}=${v}`];
 const FLAG = {
   here: flag('here'), worktree: val('worktree'), wait: (v) => (v === false ? ['--no-wait'] : []), timeout: val('timeout'),
   switch: flag('switch'), keepExisting: flag('keep-existing'), takeover: flag('takeover'), rebuild: flag('rebuild'), force: flag('force'), restart: flag('restart'),
-  ttl: val('ttl'), override: flag('override'), tail: val('tail'), since: val('since'), limit: val('limit'), repo: val('repo'), refresh: flag('refresh'),
+  waitClaim: val('wait-claim'), ttl: val('ttl'), override: flag('override'), tail: val('tail'), since: val('since'), limit: val('limit'), repo: val('repo'), refresh: flag('refresh'),
   actor: val('actor'), service: val('service'), key: val('key'), fromRunning: flag('from-running'), reissue: flag('reissue'), dryRun: flag('dry-run'),
   members: (v) => [`--members=${v.join(',')}`], set: (v) => v.map((x) => `--set=${x}`), json: () => ['--file=-'],
 };
 
 const TGT = ['here', 'worktree'];
-const LAUNCH = [...TGT, 'wait', 'timeout', 'switch', 'keepExisting'];
+const LAUNCH = [...TGT, 'wait', 'timeout', 'waitClaim', 'switch', 'keepExisting'];
 const switchConsent = (a) => (a.switch ? '--switch 會把組合正在用的 worktree 換成另一個，可能中斷其他人的工作' : null);
 const yes = (what) => () => what;
 
@@ -79,7 +83,7 @@ export const TOOLS = [
     actions: {
       start: A('啟動服務（已在執行則略過）', ['services', ...LAUNCH, 'takeover', 'rebuild', 'confirm'], { cmd: ['start'], names: 'services', consent: switchConsent, yes: false }),
       restart: A('重啟服務並等待就緒', ['services', ...LAUNCH, 'takeover', 'rebuild', 'confirm'], { cmd: ['restart'], names: 'services', consent: switchConsent, yes: false }),
-      stop: A('停止服務；不會停止 devhub 本身', ['services', ...TGT, 'takeover', 'force'], { cmd: ['stop'], names: 'services' }),
+      stop: A('停止服務；不會停止 devhub 本身', ['services', ...TGT, 'takeover', 'force', 'waitClaim'], { cmd: ['stop'], names: 'services' }),
       rebuild: A('只執行 prestart 建置（容器為重建映像）', ['service', 'restart', ...TGT], { cmd: ['rebuild'], pos: ['service'], required: ['service'] }),
     } },
   { name: 'devhub_observe', readOnly: true, summary: '觀察（唯讀）：服務狀態、Log 尾端（不支援持續追蹤，用 since 輪詢）、環境快照（敏感值遮蔽）、worktree 清單、稽核紀錄。',
@@ -90,10 +94,10 @@ export const TOOLS = [
       worktrees: A('Orca 登錄的 worktree 清單', ['repo', 'refresh'], { cmd: ['worktrees'] }),
       audit: A('稽核紀錄查詢（actor 篩選、service 為 key）', ['actor', 'service', 'since', 'limit'], { cmd: ['audit'] }),
     } },
-  { name: 'devhub_claim', destructive: true, summary: '保留（claim）：避免其他 session 切走你的服務（預設 30 分鐘，上限 4 小時）。省略 action 時為 claim（舊版相容；renew:true 等同 renew）。release 的 override 解除他人的保留，需 confirm（先取得使用者同意）；被他人保留時（exit 5）不要搶，回報使用者。',
+  { name: 'devhub_claim', destructive: true, summary: '保留（claim）：避免其他 session 切走你的服務（預設 30 分鐘，上限 4 小時）。省略 action 時為 claim（舊版相容；renew:true 等同 renew）。release 的 override 解除他人的保留，需 confirm（先取得使用者同意）；被他人保留時（exit 5）不要搶：可用 waitClaim 等待（上限 5 分鐘），仍不行就回報使用者。',
     optionalAction: true,
     actions: {
-      claim: A('保留服務', ['services', ...TGT, 'ttl', 'renew'], { cmd: ['claim'], names: 'services' }),
+      claim: A('保留服務；被他人保留時可用 waitClaim 等待', ['services', ...TGT, 'ttl', 'waitClaim', 'renew'], { cmd: ['claim'], names: 'services' }),
       renew: A('延長自己的保留', ['services', ...TGT, 'ttl'], { cmd: ['claim', 'renew'], names: 'services', required: ['services'] }),
       release: A('解除自己的保留；override 解除他人的', ['services', ...TGT, 'override', 'confirm'], { cmd: ['release'], names: 'services', consent: (a) => (a.override ? '--override 會解除其他 session 的保留（寫入稽核紀錄），擁有者或其他 agent 的工作可能被切走' : null) }),
       list: A('目前所有保留與持有者', [], { cmd: ['claims'] }),
@@ -103,7 +107,7 @@ export const TOOLS = [
       list: A('專案清單', [], { cmd: ['project', 'list'] }),
       start: launch(['project', 'start'], '整批啟動（name 為專案或 repo）'),
       restart: launch(['project', 'restart'], '整批重啟'),
-      stop: A('整批停止', ['name'], { cmd: ['project', 'stop'], pos: ['name'], required: ['name'] }),
+      stop: A('整批停止', ['name', 'waitClaim'], { cmd: ['project', 'stop'], pos: ['name'], required: ['name'] }),
     } },
   { name: 'devhub_stack', destructive: true, summary: '組合（一組服務）：清單、建立、修改、改名、刪除、啟停。delete 與 --switch 需 confirm（先取得使用者同意）。',
     actions: {
@@ -115,7 +119,7 @@ export const TOOLS = [
       delete: A('刪除組合（無法還原）', ['name', 'confirm'], { cmd: ['stack', 'delete'], pos: ['name'], required: ['name'], consent: (a) => `刪除組合 ${a.name}（從設定檔移除，無法還原）` }),
       start: launch(['stack', 'start'], '啟動組合'),
       restart: launch(['stack', 'restart'], '重啟組合'),
-      stop: A('停止組合', ['name'], { cmd: ['stack', 'stop'], pos: ['name'], required: ['name'] }),
+      stop: A('停止組合', ['name', 'waitClaim'], { cmd: ['stack', 'stop'], pos: ['name'], required: ['name'] }),
     } },
   { name: 'devhub_service', destructive: true, summary: '服務設定：查看、新增、修改、刪除、選擇 worktree、匯入容器。show 一律遮蔽 env 與秘密值（沒有 reveal）；delete 需 confirm（先取得使用者同意）。修改在下次啟動才生效。',
     actions: {
@@ -252,6 +256,11 @@ export function buildCall(name, args = {}) {
   const spec = tool.actions[action];
   for (const k of Object.keys(args)) if (k !== 'action' && k !== 'cwd' && !spec.params.includes(k) && !(k === 'renew' && action === 'renew')) throw new ArgError(`參數 ${k} 不適用於 action ${action}（適用：${spec.params.join('、') || '無'}）`);
   for (const k of spec.required ?? []) if (args[k] === undefined) throw new ArgError(`缺少必要參數：${k}`);
+  if (args.waitClaim !== undefined) {
+    let sec;
+    try { sec = parseDuration(args.waitClaim, 'wait-claim'); } catch (e) { throw new ArgError(e.message.replace('--wait-claim', '參數 waitClaim')); }
+    if (sec > MCP_WAIT_CLAIM_MAX_SEC) throw new ArgError(`waitClaim 上限 ${MCP_WAIT_CLAIM_MAX_SEC / 60} 分鐘`);
+  }
   if (args.here && args.worktree) throw new ArgError('here 與 worktree 不能同時使用');
   const what = spec.consent?.(args);
   if (what && args.confirm !== true) throw new ArgError(`「${what}」需要使用者明確同意：請先向使用者說明並取得同意，再以 confirm: true 重新呼叫`, { needsConfirm: true });
@@ -276,7 +285,7 @@ export const actorOf = (clientName) => `mcp:${String(clientName || 'unknown').re
  * 執行一次 tool：呼叫 CLI main，回傳 MCP tools/call 的結果。CLI 失敗（非 0）→ isError，內容仍是 CLI 的 JSON（含 error、conflicts、claims、logTail）。
  * @param {typeof import('./cli.mjs').main} main
  */
-export async function callTool(main, { name, arguments: args }, { env = process.env, cwd = process.cwd(), actor }) {
+export async function callTool(main, { name, arguments: args }, { env = process.env, cwd = process.cwd(), actor, signal }) {
   if (!resolve(name)) return { error: { code: -32602, message: `未知的 tool：${name}` } };
   let call;
   try { call = buildCall(name, args ?? {}); } catch (e) {
@@ -286,9 +295,11 @@ export async function callTool(main, { name, arguments: args }, { env = process.
   const out = sink(), err = sink();
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), CALL_LIMIT_MS);
+  // client 取消（notifications/cancelled）或斷線時中止；--wait-claim 的等待因此不會在 client 放棄後才取得保留並執行動作
+  if (signal) signal.aborted ? ac.abort() : signal.addEventListener('abort', () => ac.abort(), { once: true });
   try {
     const code = await Promise.race([
-      main(call.argv, { env: { ...env, DEVHUB_ACTOR: actor }, cwd: call.cwd ?? cwd, stdin: stdinOf(call.stdin), stdout: out, stderr: err }),
+      main(call.argv, { env: { ...env, DEVHUB_ACTOR: actor }, cwd: call.cwd ?? cwd, stdin: stdinOf(call.stdin), stdout: out, stderr: err, signal: ac.signal }),
       new Promise((_, rej) => ac.signal.addEventListener('abort', () => rej(new Error(`超過 ${CALL_LIMIT_MS / 60_000} 分鐘仍未完成（devhub 可能仍在背景處理，用 devhub_observe status 查看）`)))),
     ]);
     let j;
@@ -311,6 +322,7 @@ export async function handleMessage(msg, state, deps) {
   const reply = (result) => ({ jsonrpc: '2.0', id: msg.id, result });
   const error = (code, message) => ({ jsonrpc: '2.0', id: msg.id ?? null, error: { code, message } });
   if (!msg || typeof msg !== 'object' || Array.isArray(msg) || typeof msg.method !== 'string') return error(-32600, 'Invalid Request');
+  if (msg.method === 'notifications/cancelled') state.inflight?.get(msg.params?.requestId)?.abort();
   if (msg.id === undefined) return null; // 通知（notifications/initialized、cancelled…）：不回應
   switch (msg.method) {
     case 'initialize': {
@@ -322,8 +334,12 @@ export async function handleMessage(msg, state, deps) {
     case 'tools/list': return reply({ tools: toolList() });
     case 'tools/call': {
       if (typeof msg.params?.name !== 'string') return error(-32602, '缺少 tool 名稱');
-      const r = await callTool(deps.main, msg.params, { env: deps.env, cwd: deps.cwd, actor: actorOf(state.clientName) });
-      return r.error ? error(r.error.code, r.error.message) : reply(r.result);
+      const ac = new AbortController(), inflight = (state.inflight ??= new Map());
+      inflight.set(msg.id, ac);
+      try {
+        const r = await callTool(deps.main, msg.params, { env: deps.env, cwd: deps.cwd, actor: actorOf(state.clientName), signal: ac.signal });
+        return r.error ? error(r.error.code, r.error.message) : reply(r.result);
+      } finally { inflight.delete(msg.id); }
     }
     default: return error(-32601, `Method not found：${msg.method}`);
   }
@@ -341,5 +357,6 @@ export async function runStdio({ main, env = process.env, cwd = process.cwd(), i
     const p = handleMessage(msg, state, deps).then((r) => r && send(r), (e) => send({ jsonrpc: '2.0', id: msg?.id ?? null, error: { code: -32603, message: e.message } }));
     pending.add(p); p.finally(() => pending.delete(p));
   }
+  for (const ac of state.inflight?.values() ?? []) ac.abort(); // stdin 關閉＝client 已離開：中止仍在等待的呼叫
   await Promise.all(pending);
 }

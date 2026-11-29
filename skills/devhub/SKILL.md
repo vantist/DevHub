@@ -52,7 +52,7 @@ MCP 依類別分組，用 `action` 區分子操作（參數與必填見各 tool 
 | 2 | 用法錯誤 | 對照 `devhub --help` |
 | 3 | 衝突：服務正被執行中的組合用在另一個 worktree | 停下，回報使用者；使用者同意切換才加 `--force-switch` |
 | 4 | 連不到 devhub | 先詢問使用者要不要啟動；使用者同意（或明說可以）才執行 `devhub server start`，不要自行啟動。使用者已開 autoStart 時 session 開始會自動啟動，仍連不到再回報 |
-| 5 | 服務被其他 session 保留（JSON 的 `claims` 列出持有者與到期時間） | 停下，回報使用者；等到期或持有者 release |
+| 5 | 服務被其他 session 保留（JSON 的 `claims` 列出持有者與到期時間） | 停下，不要搶、不要自寫重試迴圈；需要等就加 `--wait-claim 5m`（MCP：`waitClaim`，上限 5 分鐘），逾時仍 5 再回報使用者 |
 | 6 | 管理 API 的 port（預設 4999）被非 devhub 的程序占用（`server` 指令） | 停下，回報使用者與占用者的 pid；不要自行結束該程序 |
 | 7 | 無法確認 port 上是不是 devhub（逾時，可能剛啟動或忙碌；`server` 指令） | 稍後重試一次；仍是 7 再回報使用者。不要當成被占用，也不要自行啟動或重啟 |
 

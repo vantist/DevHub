@@ -258,7 +258,7 @@ $ devhub status shopApi --json
 | 2 | 用法錯誤 |
 | 3 | 衝突：服務正被執行中的組合用在另一個 worktree；不會靜默切換，回傳衝突內容，確認後加 `--switch`（舊名 `--force-switch`）或 `--keep-existing` |
 | 4 | 連不到 devhub |
-| 5 | 服務被其他 session 保留；`--force-switch` 不能覆寫 |
+| 5 | 服務被其他 session 保留；`--force-switch` 不能覆寫；`--wait-claim` 等不到也是 5 |
 | 6 | `devhub server`：管理 API 的 port 被非 devhub 的程序占用（不會停止那個程序）；只有 `/api/server` 明確回應且不是 devhub 才會回 6 |
 | 7 | `devhub server`：無法確認 port 上是不是 devhub（請求在約 3 秒內一直逾時或失敗，可能剛啟動或忙碌）；不是「被占用」，稍後重試即可，`start`／`stop` 不會動任何程序 |
 | 8 | 需要確認：破壞性或對外操作缺 `--yes`，或會重新申請憑證而缺 `--reissue` |
@@ -270,6 +270,11 @@ $ devhub status shopApi --json
 ## 保留 claim
 
 多個 agent 各在自己的 worktree 工作時，用 claim 避免互相切走同一服務：`devhub restart --here` 預設先保留該 repo 的服務（`--no-claim` 關閉），保留到 TTL（預設 30 分鐘，`--ttl` 可指定，上限 4 小時）或 `devhub release`；持有者可 `devhub claim renew` 延長。被保留的服務，其他 session 不能停止、重啟或切換 worktree（回傳 409，CLI exit 5，說明持有者與到期時間）；同 worktree 的 start 不受影響。session 預設由 actor 與 worktree 推導，可用 `--session` 或 `DEVHUB_SESSION` 指定。資料存在設定檔旁的 `claims.json`，到期自動失效。
+
+**等待保留**：加 `--wait-claim <時間>`（格式同 `--ttl`：`90`、`30m`、`2h`；上限 30 分鐘）時，被他人保留不會立刻 exit 5，而是等到持有者 release 或保留到期，取得後繼續原本的動作；逾時仍回 exit 5，訊息寫明等了多久與目前持有者。適用 `claim`、`start`／`stop`／`restart`（含 `--here` 的自動保留）、`project`、`stack`；不加時行為不變。例：`devhub restart api --here --wait-claim 5m`。
+- 不是排隊：CLI 每隔數秒（含抖動，並在持有者到期時立刻）重送請求，由伺服器原子判斷誰取得；同時有多個等待者時誰先拿到不保證（要先來先得需另做 FIFO 佇列）。不需要重啟 devhub 伺服器。
+- 等待期間不持有任何保留，Ctrl+C 直接結束即可；不要自己寫重試迴圈、也不要搶。非 JSON 模式在 stderr 顯示持有者與到期時間；`--json` 只在結束輸出單一 JSON，並多一個 `waitedMs`（失敗時也有）。
+- 這個選項叫 `--wait-claim`，因為 `--wait`／`--no-wait` 已是「等服務就緒」。MCP 對應參數 `waitClaim`，上限 5 分鐘（MCP client 常有呼叫逾時，建議 ≤ 120 秒且小於 client 的逾時；client 取消呼叫（`notifications/cancelled`）或斷線時，等待立即中止，不執行原動作、不留下保留）。
 
 人工解除他人的保留：介面服務列的🔒點兩次，CLI 用 `devhub release <服務> --override --yes`（寫入稽核，標出被解除的持有者）。介面的人工操作不受限，但會先在頁面內確認「此服務被 agent：X 保留至 hh:mm，仍要操作？」，確認後該保留失效並寫入稽核。服務列顯示鎖頭圖示與到期倒數，點擊兩次可手動解除。
 
@@ -303,7 +308,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 |---|---|---|---|
 | `devhub_ops` | `start`、`restart`、`stop`、`rebuild` | `start`、`restart`、`stop`、`rebuild` | `services`、`here`、`worktree`、`wait`、`timeout`、`switch`、`keepExisting`、`takeover`、`rebuild`、`force` |
 | `devhub_observe` | `status`、`logs`、`env`、`worktrees`、`audit` | 同名 | 唯讀；`logs` 用 `since` 輪詢（沒有 `--follow`） |
-| `devhub_claim` | `claim`、`renew`、`release`、`list` | `claim`、`claim renew`、`release`、`claims` | 省略 `action`＝`claim`；`release` 的 `override` 需 `confirm` |
+| `devhub_claim` | `claim`、`renew`、`release`、`list` | `claim`、`claim renew`、`release`、`claims` | 省略 `action`＝`claim`；`release` 的 `override` 需 `confirm`；`claim` 的 `waitClaim` 等待他人的保留（上限 5 分鐘） |
 | `devhub_project` | `list`、`start`、`restart`、`stop` | `project …` | `name` 為專案或 repo |
 | `devhub_stack` | `list`、`show`、`create`、`update`、`rename`、`delete`、`start`、`restart`、`stop` | `stack …` | `members`、`fromRunning`、`json`；`delete` 需 `confirm` |
 | `devhub_service` | `list`、`show`、`add`、`update`、`delete`、`select`、`containers`、`import-container` | `service …` | `set`、`json`；`show` 一律遮蔽；`delete` 需 `confirm` |

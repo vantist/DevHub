@@ -10,6 +10,16 @@ export class CliError extends Error {
 export const usage = (m) => new CliError(m, EXIT.USAGE);
 export const enc = encodeURIComponent;
 
+/** 時間參數：`90`（秒）、`30m`、`2h`；回傳秒數。name 只用在錯誤訊息（--ttl、--wait-claim）。 */
+export function parseDuration(v, name = 'ttl') {
+  const m = /^(\d+)([smh]?)$/.exec(String(v));
+  if (!m || Number(m[1]) < 1) throw usage(`--${name} 格式：秒數，或 30m、2h`);
+  return Number(m[1]) * { '': 1, s: 1, m: 60, h: 3600 }[m[2]];
+}
+
+/** --wait-claim 上限（秒）：等別人的保留不該無限期阻塞；與預設保留時間相同。 */
+export const WAIT_CLAIM_MAX_SEC = 30 * 60;
+
 export const intOpt = (v, name, min) => { const n = Number(v); if (!Number.isInteger(n) || n < min) throw usage(`--${name} 必須是 ≥ ${min} 的整數`); return n; };
 
 /** 純文字表格：欄寬依內容對齊。 */

@@ -40,7 +40,7 @@ Contents: [Binding and certificates](#binding-and-certificates)・[Network and D
 | Symptom | What to do |
 |---|---|
 | The CLI reports exit 4 (cannot reach devhub) | devhub isn't running, or the `DEVHUB_URL` address is wrong. Start it with the command in the error message, see [agents.md](agents.md#exit-codes) |
-| The CLI reports exit 5 (service claimed by another session) | Don't grab it. Wait until the claim expires or its holder releases it, or report to the user, see [agents.md](agents.md#claims) |
+| The CLI reports exit 5 (service claimed by another session) | Don't grab it. Add `--wait-claim 5m` to wait until the claim expires or its holder releases it, or report to the user, see [agents.md](agents.md#claims) |
 
 ## Windows
 

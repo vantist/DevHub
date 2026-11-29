@@ -1,5 +1,11 @@
 # 變更紀錄
 
+## 未發布
+
+**升級須知**：**不需要重啟 devhub 伺服器**（核心檔案未變；等待由 CLI 輪詢實作），也不轉換設定與狀態檔。已開啟的 agent session 重開後 MCP 才會看到新參數。
+
+- **保留（claim）可等待：`--wait-claim <時間>`**：被其他 session 保留時，`claim`、`start`／`stop`／`restart`（含 `--here` 自動保留）、`project`、`stack` 可等到持有者 release 或保留到期後取得並繼續；格式同 `--ttl`，上限 30 分鐘；逾時仍 exit 5，說明等了多久與持有者。輪詢（數秒＋抖動）、多個等待者誰先拿到不保證，取得由伺服器單一請求原子完成；等待期間不持有保留，Ctrl+C 不留殘餘。`--json` 多 `waitedMs`。MCP 參數 `waitClaim`（`devhub_claim`、`devhub_ops`、`devhub_project`、`devhub_stack`），上限 5 分鐘。選項不叫 `--wait`，因為它已是「等服務就緒」。不加時行為完全不變。MCP 呼叫被取消（`notifications/cancelled`）或 client 斷線（stdin 關閉）時立即中止等待，不執行原動作、不留下保留；呼叫總時限逾時同樣會中止。
+
 ## 0.6.0
 
 **升級須知**：從 0.5.0 更新後**不需要重啟 devhub 伺服器**（核心檔案未變，`coreVersion` 維持 1），也**不會轉換設定檔與狀態檔**（格式版本未變）。已開啟的 agent session 重開後才會看到新的 MCP tool。**行為收緊**：MCP 舊的 `devhub_restart`、`devhub_start` 若用 `switch` 換 worktree，現在需要 `confirm: true`，缺少時回錯誤、不呼叫 CLI。

@@ -49,6 +49,7 @@ For command usage see [Using devhub with agents](agents.md) or `devhub <command>
 | Extend a claim | (agents only) | `POST /api/claims/:key/renew` | `devhub claim renew <service>` | `devhub_claim renew` | Aligned |
 | Release your own claim | 🔒 on the service row | `POST /api/claims/:key/release` | `devhub release <service>` | `devhub_claim release` | Aligned |
 | List claims | 🔒 on the service row | `GET /api/claims` | `devhub claims` | `devhub_claim list` | Aligned |
+| Wait for someone else's claim | (agents only; the UI shows "this service is claimed") | `POST /api/claims` (the CLI re-sends by polling; no server change) | `devhub claim <service> --wait-claim 5m` | `devhub_claim claim` (`waitClaim`, max 5 minutes) | Aligned |
 | Manually release someone else's claim | "Release" on the 🔒 of a service row | `POST /api/claims/:key/release` | `devhub release <service> --override --yes` | `devhub_claim release` (`override`, needs confirm) | Aligned |
 | Continue after overriding a claim | Confirmation dialog when claimed | — (the `overrideClaim` flag of start／restart／stop) | — | — | Excluded: `overrideClaim` is available only to the UI (actor ui); agents are always refused, which is a deliberate security rule locked in by a test. To act on a service someone else has claimed, an agent uses `release --override --yes` to release it first and then operates, leaving an audit record |
 | Proxy state | Header Proxy pill | `GET /api/state` | `devhub proxy status` | `devhub_proxy status` | Aligned |

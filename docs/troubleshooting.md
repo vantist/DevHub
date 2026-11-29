@@ -40,7 +40,7 @@
 | 症狀 | 處理 |
 |---|---|
 | CLI 回報 exit 4（連不到 devhub） | devhub 沒在執行，或 `DEVHUB_URL` 位址不對。依錯誤訊息的啟動指令啟動，見 [agents.md](agents.md#exit-code) |
-| CLI 回報 exit 5（服務被其他 session 保留） | 不要搶。等保留到期或持有者 release，或回報使用者，見 [agents.md](agents.md#保留-claim) |
+| CLI 回報 exit 5（服務被其他 session 保留） | 不要搶。加 `--wait-claim 5m` 等保留到期或持有者 release，仍不行就回報使用者，見 [agents.md](agents.md#保留-claim) |
 
 ## Windows
 

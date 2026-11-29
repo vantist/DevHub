@@ -9,7 +9,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { findWorktree, actorHeader, conflictLines, defaultSession, parseTtl, resolveService } from '../cli.mjs';
+import { findWorktree, actorHeader, conflictLines, defaultSession, parseTtl, parseWaitClaim, resolveService } from '../cli.mjs';
 import { waitFor, hasWorktrees } from './wait.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -377,6 +377,86 @@ test('claim 到期自動失效；ttl 上限 4 小時', async () => {
   assert.equal((await cj(['start', 'api', '--worktree', wt.main], B)).code, 0);
   assert.equal((await cj(['stop', 'api'], B)).code, 0);
   assert.equal((await cj(['claim', 'api', '--worktree', wt.main, '--ttl', '5h'], A)).code, 1);
+});
+
+const C = { extraEnv: { DEVHUB_SESSION: 'sess-C', DEVHUB_ACTOR: 'carol', DEVHUB_CLAIM_POLL_MS: '100' } };
+const Bw = { extraEnv: { ...B.extraEnv, DEVHUB_CLAIM_POLL_MS: '100' } };
+const holder = async (k) => (await cj(['claims'], A)).json.claims.find((c) => c.service === k)?.actor;
+
+test('--wait-claim：參數格式與上限', async () => {
+  assert.equal(parseWaitClaim('90'), 90_000);
+  assert.equal(parseWaitClaim('30m'), 1_800_000);
+  assert.throws(() => parseWaitClaim('31m'), /上限/);
+  assert.throws(() => parseWaitClaim('abc'), /--wait-claim/);
+  assert.equal((await cj(['claim', 'api', '--worktree', wt.main, '--wait-claim', '2h'], A)).code, 2);
+});
+
+test('--wait-claim：持有者 release 後被喚醒並取得（含 waitedMs）；逾時仍 exit 5 並說明等了多久與持有者', async () => {
+  assert.equal((await cj(['claim', 'api', '--worktree', wt.main], A)).code, 0);
+  const waiter = cj(['claim', 'api', '--worktree', wt.main, '--wait-claim', '20s'], Bw);
+  await sleep(400);
+  assert.equal(await holder('api'), 'agent:alice'); // 等待期間沒有搶走
+  await cj(['release', 'api'], A);
+  const r = await waiter;
+  assert.equal(r.code, 0, r.stdout);
+  assert.equal(r.json.claims[0].session, 'sess-B');
+  assert.ok(r.json.waitedMs >= 300, `waitedMs=${r.json.waitedMs}`);
+  assert.equal(r.stderr, ''); // --json 不輸出等待訊息
+  const t = await cj(['claim', 'api', '--worktree', wt.main, '--wait-claim', '1s'], { extraEnv: { ...A.extraEnv, DEVHUB_CLAIM_POLL_MS: '100' } });
+  assert.equal(t.code, 5);
+  assert.match(t.json.error, /等了 1 秒仍被保留.*agent:bob/);
+  assert.equal(t.json.claims[0].actor, 'agent:bob');
+  assert.ok(t.json.waitedMs >= 900);
+  await cj(['release', 'api'], B);
+});
+
+test('--wait-claim：非 JSON 模式在 stderr 顯示持有者與等待訊息；不加時立即 exit 5', async () => {
+  assert.equal((await cj(['claim', 'api', '--worktree', wt.main], A)).code, 0);
+  const t = await cli(['claim', 'api', '--worktree', wt.main, '--wait-claim', '1s'], Bw);
+  assert.equal(t.code, 5);
+  assert.match(t.stderr, /api 被 agent:alice 保留至 \d\d:\d\d；等待中/);
+  const t0 = Date.now();
+  assert.equal((await cj(['claim', 'api', '--worktree', wt.main], B)).code, 5);
+  assert.ok(Date.now() - t0 < 900);
+  await cj(['release', 'api'], A);
+});
+
+test('--wait-claim：保留到期時取得；restart --here 的自動保留也會等', async () => {
+  assert.equal((await cj(['claim', 'api', '--worktree', wt.feat, '--ttl', '2s'], A)).code, 0);
+  const r = await cj(['restart', 'api', '--here', '--wait-claim', '20s'], { ...Bw, cwd: wt.feat });
+  assert.equal(r.code, 0, r.stdout);
+  assert.equal(r.json.claim.services[0], 'api');
+  assert.ok(r.json.waitedMs >= 500);
+  assert.equal((await svc('api')).status, 'running');
+  assert.deepEqual((await cj(['release', 'api'], B)).json.released, ['api']);
+  assert.equal((await cj(['stop', 'api'], B)).code, 0);
+});
+
+test('--wait-claim：兩個等待者只有一個取得', async () => {
+  assert.equal((await cj(['claim', 'web', '--worktree', wt.main], A)).code, 0);
+  const wb = cj(['claim', 'web', '--worktree', wt.main, '--wait-claim', '4s'], Bw);
+  const wc = cj(['claim', 'web', '--worktree', wt.main, '--wait-claim', '4s'], C);
+  await sleep(300);
+  await cj(['release', 'web'], A);
+  const rs = await Promise.all([wb, wc]);
+  assert.deepEqual(rs.map((r) => r.code).sort(), [0, 5]);
+  const win = rs.find((r) => r.code === 0);
+  assert.equal(win.json.claims[0].session, rs[0] === win ? 'sess-B' : 'sess-C');
+  assert.equal((await cj(['claims'], A)).json.claims.filter((c) => c.service === 'web').length, 1);
+  await cj(['release', 'web', '--override', '--yes'], A);
+});
+
+test('--wait-claim：等待中被 SIGINT 中斷，不留下保留、也不動到持有者的', async () => {
+  assert.equal((await cj(['claim', 'api', '--worktree', wt.main], A)).code, 0);
+  const c = spawn(process.execPath, [BIN, 'claim', 'api', '--worktree', wt.main, '--wait-claim', '20s'], { cwd: tmp, env: { ...env, ...Bw.extraEnv } });
+  const closed = new Promise((r) => c.on('close', (code, sig) => r({ code, sig })));
+  await sleep(500);
+  c.kill('SIGINT');
+  const { code, sig } = await closed;
+  assert.ok(code !== 0 || sig === 'SIGINT');
+  const claims = (await cj(['claims'], A)).json.claims;
+  assert.deepEqual(claims.map((x) => [x.service, x.actor]), [['api', 'agent:alice']]);
+  await cj(['release', 'api'], A);
 });
 
 test('人工（介面）操作：被保留時先 409，帶 overrideClaim 才執行，該保留失效並寫稽核；agent 不能用 overrideClaim', async () => {
