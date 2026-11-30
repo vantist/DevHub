@@ -50,14 +50,14 @@ export function parseChangelog(md) {
 }
 
 /**
- * 以首頁的 `<head>`、頁首與頁尾為底，產生更新紀錄頁；首頁在 `homeDir`（`/` 或 `/en/`），更新紀錄頁在其下的 `changelog/`。
- * 首頁裡的相對連結與錨點重新換算成從新頁面出發的路徑，語言切換改指向另一語系的更新紀錄頁。
+ * 以首頁的 `<head>`、頁首與頁尾為底，產生子頁（更新紀錄、入門指南）：首頁在 `homeDir`（`/` 或 `/en/`），子頁在其下的 `slug/`。
+ * 首頁裡的相對連結與錨點重新換算成從新頁面出發的路徑，語言切換改指向另一語系的同名子頁，頁首對應的選單項目標示為目前頁。
  */
-export function renderChangelogPage({ home, lang, markdown, version }) {
+function subpage({ home, lang, slug, title, desc, main }) {
   const en = lang === 'en';
   const homeDir = en ? '/en/' : '/';
-  const pageDir = `${homeDir}changelog/`;
-  const other = en ? '/changelog/' : '/en/changelog/';
+  const pageDir = `${homeDir}${slug}/`;
+  const other = en ? `/${slug}/` : `/en/${slug}/`;
   const rel = (to) => posix.relative(pageDir, to) || '.';
   const fix = (html) => html.replace(/\b(href|src)="([^"]*)"/g, (m, attr, url) => {
     if (/^(https?:|mailto:)/.test(url)) return m;
@@ -66,22 +66,26 @@ export function renderChangelogPage({ home, lang, markdown, version }) {
     return `${attr}="${r ? r + (u.pathname.endsWith('/') ? '/' : '') : './'}${u.hash}"`;
   });
   const pick = (re, what) => { const m = re.exec(home); if (!m) throw new Error(`首頁缺少 ${what}`); return m[0]; };
-  const title = en ? 'Changelog — devhub' : '更新紀錄 — devhub';
-  const desc = en ? 'Release notes for every devhub version.' : 'devhub 各版本的更新內容。';
   const head = fix(pick(/<head>[\s\S]*?<\/head>/, '<head>'))
     .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
     .replace(/(<meta name="description" content=")[^"]*"/, `$1${desc}"`)
     .replace(/<link rel="(?:canonical|alternate)"[^>]*>\n?/g, '')
     .replace('</head>', [
       `<link rel="canonical" href="${SITE_URL}${pageDir}">`,
-      `<link rel="alternate" hreflang="zh-Hant-TW" href="${SITE_URL}/changelog/">`,
-      `<link rel="alternate" hreflang="en" href="${SITE_URL}/en/changelog/">`,
-      `<link rel="alternate" hreflang="x-default" href="${SITE_URL}/changelog/">`,
+      `<link rel="alternate" hreflang="zh-Hant-TW" href="${SITE_URL}/${slug}/">`,
+      `<link rel="alternate" hreflang="en" href="${SITE_URL}/en/${slug}/">`,
+      `<link rel="alternate" hreflang="x-default" href="${SITE_URL}/${slug}/">`,
       '</head>'].join('\n'));
-  const header = fix(pick(/<a class="skip"[\s\S]*?<\/header>/, '頁首').replace('<a href="changelog/">', '<a href="changelog/" aria-current="page">'))
+  const header = fix(pick(/<a class="skip"[\s\S]*?<\/header>/, '頁首').replace(`<a href="${slug}/">`, `<a href="${slug}/" aria-current="page">`))
     .replace(/(<a class="skip" href=")[^"]*"/, '$1#main"')
     .replace(/(<a class="lang" href=")[^"]*"/, `$1${rel(other)}/"`);
   const footer = fix(pick(/<footer>[\s\S]*?<\/footer>\r?\n<script src="[^"]*"><\/script>/, '頁尾'));
+  return `<!doctype html>\n<html lang="${en ? 'en' : 'zh-Hant-TW'}">\n${head}\n<body>\n${header}\n\n${main}\n\n${footer}\n</body>\n</html>\n`;
+}
+
+/** 更新紀錄頁：內容取自 CHANGELOG*.md。 */
+export function renderChangelogPage({ home, lang, markdown, version }) {
+  const en = lang === 'en';
   const sections = parseChangelog(markdown);
   const body = sections.map((s, i) => {
     const id = `v${s.version.replace(/\./g, '-')}`;
@@ -91,5 +95,20 @@ export function renderChangelogPage({ home, lang, markdown, version }) {
   const lead = en
     ? `<p class="note">Current version ${esc(version)}. Release builds are on <a href="${REPO_URL}/releases">GitHub Releases</a>; <a href="${REPO_URL}/blob/main/CHANGELOG.en.md">source file</a>.</p>`
     : `<p class="note">目前版本 ${esc(version)}。各版本發佈檔在 <a href="${REPO_URL}/releases">GitHub Releases</a>；<a href="${REPO_URL}/blob/main/CHANGELOG.md">原始檔</a>。</p>`;
-  return `<!doctype html>\n<html lang="${en ? 'en' : 'zh-Hant-TW'}">\n${head}\n<body>\n${header}\n\n<main id="main" class="wrap changelog">\n<h1>${en ? 'Changelog' : '更新紀錄'}</h1>\n${lead}\n${body}\n</main>\n\n${footer}\n</body>\n</html>\n`;
+  return subpage({
+    home, lang, slug: 'changelog',
+    title: en ? 'Changelog — devhub' : '更新紀錄 — devhub',
+    desc: en ? 'Release notes for every devhub version.' : 'devhub 各版本的更新內容。',
+    main: `<main id="main" class="wrap changelog">\n<h1>${en ? 'Changelog' : '更新紀錄'}</h1>\n${lead}\n${body}\n</main>`,
+  });
+}
+
+/** 入門指南頁「跟 agent 怎麼說」：內容是 scripts/pages/agents.<lang>.html 的 `<main>` 片段，套上首頁的頁首與頁尾。 */
+export function renderAgentsPage({ home, lang, main }) {
+  const en = lang === 'en';
+  return subpage({
+    home, lang, slug: 'agents', main,
+    title: en ? 'What to tell your agent — devhub' : '跟 agent 怎麼說 — devhub',
+    desc: en ? 'Copy-ready prompts for Claude Code, Codex and Antigravity: set up and run devhub by just asking.' : '給 Claude Code、Codex、Antigravity 的範例句：用說的就能設定與操作 devhub。',
+  });
 }

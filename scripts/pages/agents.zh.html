@@ -1,0 +1,101 @@
+<main id="main" class="wrap guide">
+<header>
+  <h1>跟 agent 怎麼說</h1>
+  <p class="lead">裝好 devhub plugin 之後，設定與日常操作都可以直接對 agent 說：Claude Code、Codex、Antigravity 都適用。下面每一句都能一鍵複製，貼進對話就行。</p>
+  <ul class="toc" aria-label="本頁章節">
+    <li><a href="#install">開始之前</a></li><li><a href="#setup">第一次設定</a></li><li><a href="#daily">日常操作</a></li><li><a href="#limits">小提醒</a></li><li><a href="#more">延伸閱讀</a></li>
+  </ul>
+</header>
+
+<section id="install" aria-labelledby="h-install">
+  <h2 id="h-install">開始之前</h2>
+  <p class="sub">在你用的 agent 裝一次 plugin。裝好後 agent 自動有 devhub 的 MCP、CLI 與 skill，不必另外註冊。</p>
+  <div class="box">
+    <div data-tabs>
+      <div class="panel" data-tab="Claude Code"><h4>Claude Code</h4><div class="code"><pre><code>claude plugin marketplace add vantist/DevHub
+claude plugin install devhub@devhub</code></pre></div></div>
+      <div class="panel" data-tab="Codex"><h4>Codex</h4><div class="code"><pre><code>codex plugin marketplace add vantist/DevHub
+codex plugin add devhub@devhub</code></pre></div></div>
+      <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>agy plugin install https://github.com/vantist/DevHub</code></pre></div></div>
+    </div>
+    <p>需要 Node.js 20 以上。Claude Code 另有 <code>/devhub:status</code>、<code>/devhub:restart</code> 等指令。devhub 伺服器預設要手動啟動，直接對 agent 說：</p>
+    <div class="say flat"><div class="q"><span>檢查 devhub 有沒有在執行，沒有的話幫我啟動。</span></div>
+      <p>先確認狀態；沒開時會先問你，同意才啟動（已開自動啟動的 Claude Code、Antigravity 不必問）。啟動後打開 <code>http://127.0.0.1:4999</code> 就是管理介面。</p></div>
+  </div>
+</section>
+
+<section id="setup" aria-labelledby="h-setup">
+  <h2 id="h-setup">第一次設定</h2>
+  <p class="sub">把服務、組合、網址與 worktree 一次交給 agent 設好。每項設定都透過 devhub 的指令寫入，不會直接改你的設定檔。</p>
+  <ul class="asks">
+    <li class="say"><h3>加入服務</h3>
+      <div class="q"><span>把 ~/code/api 加進 devhub：用 npm run dev 啟動、port 4000、路徑 /api。</span></div>
+      <p>先看現有服務避免重複，再新增並驗證欄位；之後可以用 key（<code>api</code>）、port 或路徑指定它。</p></li>
+    <li class="say"><h3>建立組合</h3>
+      <div class="q"><span>把 db、api、web 存成一個叫 dev 的組合，之後一次啟動。</span></div>
+      <p>建立組合並依成員順序啟動，等前一個就緒才起下一個；也可以說「把現在跑著的服務存成組合」。</p></li>
+    <li class="say"><h3>設定 HTTPS</h3>
+      <div class="q"><span>我想用 HTTPS 開發，沒有網域，帶我用 DuckDNS 設定。</span></div>
+      <p>依你的情況建議 DuckDNS（沒網域）或 Cloudflare（有網域），列出要準備的項目，設定後測試並確認憑證。token 請自己填在管理介面的「設定」，不要貼進對話。</p></li>
+    <li class="say"><h3>新 worktree 自動準備</h3>
+      <div class="q"><span>幫我設定 worktree 初始化。</span></div>
+      <p>依各服務的工作目錄與 envFile 推敲要複製哪些被 git 忽略的設定檔、<code>node_modules</code> 怎麼處理（只列路徑，不讀檔案內容），給你確認後才寫入；已有設定的專案不會被覆蓋。之後第一次在新 worktree 啟動服務就會自動補齊。</p></li>
+  </ul>
+</section>
+
+<section id="daily" aria-labelledby="h-daily">
+  <h2 id="h-daily">日常操作</h2>
+  <p class="sub">多數時候只要說你想做什麼，不必記指令。</p>
+  <ul class="asks">
+    <li class="say"><h3>重啟我這個 worktree 的服務</h3>
+      <div class="q"><span>改完了，重啟這個 worktree 的服務並確認都起來了。</span></div>
+      <p>只重啟你所在 worktree 的服務，等到就緒才回報；失敗時附上 Log 最後 50 行。重啟時會自動保留這些服務，其他 agent 切不走。</p></li>
+    <li class="say"><h3>只動一個服務</h3>
+      <div class="q"><span>只重啟 api，建置步驟改過了，順便重新建置。</span></div>
+      <p>只重啟 <code>api</code>，並先重跑它的 prestart 建置。可用 key、port 或路徑指定服務。</p></li>
+    <li class="say"><h3>啟動與停止</h3>
+      <div class="q"><span>測完了，把 web 停掉並釋放。</span></div>
+      <p>停止服務並解除你的保留。說「啟動 dev 組合」則依序啟動組合成員；被其他程序占用的 port 不會自作主張接管，會先回報。</p></li>
+    <li class="say"><h3>看狀態與 Log</h3>
+      <div class="q"><span>現在有哪些服務在跑？api 起不來，幫我看 Log。</span></div>
+      <p>列出各服務的狀態、port 與 worktree，再讀 <code>api</code> 的 Log；需要時查環境快照（敏感值會遮蔽），找出缺的工具版本或 envFile。</p></li>
+    <li class="say"><h3>切換 worktree</h3>
+      <div class="q"><span>把 web 改成跑 feature-login 這個 worktree，然後重啟。</span></div>
+      <p>改選 worktree 後以同一個 port 重啟。若服務正被執行中的組合用在別的 worktree，會停下來問你要切換還是保留。</p></li>
+    <li class="say"><h3>保留與釋放（多個 agent 共用）</h3>
+      <div class="q"><span>我要跑整合測試，先保留 api 和 db，別讓別的 agent 切走。</span></div>
+      <p>保留到期前其他 agent 無法重啟或切走它們；測完說「釋放」即可。遇到別人保留的服務，agent 會停下來回報，不會搶；你可以說「等它釋放，最多等 5 分鐘」。</p></li>
+    <li class="say"><h3>更新 devhub</h3>
+      <div class="q"><span>檢查 devhub 有沒有新版，有的話告訴我怎麼更新。</span></div>
+      <p>比對遠端版本並給你該 agent 的更新指令（Claude Code 也可用 <code>/devhub:update</code> 開啟自動更新）。多數更新不必重啟；只有核心變更才需要重啟 devhub 伺服器。</p></li>
+    <li class="say"><h3>重啟 devhub 伺服器</h3>
+      <div class="q"><span>devhub 提示需要重啟伺服器，幫我重啟。</span></div>
+      <p>先確認是否真的有更新要套用，經你同意才重啟。你管理的服務不會停，只有代理與管理介面會中斷數秒。</p></li>
+  </ul>
+</section>
+
+<section id="limits" aria-labelledby="h-limits">
+  <h2 id="h-limits">小提醒</h2>
+  <p class="sub">這些事 agent 不會替你做，或一定先問你。</p>
+  <ul class="heads-up">
+    <li><b>信任本機 CA</b><span>用本機 CA 當憑證時，<code>devhub ca trust</code> 只會印出各平台的安裝指令，需要你自己執行，agent 不會替你提權。</span></li>
+    <li><b>token 與 DNS 記錄</b><span>DuckDNS、Cloudflare 的 token 與網域的 A 記錄要你自己準備；token 填在管理介面，agent 不讀取也不會顯示。</span></li>
+    <li><b>Linux 綁 443／80</b><span>需要你用 sudo 做一次 <code>setcap</code> 或改用高號 port；macOS、Windows 不需要。</span></li>
+    <li><b>先問你同意</b><span>刪除服務或組合、重新申請憑證、修改 TLS 設定、解除別人的保留、切換組合正在用的 worktree、重啟 devhub 伺服器，沒有你明確同意不會執行。</span></li>
+    <li><b>工具與設定檔</b><span>缺 Node 等工具時只會回報，不會自動安裝或切換版本；也不會直接編輯 <code>~/.config/devhub/</code>，一律走 devhub 指令。</span></li>
+    <li><b>Codex 要手動啟動伺服器</b><span>Codex 沒有 session 開始的提示，也不會自動啟動 devhub，請說「幫我啟動 devhub」。</span></li>
+  </ul>
+</section>
+
+<section id="more" aria-labelledby="h-more">
+  <h2 id="h-more">延伸閱讀</h2>
+  <ul class="reading">
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/agents.md">給 agent 使用<small>安裝、更新、指令、claim、MCP</small></a></li>
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/getting-started.md">安裝與首次設定<small>需求、啟動、設定檔位置</small></a></li>
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/usage.md">介面操作<small>服務矩陣、worktree、組合、Log</small></a></li>
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/https-proxy.md">HTTPS 設定<small>DuckDNS、Cloudflare、本機 CA</small></a></li>
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/configuration.md#worktree-初始化">worktree 初始化<small>規則與設定欄位</small></a></li>
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/cli-parity.md">CLI 與介面功能對照<small>每個功能對應的指令與 MCP</small></a></li>
+  </ul>
+</section>
+</main>

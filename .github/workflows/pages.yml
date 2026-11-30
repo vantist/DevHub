@@ -9,6 +9,7 @@ on:
       - CHANGELOG.md
       - CHANGELOG.en.md
       - scripts/sitegen.mjs
+      - scripts/pages/**
       - ui/**
       - scripts/build-site.mjs
       - .github/workflows/pages.yml
