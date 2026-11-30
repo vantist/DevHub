@@ -1390,6 +1390,9 @@ function tailLines(file, q) {
   return selectLogLines(text, { tail, since: since ? Date.parse(since) : null, mtimeMs });
 }
 
+/** 介面觸發的重啟進行中（成功後伺服器會被停止；RESTART_LOCK_MS 後仍在執行代表重啟沒成功，解除鎖定）。 */
+let restartingServer = false;
+const RESTART_LOCK_MS = 2 * 60_000;
 async function apiRoutes(req, res, url, op) {
   const actor = op.actor;
   const [, , a, b, c] = url.pathname.split('/').map(decodeURIComponent); // /api/<a>/<b>/<c>（api() 已確認編碼有效）
@@ -1410,11 +1413,14 @@ async function apiRoutes(req, res, url, op) {
   if (post && a === 'update' && b === 'check') return json(await UPDATES.check());
   if (post && a === 'server' && b === 'restart') { // 介面的「立即重啟 devhub 伺服器」：另啟程序執行 devhub server restart，只重啟 devhub 本身，受管服務不受影響
     await readJson(req);
+    if (restartingServer) throw new HttpError(409, 'devhub 伺服器正在重啟中');
     const sp = serverPaths(process.env);
     if (readServerInfo(sp.file)?.pid !== process.pid) throw new HttpError(409, '這個 devhub 不是由 devhub server 指令啟動的，無法從介面重啟；請自行停止它，再執行 devhub server start');
     const root = ASSETS.current().installed?.root ?? SOURCE_ROOT;
     let r;
-    try { r = await launchRestart({ root, paths: sp, port: PORT }); } catch (e) { throw new HttpError(500, `無法啟動重啟程序：${e.message}`); }
+    restartingServer = true; // 防重入：兩個重啟程序同時跑，後者會把剛啟動的新伺服器又停掉
+    try { r = await launchRestart({ root, paths: sp, port: PORT }); } catch (e) { restartingServer = false; throw new HttpError(500, `無法啟動重啟程序：${e.message}`); }
+    setTimeout(() => { restartingServer = false; }, RESTART_LOCK_MS).unref(); // 重啟程序沒接手而伺服器仍在時，一段時間後允許再試
     return json({ ok: true, restarting: true, pid: r.pid, root: r.root, from: VERSION }, 202);
   }
   if (post && a === 'server' && b === 'autostart') {

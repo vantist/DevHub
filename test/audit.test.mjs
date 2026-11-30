@@ -22,6 +22,7 @@ test('parseActor：沒帶＝ui；agent:名稱 保留；格式不符＝unknown', 
 
 test('describeOp：唯讀與下拉選擇不記；操作只留白名單欄位，不含 env 值與 token', () => {
   assert.equal(describeOp('GET', ['state']), null);
+  assert.deepEqual(describeOp('POST', ['server', 'restart']), { action: 'server.restart' });
   assert.equal(describeOp('POST', ['services', 'api', 'select'], { worktree: '/w' }), null);
   assert.equal(describeOp('POST', ['tls', 'test'], { token: 'x' }), null);
   const add = describeOp('POST', ['services'], { key: 'k', env: { SECRET: 's3cr3t' }, cmd: 'run' });

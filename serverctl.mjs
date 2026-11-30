@@ -280,7 +280,7 @@ function logTail(file, n = 15) {
 
 /** log 超過 1 MiB 就換成 .1（只留一份），避免無限成長。 */
 function rotateLog(file) {
-  try { if (fs.statSync(file).size > LOG_ROTATE_BYTES) fs.renameSync(file, `${file}.1`); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  try { if (fs.statSync(file).size > LOG_ROTATE_BYTES) fs.renameSync(file, `${file}.1`); } catch (e) { if (!['ENOENT', 'EBUSY', 'EPERM', 'EACCES'].includes(e.code)) throw e; } // Windows 上檔案仍被開著寫入時改名會失敗：略過輪替，不可讓啟動中斷
 }
 
 /** Windows 以 WMI 建立程序時不繼承環境，只帶 devhub 與服務執行需要的變數（PATH 等系統變數＋全部 DEVHUB_*）。 */
@@ -367,11 +367,13 @@ export async function launchRestart({ root, paths, port, env = process.env, p = 
   if (!fs.existsSync(script)) throw new ServerError(`找不到 CLI：${script}`);
   const args = [script, 'server', 'restart'], childEnv = { ...env, DEVHUB_URL: `http://127.0.0.1:${port}` };
   fs.mkdirSync(paths.dir, { recursive: true, mode: 0o700 });
+  rotateLog(paths.log); // 子程序會把輸出接到 server.log，先輪替；之後它自己的 start 在 Windows 無法改名被占用的檔案
   const fd = fs.openSync(paths.log, 'a', 0o600);
+  const userPass = readEnvPassthrough(paths.config, (f) => fs.readFileSync(f, 'utf8'));
   try {
     fs.writeSync(fd, `--- ${new Date().toISOString()} 管理介面要求重啟 devhub 伺服器（換成 ${root}）---\n`);
     if (p.isWin && p.launchBreakaway) {
-      try { return { pid: (await p.launchBreakaway({ node: process.execPath, args, cwd: root, env: winLaunchEnv(childEnv, SERVER_OWN), logFile: paths.log })).pid, root }; }
+      try { return { pid: (await p.launchBreakaway({ node: process.execPath, args, cwd: root, env: winLaunchEnv(childEnv, [...userPass, ...SERVER_OWN]), logFile: paths.log })).pid, root }; }
       catch (e) { fs.writeSync(fd, `WMI 脫離啟動失敗，改用 detached spawn：${e.message}\n`); }
     }
     const child = spawnFn(process.execPath, args, { cwd: root, detached: true, windowsHide: true, stdio: ['ignore', fd, fd], env: childEnv });

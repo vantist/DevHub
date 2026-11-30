@@ -493,3 +493,17 @@ test('launchRestart：Windows 走 WMI 脫離啟動；WMI 失敗退回 detached s
   assert.match(fs.readFileSync(paths.log, 'utf8'), /WMI 脫離啟動失敗.*WMI 壞了/);
   await assert.rejects(launchRestart({ root: dir(), paths, port: 1, p: fakePlat(), spawnFn: () => fakeChild(1) }), (e) => e instanceof ServerError && /找不到 CLI/.test(e.message));
 });
+
+test('launchRestart：Windows WMI 環境帶 server.envPassthrough；server.log 超過 1 MiB 先輪替', async () => {
+  const root = dir(); fs.mkdirSync(path.join(root, 'bin')); fs.writeFileSync(path.join(root, 'bin', 'devhub.mjs'), '');
+  const config = path.join(dir(), 'services.json');
+  fs.writeFileSync(config, JSON.stringify({ server: { envPassthrough: ['MY_TOKEN'] }, services: {} }));
+  const paths = serverPaths({ DEVHUB_CONFIG: config });
+  fs.writeFileSync(paths.log, 'x'.repeat(1024 * 1024 + 1));
+  let wmi;
+  await launchRestart({ root, paths, port: 1, env: { MY_TOKEN: 'abc', OTHER: 'no' }, p: fakePlat({ isWin: true, launchBreakaway: async (o) => { wmi = o; return { pid: 5 }; } }) });
+  assert.equal(wmi.env.MY_TOKEN, 'abc');
+  assert.equal(wmi.env.OTHER, undefined);
+  assert.ok(fs.existsSync(`${paths.log}.1`), '舊 log 已輪替');
+  assert.ok(fs.statSync(paths.log).size < 1024, '新 log 只有重啟標記');
+});

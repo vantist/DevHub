@@ -660,16 +660,19 @@ $('#sconfirm').addEventListener('click', (e) => {
   if (b.dataset.scc === 'ok') restartServer(); else $('#pillUpdate').focus();
 });
 $('#srestarting').addEventListener('click', (e) => { if (e.target.closest('[data-src]')) location.reload(); });
+let restartLock = false; // 確認後到重啟結束前：鎖住重複觸發，並讓背景 load／loadUpdate 暫停（伺服器中斷期間不彈錯誤）
 async function restartServer() {
+  if (restartLock) return;
+  restartLock = true;
   const before = await serverInfo();
-  if (!before?.devhub || before.startedAt == null) return toast('無法取得伺服器資訊，未重啟');
-  try { await call('POST', '/api/server/restart'); } catch (e) { return toast(e.message); }
+  if (!before?.devhub || before.startedAt == null) { restartLock = false; return toast('無法取得伺服器資訊，未重啟'); }
+  try { await call('POST', '/api/server/restart'); } catch (e) { restartLock = false; return toast(e.message); }
   $('#srMsg').textContent = '等待新的伺服器就緒，完成後會自動重新載入。'; $('#srFoot').hidden = true; $('#srestarting').classList.add('open');
   const end = Date.now() + 90_000;
   for (;;) {
     await new Promise((r) => setTimeout(r, 1000));
     if (serverRestarted(before, await serverInfo())) return location.reload();
-    if (Date.now() > end) { $('#srMsg').textContent = '逾時仍未就緒。請在終端機執行 devhub server status 與 devhub logs 確認，或稍後重新整理本頁。'; $('#srFoot').hidden = false; return; }
+    if (Date.now() > end) { $('#srMsg').textContent = '逾時仍未就緒。請在終端機執行 devhub server status 與 devhub logs 確認，或稍後重新整理本頁。'; $('#srFoot').hidden = false; restartLock = false; return; }
   }
 }
 
@@ -1298,7 +1301,7 @@ function closeLog() {
   logOpener = null; o?.focus({ preventScroll: true });
 }
 // ---------- 活動紀錄（沿用 Log 停靠版型） ----------
-const ACTION_TEXT = { ...OP_TEXT, 'group.start': '專案啟動', 'group.restart': '專案重啟', 'group.stop': '專案停止', 'stack.start': '組合啟動', 'stack.restart': '組合重啟', 'stack.stop': '組合停止', 'stack.create': '新增組合', 'stack.update': '修改組合', 'stack.delete': '刪除組合', 'service.add': '新增服務', 'service.update': '修改服務', 'service.delete': '刪除服務', 'service.restart-at': '修改定時重啟', 'schedule.restart': '定時重啟', 'schedule.skip': '定時重啟略過（被保留）', 'proxy.renew': '憑證續期', 'proxy.rebind': '重新綁定', 'tls.apply': '套用代理設定', 'server.autostart': '自動啟動設定', 'server.settings': '管理入口設定', claim: '保留', 'claim.renew': '延長保留', 'claim.release': '解除保留', 'claim.override': '覆寫保留', 'claim.expire': '保留到期' };
+const ACTION_TEXT = { ...OP_TEXT, 'group.start': '專案啟動', 'group.restart': '專案重啟', 'group.stop': '專案停止', 'stack.start': '組合啟動', 'stack.restart': '組合重啟', 'stack.stop': '組合停止', 'stack.create': '新增組合', 'stack.update': '修改組合', 'stack.delete': '刪除組合', 'service.add': '新增服務', 'service.update': '修改服務', 'service.delete': '刪除服務', 'service.restart-at': '修改定時重啟', 'schedule.restart': '定時重啟', 'schedule.skip': '定時重啟略過（被保留）', 'proxy.renew': '憑證續期', 'proxy.rebind': '重新綁定', 'tls.apply': '套用代理設定', 'server.restart': '重啟 devhub 伺服器', 'server.autostart': '自動啟動設定', 'server.settings': '管理入口設定', claim: '保留', 'claim.renew': '延長保留', 'claim.release': '解除保留', 'claim.override': '覆寫保留', 'claim.expire': '保留到期' };
 let auditTimer = null, auditOn = false;
 function leaveAudit() {
   clearInterval(auditTimer); auditTimer = null; auditOn = false;
@@ -1347,10 +1350,10 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#drawer').clas
 $('#clearLog').onclick = () => { $('#log').textContent = ''; };
 
 load();
-loadUpdate(); setInterval(() => { if (!document.hidden || NP.enabled) loadUpdate(); }, 5 * 60_000);
+loadUpdate(); setInterval(() => { if (!restartLock && (!document.hidden || NP.enabled)) loadUpdate(); }, 5 * 60_000);
 // 分頁隱藏時不輪詢（伺服器也會在無人讀取後暫停背景更新）；上一次尚未回來也不疊送
 let polling = false;
-setInterval(async () => { if ((document.hidden && !NP.enabled) || polling) return; polling = true; try { await load(); } finally { polling = false; } }, 3000);
+setInterval(async () => { if ((document.hidden && !NP.enabled) || polling || restartLock) return; polling = true; try { await load(); } finally { polling = false; } }, 3000);
 // 執行時間／「停止中 Ns」只更新文字節點，不重繪；分頁隱藏時暫停，切回立即補一次
 let tickTimer = null;
 function tickStart() { tickElapsed(document); if (!tickTimer) tickTimer = setInterval(() => tickElapsed(document), 1000); }
