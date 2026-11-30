@@ -39,7 +39,7 @@ codex plugin add devhub@devhub</code></pre></div></div>
       <p>依你的情況建議 DuckDNS（沒網域）或 Cloudflare（有網域），列出要準備的項目，設定後測試並確認憑證。token 請自己填在管理介面的「設定」，不要貼進對話。</p></li>
     <li class="say"><h3>新 worktree 自動準備</h3>
       <div class="q"><span>幫我設定 worktree 初始化。</span></div>
-      <p>依各服務的工作目錄與 envFile 推敲要複製哪些被 git 忽略的設定檔、<code>node_modules</code> 怎麼處理（只列路徑，不讀檔案內容），給你確認後才寫入；已有設定的專案不會被覆蓋。之後第一次在新 worktree 啟動服務就會自動補齊。</p></li>
+      <p>依各服務的工作目錄與 envFile 推敲要複製哪些被 git 忽略的設定檔、<code>node_modules</code> 怎麼處理（只列路徑，不讀檔案內容），給你確認後才寫入；已有設定的專案不會被覆蓋。之後第一次在新 worktree 啟動服務就會自動補齊。需要裝完相依性後再跑指令（例如產生程式碼），可以說「新 worktree 初始化完要跑 <code>npm run generate</code>」，會設定 <code>run</code>。</p></li>
   </ul>
 </section>
 
@@ -65,6 +65,9 @@ codex plugin add devhub@devhub</code></pre></div></div>
     <li class="say"><h3>保留與釋放（多個 agent 共用）</h3>
       <div class="q"><span>我要跑整合測試，先保留 api 和 db，別讓別的 agent 切走。</span></div>
       <p>保留到期前其他 agent 無法重啟或切走它們；測完說「釋放」即可。遇到別人保留的服務，agent 會停下來回報，不會搶；你可以說「等它釋放，最多等 5 分鐘」。</p></li>
+    <li class="say"><h3>定時自動重啟</h3>
+      <div class="q"><span>每天 04:00 自動重啟 api。</span></div>
+      <p>替 <code>api</code> 設定每天 04:00 重啟（<code>restartAt</code>，以 devhub 伺服器的本機時間計）。只重啟執行中的服務；被保留的服務會略過，電腦睡眠或 devhub 沒開而錯過的時間不補跑。要取消就說「關掉 api 的定時重啟」。</p></li>
     <li class="say"><h3>更新 devhub</h3>
       <div class="q"><span>檢查 devhub 有沒有新版，有的話告訴我怎麼更新。</span></div>
       <p>比對遠端版本並給你該 agent 的更新指令（Claude Code 也可用 <code>/devhub:update</code> 開啟自動更新）。多數更新不必重啟；只有核心變更才需要重啟 devhub 伺服器。</p></li>

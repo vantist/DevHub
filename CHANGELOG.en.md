@@ -2,6 +2,12 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it.
 
+## 0.11.2
+
+**Upgrade notes**: wording and plugin descriptions only, **no devhub server restart needed**.
+
+- **Repositioned**: the home page (both languages), the README and the plugin descriptions now describe devhub as "local dev tooling for AI-agent-driven development", tying the existing features together from the agent's point of view (start and restart through MCP, CLI and skill, worktree switching, claims and audit); the guide page gains example prompts for scheduled restarts and post-initialization commands; no feature changes.
+
 ## 0.11.1
 
 **Upgrade notes**: updating from 0.11.0 **requires restarting the devhub server** (a core change, `coreVersion` 9; managed services are unaffected and keep their pids) and **does not convert the config or state files**. Reload the page to see the new labels in the UI; an already-open agent session sees the new MCP and CLI text after it is reopened.

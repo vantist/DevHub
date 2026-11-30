@@ -2,7 +2,7 @@
 
 繁體中文｜[English](README.en.md)
 
-本機 Dev Server 啟動器：在一個網頁上啟停各專案的服務、切換 git worktree，並內建 HTTPS 反向代理，讓所有服務共用同一個開發網域。
+給 AI agent 驅動開發用的本機開發工具：Claude Code、Codex、Antigravity 透過 MCP、CLI 或 skill 直接啟動、重啟、停止服務、切換 git worktree、保留服務不被其他 agent 切走，人只要用說的。所有服務經內建 HTTPS 反向代理共用同一個開發網域，網頁介面讓你隨時看到 agent 做了什麼，也能自己操作。
 
 ![devhub](docs/screenshot.png)
 

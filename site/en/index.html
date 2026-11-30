@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>devhub — Local dev server console</title>
-<meta name="description" content="One page to manage every local dev server, worktree and HTTPS URL.">
+<title>devhub — Local dev tooling for AI agents</title>
+<meta name="description" content="Let Claude Code, Codex and Antigravity start and restart services, switch worktrees and claim services directly through MCP, CLI or a skill; you just ask.">
 <meta name="color-scheme" content="light dark">
 <link rel="canonical" href="https://devhub.vantist.dev/en/">
 <link rel="alternate" hreflang="zh-Hant-TW" href="https://devhub.vantist.dev/">
@@ -30,10 +30,11 @@
 <main id="main">
 <div class="wrap hero" id="top">
   <div>
-    <h1><span>One page to manage</span><span>every local dev server,</span><span>worktree and HTTPS URL</span></h1>
-    <p class="lead">devhub is a Node program that runs on your machine. Start and stop each project’s services from a web page, pick a worktree for every service, and put all of them under one HTTPS domain with the built-in reverse proxy.</p>
+    <h1><span>Local dev tooling for</span><span>AI-agent-driven development:</span><span>you just ask</span></h1>
+    <p class="lead">devhub is a Node program that runs on your machine. Claude Code, Codex and Antigravity start, restart and stop services directly through MCP, CLI or a skill, switch which worktree a service runs from, and claim services so other agents can’t switch them away; you just ask. All services sit under one HTTPS domain, so the URL an agent verifies is the one you see, and the web UI shows you what the agent did.</p>
     <div class="cta">
       <a class="btn primary" href="#start">Quick start</a>
+      <a class="btn" href="agents/">Ask your agent</a>
       <a class="btn" href="https://github.com/vantist/DevHub">View source</a>
           </div>
     <ul class="routes" aria-label="Path prefix examples">
@@ -48,20 +49,42 @@
 </div>
 
 <section id="pain" class="wrap" aria-labelledby="h-pain">
-  <h2 id="h-pain">Five annoyances of local development</h2>
-  <p class="sub">None of these is hard on its own, but together they waste time every day.</p>
+  <h2 id="h-pain">Five snags in agent-driven development</h2>
+  <p class="sub">An agent has to verify its own changes; without these, a person ends up doing it by hand.</p>
   <ul class="pain">
-    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l5 5-5 5M12 18h8"/></svg><div><strong>Many services, tedious startup</strong><span>A few projects, a terminal each for frontend and backend, and you have to remember the order and the commands.</span></div></li>
-    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 5-12 2-12 6.6"/></svg><div><strong>Testing from different worktrees</strong><span>To run another branch you stop the old one, change directory and start again.</span></div></li>
-    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M14 7l5 5-5 5"/></svg><div><strong>Ports and paths must match production</strong><span>Production (IIS) uses fixed path prefixes. Running on localhost with a random port won’t reproduce the same problems.</span></div></li>
-    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><div><strong>HTTPS is needed</strong><span>Cookies, CSP and iframe embedding behave differently over HTTP.</span></div></li>
-    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5"/></svg><div><strong>Agents need to restart servers themselves</strong><span>Let an agent verify its own changes instead of asking you to restart things by hand every time.</span></div></li>
+    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l5 5-5 5M12 18h8"/></svg><div><strong>Many services, commands scattered around</strong><span>A few projects, each with its own frontend and backend commands and startup order; the agent has to guess, or come back and ask you.</span></div></li>
+    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 5-12 2-12 6.6"/></svg><div><strong>The agent edits code in its own worktree</strong><span>To verify, services must run from that directory; stopping the old one, changing directory and starting again by hand is easy to get wrong.</span></div></li>
+    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M14 7l5 5-5 5"/></svg><div><strong>Verification URLs must match production</strong><span>Production (IIS) uses fixed path prefixes. Running on localhost with a random port, an agent won’t reproduce the same problems.</span></div></li>
+    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><div><strong>HTTPS is needed</strong><span>Cookies, CSP and iframe embedding behave differently over HTTP, so an agent’s verification over HTTP can’t be trusted.</span></div></li>
+    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5"/></svg><div><strong>Several agents at work at once</strong><span>Each in its own worktree, they can switch away a service the other is testing, and afterwards nobody knows who did it.</span></div></li>
   </ul>
 </section>
 
 <section id="features" class="wrap" aria-labelledby="h-feat">
-  <h2 id="h-feat">What devhub does</h2>
+  <h2 id="h-feat">What devhub lets an agent do</h2>
+  <p class="sub">Almost everything you can do in the UI has a CLI and MCP counterpart (deliberate exclusions are listed in the docs), and the agent and you see the same state.</p>
     <div class="feat">
+    <article class="card full">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5"/></svg></span><span>MCP, CLI, skill, claims and audit for agents</span></h3>
+      <p>An agent works through MCP, CLI or a skill: restart all the services of a worktree or just one (specify it by service name, port or proxy path), start and stop stacks, read status and logs, and switch which worktree a service uses (it asks you first when that affects running services).</p>
+      <pre><code>devhub restart --here --json
+devhub restart 5411
+devhub restart /webApi --here
+devhub logs demoapi --tail 100</code></pre>
+      <div class="tablewrap"><table class="exits" style="min-width:0">
+        <thead><tr><th scope="col">exit code</th><th scope="col">Meaning</th></tr></thead>
+        <tbody>
+          <tr><td><code>0</code></td><td>Success</td></tr>
+          <tr><td><code>1</code></td><td>Failure (including not found, or matching several services)</td></tr>
+          <tr><td><code>2</code></td><td>Usage error</td></tr>
+          <tr><td><code>3</code></td><td>Conflict; confirm, then add <code>--force-switch</code></td></tr>
+          <tr><td><code>4</code></td><td>Cannot reach devhub</td></tr>
+          <tr><td><code>5</code></td><td>Claimed by another session; cannot be overridden</td></tr>
+        </tbody>
+      </table></div>
+      <p>Installing the plugin brings the skill, the CLI and the MCP server (<code>devhub mcp</code>) together, with no manual registration in Claude Code, Codex or Antigravity; Claude Code also gets <code>/devhub:restart</code>, <code>/devhub:status</code> and <code>/devhub:logs</code>. A restart claims the services automatically, so other sessions can’t stop, restart or switch them away, and <code>--wait-claim</code> waits for the holder to release. Every operation records its actor and can be reviewed in the “Activity log”; env values in service configs are masked from agents by default.</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="../img/audit-panel.png" width="977" height="640" loading="lazy" alt="Activity log panel docked at the bottom of the screen, listing operations from agents and the UI; failed operations are marked red with the reason."></figure>
+    </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/></svg></span><span>Service matrix</span></h3>
       <p>One row per service showing state, port and worktree, with start, stop, restart and logs. Services of the same project are grouped under a project row.</p>
@@ -69,7 +92,7 @@
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg></span><span>One-click stacks with conflict protection</span></h3>
-      <p>A group of services starts in order, each waiting for the previous one’s port to be ready. Services can declare <code>dependsOn</code>, which switches ordering to the dependency graph and starts downstream services only once their dependency reaches <code>service_healthy</code>. Stacks can include other stacks, shared members run only once, and when worktrees differ the conflicts are listed for you to choose, defaulting to the worktree you just picked.</p>
+      <p>An agent starts a whole group with one command (<code>devhub stack start</code>): a group of services starts in order, each waiting for the previous one’s port to be ready. Services can declare <code>dependsOn</code>, which switches ordering to the dependency graph and starts downstream services only once their dependency reaches <code>service_healthy</code>. Stacks can include other stacks, shared members run only once, and when worktrees differ the conflicts are listed for you to choose, defaulting to the worktree you just picked.</p>
       <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="../img/stack-editor.png" width="980" height="900" loading="lazy" alt="Stack editor: the Everything stack contains the Shop and Billing stacks and the Docs Site service, in order; drag to reorder."></figure>
     </article>
     <article class="card wide">
@@ -86,7 +109,7 @@
     </article>
     <article class="card">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 5-12 2-12 6.6"/></svg></span><span>Worktree switching and auto-detection</span></h3>
-      <p>Pick a worktree per service, then press “Restart” and it comes up from the new directory on the same port. The list comes from Orca and refreshes in the background every 30 seconds.</p>
+      <p>Pick a worktree per service, then press “Restart” and it comes up from the new directory on the same port; an agent can name the worktree through the CLI or MCP too (<code>--here</code> uses the worktree it is in). The list comes from Orca and refreshes in the background every 30 seconds.</p>
     </article>
     <article class="card">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></span><span>prestart and rebuild</span></h3>
@@ -116,28 +139,7 @@
       <p>Existing containers, compose projects and process services sit in the same list. A container can also set <code>build</code> (for example <code>"build": "./api"</code>) to build from a Containerfile or Dockerfile; if the context is unchanged it isn’t rebuilt, and build output goes to the log panel and can be cancelled. Put them in a stack to start in order (a database before the API, say) and wait for the port, the image’s health check or <code>healthcheck</code> (the old <code>readyCmd</code> still works). The podman machine starts automatically if it isn’t running; the header can start and stop the machine, listing affected containers before it stops. Logs, stop deadline and force stop, the CLI and the activity log are all supported. devhub never deletes your containers or volumes; it only removes stale, labeled containers it created itself.</p>
       <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="../img/container-editor.png" width="980" height="1226" loading="lazy" alt="Add container service: the required fields are container name, image, path and port; build (context, file, args, target) and container parameters (ports, volumes, environment, createArgs) are in expandable sections."></figure>
     </article>
-    <article class="card full">
-      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5"/></svg></span><span>CLI, MCP, claims and audit for agents</span></h3>
-      <p>An agent can restart all the services of a worktree, or just one; specify it by service name, port or proxy path.</p>
-      <pre><code>devhub restart --here --json
-devhub restart 5411
-devhub restart /webApi --here
-devhub logs demoapi --tail 100</code></pre>
-      <div class="tablewrap"><table class="exits" style="min-width:0">
-        <thead><tr><th scope="col">exit code</th><th scope="col">Meaning</th></tr></thead>
-        <tbody>
-          <tr><td><code>0</code></td><td>Success</td></tr>
-          <tr><td><code>1</code></td><td>Failure (including not found, or matching several services)</td></tr>
-          <tr><td><code>2</code></td><td>Usage error</td></tr>
-          <tr><td><code>3</code></td><td>Conflict; confirm, then add <code>--force-switch</code></td></tr>
-          <tr><td><code>4</code></td><td>Cannot reach devhub</td></tr>
-          <tr><td><code>5</code></td><td>Claimed by another session; cannot be overridden</td></tr>
-        </tbody>
-      </table></div>
-      <p>Installing the plugin brings the skill and the CLI together; Claude Code also gets <code>/devhub:restart</code>, <code>/devhub:status</code> and <code>/devhub:logs</code>. A restart claims the worktree automatically so other agents can’t switch it away. There is also a stdio MCP server (<code>devhub mcp</code>), registered automatically by the Claude Code plugin. Every operation records its actor and can be reviewed in the “Activity log”.</p>
-      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="../img/audit-panel.png" width="977" height="640" loading="lazy" alt="Activity log panel docked at the bottom of the screen, listing operations from agents and the UI; failed operations are marked red with the reason."></figure>
-    </article>
-  </div>
+      </div>
 </section>
 
 <section id="how" class="wrap" aria-labelledby="h-how">
@@ -344,7 +346,7 @@ devhub plugin autoupdate on</code></pre></div>
 
 <footer>
   <div class="wrap">
-    <span>devhub — Local dev server console</span>
+    <span>devhub — Local dev tooling for AI agents</span>
     <a href="https://github.com/vantist/DevHub">Source repository</a>
   </div>
 </footer>

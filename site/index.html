@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>devhub — 本機開發伺服器控制台</title>
-<meta name="description" content="一個頁面管好本機所有開發伺服器、worktree 與 HTTPS 網址。">
+<title>devhub — 給 AI agent 用的本機開發工具</title>
+<meta name="description" content="讓 Claude Code、Codex、Antigravity 透過 MCP、CLI 或 skill 直接啟動、重啟服務、切換 worktree、保留服務；人只要用說的。">
 <meta name="color-scheme" content="light dark">
 <link rel="canonical" href="https://devhub.vantist.dev/">
 <link rel="alternate" hreflang="zh-Hant-TW" href="https://devhub.vantist.dev/">
@@ -30,10 +30,11 @@
 <main id="main">
 <div class="wrap hero" id="top">
   <div>
-    <h1><span>一個頁面管好</span><span>本機所有開發伺服器、</span><span>worktree 與 HTTPS 網址</span></h1>
-    <p class="lead">devhub 是跑在你電腦上的 Node 程式：在網頁上啟停各專案的服務、替每個服務挑選 worktree，並用內建反向代理把全部服務放到同一個 HTTPS 網域下。</p>
+    <h1><span>給 AI agent 驅動開發用的</span><span>本機開發工具：你說一句，</span><span>它自己重啟、切換、驗證</span></h1>
+    <p class="lead">devhub 是跑在你電腦上的 Node 程式，讓 Claude Code、Codex、Antigravity 透過 MCP、CLI 或 skill 直接啟動、重啟、停止服務，替服務切換 worktree，並保留服務不被其他 agent 切走；人只要用說的。全部服務放在同一個 HTTPS 網域下，agent 驗證的網址與你看到的一致，網頁介面則讓你隨時看到 agent 做了什麼。</p>
     <div class="cta">
       <a class="btn primary" href="#start">快速開始</a>
+      <a class="btn" href="agents/">跟 agent 怎麼說</a>
       <a class="btn" href="https://github.com/vantist/DevHub">查看原始碼</a>
           </div>
     <ul class="routes" aria-label="路徑前綴範例">
@@ -48,20 +49,42 @@
 </div>
 
 <section id="pain" class="wrap" aria-labelledby="h-pain">
-  <h2 id="h-pain">本機開發的五個麻煩</h2>
-  <p class="sub">這些事情單獨看都不難，加在一起每天都在浪費時間。</p>
+  <h2 id="h-pain">agent 驅動開發的五個卡點</h2>
+  <p class="sub">agent 改完程式要能自己驗證；少了這些，最後還是得回頭請人操作。</p>
   <ul class="pain">
-    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l5 5-5 5M12 18h8"/></svg><div><strong>服務多，啟動麻煩</strong><span>幾個專案、每個前後端各一個終端機，還要記得順序與指令。</span></div></li>
-    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 5-12 2-12 6.6"/></svg><div><strong>要從不同 worktree 測試</strong><span>想用另一個分支跑起來，得自己停舊的、換目錄、再啟動。</span></div></li>
-    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M14 7l5 5-5 5"/></svg><div><strong>port 與路徑要和正式環境一致</strong><span>正式環境（IIS）用固定路徑前綴，本機跑成 localhost:隨便一個 port 就測不到同樣的問題。</span></div></li>
-    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><div><strong>需要 HTTPS</strong><span>Cookie、CSP、iframe 嵌入的行為在 HTTP 下不一樣。</span></div></li>
-    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5"/></svg><div><strong>agent 需要自己重啟伺服器</strong><span>讓 agent 改完程式後自己驗證，不必每次回頭請你手動重啟。</span></div></li>
+    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l5 5-5 5M12 18h8"/></svg><div><strong>服務多，指令與順序散落各處</strong><span>幾個專案、前後端各有指令與啟動順序；agent 得自己猜，或回頭問你。</span></div></li>
+    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 5-12 2-12 6.6"/></svg><div><strong>agent 在自己的 worktree 改程式</strong><span>驗證時服務得改從該目錄起來；停舊的、換目錄、再啟動，手動做很容易出錯。</span></div></li>
+    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M14 7l5 5-5 5"/></svg><div><strong>驗證用的網址要和正式環境一致</strong><span>正式環境（IIS）用固定路徑前綴，本機跑成 localhost:隨便一個 port，agent 就測不到同樣的問題。</span></div></li>
+    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><div><strong>需要 HTTPS</strong><span>Cookie、CSP、iframe 嵌入的行為在 HTTP 下不一樣，agent 在 HTTP 下驗證的結果不可靠。</span></div></li>
+    <li><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5"/></svg><div><strong>多個 agent 同時動手</strong><span>各在自己的 worktree 工作時，可能把對方正在測的服務切走，事後也不知道是誰做的。</span></div></li>
   </ul>
 </section>
 
 <section id="features" class="wrap" aria-labelledby="h-feat">
-  <h2 id="h-feat">devhub 做了什麼</h2>
+  <h2 id="h-feat">devhub 讓 agent 做到什麼</h2>
+  <p class="sub">介面上的操作，CLI 與 MCP 幾乎都有對應（刻意排除的項目見文件），agent 與你看到的是同一份狀態。</p>
     <div class="feat">
+    <article class="card full">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5"/></svg></span><span>給 agent 用的 MCP、CLI、skill、claim 與稽核</span></h3>
+      <p>agent 以 MCP、CLI 或 skill 操作：重啟整個 worktree 的服務或單一服務（用服務名稱、port 或代理路徑指定），啟停組合，查狀態與 Log，也能切換服務使用的 worktree（會影響執行中的服務時要先徵得你同意）。</p>
+      <pre><code>devhub restart --here --json
+devhub restart 5411
+devhub restart /webApi --here
+devhub logs demoapi --tail 100</code></pre>
+      <div class="tablewrap"><table class="exits" style="min-width:0">
+        <thead><tr><th scope="col">exit code</th><th scope="col">意思</th></tr></thead>
+        <tbody>
+          <tr><td><code>0</code></td><td>成功</td></tr>
+          <tr><td><code>1</code></td><td>失敗（含找不到或對應多個服務）</td></tr>
+          <tr><td><code>2</code></td><td>用法錯誤</td></tr>
+          <tr><td><code>3</code></td><td>衝突，需確認後加 <code>--force-switch</code></td></tr>
+          <tr><td><code>4</code></td><td>連不到 devhub</td></tr>
+          <tr><td><code>5</code></td><td>被其他 session 保留（claim），不可覆寫</td></tr>
+        </tbody>
+      </table></div>
+      <p>安裝 plugin 後 skill、CLI 與 MCP server（<code>devhub mcp</code>）一起到位，Claude Code、Codex、Antigravity 都不必另外註冊；Claude Code 另有 <code>/devhub:restart</code>、<code>/devhub:status</code>、<code>/devhub:logs</code>。重啟時自動 claim（保留），其他 session 不能停止、重啟或切走該服務，也可用 <code>--wait-claim</code> 等對方釋放。所有操作記錄 actor，可在「活動紀錄」查看；設定裡的 env 值對 agent 預設遮蔽。</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/audit-panel.png" width="977" height="640" loading="lazy" alt="活動紀錄面板停靠在畫面下方，列出 agent 與介面的操作；失敗的操作標紅並說明原因。"></figure>
+    </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/></svg></span><span>服務矩陣</span></h3>
       <p>每個服務一列，看得到狀態、port 與 worktree，可啟動、停止、重啟與看 Log；同專案的服務收在專案列底下。</p>
@@ -69,7 +92,7 @@
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg></span><span>組合一鍵啟動與衝突保護</span></h3>
-      <p>一組服務依序啟動，等前一個 port 就緒才起下一個；服務可宣告 <code>dependsOn</code>，改依依賴圖排序、依賴達到 <code>service_healthy</code> 才起下游。組合可巢狀引用，共用成員只跑一份，worktree 不同時會列出衝突讓你選，預設套用你剛選的 worktree。</p>
+      <p>agent 一個指令就能拉起整組服務（<code>devhub stack start</code>）：一組服務依序啟動，等前一個 port 就緒才起下一個；服務可宣告 <code>dependsOn</code>，改依依賴圖排序、依賴達到 <code>service_healthy</code> 才起下游。組合可巢狀引用，共用成員只跑一份，worktree 不同時會列出衝突讓你選，預設套用你剛選的 worktree。</p>
       <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/stack-editor.png" width="980" height="900" loading="lazy" alt="組合編輯器：Everything 組合依序包含 Shop、Billing 兩個組合與 Docs Site 服務，可拖曳調整順序。"></figure>
     </article>
     <article class="card wide">
@@ -86,7 +109,7 @@
     </article>
     <article class="card">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 5-12 2-12 6.6"/></svg></span><span>worktree 切換與自動偵測</span></h3>
-      <p>每個服務各自選 worktree，換完按「重啟」就在同一個 port 從新目錄起來。清單從 Orca 取得，每 30 秒背景更新。</p>
+      <p>每個服務各自選 worktree，換完按「重啟」就在同一個 port 從新目錄起來；agent 以 CLI 或 MCP 指定 worktree 也一樣（<code>--here</code> 直接用目前所在的 worktree）。清單從 Orca 取得，每 30 秒背景更新。</p>
     </article>
     <article class="card">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></span><span>prestart 與重新建置</span></h3>
@@ -103,7 +126,7 @@
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><span>內建反向代理與 Let's Encrypt</span></h3>
-      <p>同一程序監聽 443／80，依路徑前綴轉送到各服務，憑證三選一，建議 Let's Encrypt（DNS-01 自動申請與續期；沒有網域用 DuckDNS，有網域用 Cloudflare，macOS、Windows 不需 sudo）；離線或公司網路擋外連時用 devhub 自己產生的本機 CA（不需網域與 token，根 CA 要自己安裝信任一次）；也可自備憑證檔。不必另裝 Caddy 或 nginx。每條路由可選：子網域（如 <code>api.dev.localhost</code>，與路徑前綴並存）、去前綴或前綴改寫、加／移除請求與回應標頭、逾時；瀏覽器端支援 HTTP/2，WebSocket（含 HMR）與 SSE 正確轉送；後端沒啟動時顯示說明頁而不是裸 502。沒設定的路由行為不變。</p>
+      <p>agent 驗證用的是與正式環境一致的 HTTPS 路徑。同一程序監聽 443／80，依路徑前綴轉送到各服務，憑證三選一，建議 Let's Encrypt（DNS-01 自動申請與續期；沒有網域用 DuckDNS，有網域用 Cloudflare，macOS、Windows 不需 sudo）；離線或公司網路擋外連時用 devhub 自己產生的本機 CA（不需網域與 token，根 CA 要自己安裝信任一次）；也可自備憑證檔。不必另裝 Caddy 或 nginx。每條路由可選：子網域（如 <code>api.dev.localhost</code>，與路徑前綴並存）、去前綴或前綴改寫、加／移除請求與回應標頭、逾時；瀏覽器端支援 HTTP/2，WebSocket（含 HMR）與 SSE 正確轉送；後端沒啟動時顯示說明頁而不是裸 502。沒設定的路由行為不變。</p>
       <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/tls-panel.png" width="980" height="799" loading="lazy" alt="代理與憑證設定面板：可選憑證模式（Let's Encrypt、本機 CA、自備憑證）、DNS 供應商、token 與測試連線。"></figure>
     </article>
     <article class="card wide">
@@ -116,28 +139,7 @@
       <p>既有容器、compose 專案和程序服務同列；容器也可以設 <code>build</code>（例如 <code>"build": "./api"</code>）由 Containerfile 或 Dockerfile 建置，context 內容沒變就不重建，建置輸出進 Log 面板，可取消。一起放進組合依序啟動（例如資料庫排在 API 前面），可等 port、映像的健康檢查或 <code>healthcheck</code>（舊的 <code>readyCmd</code> 仍可用）就緒。podman machine 沒在執行時會自動啟動；頁首可啟停 machine，停止前會列出受影響的容器。Log、停止期限與強制停止、CLI 與活動紀錄都支援；不會刪除你的容器或 volume，只會移除 devhub 自己建立、帶標籤的過期容器。</p>
       <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/container-editor.png" width="980" height="1226" loading="lazy" alt="新增容器服務：必要欄位是容器名稱、image、path 與 port；建置（context、file、args、target）與容器參數（ports、volumes、environment、createArgs）收在可展開的區塊。"></figure>
     </article>
-    <article class="card full">
-      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5"/></svg></span><span>給 agent 用的 CLI、MCP、claim 與稽核</span></h3>
-      <p>agent 可以重啟整個 worktree 的服務，也可以只重啟單一服務；用服務名稱、port 或代理路徑指定都可以。</p>
-      <pre><code>devhub restart --here --json
-devhub restart 5411
-devhub restart /webApi --here
-devhub logs demoapi --tail 100</code></pre>
-      <div class="tablewrap"><table class="exits" style="min-width:0">
-        <thead><tr><th scope="col">exit code</th><th scope="col">意思</th></tr></thead>
-        <tbody>
-          <tr><td><code>0</code></td><td>成功</td></tr>
-          <tr><td><code>1</code></td><td>失敗（含找不到或對應多個服務）</td></tr>
-          <tr><td><code>2</code></td><td>用法錯誤</td></tr>
-          <tr><td><code>3</code></td><td>衝突，需確認後加 <code>--force-switch</code></td></tr>
-          <tr><td><code>4</code></td><td>連不到 devhub</td></tr>
-          <tr><td><code>5</code></td><td>被其他 session 保留（claim），不可覆寫</td></tr>
-        </tbody>
-      </table></div>
-      <p>安裝 plugin 後 skill 與 CLI 一起到位；Claude Code 另有 <code>/devhub:restart</code>、<code>/devhub:status</code>、<code>/devhub:logs</code>。重啟時自動 claim，其他 agent 不能切走；另有 stdio MCP server（<code>devhub mcp</code>），Claude Code plugin 自動註冊。所有操作記錄 actor，可在「活動紀錄」查看。</p>
-      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/audit-panel.png" width="977" height="640" loading="lazy" alt="活動紀錄面板停靠在畫面下方，列出 agent 與介面的操作；失敗的操作標紅並說明原因。"></figure>
-    </article>
-  </div>
+      </div>
 </section>
 
 <section id="how" class="wrap" aria-labelledby="h-how">
@@ -344,7 +346,7 @@ devhub plugin autoupdate on</code></pre></div>
 
 <footer>
   <div class="wrap">
-    <span>devhub — 本機開發伺服器控制台</span>
+    <span>devhub — 給 AI agent 用的本機開發工具</span>
     <a href="https://github.com/vantist/DevHub">原始碼 Repository</a>
   </div>
 </footer>

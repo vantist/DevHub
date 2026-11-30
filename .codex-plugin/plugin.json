@@ -1,14 +1,14 @@
 {
   "name": "devhub",
-  "version": "0.11.1",
-  "description": "用 devhub CLI 重啟、查詢、保留本機 dev server",
+  "version": "0.11.2",
+  "description": "給 AI agent 用的本機開發工具：以 CLI、MCP 重啟、切換 worktree、保留、查詢本機 dev server",
   "homepage": "https://github.com/vantist/DevHub",
   "license": "MIT",
   "keywords": ["devhub", "dev-server"],
   "skills": "./skills/",
   "interface": {
     "displayName": "devhub",
-    "shortDescription": "重啟、查詢、保留本機 dev server",
+    "shortDescription": "重啟、切換 worktree、保留本機 dev server",
     "category": "Developer Tools",
     "defaultPrompt": ["用 devhub 重啟我這個 worktree 的服務並確認狀態。"]
   }
