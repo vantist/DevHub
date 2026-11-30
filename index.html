@@ -98,7 +98,7 @@ td.n .tg-sp{display:inline-block;width:var(--tg-w)}
 .stack .hd{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-bottom:8px}.stack .hd b{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.stack .hd .btns{display:flex;flex-wrap:wrap;gap:6px;flex:1 0 100%}.stack .hd .dot{margin-right:0}.frac{color:var(--warn);font-size:12px;flex:none}.chip.diff{box-shadow:inset 0 0 0 1px var(--warn)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.chip{border-radius:var(--radius-pill);padding:1px 10px;font-size:12px;box-shadow:inset 0 0 0 1px var(--line)}
 .row{display:flex;gap:8px;align-items:center;margin:4px 0;font-size:13px}.row label{width:110px;flex:none;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis}.row select{flex:1;min-width:0;max-width:100%}
-.wtc{padding:8px 0;border-top:1px solid var(--line)}.wtc:first-of-type{border-top:0}
+.wtc{padding:8px 0}.wtc+.wtc{border-top:1px solid var(--line)}
 .step{font-size:12px;color:var(--ink-3)}.err{color:var(--danger);font-size:13px;margin-top:6px}
 .conf{border-radius:var(--radius-sm);padding:8px 10px;margin-top:8px;font-size:13px;box-shadow:inset 0 0 0 1px var(--warn)}.conf .c{margin:6px 0}
 details summary{cursor:pointer;color:var(--ink-3);font-size:12px}
@@ -1076,19 +1076,19 @@ async function openWti() {
   if (wt) { wt.busy = false; renderWti(); }
 }
 function closeWti() { wt = null; $('#wti').classList.remove('open'); }
+const wtiSum = (r) => `設定檔 ${r.copy.filter((c) => !r.skip.has(c.pattern)).length}／${r.copy.length}${r.truncated ? `（共 ${r.total}，只列前 ${r.copy.length}）` : ''}　相依性 ${r.deps.length}`;
 const wtiSelected = () => (wt.repos ?? []).filter((r) => r.on && !r.configured);
 function renderWti() {
   const rs = wt.repos, sel = rs ? wtiSelected().length : 0;
   const card = (r, i) => {
-    const copy = r.copy.filter((c) => !r.skip.has(c.pattern)).length;
     return `<div class="wtc"><label class="l"><input type="checkbox" data-wr="${i}" ${r.on ? 'checked' : ''} ${r.configured || r.error || !(r.copy.length || r.deps.length) ? 'disabled' : ''}> <b>${esc(r.repo)}</b> ${r.configured ? '<span class="src">已設定，不覆蓋</span>' : r.error ? `<span class="src">${esc(r.error)}</span>` : !(r.copy.length || r.deps.length) ? '<span class="src">沒有候選</span>' : ''}</label>
-      ${r.configured || r.error ? '' : `<details class="grp" ${r.on ? 'open' : ''}><summary>設定檔 ${copy}／${r.copy.length}${r.truncated ? `（共 ${r.total}，只列前 ${r.copy.length}）` : ''}　相依性 ${r.deps.length}</summary>
+      ${r.configured || r.error || !(r.copy.length || r.deps.length) ? '' : `<details class="grp" ${r.on ? 'open' : ''}><summary>${wtiSum(r)}</summary>
         ${r.copy.map((c) => `<label class="l"><input type="checkbox" data-wc="${i}" data-p="${esc(c.pattern)}" ${r.skip.has(c.pattern) ? '' : 'checked'}> <code>${esc(c.path)}</code></label>`).join('')}
         ${r.deps.map((d, j) => `<div class="row"><code style="flex:1">${esc(d.path || '（根目錄）')} · ${esc(d.manager)}</code><select style="flex:none" data-wd="${i}" data-j="${j}" aria-label="${esc(d.path || '根目錄')} 相依性策略">${['auto', 'install', 'off'].map((m) => `<option value="${m}" ${m === d.mode ? 'selected' : ''}>${m}</option>`).join('')}</select></div>`).join('')}</details>`}</div>`;
   };
   $('#wtBody').innerHTML = `<div class="note">依主 checkout 的檔案路徑推敲，不讀檔案內容。</div>
-    ${wt.error ? `<div class="note">${esc(wt.error)}</div>` : ''}
-    ${rs ? (rs.length ? rs.map(card).join('') : '<div class="note">沒有專案</div>') : '<div class="note">推敲中…</div>'}
+    ${wt.error ? `<div class="err" role="alert">${esc(wt.error)}</div>` : ''}
+    ${rs ? (rs.length ? rs.map(card).join('') : '<div class="note">沒有專案</div>') : wt.error ? '' : '<div class="note">推敲中…</div>'}
     <div class="foot"><button class="p" data-wt="apply" ${wt.busy || !sel ? 'disabled' : ''}>套用選取的 ${sel} 個專案</button><button data-wt="close" ${wt.busy ? 'disabled' : ''}>關閉</button></div>`;
 }
 $('#wtBody').addEventListener('change', (e) => {
@@ -1097,7 +1097,12 @@ $('#wtBody').addEventListener('change', (e) => {
   else if (d.wc !== undefined) { const r = wt.repos[d.wc]; e.target.checked ? r.skip.delete(d.p) : r.skip.add(d.p); }
   else if (d.wd !== undefined) wt.repos[d.wd].deps[d.j].mode = e.target.value;
   else return;
-  renderWti();
+  // 局部更新：整塊重繪會丟掉焦點與 <details> 展開狀態
+  const r = wt.repos[d.wr ?? d.wc], card = e.target.closest('.wtc');
+  if (d.wr !== undefined) { const det = card.querySelector('details'); if (det) det.open = r.on; }
+  if (d.wr === undefined && d.wc !== undefined) card.querySelector('summary').textContent = wtiSum(r);
+  const n = wtiSelected().length, ap = $('#wtBody [data-wt="apply"]');
+  ap.textContent = `套用選取的 ${n} 個專案`; ap.disabled = wt.busy || !n;
 });
 $('#wtBody').addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b?.dataset.wt || !wt) return;
