@@ -82,7 +82,7 @@ devhub logs demoapi --tail 100</code></pre>
           <tr><td><code>5</code></td><td>被其他 session 保留（claim），不可覆寫</td></tr>
         </tbody>
       </table></div>
-      <p>安裝 plugin 後 skill、CLI 與 MCP server（<code>devhub mcp</code>）一起到位，Claude Code、Codex、Antigravity 都不必另外註冊；Claude Code 另有 <code>/devhub:restart</code>、<code>/devhub:status</code>、<code>/devhub:logs</code>。重啟時自動 claim（保留），其他 session 不能停止、重啟或切走該服務，也可用 <code>--wait-claim</code> 等對方釋放。所有操作記錄 actor，可在「活動紀錄」查看；設定裡的 env 值對 agent 預設遮蔽。</p>
+      <p>安裝 plugin 後 skill、CLI 與 MCP server（<code>devhub mcp</code>）一起到位，Claude Code、Codex、Antigravity 都不必另外註冊；Claude Code 另有 <code>/devhub:restart</code>、<code>/devhub:status</code>、<code>/devhub:logs</code>。以 <code>--here</code> 啟動或重啟時自動 claim（保留），其他 session 不能停止、重啟或切走該服務，也可用 <code>--wait-claim</code> 等對方釋放。所有操作記錄 actor，可在「活動紀錄」查看；設定裡的 env 值對 agent 預設遮蔽。</p>
       <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/audit-panel.png" width="977" height="640" loading="lazy" alt="活動紀錄面板停靠在畫面下方，列出 agent 與介面的操作；失敗的操作標紅並說明原因。"></figure>
     </article>
     <article class="card wide">
@@ -148,13 +148,13 @@ devhub logs demoapi --tail 100</code></pre>
   <div class="diagram">
     <svg viewBox="0 0 880 400" role="img" aria-labelledby="dg-t dg-d">
       <title id="dg-t">devhub 架構圖</title>
-      <desc id="dg-d">瀏覽器經 HTTPS 進入 devhub 的代理，依路徑前綴轉送到各服務；管理 API 與程序管理員從 Orca 取得 worktree 並啟動各服務；agent 以 CLI 呼叫管理 API；Podman 或 Docker 容器與 compose 專案由引擎 CLI 啟停。</desc>
+      <desc id="dg-d">瀏覽器經 HTTPS 進入 devhub 的代理，依路徑前綴轉送到各服務；管理 API 與程序管理員從 Orca 取得 worktree 並啟動各服務；agent 以 CLI 或 MCP 呼叫管理 API；Podman 或 Docker 容器與 compose 專案由引擎 CLI 啟停。</desc>
       <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="arrow" d="M0 0L10 5L0 10z"/></marker></defs>
 
       <rect class="box" x="10" y="40" width="150" height="64" rx="10"/>
       <text class="t" x="85" y="68" text-anchor="middle">瀏覽器</text><text class="m" x="85" y="88" text-anchor="middle">https://網域/路徑</text>
       <rect class="box" x="10" y="250" width="150" height="64" rx="10"/>
-      <text class="t" x="85" y="278" text-anchor="middle">agent</text><text class="m" x="85" y="298" text-anchor="middle">devhub CLI</text>
+      <text class="t" x="85" y="278" text-anchor="middle">agent</text><text class="m" x="85" y="298" text-anchor="middle">devhub CLI／MCP</text>
 
       <rect class="hub" x="250" y="20" width="270" height="330" rx="16"/>
       <text class="t" x="385" y="46" text-anchor="middle" style="font-size:16px">devhub</text>
@@ -200,7 +200,7 @@ claude plugin install devhub@devhub</code></pre></div></div>
 codex plugin add devhub@devhub</code></pre></div></div>
       <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>agy plugin install https://github.com/vantist/DevHub</code></pre></div></div>
       </div>
-      <p>更新見<a href="#update">更新</a>；已從舊來源（私有 GitLab）安裝的使用者見<a href="#migrate">從舊來源遷移</a>。伺服器、CLI 與 skill 一併安裝，不必 <code>npm link</code>。</p>
+      <p>更新見<a href="#update">更新</a>；已從舊來源（私有 GitLab）安裝的使用者見<a href="#migrate">從舊來源遷移</a>。伺服器、CLI、MCP server 與 skill 一併安裝，不必 <code>npm link</code>。</p>
       <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/agents.md#自動更新">文件：給 agent 使用</a></p></div></li>
     <li class="qs"><h3>啟動與首次設定</h3><div class="qb">
       <div class="code"><pre><code>devhub server start</code></pre></div>
@@ -283,7 +283,7 @@ devhub plugin autoupdate on</code></pre></div>
 <caption>✓ 有　部分 有但受限或定位不同　✗ 官方文件未提供。查證日期 2026-11-27。</caption>
 <thead><tr><th scope="col">工具</th><th scope="col">多服務啟停</th><th scope="col">依序啟動／就緒檢查</th><th scope="col">worktree 切換</th><th scope="col">HTTPS＋自訂網域</th><th scope="col">路徑前綴路由</th><th scope="col">容器整合</th><th scope="col">網頁介面</th><th scope="col">agent CLI／claim／稽核</th><th scope="col">跨平台</th><th scope="col">安裝方式</th><th scope="col">授權與維護</th></tr></thead>
 <tbody>
-<tr class="me"><th scope="row">devhub</th><td class="y"><b>✓</b> 服務矩陣、組合</td><td class="y"><b>✓</b> <code>dependsOn</code> 依賴圖（<code>service_started</code>／<code>service_healthy</code>）；<code>healthcheck</code> http／tcp／exec，程序與容器共用同一個就緒狀態；只有 readiness，沒有 liveness 與自動重啟</td><td class="y"><b>✓</b> 每服務各自選（Orca 或 git）</td><td class="y"><b>✓</b> Let's Encrypt DNS-01（Cloudflare／DuckDNS）、本機自簽 CA、自備憑證</td><td class="y"><b>✓</b> 路徑前綴與子網域；去前綴／改寫、標頭、逾時</td><td class="y"><b>✓</b> 既有容器與 compose；容器可由 Containerfile／Dockerfile 建置（內容雜湊判斷是否重建），只移除自己建立的容器</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> CLI、claim、活動紀錄、MCP（9 個工具，包裝 CLI 的常用操作）、頁首新版提示；頁面在背景時的瀏覽器通知</td><td class="p"><b>部分</b> 三平台；Windows 待完整驗證</td><td>plugin 或 clone，Node 20+</td><td>MIT（<a href="https://github.com/vantist/DevHub/blob/main/LICENSE">LICENSE</a>）</td></tr>
+<tr class="me"><th scope="row">devhub</th><td class="y"><b>✓</b> 服務矩陣、組合</td><td class="y"><b>✓</b> <code>dependsOn</code> 依賴圖（<code>service_started</code>／<code>service_healthy</code>）；<code>healthcheck</code> http／tcp／exec，程序與容器共用同一個就緒狀態；只有 readiness，沒有 liveness 與自動重啟</td><td class="y"><b>✓</b> 每服務各自選（Orca 或 git）</td><td class="y"><b>✓</b> Let's Encrypt DNS-01（Cloudflare／DuckDNS）、本機自簽 CA、自備憑證</td><td class="y"><b>✓</b> 路徑前綴與子網域；去前綴／改寫、標頭、逾時</td><td class="y"><b>✓</b> 既有容器與 compose；容器可由 Containerfile／Dockerfile 建置（內容雜湊判斷是否重建），只移除自己建立的容器</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> CLI、claim、活動紀錄、MCP（14 個分組 tool，每個以 <code>action</code> 區分子操作，與 CLI 行為一致；舊版 tool 名稱仍相容）、頁首新版提示；頁面在背景時的瀏覽器通知</td><td class="p"><b>部分</b> 三平台；Windows 待完整驗證</td><td>plugin 或 clone，Node 20+</td><td>MIT（<a href="https://github.com/vantist/DevHub/blob/main/LICENSE">LICENSE</a>）</td></tr>
 <tr class="g"><th colspan="12" scope="colgroup">程序與多服務管理</th></tr>
 <tr><th scope="row"><a href="https://github.com/ddollar/foreman">Foreman</a></th><td class="y"><b>✓</b> Procfile</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>部分</b> Ruby gem，未列 OS</td><td><code>gem install foreman</code></td><td>MIT；最後推送 2025-07</td></tr>
 <tr><th scope="row"><a href="https://github.com/DarthSim/overmind">Overmind</a></th><td class="y"><b>✓</b> Procfile＋tmux</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>部分</b> 可單獨重啟一個程序</td><td class="p"><b>部分</b> Linux／BSD／macOS，無 Windows</td><td>需先裝 tmux</td><td>MIT；v2.5.1（2024-03）</td></tr>
@@ -319,7 +319,7 @@ devhub plugin autoupdate on</code></pre></div>
       <dt>本機網域與憑證<br><small>Caddy、Traefik、Valet、puma-dev、portless、localias、mkcert</small></dt>
       <dd>只想要好記的網址與可信憑證：portless 或 localias 免註冊網域、零設定；PHP 在 Mac 用 Valet 或 Herd；已熟 Caddy 或 Traefik 就自己配。devhub 的憑證可選 Let's Encrypt（要有網域與 DNS token，或 DuckDNS）或自己產生的本機 CA（不需網域，但信任要自己安裝：devhub 只印出各平台的指令，沒有 mkcert 那樣的一鍵安裝）；代理只做路徑前綴、子網域、標頭與逾時，沒有負載平衡與快取。</dd>
       <dt>worktree 與 agent<br><small>Worktree Control、DevWebUI、Emdash</small></dt>
-      <dd>要工具數量較多的 MCP 可看 Worktree Control 或 DevWebUI（DevWebUI 有 31 個工具，devhub 只有 9 個）；要同時跑多個 coding agent、各佔一個 worktree 與 PR 流程，選 Emdash 或 Conductor（Mac 應用，官網未載明是否開源）。它們多半不管 HTTPS 與路徑前綴，也能和 devhub 並用。DevWebUI 商用需授權。</dd>
+      <dd>要工具數量較多的 MCP 可看 Worktree Control 或 DevWebUI（DevWebUI 有 31 個工具，devhub 有 14 個分組 tool，每個以 <code>action</code> 區分子操作）；要同時跑多個 coding agent、各佔一個 worktree 與 PR 流程，選 Emdash 或 Conductor（Mac 應用，官網未載明是否開源）。它們多半不管 HTTPS 與路徑前綴，也能和 devhub 並用。DevWebUI 商用需授權。</dd>
     </dl>
   </div>
   <div class="lim">
@@ -329,7 +329,7 @@ devhub plugin autoupdate on</code></pre></div>
       <li>worktree 清單優先來自 Orca CLI；沒有 Orca 時來自設定檔 <code>repos</code> 的 <code>git worktree list</code>，兩者都沒有就無法選 worktree、無法啟動服務。</li>
       <li>依賴條件只有 <code>service_started</code>、<code>service_healthy</code>，尚不支援 <code>service_completed_successfully</code>；健康檢查只在有人查詢狀態（介面開著或 CLI／API 呼叫）時探測，且 unhealthy 只是顯示，沒有自動重啟（<code>restart</code> 策略）。</li>
       <li>可重現環境只涵蓋 <code>envFile</code> 與工具版本「檢查」：不安裝、不切換版本、不鎖定工具鏈（要這些請用 devenv、mise 或 asdf）；版本取自 devhub 啟動時的 <code>PATH</code>，切換後要重啟 devhub；<code>envFile</code> 不做變數展開、只支援程序服務；自動偵測版本檔只警告，<code>global.json</code> 的 rollForward 以「同 major、不低於」近似。</li>
-      <li>MCP server 只有 9 個工具（狀態、環境快照、啟動、重啟、停止、Log、claim 相關），不含服務與組合的設定編輯、代理與 TLS；只有 Claude Code plugin 會自動註冊，Codex 與 Antigravity 需手動加入設定。</li>
+      <li>MCP server 是 14 個分組 tool（服務、組合、設定、代理、TLS 等都涵蓋），刻意不提供寫入 token、<code>logs --follow</code> 與 <code>service show --reveal</code>（MCP 一律遮蔽秘密）；需要使用者同意的操作要帶 <code>confirm</code>。Claude Code、Codex、Antigravity 的 plugin 都會自動註冊，只有約 0.147.0 以前的舊版 Codex 需手動加入設定。</li>
       <li>瀏覽器通知只在管理介面分頁開著時運作（沒有 service worker 與後端推播）；背景分頁會被瀏覽器節流計時器（Chrome 約 5 分鐘後降到每分鐘一次），通知可能延遲到一分鐘；需要 https 或 localhost。</li>
       <li>管理 API 預設沒有 token：防護是只綁 127.0.0.1、Host／Origin／<code>Sec-Fetch-Site</code> 檢查、自訂標頭與 CSP，擋的是瀏覽器裡的其他網站。同機其他程序或使用者、以及代理網域下同源的其他 dev 網站仍能呼叫它，要擋請啟用 <code>server.requireToken</code>（單一固定 token，沒有帳號、角色或到期）並關閉 <code>server.adminViaProxy</code>；兩者預設都關，多人共用的主機不建議用預設值。token 的 cookie 以主機名稱為範圍、不分 port。</li>
       <li>服務設定的 env 值對 API 與 CLI 預設遮蔽（依欄位名稱與網址內的帳密判斷，名稱看不出是秘密的值不會被遮），但 <code>--reveal</code> 沒有額外授權，能呼叫 API 的人都拿得到原值。</li>
