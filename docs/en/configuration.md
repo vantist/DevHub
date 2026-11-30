@@ -11,6 +11,7 @@ Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#
 ```jsonc
 {
   "stackTimeoutSec": 120,              // when a stack starts, seconds to wait for each member's port to be ready
+  "stackConcurrency": 4,               // optional: max services starting/restarting/stopping at once for a stack or project (default 4; 0 or unset = default; 1 = one at a time)
   "server": { "autoStart": false },    // optional: start devhub automatically when an agent session begins (default false), see agents.md; there are also requireToken and adminViaProxy, see the table below
   "repos": { "my-app": "~/code/my-app" },  // optional: get worktrees with git when there is no Orca (name → main checkout path)
   "proxy": {
@@ -46,6 +47,7 @@ Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#
 | Field | Description |
 |---|---|
 | `stackTimeoutSec` | Default 120. Timeout in seconds for stack startup and for waiting for containers to be ready |
+| `stackConcurrency` | Optional positive integer, default 4 (unset or `0` = default). Upper bound on how many services a stack or project "start / restart / stop all" works on at once, so a big stack doesn't swamp the machine. Set `1` for the old one-at-a-time behavior. Older config files without this field keep working |
 | `server.envPassthrough` | Optional, an array of strings. By default devhub doesn't pass an agent session's environment variables (`ORCA_*`, `CLAUDE_*`, `*_TOKEN` and so on) to the server, services and external commands; names listed here are let through as exceptions, see [agents.md](agents.md#environment-cleanup) |
 | `server.autoStart` | Optional, default `false`. `true` = Claude Code's SessionStart hook starts devhub automatically when it isn't running; toggle it with `devhub server autostart on\|off` or "Settings" in the UI, see [agents.md](agents.md#starting-the-server-and-autostart) |
 | `server.requireToken` | Optional, default `false` (behavior as before). `true` = the management API needs a token: the CLI／MCP read `admin.token` automatically and send `X-Devhub-Token`, and the web logs in with the URL from `devhub server token url` and exchanges it for a cookie; manage it with `devhub server token on\|off\|regenerate\|url`, see [development.md](development.md#admin-api-token-optional) |
@@ -209,7 +211,7 @@ A new worktree has none of the git-ignored config files (`.env`, `appsettings.De
 
 ## Stacks
 
-A member of `stacks` can be a service key or `"@stack name"` (references another stack, and can nest). Startup follows member order, waiting for the previous one to be ready before starting the next, with the timeout `stackTimeoutSec`; when a member has `dependsOn`, order follows the dependency graph instead (see the next section). For how to operate them see [usage.md](usage.md#stacks).
+A member of `stacks` can be a service key or `"@stack name"` (references another stack, and can nest). Startup runs in parallel along the `dependsOn` graph: members with no dependencies, or whose dependencies are ready, start together and each waits for its own port (timeout `stackTimeoutSec`; how many run at once is capped by `stackConcurrency`). **Members without `dependsOn` between them are treated as independent and start together, no longer one by one in member order** — write `dependsOn` where order matters, or set `stackConcurrency` to `1` to go back to one at a time (dependency order first, otherwise member order). For how to operate them see [usage.md](usage.md#stacks).
 
 ## Dependencies and health checks
 
@@ -229,8 +231,8 @@ Both fields are optional, and without them behavior is exactly as in older versi
 | `service_started` (default) | The dependency's port is listening (for containers, it is running) |
 | `service_healthy` | The dependency's health check passes; equivalent to `service_started` when the dependency has no `healthcheck`; for container services it looks at the health the engine reports (including `readyCmd`) |
 
-- When a stack starts or restarts, members are ordered by the dependency graph (dependencies first, the rest keeping their original order); a dependency that isn't in the stack is pulled in automatically (like compose) and stopped together when the stack stops (kept if it still belongs to another running stack). "Start all" on a project works the same way.
-- Before a downstream service starts, devhub waits for each dependency to meet its condition (timeout `stackTimeoutSec`). On failure the downstream doesn't start and the rest is aborted, with an error naming the reason, for example `web not started: dependency db did not reach service_healthy within 120 seconds (http /health HTTP 503)`; if the dependency itself exits first it fails immediately. (The actual message is in Chinese: `web 未啟動：依賴 db 未達 service_healthy，120 秒內未通過（http /health HTTP 503）`.)
+- When a stack starts or restarts, members are scheduled along the dependency graph: a member starts as soon as its dependencies meet their conditions (it doesn't wait for unrelated members), with at most `stackConcurrency` running at once; a dependency that isn't in the stack is pulled in automatically (like compose) and stopped together when the stack stops (kept if it still belongs to another running stack). "Start all" on a project works the same way. On restart, the stop phase runs in parallel in reverse dependency order (downstream first) and the start phase begins only after all stops finish; a member that failed to stop, and the members tied to it, don't start, while the rest restart normally. Stopping a stack or project is also downstream-first and parallel; one failed stop doesn't interrupt the others.
+- Before a downstream service starts, devhub waits for each dependency to meet its condition (timeout `stackTimeoutSec`). On failure, everything that depends on it (directly or indirectly) doesn't start and is marked `blocked` with the reason, unrelated members finish as usual, and the overall result is failed, listing the failed and the blocked services. The error names the reason, for example `web not started: dependency db did not reach service_healthy within 120 seconds (http /health HTTP 503)`; if the dependency itself exits first it fails immediately. (The actual message is in Chinese: `web 未啟動：依賴 db 未達 service_healthy，120 秒內未通過（http /health HTTP 503）`.)
 - When you start a service on its own, its dependencies must already be ready, otherwise it returns 409 (`devhub` CLI exit 1) and says who to start first; devhub doesn't start dependencies for you.
 - Validation on save: dependencies must exist, may not depend on themselves and may not form a cycle (the error message includes the path, such as `dependency cycle: a → b → a`). When a handwritten config has a cycle, starting returns 400 with the same message. A service that others depend on can't be deleted.
 - `service_completed_successfully` isn't supported yet (devhub manages long-running services); the error message explains.

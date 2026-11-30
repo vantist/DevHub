@@ -85,26 +85,87 @@ export function planStart({ keys, want, running, occupied = [], protectedKeys = 
   return { steps, conflicts: steps.filter((s) => s.action === 'conflict') };
 }
 
+/** 組合／專案啟停同時進行的服務數預設值（`stackConcurrency` 未設或 0 時採用）。 */
+export const DEFAULT_STACK_CONCURRENCY = 4;
+
+/** 讀 `stackConcurrency`：正整數照用，未設、0、非數字一律退回預設值；1 即逐一執行（舊行為）。 */
+export function stackConcurrency(cfg) {
+  const n = Number(cfg?.stackConcurrency);
+  return Number.isInteger(n) && n > 0 ? n : DEFAULT_STACK_CONCURRENCY;
+}
+
 /**
- * 執行啟動計畫：依序處理，前一個 port UP 才起下一個；失敗即停止後續。
+ * 依賴圖排程：prereq 全部成功的成員立即開始，同時進行數不超過 limit。
+ * - 預設（正向）：成員依賴的服務先完成；reverse：依賴它的服務（下游）先完成（停止用）。
+ * - blockOnFail：前置失敗或被擋下時，該成員不執行並標為 blocked（附原因）；false 時照常執行。
+ * - 依賴經過不在 keys 內的服務時，仍依鏈上的先後順序處理。
+ * @param {string[]} keys 成員（同時可執行時依此順序優先）
+ * @param {{dependsOn?:(k:string)=>string[], reverse?:boolean, limit?:number, blockOnFail?:boolean, blockedMsg?:(k:string, by:string)=>string, run:(k:string)=>Promise<any>}} o
+ * @returns {Promise<Map<string,{ok:boolean, error?:string, blocked?:boolean}>>}
+ */
+export async function runGraph(keys, { dependsOn = () => [], reverse = false, limit = DEFAULT_STACK_CONCURRENCY, blockOnFail = true, blockedMsg = (k, by) => `${k} 未執行：${by} 未成功`, run }) {
+  const set = new Set(keys);
+  const prereq = new Map(keys.map((k) => [k, []]));
+  // 依賴可能經過不在 keys 內的服務（如 c→b→a，只啟停 a、c）：沿依賴鏈往上找，遇到 keys 內的成員即視為直接前置
+  const reach = (k) => {
+    const found = new Set(), seen = new Set([k]), stack = [k];
+    while (stack.length) for (const d of dependsOn(stack.pop()) ?? []) if (!seen.has(d)) { seen.add(d); if (set.has(d)) found.add(d); else stack.push(d); }
+    return found;
+  };
+  for (const k of keys) for (const d of reach(k)) (reverse ? prereq.get(d).push(k) : prereq.get(k).push(d));
+  const out = new Map(), pending = new Set(keys);
+  let active = 0;
+  return new Promise((resolve) => {
+    const finish = (k, r) => { out.set(k, r); pending.delete(k); };
+    const pump = () => {
+      for (let changed = true; changed;) {
+        changed = false;
+        for (const k of keys) {
+          const ps = prereq.get(k);
+          if (!pending.has(k) || !ps.every((p) => out.has(p))) continue;
+          const bad = blockOnFail ? ps.find((p) => !out.get(p).ok) : undefined;
+          if (bad !== undefined) { finish(k, { ok: false, blocked: true, error: blockedMsg(k, bad) }); changed = true; continue; }
+          if (active >= Math.max(1, limit)) continue;
+          pending.delete(k); active++;
+          Promise.resolve().then(() => run(k)).then(() => ({ ok: true }), (e) => ({ ok: false, error: e?.message ?? String(e) })).then((r) => { active--; out.set(k, r); pump(); });
+        }
+      }
+      if (!active && pending.size) for (const k of [...pending]) finish(k, { ok: false, blocked: true, error: `${k} 未執行：依賴關係無法排程（循環？）` });
+      if (!active && !pending.size) resolve(out);
+    };
+    pump();
+  });
+}
+
+/** 把各步驟的圖執行結果整理成 runStart／runRestart 的回傳；results 依 plan 順序（＝依賴順序）。 */
+function summarize(steps, out) {
+  const results = steps.map((s) => { const r = out.get(s.key) ?? { ok: true }; return { key: s.key, action: s.action, ok: r.ok, ...(r.ok ? {} : { error: r.error }), ...(r.blocked ? { blocked: true } : {}) }; });
+  const bad = results.filter((r) => !r.ok), failed = bad.filter((r) => !r.blocked);
+  if (!bad.length) return { ok: true, results };
+  const first = failed[0] ?? bad[0];
+  return { ok: false, failed: first.key, error: first.error, failedKeys: failed.map((r) => r.key), blocked: bad.filter((r) => r.blocked).map((r) => r.key), results };
+}
+
+/**
+ * 執行啟動計畫：依 dependsOn 排程，依賴就緒的成員同時啟動並等 port UP（同時進行數 ≤ limit）。
+ * 某成員失敗時，依賴它的下游不啟動（blocked），不相關的成員照常完成。
  * @param {{steps:object[]}} plan
- * @param {{start:Function, stop:Function, waitUp:Function}} deps
- * @returns {Promise<{ok:boolean, failed?:string, error?:string, results:object[]}>}
+ * @param {{start:Function, stop:Function, waitUp:Function, gate?:Function, dependsOn?:(k:string)=>string[], limit?:number}} deps dependsOn 回傳成員依賴的 key；缺省＝無依賴（全部同時）
+ * @returns {Promise<{ok:boolean, failed?:string, error?:string, failedKeys?:string[], blocked?:string[], results:object[]}>}
  */
 export async function runStart(plan, deps) {
-  const results = [];
-  for (const s of plan.steps) {
-    try {
-      if (s.action === 'restart') await deps.stop(s.key);
-      if (s.action === 'start' || s.action === 'restart') { await deps.gate?.(s.key); await deps.start(s.key); } // gate：dependsOn 的條件成立才啟動
-      if (s.action !== 'skip' || s.reason === 'occupied') await deps.waitUp(s.key);
-      results.push({ key: s.key, action: s.action, ok: true });
-    } catch (e) {
-      results.push({ key: s.key, action: s.action, ok: false, error: e.message });
-      return { ok: false, failed: s.key, error: e.message, results };
-    }
-  }
-  return { ok: true, results };
+  const byKey = new Map(plan.steps.map((s) => [s.key, s]));
+  const out = await runGraph(plan.steps.map((s) => s.key), {
+    dependsOn: deps.dependsOn, limit: deps.limit,
+    blockedMsg: (k, by) => `${k} 未啟動：依賴 ${by} 未就緒`,
+    run: async (k) => {
+      const s = byKey.get(k);
+      if (s.action === 'restart') await deps.stop(k);
+      if (s.action === 'start' || s.action === 'restart') { await deps.gate?.(k); await deps.start(k); } // gate：dependsOn 的條件成立才啟動
+      if (s.action !== 'skip' || s.reason === 'occupied') await deps.waitUp(k);
+    },
+  });
+  return summarize(plan.steps, out);
 }
 
 /**
@@ -130,28 +191,26 @@ export function planRestart({ keys, want, running, occupied = [], protectedKeys 
 }
 
 /**
- * 執行重啟計畫：先依組合反序停止所有 restart 成員，再依組合順序逐一啟動並等 port UP。
- * 停止失敗即中止（避免舊程序還占著 port 就起新的）；啟動失敗即停止後續。
+ * 執行重啟計畫：先依反向依賴（下游先）平行停止所有 restart 成員，再依依賴順序平行啟動並等 port UP。
+ * 停止失敗的成員不會啟動（避免舊程序還占著 port 就起新的），其上游（尚未停止）與下游也不啟動並標為 blocked；不相關的成員照常重啟。
  * @returns 同 runStart
  */
 export async function runRestart(plan, deps) {
-  const results = [];
-  for (const s of plan.steps.filter((x) => x.action === 'restart').reverse()) {
-    try { await deps.stop(s.key); } catch (e) {
-      results.push({ key: s.key, action: s.action, ok: false, error: e.message });
-      return { ok: false, failed: s.key, error: e.message, results };
-    }
-  }
-  for (const s of plan.steps) {
-    try {
-      if (s.action === 'start' || s.action === 'restart') { await deps.gate?.(s.key); await deps.start(s.key); await deps.waitUp(s.key); }
-      results.push({ key: s.key, action: s.action, ok: true });
-    } catch (e) {
-      results.push({ key: s.key, action: s.action, ok: false, error: e.message });
-      return { ok: false, failed: s.key, error: e.message, results };
-    }
-  }
-  return { ok: true, results };
+  const { dependsOn, limit } = deps;
+  const stopKeys = plan.steps.filter((x) => x.action === 'restart').map((s) => s.key);
+  const stopped = await runGraph(stopKeys, { dependsOn, limit, reverse: true, blockedMsg: (k, by) => `${k} 未重啟：下游 ${by} 停止失敗`, run: (k) => deps.stop(k) });
+  const out = await runGraph(plan.steps.map((s) => s.key), {
+    dependsOn, limit,
+    blockedMsg: (k, by) => `${k} 未啟動：依賴 ${by} 未就緒`,
+    run: async (k) => {
+      const sr = stopped.get(k);
+      if (sr && !sr.ok) throw new Error(sr.error);
+      const s = plan.steps.find((x) => x.key === k);
+      if (s.action === 'start' || s.action === 'restart') { await deps.gate?.(k); await deps.start(k); await deps.waitUp(k); }
+    },
+  });
+  for (const [k, r] of stopped) if (!r.ok) out.set(k, r); // 停止階段的失敗／被擋下原樣回報
+  return summarize(plan.steps, out);
 }
 
 /**
@@ -170,12 +229,10 @@ export function planStop(keys, name, activeStacks) {
   return { stop, keep };
 }
 
-/** 依序停止；單一失敗不中斷其餘，最後回報失敗清單。 */
+/** 依反向依賴平行停止（下游先停，同時進行數 ≤ limit）；單一失敗不中斷其餘，最後回報失敗清單。 */
 export async function runStop(plan, deps) {
-  const failed = [];
-  for (const key of plan.stop) {
-    try { await deps.stop(key); } catch (e) { failed.push({ key, error: e.message }); }
-  }
+  const out = await runGraph(plan.stop, { dependsOn: deps.dependsOn, limit: deps.limit, reverse: true, blockOnFail: false, run: (k) => deps.stop(k) });
+  const failed = plan.stop.filter((k) => !out.get(k).ok).map((k) => ({ key: k, error: out.get(k).error }));
   return { ok: failed.length === 0, failed };
 }
 

@@ -11,6 +11,7 @@
 ```jsonc
 {
   "stackTimeoutSec": 120,              // 組合啟動時，等每個成員 port 就緒的逾時秒數
+  "stackConcurrency": 4,               // 選填：組合／專案啟動、重啟、停止同時進行的服務數上限（預設 4；0 或未設＝預設；1＝逐一）
   "server": { "autoStart": false },    // 選填：agent session 開始時自動啟動 devhub（預設 false），見 agents.md；另有 requireToken、adminViaProxy，見下表
   "repos": { "my-app": "~/code/my-app" },  // 選用：沒有 Orca 時，以 git 取得 worktree（名稱 → 主 checkout 路徑）
   "proxy": {
@@ -46,6 +47,7 @@
 | 欄位 | 說明 |
 |---|---|
 | `stackTimeoutSec` | 預設 120。組合啟動與容器就緒等待的逾時秒數 |
+| `stackConcurrency` | 選填，正整數，預設 4（未設或 `0`＝預設）。組合與專案「全部啟動／重啟／停止」同時進行的服務數上限，避免一次起太多服務吃滿機器。設 `1` 即回到過去逐一執行的行為。舊設定檔沒有這個欄位照常運作 |
 | `server.envPassthrough` | 選用，字串陣列。devhub 預設不把 agent session 的環境變數（`ORCA_*`、`CLAUDE_*`、`*_TOKEN` 等）傳給伺服器、服務與外部指令；列在這裡的名稱例外放行，見 [agents.md](agents.md#環境變數清理) |
 | `server.requireToken` | 選用，預設 `false`（行為與過去相同）。`true`＝管理 API 需要 token：CLI／MCP 自動讀 `admin.token` 帶 `X-Devhub-Token`，網頁用 `devhub server token url` 的網址登入換 cookie；用 `devhub server token on\|off\|regenerate\|url` 管理，見 [development.md](development.md#管理-api-token選用) |
 | `server.adminViaProxy` | 選用，預設 `true`。`false`＝代理網域的 `/devhub/` 回 404，管理介面只能用 `http://127.0.0.1:4999`；`devhub server proxy-admin on\|off` 或設定面板切換 |
@@ -209,7 +211,7 @@
 
 ## 組合 stacks
 
-`stacks` 的成員可以是服務 key 或 `"@組合名"`（引用另一個組合，可巢狀）。啟動依成員順序，等前一個就緒才起下一個，逾時為 `stackTimeoutSec`；成員有 `dependsOn` 時改依依賴圖排序（見下節）。操作方式見 [usage.md](usage.md#組合)。
+`stacks` 的成員可以是服務 key 或 `"@組合名"`（引用另一個組合，可巢狀）。啟動依 `dependsOn` 依賴圖平行進行：沒有依賴或依賴已就緒的成員同時啟動並各自等 port 就緒（逾時為 `stackTimeoutSec`，同時進行數受 `stackConcurrency` 限制）；**成員之間沒有 `dependsOn` 就視為互不相干而同時啟動，不再依成員順序逐一等待**——需要先後請寫 `dependsOn`，或把 `stackConcurrency` 設成 `1` 回到逐一執行（此時依賴順序、其餘依成員順序）。操作方式見 [usage.md](usage.md#組合)。
 
 ## 依賴與健康檢查
 
@@ -229,8 +231,8 @@
 | `service_started`（預設） | 依賴的 port 已在監聽（容器為執行中） |
 | `service_healthy` | 依賴的健康檢查通過；依賴沒設 `healthcheck` 時等同 `service_started`；容器服務看引擎回報的 health（含 `readyCmd`） |
 
-- 組合啟動／重啟時，成員依依賴圖排序（依賴先、其餘保留原順序）；依賴不在組合內也會自動帶入（比照 compose），停止組合時一併停止（仍屬其他執行中組合的保留）。專案「全部啟動」同理。
-- 下游啟動前，逐一等依賴達條件（逾時 `stackTimeoutSec`）。失敗時下游不啟動、後續中止，錯誤指明原因，例如 `web 未啟動：依賴 db 未達 service_healthy，120 秒內未通過（http /health HTTP 503）`；依賴自己先結束則立即失敗。
+- 組合啟動／重啟時，成員依依賴圖排程：依賴達條件的成員立即開始（不必等同層其他成員），同時進行數不超過 `stackConcurrency`；依賴不在組合內也會自動帶入（比照 compose），停止組合時一併停止（仍屬其他執行中組合的保留）。專案「全部啟動」同理。重啟時，停止階段依反向依賴平行（下游先停），全部停完才進入啟動階段；停止失敗的成員及其相關上下游不啟動，其餘照常重啟。停止組合／專案同樣下游先停、可平行；單一服務停止失敗不中斷其餘。
+- 下游啟動前，逐一等依賴達條件（逾時 `stackTimeoutSec`）。失敗時，依賴它（直接或間接）的下游不啟動並標為 `blocked`（附原因），不相關的成員照常完成；整體結果為失敗並列出失敗與被擋下的服務。錯誤指明原因，例如 `web 未啟動：依賴 db 未達 service_healthy，120 秒內未通過（http /health HTTP 503）`；依賴自己先結束則立即失敗。
 - 單獨啟動服務時依賴必須已就緒，否則回 409（`devhub` CLI exit 1）並說明該先啟動誰；不會自動替你啟動依賴。
 - 儲存時驗證：依賴必須存在、不可依賴自己、不可循環（錯誤訊息含路徑如 `依賴循環：a → b → a`）。手寫設定有循環時，啟動回 400 並顯示同樣訊息。被依賴的服務不能刪除。
 - `service_completed_successfully` 尚不支援（devhub 管理的是常駐服務）；錯誤訊息會說明。

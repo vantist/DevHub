@@ -43,11 +43,11 @@ For a service with `healthcheck`, the state column shows `starting`Ôºè`healthy`Ô
 
 ## Stacks
 
-On a stack card, "Start" starts the members in order (waiting for the previous one's port to be ready before starting the next; on timeout or if the process exits first it stops and shows the reason. When a service sets `dependsOn`, order follows the dependencies, and downstream services don't start until the condition is met, see [configuration.md](configuration.md#dependencies-and-health-checks)). Several stacks can run at once and shared members run only once. When a member is in use by another running stack with a different worktree, the UI lists the conflict for you to choose: the default is "Switch to the new worktree and restart" (you already chose it on the card), or choose "Keep the current worktree, don't switch".
+On a stack card, "Start" starts the members in parallel along the dependency graph (members with no dependencies, or whose dependencies are ready, start together and each waits for its own port; at most `stackConcurrency` at once, default 4, see [configuration.md](configuration.md#format)). If a member times out or its process exits first, the services that depend on it don't start and the UI shows why they were blocked, while unrelated members finish as usual; set `dependsOn` where order matters, see [configuration.md](configuration.md#dependencies-and-health-checks). Several stacks can run at once and shared members run only once. When a member is in use by another running stack with a different worktree, the UI lists the conflict for you to choose: the default is "Switch to the new worktree and restart" (you already chose it on the card), or choose "Keep the current worktree, don't switch".
 
 ![Stack conflict panel](../stack-conflict.png)
 
-Stopping goes in reverse order, and members that still belong to other running stacks are kept. "Create from running services" saves the currently running services as a stack. Stack members can include other stacks; for the fields see [configuration.md](configuration.md#stacks).
+Stopping, and the stop phase of a restart, run in parallel in reverse dependency order (downstream first), and members that still belong to other running stacks are kept. "Create from running services" saves the currently running services as a stack. Stack members can include other stacks; for the fields see [configuration.md](configuration.md#stacks).
 
 The main button on a card changes with member state, and project rows and stack cards use the same derivation (only child services with a start method configured are counted, and ones occupied externally count as running):
 

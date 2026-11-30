@@ -190,9 +190,9 @@ test('pollUntil：通過、逾時帶最後原因、alive 變假立即結束', as
   assert.equal(d.died, true);
 });
 
-test('runStart：gate 在 start 之前執行；gate 失敗則該服務不啟動且後續中止', async () => {
+test('runStart：gate 在 start 之前執行；gate 失敗則該服務不啟動且下游被擋下', async () => {
   const log = [];
-  const deps = { start: async (k) => log.push(`start:${k}`), stop: async () => {}, waitUp: async (k) => log.push(`up:${k}`), gate: async (k) => { log.push(`gate:${k}`); if (k === 'web') throw new Error('依賴 db 未達 service_healthy'); } };
+  const deps = { dependsOn: (k) => ({ web: ['db'], x: ['web'] }[k] || []), start: async (k) => log.push(`start:${k}`), stop: async () => {}, waitUp: async (k) => log.push(`up:${k}`), gate: async (k) => { log.push(`gate:${k}`); if (k === 'web') throw new Error('依賴 db 未達 service_healthy'); } };
   const r = await runStart({ steps: [{ key: 'db', action: 'start' }, { key: 'web', action: 'start' }, { key: 'x', action: 'start' }] }, deps);
   assert.deepEqual(log, ['gate:db', 'start:db', 'up:db', 'gate:web']);
   assert.deepEqual([r.ok, r.failed, r.error], [false, 'web', '依賴 db 未達 service_healthy']);
@@ -213,7 +213,7 @@ const jobOf = async (name) => (await until(async () => { const j = (await state(
 before(async () => {
   tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-health-')));
   port = await freePort();
-  P = { db: await freePort(), web: await freePort(), api: await freePort(), cyc: await freePort() };
+  P = { db: await freePort(), web: await freePort(), api: await freePort(), cyc: await freePort(), p1: await freePort(), p2: await freePort(), down: await freePort() };
   flag = path.join(tmp, 'db-status');
   const wt = (WT = path.join(tmp, 'repo')); fs.mkdirSync(wt);
   const mk = (p, extra = {}) => ({ path: `/${extra.key || 's'}${p}`, port: p, repo: 'repo', cwd: '.', ...extra });
@@ -223,10 +223,13 @@ before(async () => {
       db: { ...mk(P.db, { key: 'db' }), cmd: `node ${FAKE} http ${P.db} ${flag}`, healthcheck: { http: '/health', intervalSec: 1, retries: 1, startPeriodSec: 3 } },
       web: { ...mk(P.web, { key: 'web' }), cmd: `node ${FAKE} slow ${P.web} 0`, dependsOn: { db: { condition: 'service_healthy' } } },
       api: { ...mk(P.api, { key: 'api' }), cmd: `node ${FAKE} slow ${P.api} 0`, dependsOn: ['db'] },
+      p1: { ...mk(P.p1, { key: 'p1' }), cmd: `node ${FAKE} late ${P.p1} 2` },
+      p2: { ...mk(P.p2, { key: 'p2' }), cmd: `node ${FAKE} late ${P.p2} 2` },
+      down: { ...mk(P.down, { key: 'down' }), cmd: `node ${FAKE} slow ${P.down} 0`, dependsOn: ['web'] },
       a: { ...mk(P.cyc, { key: 'a' }), cmd: 'true', dependsOn: ['b'] },
       b: { path: '/b', port: P.cyc + 1, repo: 'repo', cwd: '.', cmd: 'true', dependsOn: ['a'] },
     },
-    stacks: { Web: ['web'], Both: ['web', 'api'], Loop: ['a'] },
+    stacks: { Web: ['web'], Both: ['web', 'api'], Par: ['p1', 'p2'], Chain: ['down'], Loop: ['a'] },
   }));
   const data = { repos: [{ id: 'r', displayName: 'repo' }], worktrees: [{ repoId: 'r', path: wt, branch: 'refs/heads/main', isMainWorktree: true }] };
   let orca = path.join(tmp, 'fake-orca');
@@ -244,7 +247,7 @@ after(async () => {
   devhub?.kill('SIGKILL');
 });
 
-const stopAll = async () => { for (const k of ['web', 'api', 'db']) await req('POST', `/api/services/${k}/stop`, {}); };
+const stopAll = async () => { for (const k of ['down', 'web', 'api', 'db', 'p1', 'p2']) await req('POST', `/api/services/${k}/stop`, {}); };
 
 test('整合：單一服務啟動時依賴沒起來 → 409 並指出依賴與條件；依賴起來但 unhealthy 同樣擋下', async () => {
   fs.writeFileSync(flag, '503');
@@ -302,7 +305,29 @@ test('整合：依賴始終不健康 → 逾時後組合失敗，錯誤指名依
   assert.equal(job.state, 'failed');
   assert.match(job.error, /web 未啟動：依賴 db 未達 service_healthy，6 秒內未通過（http \/health HTTP 503）/);
   assert.equal((await svc('web')).status, 'stopped');
-  assert.equal((await svc('api')).status, 'stopped'); // 失敗即中止後續
+  assert.equal((await svc('api')).status, 'running'); // 只依賴 db 的 api 不受 web 失敗影響，照常完成
+  await stopAll();
+});
+
+test('整合：無依賴的成員平行啟動（同時 waiting）；總時間接近單一成員而非相加', async () => {
+  const t0 = Date.now();
+  assert.equal((await req('POST', '/api/stacks/Par/start', { worktree: WT })).status, 202);
+  await until(async () => { const j = (await state()).jobs.Par; return j && j.steps.every((s) => s.status === 'waiting'); }, 5000);
+  const job = await jobOf('Par');
+  assert.equal(job.state, 'done');
+  assert.ok(Date.now() - t0 < 3900, `平行啟動應約 2 秒，實際 ${Date.now() - t0}ms（逐一會 ≥ 4 秒）`);
+  await stopAll();
+});
+
+test('整合：失敗只擋下游 → 下游 step 為 blocked 並附原因，job.error 列出失敗與被擋下的服務', async () => {
+  fs.writeFileSync(flag, '503');
+  await req('POST', '/api/stacks/Chain/start', { worktree: WT });
+  const job = await jobOf('Chain');
+  assert.equal(job.state, 'failed');
+  assert.deepEqual(job.steps.map((s) => [s.key, s.status]), [['db', 'up'], ['web', 'failed'], ['down', 'blocked']]);
+  assert.match(job.steps[2].error, /依賴 web/);
+  assert.match(job.error, /web 未啟動.*因依賴失敗未啟動：down/);
+  assert.equal((await svc('down')).status, 'stopped');
   await stopAll();
 });
 

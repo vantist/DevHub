@@ -24,7 +24,7 @@ Contents: [Writing rules](#writing-rules)・[Fixed translations](#fixed-translat
 | 檔案 | file | 文件 means only "document" (for example 文件導覽, the docs index) |
 | 服務 | service | |
 | 服務矩陣 | service matrix | The service list on the UI's main screen |
-| 組合 | stack | A group of services started in order; code and the CLI use `stack` |
+| 組合 | stack | A group of services started in parallel along the dependency graph; code and the CLI use `stack` |
 | 專案 | project | Never 項目 for "project"; 項目 as "item" is valid Taiwan usage (for example 排除的項目) and may be used |
 | 容器、映像 | container, image | |
 | 就緒 | ready, readiness | The service can take traffic; the `ready` and `health` fields aren't translated |

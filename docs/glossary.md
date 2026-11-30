@@ -24,7 +24,7 @@
 | 檔案 | file | 「文件」只指 document（例如「文件導覽」） |
 | 服務 | service | |
 | 服務矩陣 | service matrix | 介面主畫面的服務列表 |
-| 組合 | stack | 一組依序啟動的服務；程式與 CLI 用 `stack` |
+| 組合 | stack | 一組依依賴圖平行啟動的服務；程式與 CLI 用 `stack` |
 | 專案 | project | 指 project 時不用「項目」；「項目」作 item 是台灣用法（例如「排除的項目」），可使用 |
 | 容器、映像 | container, image | |
 | 就緒 | ready, readiness | 服務可接受流量；`ready`、`health` 欄位不翻 |
