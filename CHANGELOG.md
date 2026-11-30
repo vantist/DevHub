@@ -1,5 +1,11 @@
 # 變更紀錄
 
+## 0.11.0
+
+**升級須知**：從 0.10.0 更新後**需要重啟 devhub 伺服器**（核心變更，`coreVersion` 8；受管服務不受影響、pid 不變）。設定檔的 `schemaVersion` 升為 5，**啟動時自動轉換**（先備份為 `.bak-<時間>`；只是新增選填欄位，資料不變），轉換後更舊的 devhub 會拒絕開啟該檔案。已開啟的 agent session 重開後才會看到 MCP 與 CLI 的新說明。
+
+- **worktree 初始化可在複製與相依性之後執行指令（`run`）**：專案層（`worktreeInit.<專案>.run`，在 worktree 根目錄執行）與服務層（`services.<key>.worktreeInit.run`，在服務的 `cwd` 執行）新增選填的指令清單，處理複製不了的本機專用設定，例如被 git 追蹤、但主 checkout 有本機修改並以 `git update-index --skip-worktree` 隱藏的檔案（新 worktree 拿到的是 git 版本，前端因此白畫面）。合併規則與 `copy` 一致：專案層先、服務層後（服務依 key 排序）。每個 worktree 全部成功後才記錄、只跑一次，`worktree-init apply --force` 才重跑；主 checkout 不執行。指令用與 prestart 相同的 shell（Windows 為 `cmd.exe`），並提供環境變數 `DEVHUB_MAIN_CHECKOUT`、`DEVHUB_WORKTREE`、`DEVHUB_REPO`，服務層另有 `DEVHUB_SERVICE`、`DEVHUB_SERVICE_CWD`。任一指令非 0 結束（或單一指令超過 10 分鐘）即中止、服務不啟動，訊息與輸出寫進服務 Log 與稽核紀錄，下次啟動重試。與 prestart 的差別：`run` 每個 worktree 一次，prestart 每次啟動依 `when` 規則。例：`devhub service update web --set 'worktreeInit={"run":["cp \"$DEVHUB_MAIN_CHECKOUT/src/frontend/next.config.ts\" next.config.ts","git update-index --skip-worktree next.config.ts"]}'`。介面：「worktree 初始化」設定頁（專案層）與服務編輯器的 worktree 初始化區塊（服務層）都有 run 欄位，也顯示合併後生效的指令；CLI 的 `worktree-init show`／`apply` 顯示 run 結果；`GET /api/worktree-init` 的 `effective` 多了 `runs`，各 worktree 的 `init` 多了 `runAt`。規則見 [worktree 初始化](docs/configuration.md#worktree-初始化)。
+
 ## 0.10.0
 
 **升級須知**：從 0.9.3 更新後**需要重啟 devhub 伺服器**（核心變更，`coreVersion` 7；受管服務不受影響、pid 不變）。設定檔的 `schemaVersion` 升為 4，**啟動時自動轉換**（先備份為 `.bak-<時間>`；只是新增選填欄位，資料不變），轉換後更舊的 devhub 會拒絕開啟該檔案。已開啟的 agent session 重開後才會看到 MCP 與 CLI 的新參數。

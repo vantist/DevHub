@@ -423,3 +423,69 @@ test('syncDeps：安裝失敗時，目錄還在就讓紀錄失效（切回舊 lo
     assert.equal(records['.'], undefined);
   } finally { r.done(); }
 });
+
+test('run：驗證（清單、非空、無換行、上限）；兩層都接受；空清單視為未設定；服務層只有 run 也算有設定', () => {
+  assert.deepEqual(normalizeWorktreeInit({ run: [' echo a ', 'echo b'] }), { run: ['echo a', 'echo b'] });
+  assert.deepEqual(normalizeWorktreeInit({ run: [] }), {});
+  assert.deepEqual(normalizeServiceWorktreeInit({ run: ['echo a'] }), { run: ['echo a'] });
+  assert.equal(normalizeServiceWorktreeInit({ run: [] }), null);
+  for (const bad of ['echo a', [1], [''], ['  '], ['a\nb'], ['a\0b'], Array(21).fill('x'), ['x'.repeat(2001)]]) {
+    assert.throws(() => normalizeWorktreeInit({ run: bad }), /worktreeInit\.run|必須是指令清單/, JSON.stringify(bad).slice(0, 30));
+    assert.throws(() => normalizeServiceWorktreeInit({ run: bad }, 'services.a.worktreeInit'), /services\.a\.worktreeInit\.run|必須是指令清單/);
+  }
+});
+
+test('mergeInits：run 專案層先（worktree 根目錄）、服務層後（服務 cwd，依傳入順序）；只有 run 也啟用', () => {
+  const m = mergeInits({ run: ['p1', 'p2'] }, [{ key: 'api', cwd: 'src/api', init: { run: ['a1'] } }, { key: 'web', cwd: './web/', init: { run: ['w1'] } }, { key: 'x', cwd: 'x', init: null }], { root: '/nowhere' });
+  assert.deepEqual(m.runs, [{ cmd: 'p1', cwd: '' }, { cmd: 'p2', cwd: '' }, { cmd: 'a1', cwd: 'src/api', service: 'api' }, { cmd: 'w1', cwd: 'web', service: 'web' }]);
+  assert.equal(m.run, undefined);
+  assert.equal(mergeInits({}, [], {}).runs, undefined);
+  assert.equal(mergeInits(null, [{ key: 'a', cwd: '', init: { run: ['x'] } }], { root: '/nowhere' }).runs.length, 1);
+});
+
+test('initWorktree run：複製與相依性之後依序執行（專案層根目錄、服務層服務 cwd）；環境變數；成功後只跑一次，force 才重跑；Log 不含環境變數值', async () => {
+  const r = makeRepo();
+  try {
+    const calls = [], store = {}, logs = [], order = [];
+    const exec = async (cmd, cwd, env) => { calls.push({ cmd, cwd, env }); order.push(`run:${cmd}`); return 0; };
+    const base = { cfg: { copy: ['.env'], deps: [{ path: '', mode: 'off' }], run: ['p1'] }, wt: { path: r.wt }, main: r.main, store, git, install: async () => 0, exec, repo: 'my-app', log: (l) => logs.push(l), fsx: fs,
+      serviceCwds: ['web'], serviceInits: [{ key: 'web', cwd: 'web', init: { run: ['s1'] } }] };
+    const first = await initWorktree(base);
+    assert.deepEqual(first.run, { ran: 2, total: 2 });
+    assert.deepEqual(calls.map((c) => [c.cmd, c.cwd]), [['p1', r.wt], ['s1', path.join(r.wt, 'web')]]);
+    assert.ok(fs.existsSync(path.join(r.wt, '.env')), '複製在 run 之前完成');
+    assert.deepEqual(calls[0].env, { DEVHUB_MAIN_CHECKOUT: r.main, DEVHUB_WORKTREE: r.wt, DEVHUB_REPO: 'my-app' });
+    assert.deepEqual(calls[1].env, { DEVHUB_MAIN_CHECKOUT: r.main, DEVHUB_WORKTREE: r.wt, DEVHUB_REPO: 'my-app', DEVHUB_SERVICE: 'web', DEVHUB_SERVICE_CWD: path.join(r.wt, 'web') });
+    assert.ok(logs.some((l) => l.includes('執行 run 1/2') && l.includes('p1')));
+    assert.ok(logs.every((l) => !l.includes(r.main) || l.startsWith('[devhub] 目錄')), 'Log 不印環境變數的值（主 checkout 路徑）');
+    assert.ok(store[r.wt].run.at);
+    calls.length = 0;
+    assert.equal((await initWorktree(base)).run, undefined, '已成功過就不再執行'); assert.equal(calls.length, 0);
+    assert.equal((await initWorktree({ ...base, force: true })).run.ran, 2); assert.equal(calls.length, 2);
+    // 主 checkout 不執行
+    calls.length = 0;
+    assert.match((await initWorktree({ ...base, wt: { path: r.main, isMain: true } })).skipped, /主 checkout/); assert.equal(calls.length, 0);
+  } finally { r.done(); }
+});
+
+test('initWorktree run：非 0 結束即中止、回報第幾個與 exit code、不留紀錄（下次重試）；服務 cwd 不存在也失敗；相依性失敗時不執行', async () => {
+  const r = makeRepo();
+  try {
+    const calls = [], store = {};
+    let failOn = 'bad';
+    const exec = async (cmd) => { calls.push(cmd); return cmd === failOn ? 7 : 0; };
+    const base = { cfg: { deps: [{ path: '', mode: 'off' }], run: ['ok', 'bad', 'never'] }, wt: { path: r.wt }, main: r.main, store, git, install: async () => 0, exec, fsx: fs };
+    const bad = await initWorktree(base);
+    assert.deepEqual(bad.run, { ran: 1, total: 3, failed: { index: 1, cmd: 'bad', cwd: '', code: 7 } });
+    assert.deepEqual(calls, ['ok', 'bad']); assert.equal(store[r.wt].run, undefined);
+    failOn = null; calls.length = 0;
+    assert.equal((await initWorktree(base)).run.ran, 3, '修好後重試，從頭執行'); assert.deepEqual(calls, ['ok', 'bad', 'never']);
+    // 服務 cwd 不存在
+    const r2 = await initWorktree({ ...base, store: {}, cfg: { deps: [{ path: '', mode: 'off' }] }, serviceInits: [{ key: 'ghost', cwd: 'no/such', init: { run: ['x'] } }] });
+    assert.equal(r2.run.failed.code, 127); assert.equal(r2.run.failed.service, 'ghost');
+    // 相依性失敗：不執行
+    calls.length = 0;
+    const r3 = await initWorktree({ ...base, store: {}, cfg: { deps: [{ path: '', mode: 'install' }], run: ['after'] }, install: async () => 1 });
+    assert.ok(r3.deps.some((d) => d.action === 'failed')); assert.equal(r3.run, undefined); assert.deepEqual(calls, []);
+  } finally { r.done(); }
+});

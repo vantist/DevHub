@@ -384,7 +384,7 @@ async function ensureBuilt(key, svc, force) {
   buildCtl.set(key, ctl);
   building.set(key, { i: 0, n: 1 });
   let fd = null;
-  const log = (t) => { fd ??= fs.openSync(logFile(key), 'w', 0o600); fs.writeSync(fd, t); };
+  const log = (t) => { fd ??= openLogFd(key); fs.writeSync(fd, t); };
   try {
     const r = await ensureImage({
       imageInfo: ctr.imageInfo, hash, tag, force, log,
@@ -425,6 +425,15 @@ async function checkSvcRequires(svc, wtPath, cwd) {
     hasMise: () => run('mise', ['--version'], { timeout: 3000 }).then(() => true, () => false),
   });
   return { ...r, warnings: [...warnings, ...r.warnings] };
+}
+
+/**
+ * 開啟服務 Log（清空後以附加模式開啟）。devhub 與子程序共用同一個 fd 寫入：Windows 上兩邊各自記著寫入位置，
+ * 以一般寫入模式開啟會互相覆蓋（子程序的輸出被後面 devhub 寫的行蓋掉）；附加模式一律寫到檔尾。
+ */
+function openLogFd(key) {
+  fs.writeFileSync(logFile(key), '', { mode: 0o600 });
+  return fs.openSync(logFile(key), 'a', 0o600);
 }
 
 /** 在 fd（Log）上執行一個 shell 指令並等它結束；逾時砍整個 process group（Windows 為程序樹）。回傳 exit code。 */
@@ -474,6 +483,7 @@ async function runServicePrestart(key, svc, wt, fd, force) {
 // ---------- worktree 初始化（見 worktreeinit.mjs） ----------
 const wtInitLocks = new Map(); // worktree 路徑 → 進行中的 Promise：同一個 worktree 同時只跑一個初始化（兩個服務同時啟動不會互相搶著安裝）
 const gitOut = (args, cwd) => run('git', ['-C', cwd, ...args], { timeout: 60_000 }).then((r) => r.stdout);
+const WTI_RUN_TIMEOUT_MS = 10 * 60_000; // init.run 單一指令的逾時（超過就終止，視為失敗）
 const WTI_LOG = () => path.join(LOG_DIR, 'worktree-init.log');
 
 /** repo 的 worktreeInit 設定（標準化）；沒設定回傳 null；手寫設定有誤丟 400（比照 envFile：說明哪裡錯，不默默略過）。 */
@@ -503,10 +513,11 @@ async function runWorktreeInit(repo, wt, { svc = null, fd, force = false }) {
     const env = () => { try { return svc ? svcEnv(svc, wt.path) : plat.svcEnv(cleanEnv(), {}); } catch { return plat.svcEnv(cleanEnv(), svc?.env ?? {}); } }; // envFile 尚未補齊（要靠複製）時不擋安裝
     try {
       return await initWorktree({
-        cfg: wi, wt, main: main?.path, store: state.worktreeInit, git: gitOut, force,
+        cfg: wi, wt, main: main?.path, store: state.worktreeInit, git: gitOut, force, repo,
         serviceCwds: sInits.map((s) => s.cwd), serviceInits: sInits,
         log: (l) => fs.writeSync(fd, `${l}\n`),
         install: (cmd, cwd) => runLogged(cmd, { cwd, env: env(), fd }),
+        exec: (cmd, cwd, extra) => runLogged(cmd, { cwd, env: { ...env(), ...extra }, fd, timeoutMs: WTI_RUN_TIMEOUT_MS }),
       });
     } finally { saveState(); }
   });
@@ -515,7 +526,11 @@ async function runWorktreeInit(repo, wt, { svc = null, fd, force = false }) {
 }
 
 /** 相依性安裝失敗的訊息；沒有失敗回傳 null。 */
-const wtInitFailure = (r) => { const f = r?.deps?.filter((d) => d.action === 'failed') ?? []; return f.length ? f.map((d) => `${d.path || '.'}：${d.detail}`).join('；') : null; };
+const wtInitFailure = (r) => {
+  const f = [...(r?.deps?.filter((d) => d.action === 'failed').map((d) => `${d.path || '.'}：${d.detail}`) ?? [])];
+  if (r?.run?.failed) { const x = r.run.failed; f.push(`run 第 ${x.index + 1}/${r.run.total} 個指令失敗（exit ${x.code}${x.service ? `，服務 ${x.service}` : ''}）：${x.cmd}`); }
+  return f.length ? f.join('；') : null;
+};
 
 /**
  * 管理 API：各 repo 的專案層設定、各服務的服務層設定、合併後實際生效的設定（以主 checkout 為準）、`.worktreeinclude`、各 worktree 的初始化紀錄；
@@ -536,7 +551,7 @@ async function worktreeInitOverview(q) {
       repo, main: main?.path ?? null, configured: raw !== null, config, ...(configError ? { configError } : {}),
       services: sInits.map((s) => ({ key: s.key, cwd: s.cwd, envFile: s.envFile, config: s.init, depDir: main ? nearestDepDir(main.path, s.cwd) : null })), // depDir：服務的 deps 策略實際作用的相依性目錄
       include: main ? readIncludeFile(main.path) : [],
-      worktrees: groups[repo].map((w) => { const r = state.worktreeInit?.[w.path]; return { path: w.path, branch: w.branch, isMain: w.isMain, init: r ? { copiedAt: r.copy?.at ?? null, copied: r.copy?.copied ?? 0, deps: Object.fromEntries(Object.entries(r.deps ?? {}).map(([d, v]) => [d, v.kind ?? 'hint'])) } : null }; }),
+      worktrees: groups[repo].map((w) => { const r = state.worktreeInit?.[w.path]; return { path: w.path, branch: w.branch, isMain: w.isMain, init: r ? { copiedAt: r.copy?.at ?? null, copied: r.copy?.copied ?? 0, runAt: r.run?.at ?? null, deps: Object.fromEntries(Object.entries(r.deps ?? {}).map(([d, v]) => [d, v.kind ?? 'hint'])) } : null }; }),
     };
     if (!configError && (config || sInits.some((s) => s.init))) e.effective = mergeInits(config, sInits, { root: main?.path ?? '', serviceCwds: sInits.map((s) => s.cwd) });
     if (wantSuggest && sInits.length) { // 沒有服務的 repo 不推敲
@@ -629,7 +644,7 @@ async function startService(key, wtPath, { skipPrestart = false } = {}) {
   if (!fs.existsSync(cwd)) throw new HttpError(400, `目錄不存在：${cwd}`);
   if (liveProc(key) || (await isListening(route.port))) throw new HttpError(409, `${key} 已在執行或 port ${route.port} 被占用`);
   await assertDepsReady(key, cfg);
-  const fd = fs.openSync(logFile(key), 'w', 0o600);
+  const fd = openLogFd(key);
   try {
     fs.writeSync(fd, `[devhub] ${new Date().toISOString()} 啟動 ${key}\n`);
     // worktree 初始化（複製設定檔、相依性）要在 envFile／requires 檢查之前：必填的 .env 可能就是靠複製補上的；主 checkout 與沒設定 worktreeInit 的 repo 不做任何事

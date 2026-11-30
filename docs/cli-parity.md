@@ -28,9 +28,9 @@
 | 匯入現有容器為服務 | 編輯器「從現有容器匯入」 | `GET /api/containers`<br>`POST /api/services` | `devhub service import-container <容器名稱>` | `devhub_service import-container` | 已對齊 |
 | worktree 初始化：查看設定、服務覆蓋、合併後生效的設定與各 worktree 紀錄 | 頁首「worktree 初始化」 | `GET /api/worktree-init` | `devhub worktree-init show` | `devhub_worktree_init show` | 已對齊 |
 | worktree 初始化：自動推敲（依服務；單一專案或所有專案，只列路徑；單一服務的設定建議在 `serviceProposals`，專案層 `proposal` 只放共用項目） | 頁首「worktree 初始化」帶入建議 | `GET /api/worktree-init?suggest=1` | `devhub worktree-init suggest` | `devhub_worktree_init suggest` | 已對齊 |
-| worktree 初始化：寫入或移除專案層設定（單一或一次多個專案） | 頁首「worktree 初始化」儲存 | `PUT /api/worktree-init`（可附 `services` 一併寫入服務層；CLI 服務層用 `service update`） | `devhub worktree-init set` | `devhub_worktree_init set` | 已對齊 |
+| worktree 初始化：寫入或移除專案層設定（`copy`、`deps`、`run`；單一或一次多個專案） | 頁首「worktree 初始化」儲存 | `PUT /api/worktree-init`（可附 `services` 一併寫入服務層；CLI 服務層用 `service update`） | `devhub worktree-init set` | `devhub_worktree_init set` | 已對齊 |
 | worktree 初始化：單一服務推敲（只看該服務 cwd 與 envFile；可用未儲存的值） | 服務編輯器「worktree 初始化」帶入建議 | `GET /api/worktree-init/suggest?service=<key>`（或 `repo`＋`cwd`＋`envFile`） | `devhub worktree-init suggest --service <服務>` | `devhub_worktree_init suggest`（`service`） | 已對齊 |
-| worktree 初始化：寫入服務層設定（`worktreeInit`） | 服務編輯器「worktree 初始化」儲存 | `PUT /api/services/:key` | `devhub service update <服務> --set 'worktreeInit={...}'` | `devhub_service update` | 已對齊 |
+| worktree 初始化：寫入服務層設定（`worktreeInit`：`copy`、`deps`、`run`） | 服務編輯器「worktree 初始化」儲存 | `PUT /api/services/:key` | `devhub service update <服務> --set 'worktreeInit={...}'` | `devhub_service update` | 已對齊 |
 | worktree 初始化：對指定 worktree 手動重做 | （尚無介面） | `POST /api/worktree-init/:repo/apply` | `devhub worktree-init apply` | `devhub_worktree_init apply` | 已對齊 |
 | 專案列：全部啟動／重啟 | 專案列「全部啟動」「全部重啟」 | `POST /api/groups/:name/start` | `devhub project start <專案>`<br>`devhub project restart <專案>` | `devhub_project start`<br>`devhub_project restart` | 已對齊 |
 | 專案列：全部停止 | 專案列「全部停止」 | `POST /api/groups/:name/stop` | `devhub project stop <專案>` | `devhub_project stop` | 已對齊 |

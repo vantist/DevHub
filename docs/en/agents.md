@@ -219,7 +219,10 @@ devhub worktree-init suggest --service api                 # one service; write 
 devhub worktree-init set --all --file suggest.json         # review, drop what you don't want, then write them all; projects that already have settings are skipped unless --overwrite
 devhub worktree-init set my-app --file my-app.json         # one project; --set 'copy=[".env*"]' changes a single field; --remove removes it
 devhub worktree-init show [<project>]                      # settings, main checkout, whether each worktree is initialized
-devhub worktree-init apply my-app --worktree <path>        # redo manually for an existing worktree; --force also redoes recorded copies and links
+devhub worktree-init apply my-app --worktree <path>        # redo manually for an existing worktree; --force also redoes recorded copies, links and run commands
+# Commands after initialization (run; once per worktree; env DEVHUB_MAIN_CHECKOUT, DEVHUB_WORKTREE; the service level adds DEVHUB_SERVICE, DEVHUB_SERVICE_CWD).
+# Example: next.config.ts is tracked by git and the main checkout hides local edits with skip-worktree; a new worktree needs them:
+devhub service update web --set 'worktreeInit={"run":["cp \"$DEVHUB_MAIN_CHECKOUT/src/frontend/next.config.ts\" next.config.ts","git update-index --skip-worktree next.config.ts"]}'
 ```
 
 It runs automatically only the first time a service starts in a new worktree (see [configuration.md](configuration.md#worktree-initialization)); `suggest` lets an agent set up every project in one pass: each project's `suggest.proposal` is a project-level config ready for `set` (only items shared by several services or outside a service's `cwd`; it may be empty), suggestions that belong to a single service are in `suggest.serviceProposals` (key → `{ copy, deps }`, written with `service update`; the text output of `suggest` lists the ready-made commands), and `configured: true` means it already has settings.
