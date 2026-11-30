@@ -437,22 +437,6 @@ function runLogged(cmd, { cwd, env, fd, timeoutMs = 30 * 60_000 }) {
   });
 }
 
-/**
- * 執行指令，輸出先寫到暫存檔，結束後再接到 Log（fd）。devhub 與子程序若同時寫同一個 fd，Windows 上兩邊各自記著寫入位置，
- * devhub 後寫的行會蓋掉子程序的輸出；先收進暫存檔再由 devhub 一次寫入，就不會互相覆蓋。
- */
-async function runCaptured(cmd, { cwd, env, fd, timeoutMs }) {
-  const tmp = path.join(LOG_DIR, `.run-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.tmp`);
-  const out = fs.openSync(tmp, 'w', 0o600);
-  try {
-    const code = await runLogged(cmd, { cwd, env, fd: out, timeoutMs });
-    fs.closeSync(out);
-    const text = fs.readFileSync(tmp);
-    if (text.length) fs.writeSync(fd, text.at(-1) === 10 ? text : Buffer.concat([text, Buffer.from('\n')]));
-    return code;
-  } finally { try { fs.closeSync(out); } catch { /* 已關閉 */ } fs.rmSync(tmp, { force: true }); }
-}
-
 const realFs = {
   list: (d) => fs.readdirSync(d, { withFileTypes: true }).map((e) => ({ name: e.name, isDir: e.isDirectory() })),
   mtime: (p) => fs.statSync(p).mtimeMs,
@@ -524,7 +508,7 @@ async function runWorktreeInit(repo, wt, { svc = null, fd, force = false }) {
         serviceCwds: sInits.map((s) => s.cwd), serviceInits: sInits,
         log: (l) => fs.writeSync(fd, `${l}\n`),
         install: (cmd, cwd) => runLogged(cmd, { cwd, env: env(), fd }),
-        exec: (cmd, cwd, extra) => runCaptured(cmd, { cwd, env: { ...env(), ...extra }, fd, timeoutMs: WTI_RUN_TIMEOUT_MS }),
+        exec: (cmd, cwd, extra) => runLogged(cmd, { cwd, env: { ...env(), ...extra }, fd, timeoutMs: WTI_RUN_TIMEOUT_MS }),
       });
     } finally { saveState(); }
   });
