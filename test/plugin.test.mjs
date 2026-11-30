@@ -57,7 +57,7 @@ test('Antigravity 的 hooks.json：SessionStart 是平的 handler 陣列、指�
   assert.equal(h.type, 'command');
   assert.match(h.command, /^node \.\/scripts\/session-hint\.mjs --agy$/);
   assert.ok(fs.existsSync(path.join(ROOT, 'scripts/session-hint.mjs')));
-  assert.ok(h.timeout >= 1);
+  assert.ok(h.timeout >= 12, 'autoStart 最多等 8 秒，timeout 不可低於 12');
 });
 
 test('marketplace 指向 repo 根目錄的 devhub plugin', () => {
