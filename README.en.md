@@ -85,7 +85,11 @@ devhub server restart   # only needed when the core changed (the update notice s
 
 The popover of the "Restart server" pill also has a "Restart devhub server now" button: after an in-page confirmation only the devhub server restarts (managed services are unaffected), and the page reloads by itself once the new server is ready.
 
-![New version pill](docs/update-pill.png)
+The running version (`v0.12.1`) is always shown next to the devhub title; its popover shows the installed version, the core version and links to that version's Release page and changelog. The popovers of the "New version" and "Restart server" pills list what changed in every version between the running one and the new one (from the CHANGELOG; the newest is expanded, with a full-notes expander, and long content scrolls inside the block) plus a link to the full changelog; `devhub plugin check` prints a summary as well.
+
+![New version pill with what's new](docs/update-pill.png)
+
+![Version tag in the header](docs/version-tag.png)
 
 For details see [Automatic updates](docs/en/agents.md#automatic-updates) and [Does an update need a restart?](docs/en/agents.md#does-an-update-need-a-restart).
 

@@ -1409,8 +1409,8 @@ async function apiRoutes(req, res, url, op) {
   }
   // devhub 本身：CLI 的 server 指令靠它辨識執行中的實例（pid、root、version）與讀寫 autoStart
   if (req.method === 'GET' && a === 'server' && !b) return json({ devhub: true, pid: process.pid, root: ROOT, sourceRoot: process.env.DEVHUB_SOURCE_ROOT || ROOT, runtimeRoot: ROOT, version: VERSION, coreVersion: RELEASE.coreVersion, coreHash: RELEASE.coreHash, assetVersion: ASSETS.current().version, apiVersion: API_VERSION, minCliApi: MIN_CLI_API, configSchema: CONFIG_SCHEMA, stateSchema: STATE_SCHEMA, startedAt: STARTED_AT, autoStart: autoStartOf(loadConfig()), requireToken: requireTokenOf(loadConfig()), adminViaProxy: adminViaProxyOf(loadConfig()) });
-  if (req.method === 'GET' && a === 'update' && !b) return json(UPDATES.status());
-  if (post && a === 'update' && b === 'check') return json(await UPDATES.check());
+  if (req.method === 'GET' && a === 'update' && !b) return json(UPDATES.status(url.searchParams.get('lang') === 'en' ? 'en' : 'zh'));
+  if (post && a === 'update' && b === 'check') return json(await UPDATES.check(url.searchParams.get('lang') === 'en' ? 'en' : 'zh'));
   if (post && a === 'server' && b === 'restart') { // 介面的「立即重啟 devhub 伺服器」：另啟程序執行 devhub server restart，只重啟 devhub 本身，受管服務不受影響
     await readJson(req);
     if (restartingServer) throw new HttpError(409, 'devhub 伺服器正在重啟中');

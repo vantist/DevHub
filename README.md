@@ -85,7 +85,11 @@ devhub server restart
 
 「需重啟伺服器」膠囊的 popover 也有「立即重啟 devhub 伺服器」按鈕：頁內確認後只重啟 devhub 伺服器（受管服務不受影響），頁面在新伺服器就緒後自動重新載入。
 
-![新版膠囊](docs/update-pill.png)
+頁首 devhub 標題旁固定顯示執行中的版本（`v0.12.1`），點開看已安裝版本、核心版本與該版的 Release、更新紀錄連結；「新版」「需重啟伺服器」膠囊的 popover 會直接列出從執行中版本到新版之間各版的更新內容（取自 CHANGELOG，最新版預設展開、可展開完整內文、內容多時區塊內捲動），並附完整更新紀錄連結；`devhub plugin check` 也會列出摘要。
+
+![新版膠囊與更新內容](docs/update-pill.png)
+
+![頁首版本標籤](docs/version-tag.png)
 
 細節見[自動更新](docs/agents.md#自動更新)與[更新要不要重啟](docs/agents.md#更新要不要重啟)。
 

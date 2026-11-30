@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { proxyPill, certPill, machinePill, popReduce, canRestartServer, serverRestarted } from '../headerstate.mjs';
+import { proxyPill, certPill, machinePill, popReduce, canRestartServer, serverRestarted, changeHtml, releaseUrl, changelogUrl } from '../headerstate.mjs';
 
 const ok = { enabled: true, phase: 'ready', https: { listening: true }, http: { listening: true }, cert: { daysLeft: 89, notAfter: '2027-02-23T00:00:00Z' } };
 
@@ -57,4 +57,15 @@ test('serverRestarted：startedAt 變了才算新伺服器就緒；舊的還在�
   assert.equal(serverRestarted(before, { devhub: true, startedAt: 200 }), true);
   for (const cur of [{ devhub: true, startedAt: 100 }, null, {}, { devhub: true }]) assert.equal(serverRestarted(before, cur), false);
   assert.equal(serverRestarted({ devhub: true }, { devhub: true, startedAt: 200 }), false);
+});
+
+test('changeHtml：先跳脫再轉標記，連結只留文字，列點成 ul', () => {
+  assert.equal(changeHtml('**升級須知**：<b>x</b>\n\n- **新增 `a`**：[文件](docs/a.md) & b\n- 二'), '<p><b>升級須知</b>：&lt;b&gt;x&lt;/b&gt;</p><ul><li><b>新增 <code>a</code></b>：文件 &amp; b</li><li>二</li></ul>');
+  assert.equal(changeHtml('```\n<x>\n```'), '<pre>&lt;x&gt;</pre>');
+  assert.equal(changeHtml(null), '');
+});
+test('releaseUrl 與 changelogUrl（依語系、帶版本錨點）', () => {
+  assert.equal(releaseUrl('0.12.1'), 'https://github.com/vantist/DevHub/releases/tag/v0.12.1');
+  assert.equal(changelogUrl('zh'), 'https://devhub.vantist.dev/changelog/');
+  assert.equal(changelogUrl('en', '0.12.1'), 'https://devhub.vantist.dev/en/changelog/#v0-12-1');
 });

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { setAutoUpdate, withAutoUpdate, refreshCheck, noticeFrom, updateNotice, fetchRemoteVersion, fetchRemoteVersionRaw, githubRepoOf, legacySourceOf, legacyMarketplace, localInfo, MIGRATE_CMD, REPO, readCache, FAIL_NOTICE_AT, CHECK_INTERVAL_MS } from '../pluginupdate.mjs';
+import { setAutoUpdate, withAutoUpdate, refreshCheck, noticeFrom, updateNotice, fetchRemoteVersion, fetchRemoteVersionRaw, githubRepoOf, legacySourceOf, legacyMarketplace, localInfo, changelogSections, changesBetween, changeSummary, MIGRATE_CMD, REPO, readCache, FAIL_NOTICE_AT, CHECK_INTERVAL_MS } from '../pluginupdate.mjs';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-pu-'));
 const INFO = { version: '0.3.2', url: 'https://example.test/DevHub.git', isClone: false };
@@ -120,7 +120,7 @@ const NO_RELEASE = { coreVersion: null, coreHash: null, configSchema: null, stat
 
 test('fetchRemoteVersion（git）：從本機 git repo 取遠端 HEAD 的 plugin 版本；不可達時丟出原因', async () => {
   const work = gitRemote('9.8.7'), env = envOf(tmp());
-  assert.deepEqual(await fetchRemoteVersion({ url: work, env }), { version: '9.8.7', release: NO_RELEASE }); // work 沒有 package.json：核心版本未知
+  assert.deepEqual(await fetchRemoteVersion({ url: work, env }), { version: '9.8.7', release: NO_RELEASE, changelog: {} }); // work 沒有 package.json：核心版本未知
   await assert.rejects(fetchRemoteVersion({ url: path.join(work, 'nope'), env }), /.+/);
   assert.equal(readCache(env), null, 'fetch 本身不寫快取');
 });
@@ -136,12 +136,12 @@ test('fetchRemoteVersion（raw）：以 fetch 讀 GitHub raw 的 plugin.json 與
   const seen = [], devhub = { coreVersion: 3, coreHash: 'abcd1234', configSchema: 1, stateSchema: 1 };
   const fetchFn = fakeFetch({ '.claude-plugin/plugin.json': { version: '1.2.3' }, 'package.json': { devhub } }, seen);
   const run = () => assert.fail('有 raw 可用時不應呼叫 git');
-  assert.deepEqual(await fetchRemoteVersion({ url: 'x', repo: 'o/r', fetchFn, run }), { version: '1.2.3', release: devhub });
-  assert.deepEqual(seen.map(([u]) => u), ['https://raw.githubusercontent.com/o/r/HEAD/.claude-plugin/plugin.json', 'https://raw.githubusercontent.com/o/r/HEAD/package.json']);
+  assert.deepEqual(await fetchRemoteVersion({ url: 'x', repo: 'o/r', fetchFn, run }), { version: '1.2.3', release: devhub, changelog: {} });
+  assert.deepEqual(seen.map(([u]) => u), ['https://raw.githubusercontent.com/o/r/HEAD/.claude-plugin/plugin.json', 'https://raw.githubusercontent.com/o/r/HEAD/package.json', 'https://raw.githubusercontent.com/o/r/HEAD/CHANGELOG.md', 'https://raw.githubusercontent.com/o/r/HEAD/CHANGELOG.en.md']);
   assert.ok(seen[0][1].signal, '要有逾時');
   // package.json 讀不到（舊版沒宣告）：核心版本當作未知，版本照樣回傳
   const r = await fetchRemoteVersionRaw({ repo: 'o/r', fetchFn: fakeFetch({ '.claude-plugin/plugin.json': { version: '1.2.3' } }) });
-  assert.deepEqual(r, { version: '1.2.3', release: NO_RELEASE });
+  assert.deepEqual(r, { version: '1.2.3', release: NO_RELEASE, changelog: {} });
   await assert.rejects(fetchRemoteVersionRaw({ repo: 'o/r', fetchFn: fakeFetch({}) }), /plugin\.json 回應 404/);
   await assert.rejects(fetchRemoteVersionRaw({ repo: 'o/r', fetchFn: fakeFetch({ '.claude-plugin/plugin.json': {} }) }), /沒有 version/);
 });
@@ -149,7 +149,7 @@ test('fetchRemoteVersion（raw）：以 fetch 讀 GitHub raw 的 plugin.json 與
 test('fetchRemoteVersion：raw 失敗（斷線、404）時退回 git；兩條都失敗才丟錯', async () => {
   const work = gitRemote('4.5.6', { devhub: { coreVersion: 2 } }), env = envOf(tmp());
   const offline = async () => { throw new TypeError('fetch failed'); };
-  assert.deepEqual(await fetchRemoteVersion({ url: work, repo: 'o/r', env, fetchFn: offline }), { version: '4.5.6', release: { coreVersion: 2, coreHash: null, configSchema: null, stateSchema: null } });
+  assert.deepEqual(await fetchRemoteVersion({ url: work, repo: 'o/r', env, fetchFn: offline }), { version: '4.5.6', release: { coreVersion: 2, coreHash: null, configSchema: null, stateSchema: null }, changelog: {} });
   assert.equal((await fetchRemoteVersion({ url: work, repo: 'o/r', env, fetchFn: fakeFetch({}) })).version, '4.5.6');
   await assert.rejects(fetchRemoteVersion({ url: path.join(work, 'nope'), repo: 'o/r', env, fetchFn: offline }), /.+/);
 });
@@ -199,4 +199,42 @@ test('舊來源遷移：noticeFrom 附上遷移指令；autoUpdate 把舊 source
   assert.deepEqual(withAutoUpdate({ extraKnownMarketplaces: { devhub: { source: { source: 'directory', path: '/x' } } } }, { name: 'devhub', url: 'u', repo: REPO }, true).extraKnownMarketplaces.devhub.source, { source: 'directory', path: '/x' });
   // 新項目有 repo 用 github 來源
   assert.deepEqual(withAutoUpdate({}, { name: 'devhub', url: 'u', repo: REPO }, true).extraKnownMarketplaces.devhub, { source: { source: 'github', repo: REPO }, autoUpdate: true });
+});
+
+// ---------- CHANGELOG 解析與遠端更新紀錄 ----------
+const MD = '# 變更紀錄\n\n## Unreleased\n\n- x\n\n## 0.4.0\n\n**升級須知**：y\n\n- **新增 A**：a\n- 無粗體的一條\n\n## 0.3.10\n\n- **B**：b\n\n## 0.3.9\n\n- **C**：c\n';
+
+test('changelogSections 略過非版號標題；changesBetween 取 (from, to] 並新到舊（0.3.10 > 0.3.9）', () => {
+  assert.deepEqual(changelogSections(MD).map((s) => s.version), ['0.4.0', '0.3.10', '0.3.9']);
+  assert.deepEqual(changesBetween(MD, '0.3.9').map((s) => s.version), ['0.4.0', '0.3.10']);
+  assert.deepEqual(changesBetween(MD, '0.3.9', '0.3.10').map((s) => s.version), ['0.3.10']);
+  assert.deepEqual(changesBetween(undefined, '0.3.9'), []);
+});
+
+test('changeSummary：列點的粗體標題，沒有粗體取前 60 字', () => {
+  assert.deepEqual(changeSummary(changesBetween(MD, '0.3.10')[0].body), ['新增 A', '無粗體的一條']);
+});
+
+test('refreshCheck 存下遠端更新紀錄；之後失敗保留上次的，取不到更新紀錄不讓檢查失敗', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-pu-')), env = { ...process.env, DEVHUB_CONFIG: path.join(dir, 'services.json') };
+  const info = { version: '0.3.0', url: 'u', repo: null, isClone: false };
+  let r = await refreshCheck({ env, info, fetchFn: async () => ({ version: '0.4.0', release: {}, changelog: { zh: MD } }) });
+  assert.equal(readCache(env).remoteChangelog.zh, MD);
+  r = await refreshCheck({ env, info, fetchFn: async () => ({ version: '0.4.0', release: {} }) });
+  assert.equal(r.failures, 0); assert.equal(r.remoteChangelog.zh, MD, '這次沒取到：沿用上次');
+  r = await refreshCheck({ env, info, fetchFn: async () => { throw new Error('離線'); } });
+  assert.equal(r.failures, 1); assert.equal(r.remoteChangelog.zh, MD);
+});
+
+test('fetchRemoteVersionRaw 讀兩語系 CHANGELOG；其中一份失敗不影響版本檢查', async () => {
+  const fetchFn = async (u) => (u.endsWith('plugin.json') ? { ok: true, json: async () => ({ version: '0.4.0' }) } : u.endsWith('package.json') ? { ok: true, json: async () => ({}) } : u.endsWith('CHANGELOG.en.md') ? { ok: false, status: 404 } : { ok: true, text: async () => MD });
+  const r = await fetchRemoteVersionRaw({ repo: 'a/b', fetchFn });
+  assert.equal(r.version, '0.4.0'); assert.equal(r.changelog.zh, MD); assert.equal(r.changelog.en, undefined);
+});
+
+test('describeChange：標題摘要與是否需重啟（中英的升級須知；「不需重啟」不算）', async () => {
+  const { describeChange } = await import('../pluginupdate.mjs');
+  const z = describeChange({ version: '1', body: '**升級須知**：更新後**需要重啟 devhub 伺服器**。\n\n- **新增 A**：a' }), n = describeChange({ version: '2', body: '**升級須知**：**不需重啟 devhub 伺服器**。\n- x' }), e = describeChange({ version: '3', body: '**Upgrade notes**: **requires restarting the devhub server**.' });
+  assert.deepEqual([z.restart, n.restart, e.restart], [true, false, true]);
+  assert.deepEqual(z.titles, ['新增 A']);
 });

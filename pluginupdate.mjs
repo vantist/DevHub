@@ -98,6 +98,35 @@ function writeCache(env, data) {
 /** raw.githubusercontent.com 的版本檔網址（HEAD ＝預設分支，與使用者安裝到的內容一致）。 */
 const rawUrl = (repo, file) => `https://raw.githubusercontent.com/${repo}/HEAD/${file}`;
 
+/** 兩語系的更新紀錄檔名（繁體中文為準，英文同步）。 */
+export const CHANGELOG_FILES = { zh: 'CHANGELOG.md', en: 'CHANGELOG.en.md' };
+/** 快取的遠端更新紀錄每個語系最多保留的字元數（最新版在最前面，截斷只會丟最舊的）。 */
+export const CHANGELOG_MAX = 200_000;
+
+/** 把 CHANGELOG 依 `## <版本>` 切成 [{version, body}]（body 是該版 markdown，不含標題）；不是版號的標題（例如 Unreleased）略過。 */
+export function changelogSections(md) {
+  const out = [];
+  let cur = null;
+  for (const line of String(md ?? '').split(/\r?\n/)) {
+    const h = /^## (\S+)\s*$/.exec(line);
+    if (h) { cur = compareSemver(h[1], '0.0.0') == null ? null : { version: h[1], lines: [] }; if (cur) out.push(cur); continue; }
+    cur?.lines.push(line);
+  }
+  return out.map((s) => ({ version: s.version, body: s.lines.join('\n').trim() }));
+}
+
+/** 取版本區間 (from, to] 的更新內容，新到舊排序；to 省略＝不設上限。 */
+export const changesBetween = (md, from, to = null) => changelogSections(md).filter((s) => compareSemver(s.version, from) > 0 && (to == null || compareSemver(s.version, to) <= 0)).sort((a, b) => compareSemver(b.version, a.version));
+
+/** 一版更新內容的摘要：每條列點取粗體標題（沒有粗體取前 60 字）；CLI 與 MCP 用。 */
+export const changeSummary = (body) => body.split('\n').filter((l) => l.startsWith('- ')).map((l) => (/^- \*\*(.+?)\*\*/.exec(l)?.[1] ?? l.slice(2, 62)).trim());
+
+/** 這一版的「升級須知」是否要求重啟 devhub 伺服器（CHANGELOG 慣例：粗體的「需要重啟」／「requires restarting」；「不需重啟」不算）。 */
+export const changeNeedsRestart = (body) => /\*\*(需要重啟|requires restarting)/.test(body);
+
+/** 一版更新內容的對外形狀：版本、完整 markdown、條列標題摘要、是否需重啟。 */
+export const describeChange = (c) => ({ version: c.version, body: c.body, titles: changeSummary(c.body), restart: changeNeedsRestart(c.body) });
+
 /** 以 fetch 讀 GitHub raw 的 plugin.json 與 package.json：不需 git、不寫暫存庫；package.json 讀不到（舊版沒宣告）時核心版本當作未知。 */
 export async function fetchRemoteVersionRaw({ repo, fetchFn = fetch }) {
   const get = async (file) => {
@@ -109,7 +138,15 @@ export async function fetchRemoteVersionRaw({ repo, fetchFn = fetch }) {
   if (!v) throw new Error('遠端 plugin.json 沒有 version');
   let release = parseRelease(null);
   try { release = parseRelease((await get('package.json')).devhub); } catch { /* 未知 */ }
-  return { version: v, release };
+  // 更新紀錄只是附加資訊：讀不到不讓版本檢查失敗
+  const changelog = {};
+  for (const [lang, file] of Object.entries(CHANGELOG_FILES)) {
+    try {
+      const res = await fetchFn(rawUrl(repo, file), { signal: AbortSignal.timeout(RAW_TIMEOUT_MS), headers: { 'user-agent': 'devhub-update-check' } });
+      if (res.ok) changelog[lang] = (await res.text()).slice(0, CHANGELOG_MAX);
+    } catch { /* 略過 */ }
+  }
+  return { version: v, release, changelog };
 }
 
 /** 以 shallow fetch 取遠端 HEAD 的 plugin.json 版本（不需 tag、不寫入 plugin 目錄；暫存庫放在 devhub 設定目錄）。 */
@@ -133,7 +170,9 @@ export function fetchRemoteVersionGit({ url, env = process.env, run = spawnSync 
   // 遠端核心版本：決定更新後要不要重啟；讀不到（舊版沒宣告）當作未知，不讓整個檢查失敗
   let release = parseRelease(null);
   try { release = parseRelease(JSON.parse(git(['show', 'FETCH_HEAD:package.json'])).devhub); } catch { /* 未知 */ }
-  return { version: v, release };
+  const changelog = {};
+  for (const [lang, file] of Object.entries(CHANGELOG_FILES)) { try { changelog[lang] = git(['show', `FETCH_HEAD:${file}`]).slice(0, CHANGELOG_MAX); } catch { /* 略過 */ } }
+  return { version: v, release, changelog };
 }
 
 /**
@@ -154,8 +193,9 @@ export async function refreshCheck({ env = process.env, now = Date.now(), info =
   let rec;
   try {
     const r = await fetchFn({ url: info.url, repo: info.repo, env }), v = typeof r === 'string' ? { version: r, release: parseRelease(null) } : r; // 測試與舊呼叫端回傳字串
-    rec = { checkedAt: now, local: info.version, remote: v.version, remoteRelease: v.release ?? parseRelease(null), failures: 0 };
-  } catch (e) { rec = { checkedAt: now, local: info.version, error: e.message, failures: (prev?.failures ?? 0) + 1, remote: prev?.remote, remoteRelease: prev?.remoteRelease ?? null }; }
+    const log = v.changelog && Object.keys(v.changelog).length ? v.changelog : prev?.remoteChangelog ?? null; // 這次沒取到更新紀錄就沿用上次的
+    rec = { checkedAt: now, local: info.version, remote: v.version, remoteRelease: v.release ?? parseRelease(null), remoteChangelog: log, failures: 0 };
+  } catch (e) { rec = { checkedAt: now, local: info.version, error: e.message, failures: (prev?.failures ?? 0) + 1, remote: prev?.remote, remoteRelease: prev?.remoteRelease ?? null, remoteChangelog: prev?.remoteChangelog ?? null }; }
   writeCache(env, rec);
   return rec;
 }

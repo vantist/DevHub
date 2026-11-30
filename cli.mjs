@@ -12,7 +12,7 @@ import { plat } from './platform.mjs';
 import { hashSource } from './runtime.mjs';
 import { EXIT, CliError, usage, enc, intOpt, parseDuration, WAIT_CLAIM_MAX_SEC, table, applySets, confirm } from './cliutil.mjs';
 import { runStdio } from './mcp.mjs';
-import { PLUGIN_ROOT, localInfo, claudeSettingsPath, setAutoUpdate, autoUpdateOf, refreshCheck, noticeFrom, restartText, legacyMarketplace, migrateText, UPDATE_CMD } from './pluginupdate.mjs';
+import { PLUGIN_ROOT, localInfo, changesBetween, describeChange, claudeSettingsPath, setAutoUpdate, autoUpdateOf, refreshCheck, noticeFrom, restartText, legacyMarketplace, migrateText, UPDATE_CMD } from './pluginupdate.mjs';
 import { readRelease, coreHash, coreDiffers, needsMigration, API_VERSION } from './release.mjs';
 import { renderHelp, renderCommandHelp, COMMAND_DOCS } from './clihelp.mjs';
 import { parseDependsOn } from './health.mjs';
@@ -203,7 +203,7 @@ const OPTIONS = {
   wait: { type: 'boolean', default: true }, timeout: { type: 'string' }, rebuild: { type: 'boolean' }, takeover: { type: 'boolean' },
   'force-switch': { type: 'boolean' }, 'force-older': { type: 'boolean' }, restart: { type: 'boolean' }, tail: { type: 'string' }, follow: { type: 'boolean' }, since: { type: 'string' },
   file: { type: 'string' }, session: { type: 'string' }, ttl: { type: 'string' }, 'wait-claim': { type: 'string' }, claim: { type: 'boolean', default: true }, repo: { type: 'string' }, service: { type: 'string' }, limit: { type: 'string' }, help: { type: 'boolean' }, copy: { type: 'boolean', default: true },
-  'dry-run': { type: 'boolean' }, yes: { type: 'boolean' }, force: { type: 'boolean' }, override: { type: 'boolean' }, set: { type: 'string', multiple: true }, 'token-stdin': { type: 'boolean' }, reveal: { type: 'boolean' }, 'token-file': { type: 'string' }, 'clear-token': { type: 'boolean' }, reissue: { type: 'boolean' },
+  lang: { type: 'string' }, 'dry-run': { type: 'boolean' }, yes: { type: 'boolean' }, force: { type: 'boolean' }, override: { type: 'boolean' }, set: { type: 'string', multiple: true }, 'token-stdin': { type: 'boolean' }, reveal: { type: 'boolean' }, 'token-file': { type: 'string' }, 'clear-token': { type: 'boolean' }, reissue: { type: 'boolean' },
   all: { type: 'boolean' }, remove: { type: 'boolean' }, overwrite: { type: 'boolean' }, members: { type: 'string' }, 'from-running': { type: 'boolean' }, 'keep-existing': { type: 'boolean' }, switch: { type: 'boolean' }, refresh: { type: 'boolean' }, key: { type: 'string' },
 };
 
@@ -883,7 +883,9 @@ async function cmdPlugin(ctx, [sub, v]) {
     if (r.error) return { ok: false, code: EXIT.FAIL, json: { ok: false, local: r.local, error: r.error, failures: r.failures, ...(legacy ? { legacySource: legacy } : {}) }, text: `✘ 無法取得遠端版本：${r.error}（本機 ${r.local}；常見原因：連不上 GitHub（網路或 proxy））${migrate}` };
     const newer = noticeFrom({ remote: r.remote }, r.local);
     const local = readRelease(PLUGIN_ROOT), restart = newer ? coreDiffers(local, r.remoteRelease) : null, migrates = newer && needsMigration(local, r.remoteRelease);
-    return { ok: true, json: { ok: true, local: r.local, remote: r.remote, updateAvailable: !!newer, ...(newer ? { restart: restart ? 'server' : 'none', migrates } : {}), ...(legacy ? { legacySource: legacy } : {}) }, text: (newer ? `有新版 ${r.remote}（目前 ${r.local}）：${UPDATE_CMD}\n重開 Claude Code 後套用；${restartText(restart, migrates)}。` : `已是最新（${r.local}）。`) + migrate };
+    const lang = ctx.opts.lang === 'en' ? 'en' : 'zh', changes = newer ? changesBetween(r.remoteChangelog?.[lang], r.local, r.remote).map(describeChange) : [];
+    const changeText = changes.length ? `\n更新內容：\n${changes.map((c) => `  ${c.version}\n${c.titles.map((t) => `    - ${t}`).join('\n')}`).join('\n')}\n完整更新紀錄：${lang === 'en' ? 'https://devhub.vantist.dev/en/changelog/' : 'https://devhub.vantist.dev/changelog/'}` : '';
+    return { ok: true, json: { ok: true, local: r.local, remote: r.remote, updateAvailable: !!newer, ...(newer ? { restart: restart ? 'server' : 'none', migrates, changes } : {}), ...(legacy ? { legacySource: legacy } : {}) }, text: (newer ? `有新版 ${r.remote}（目前 ${r.local}）：${UPDATE_CMD}\n重開 Claude Code 後套用；${restartText(restart, migrates)}。${changeText}` : `已是最新（${r.local}）。`) + migrate };
   }
   if (sub === 'autoupdate') {
     const file = claudeSettingsPath(ctx.env);
@@ -900,7 +902,7 @@ async function cmdPlugin(ctx, [sub, v]) {
       : `✔ 已在 ${file} 設定 extraKnownMarketplaces.devhub.autoUpdate = ${v === 'on'}${r.backup ? `\n  備份：${r.backup}` : ''}\n  下次啟動 Claude Code 生效；若已用 marketplace add 加入過，只改了 autoUpdate，其餘設定保留。`;
     return { ok: true, json: { ok: true, file, changed: r.changed, applied: r.applied, backup: r.backup, autoUpdate: v === 'on' }, text };
   }
-  throw usage('用法：devhub plugin check | devhub plugin autoupdate [on|off] [--dry-run]');
+  throw usage('用法：devhub plugin check [--lang zh|en] | devhub plugin autoupdate [on|off] [--dry-run]');
 }
 
 const COMMANDS = {
