@@ -144,10 +144,11 @@ export function createPlatform({
   }
 
   // ---------- 程序啟動與停止 ----------
-  /** 啟動使用者的 shell 指令，stdout／stderr 寫入 fd。POSIX：/bin/sh + 獨立程序群組；Windows：cmd.exe /d /s /c，不用群組（以根 pid 配 taskkill /T 處理程序樹）。 */
+  /** 啟動使用者的 shell 指令，stdout／stderr 寫入 fd。POSIX：/bin/sh + 獨立程序群組；Windows：cmd.exe /d /s /c，detached 但沒有程序群組（以根 pid 配 taskkill /T 處理程序樹）。 */
   function spawnShell(cmd, { cwd, env: e, fd }) {
     const stdio = ['ignore', fd, fd];
-    if (isWin) return sp(cmd, [], { cwd, env: e, shell: true, windowsHide: true, stdio });
+    // Windows 也要 detached：不與 devhub 共用主控台。否則 devhub 被結束（例如 server restart）時 cmd.exe 會跟著消失，留下沒人管的孫程序，重啟後就接管不到
+    if (isWin) return sp(cmd, [], { cwd, env: e, shell: true, detached: true, windowsHide: true, stdio });
     return sp('/bin/sh', ['-c', cmd], { cwd, env: e, detached: true, stdio });
   }
 
@@ -201,7 +202,7 @@ export function createPlatform({
 
   /** 服務子程序環境：POSIX 把 ~/.local/bin 補進 PATH；Windows 不補，並以不分大小寫合併（Path／PATH）。 */
   function svcEnv(base, extra = {}) {
-    if (!isWin) return { ...base, PATH: `${path.join(home, '.local/bin')}:${base.PATH}`, FORCE_COLOR: '0', ...extra };
+    if (!isWin) return { ...base, PATH: `${P.join(home, '.local/bin')}:${base.PATH}`, FORCE_COLOR: '0', ...extra };
     const out = { ...base, FORCE_COLOR: '0' };
     for (const [k, v] of Object.entries(extra)) {
       for (const ek of Object.keys(out)) if (ek.toLowerCase() === k.toLowerCase()) delete out[ek];

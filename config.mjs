@@ -9,7 +9,7 @@ export const expandHome = (p, home = os.homedir()) => plat.expandHome(p, home);
 
 /** 使用者設定檔路徑：環境變數 DEVHUB_CONFIG 優先，否則設定目錄（POSIX ~/.config/devhub、Windows %APPDATA%\devhub）下的 services.json。 */
 export function configPath(env = process.env, home = os.homedir(), p = plat) {
-  return env.DEVHUB_CONFIG ? path.resolve(expandHome(env.DEVHUB_CONFIG, home)) : p.isWin ? p.path.join(p.configDir(), 'services.json') : path.join(home, '.config/devhub/services.json');
+  return env.DEVHUB_CONFIG ? path.resolve(expandHome(env.DEVHUB_CONFIG, home)) : p.isWin ? p.path.join(p.configDir(), 'services.json') : p.path.join(home, '.config/devhub/services.json');
 }
 
 /**

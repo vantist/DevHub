@@ -236,7 +236,7 @@ export function detectRequires(dirs, fsx) {
         if (!KNOWN_TOOLS.includes(tool) || found.has(tool) || !spec) continue;
         let verifiable = true;
         try { parseRange(spec); } catch { verifiable = false; }
-        found.set(tool, { tool, spec, source: path.relative(dirs[dirs.length - 1], path.join(dir, name)) || name, verifiable });
+        found.set(tool, { tool, spec, source: path.relative(dirs[dirs.length - 1], path.join(dir, name)).replaceAll('\\', '/') || name, verifiable });
       }
     }
   }
