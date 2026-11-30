@@ -77,8 +77,8 @@ for (const page of ['site/index.html', 'site/en/index.html']) {
     const html = fs.readFileSync(f, 'utf8');
     const errors = [];
     for (const m of html.matchAll(/\s(?:href|src)="([^"]+)"/g)) {
-      // 更新紀錄頁由 build:site 產生（test/changelog.test.mjs 檢查），原始碼裡沒有對應檔案
-      if (m[1] === 'changelog/') continue;
+      // 更新紀錄與入門指南頁由 build:site 產生（test/changelog.test.mjs 檢查），原始碼裡沒有對應檔案
+      if (m[1] === 'changelog/' || m[1] === 'agents/') continue;
       const e = check(f, m[1]);
       if (e) errors.push(e);
     }

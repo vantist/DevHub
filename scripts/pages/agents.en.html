@@ -1,0 +1,101 @@
+<main id="main" class="wrap guide">
+<header>
+  <h1>What to tell your agent</h1>
+  <p class="lead">Once the devhub plugin is installed, you can set up and run devhub just by asking — in Claude Code, Codex or Antigravity. Every sentence below copies in one click; paste it into the chat.</p>
+  <ul class="toc" aria-label="On this page">
+    <li><a href="#install">Before you start</a></li><li><a href="#setup">First-time setup</a></li><li><a href="#daily">Day to day</a></li><li><a href="#limits">Good to know</a></li><li><a href="#more">Further reading</a></li>
+  </ul>
+</header>
+
+<section id="install" aria-labelledby="h-install">
+  <h2 id="h-install">Before you start</h2>
+  <p class="sub">Install the plugin once in the agent you use. Afterwards the agent has devhub's MCP server, CLI and skill — no extra registration.</p>
+  <div class="box">
+    <div data-tabs>
+      <div class="panel" data-tab="Claude Code"><h4>Claude Code</h4><div class="code"><pre><code>claude plugin marketplace add vantist/DevHub
+claude plugin install devhub@devhub</code></pre></div></div>
+      <div class="panel" data-tab="Codex"><h4>Codex</h4><div class="code"><pre><code>codex plugin marketplace add vantist/DevHub
+codex plugin add devhub@devhub</code></pre></div></div>
+      <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>agy plugin install https://github.com/vantist/DevHub</code></pre></div></div>
+    </div>
+    <p>Requires Node.js 20 or later. Claude Code also gains commands such as <code>/devhub:status</code> and <code>/devhub:restart</code>. The devhub server starts manually by default, so just ask:</p>
+    <div class="say flat"><div class="q"><span>Check whether devhub is running, and start it if not.</span></div>
+      <p>It checks first and asks before starting (Claude Code and Antigravity with auto-start on don't need to ask). Then open <code>http://127.0.0.1:4999</code> for the admin UI.</p></div>
+  </div>
+</section>
+
+<section id="setup" aria-labelledby="h-setup">
+  <h2 id="h-setup">First-time setup</h2>
+  <p class="sub">Hand services, stacks, URLs and worktrees to the agent in one go. Every change goes through devhub's own commands — your config file is never edited by hand.</p>
+  <ul class="asks">
+    <li class="say"><h3>Add a service</h3>
+      <div class="q"><span>Add ~/code/api to devhub: start it with npm run dev, port 4000, path /api.</span></div>
+      <p>Checks existing services to avoid duplicates, then adds and validates the entry. Afterwards you can address it by key (<code>api</code>), port or path.</p></li>
+    <li class="say"><h3>Create a stack</h3>
+      <div class="q"><span>Save db, api and web as a stack called dev so I can start them together.</span></div>
+      <p>Creates the stack and starts members in order, waiting for each to be ready. You can also say "save what's running as a stack".</p></li>
+    <li class="say"><h3>Set up HTTPS</h3>
+      <div class="q"><span>I want to develop over HTTPS and I don't have a domain — walk me through DuckDNS.</span></div>
+      <p>Recommends DuckDNS (no domain) or Cloudflare (own domain), lists what to prepare, then tests the setup and checks the certificate. Enter the token yourself in the admin UI's Settings — don't paste it into the chat.</p></li>
+    <li class="say"><h3>Prepare new worktrees automatically</h3>
+      <div class="q"><span>Set up worktree initialization for me.</span></div>
+      <p>Works out, per service, which git-ignored config files to copy and how to handle <code>node_modules</code> from each service's working directory and envFile (paths only, never file contents). It shows you the result and writes it only after you confirm; projects that already have settings aren't overwritten. After that, the first service start in a new worktree fills everything in.</p></li>
+  </ul>
+</section>
+
+<section id="daily" aria-labelledby="h-daily">
+  <h2 id="h-daily">Day to day</h2>
+  <p class="sub">Most of the time you just say what you want — no commands to remember.</p>
+  <ul class="asks">
+    <li class="say"><h3>Restart my worktree's services</h3>
+      <div class="q"><span>I'm done editing — restart this worktree's services and confirm they're all up.</span></div>
+      <p>Restarts only the services in your worktree and reports once they're ready; on failure it includes the last 50 log lines. The services are claimed automatically so other agents can't switch them away.</p></li>
+    <li class="say"><h3>Touch just one service</h3>
+      <div class="q"><span>Restart only api — I changed its build step, so rebuild too.</span></div>
+      <p>Restarts <code>api</code> after re-running its prestart build. Address a service by key, port or path.</p></li>
+    <li class="say"><h3>Start and stop</h3>
+      <div class="q"><span>I'm done testing — stop web and release it.</span></div>
+      <p>Stops the service and releases your claim. Say "start the dev stack" to start its members in order. A port held by another program is never taken over on its own — it reports first.</p></li>
+    <li class="say"><h3>Status and logs</h3>
+      <div class="q"><span>What's running right now? api won't start — check its log.</span></div>
+      <p>Lists each service's state, port and worktree, then reads <code>api</code>'s log; if needed it checks the environment snapshot (secrets masked) for a missing tool version or envFile.</p></li>
+    <li class="say"><h3>Switch worktrees</h3>
+      <div class="q"><span>Run web from the feature-login worktree and restart it.</span></div>
+      <p>Selects the worktree and restarts on the same port. If a running stack is using the service from another worktree, it stops and asks whether to switch or keep it.</p></li>
+    <li class="say"><h3>Claim and release (several agents)</h3>
+      <div class="q"><span>I'm running integration tests — claim api and db so no other agent switches them.</span></div>
+      <p>Until the claim expires, other agents can't restart or switch them; say "release" when you're done. If someone else holds a service, the agent stops and tells you rather than grabbing it — or say "wait for it, up to 5 minutes".</p></li>
+    <li class="say"><h3>Update devhub</h3>
+      <div class="q"><span>Check whether there's a new devhub version and tell me how to update.</span></div>
+      <p>Compares against the remote version and gives you your agent's update command (Claude Code can also turn on auto-update with <code>/devhub:update</code>). Most updates need no restart — only core changes require restarting the devhub server.</p></li>
+    <li class="say"><h3>Restart the devhub server</h3>
+      <div class="q"><span>devhub says the server needs a restart — please restart it.</span></div>
+      <p>Confirms an update really is pending and restarts only with your consent. Your managed services keep running; only the proxy and admin UI drop for a few seconds.</p></li>
+  </ul>
+</section>
+
+<section id="limits" aria-labelledby="h-limits">
+  <h2 id="h-limits">Good to know</h2>
+  <p class="sub">Things the agent won't do for you, or will always ask about first.</p>
+  <ul class="heads-up">
+    <li><b>Trusting the local CA</b><span>With a local CA, <code>devhub ca trust</code> only prints the per-platform install commands. You run them yourself; the agent never elevates privileges.</span></li>
+    <li><b>Tokens and DNS records</b><span>You prepare the DuckDNS or Cloudflare token and the domain's A record. The token goes into the admin UI; the agent neither reads nor displays it.</span></li>
+    <li><b>Binding 443/80 on Linux</b><span>Needs a one-time <code>setcap</code> with sudo, or a high port instead. macOS and Windows don't need it.</span></li>
+    <li><b>Asks for your consent first</b><span>Deleting a service or stack, renewing the certificate, changing TLS settings, releasing someone else's claim, switching a worktree a running stack uses, and restarting the devhub server never happen without your explicit yes.</span></li>
+    <li><b>Tools and config files</b><span>Missing tools such as Node are reported, never installed or version-switched for you. It also doesn't edit <code>~/.config/devhub/</code> directly — only through devhub commands.</span></li>
+    <li><b>Codex starts the server manually</b><span>Codex has no session-start hint and doesn't auto-start devhub, so say "start devhub for me".</span></li>
+  </ul>
+</section>
+
+<section id="more" aria-labelledby="h-more">
+  <h2 id="h-more">Further reading</h2>
+  <ul class="reading">
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/en/agents.md">For agents<small>Install, update, commands, claims, MCP</small></a></li>
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/en/getting-started.md">Install and first run<small>Requirements, starting, config location</small></a></li>
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/en/usage.md">Using the UI<small>Service matrix, worktrees, stacks, logs</small></a></li>
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/en/https-proxy.md">HTTPS setup<small>DuckDNS, Cloudflare, local CA</small></a></li>
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/en/configuration.md#worktree-initialization">Worktree initialization<small>Rules and settings</small></a></li>
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/en/cli-parity.md">CLI and UI parity<small>Command and MCP tool for every feature</small></a></li>
+  </ul>
+</section>
+</main>

@@ -6,7 +6,7 @@ import { cpSync, readdirSync, readFileSync, lstatSync, rmSync, writeFileSync, mk
 import { homedir } from 'node:os';
 import { join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { VERSION_PLACEHOLDER, renderChangelogPage } from './sitegen.mjs';
+import { VERSION_PLACEHOLDER, renderChangelogPage, renderAgentsPage } from './sitegen.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(process.argv[2] ?? join(root, 'public'));
@@ -19,8 +19,8 @@ cpSync(join(root, 'site'), out, { recursive: true, dereference: true });
 // 版本號取自 package.json、更新紀錄頁取自 CHANGELOG*.md：發版時跟著更新，不必手改 site/
 const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
 if (!/^\d+\.\d+\.\d+/.test(version)) fail(`package.json 的 version 格式不正確：${version}`);
-const homes = { zh: ['index.html', 'CHANGELOG.md', 'changelog'], en: [join('en', 'index.html'), 'CHANGELOG.en.md', join('en', 'changelog')] };
-for (const [lang, [homeFile, mdFile, dir]] of Object.entries(homes)) {
+const homes = { zh: ['index.html', 'CHANGELOG.md', 'changelog', 'agents'], en: [join('en', 'index.html'), 'CHANGELOG.en.md', join('en', 'changelog'), join('en', 'agents')] };
+for (const [lang, [homeFile, mdFile, dir, agentsDir]] of Object.entries(homes)) {
   const raw = readFileSync(join(out, homeFile), 'utf8');
   // 首頁範本必須有版本佔位（否則版本標籤沒了卻沒人發現）；更新紀錄內容可以合法寫到字面的 __VERSION__，所以不掃全站
   if (!raw.includes(VERSION_PLACEHOLDER)) fail(`${homeFile} 缺少版本佔位 ${VERSION_PLACEHOLDER}`);
@@ -28,6 +28,9 @@ for (const [lang, [homeFile, mdFile, dir]] of Object.entries(homes)) {
   writeFileSync(join(out, homeFile), home);
   mkdirSync(join(out, dir), { recursive: true });
   writeFileSync(join(out, dir, 'index.html'), renderChangelogPage({ home, lang, markdown: readFileSync(join(root, mdFile), 'utf8'), version }));
+  // 入門指南頁的內容在 scripts/pages/（不隨 site/ 發佈），這裡套上首頁的頁首與頁尾
+  mkdirSync(join(out, agentsDir), { recursive: true });
+  writeFileSync(join(out, agentsDir, 'index.html'), renderAgentsPage({ home, lang, main: readFileSync(join(root, 'scripts', 'pages', `agents.${lang}.html`), 'utf8').trim() }));
 }
 
 // 敏感資訊樣式：家目錄路徑、常見 token 格式、私鑰
@@ -59,8 +62,8 @@ for (const f of files) {
   }
 }
 if (!files.some((f) => f.endsWith(join('ui', 'tokens.css')))) fail('缺少 ui/tokens.css');
-// 兩個語系的首頁、更新紀錄頁與共用資源都要在：/（zh-TW）、/en/（英文）、/changelog/、/en/changelog/、site.css、site.js
-for (const need of ['index.html', join('en', 'index.html'), join('changelog', 'index.html'), join('en', 'changelog', 'index.html'), 'site.css', 'site.js']) {
+// 兩個語系的首頁、更新紀錄頁與共用資源都要在：/（zh-TW）、/en/（英文）、/changelog/、/en/changelog/、/agents/、/en/agents/、site.css、site.js
+for (const need of ['index.html', join('en', 'index.html'), join('changelog', 'index.html'), join('en', 'changelog', 'index.html'), join('agents', 'index.html'), join('en', 'agents', 'index.html'), 'site.css', 'site.js']) {
   if (!files.some((f) => relative(out, f) === need)) fail(`缺少 ${need}`);
 }
 console.log(`✓ 檢查通過：${files.length} 個檔案（${out}）`);

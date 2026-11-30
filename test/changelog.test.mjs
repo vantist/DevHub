@@ -52,3 +52,24 @@ test('build:site 注入版本並產生兩語系的更新紀錄頁，連結與語
     fs.rmSync(out, { recursive: true, force: true });
   }
 });
+
+test('build:site 產生兩語系的入門指南頁，頁首標示目前頁、語言切換與範例句齊全', () => {
+  const out = fs.mkdtempSync(path.join(ROOT, '.tmp-site-'));
+  try {
+    const r = spawnSync(process.execPath, ['scripts/build-site.mjs', out], { cwd: ROOT, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    const page = (f) => fs.readFileSync(path.join(out, f), 'utf8');
+    assert.match(page('agents/index.html'), /href="\.\.\/en\/agents\/"[^>]*>English/);
+    assert.match(page('en/agents/index.html'), /href="\.\.\/\.\.\/agents\/"[^>]*>繁體中文/);
+    for (const f of ['agents/index.html', 'en/agents/index.html']) {
+      assert.match(page(f), /<a href="\.\/" aria-current="page">/, f);
+      assert.ok(!page(f).includes('__VERSION__'), f);
+    }
+    // 兩語系的範例句數量一致
+    const n = (f) => (page(f).match(/class="q"/g) || []).length;
+    assert.ok(n('agents/index.html') >= 10);
+    assert.equal(n('en/agents/index.html'), n('agents/index.html'));
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});
