@@ -99,7 +99,12 @@ export const buildArgv = ({ tag, hash, contextDir, file, args = {}, target }) =>
  */
 export function managedRun({ key, svc, root, imageId }) {
   const ports = svc.ports?.length ? svc.ports : svc.port ? [`${svc.port}:${svc.port}`] : [];
-  const vols = (svc.volumes || []).map((v) => (v.startsWith('.') ? path.join(root, v) : v));
+  // 相對路徑只轉 host 側；container 側與 :ro 等後綴原樣（Windows 的 path.join 會把整串的 / 換成 \）
+  const vols = (svc.volumes || []).map((v) => {
+    if (!v.startsWith('.')) return v;
+    const i = v.indexOf(':');
+    return i > 0 ? `${path.join(root, v.slice(0, i))}${v.slice(i)}` : path.join(root, v);
+  });
   const env = Object.entries(svc.environment || {}).map(([k, v]) => `${k}=${v}`);
   const hash = sha('devhub-run-v1', imageId, JSON.stringify([ports, vols, env, svc.createArgs || []]));
   const runArgs = [

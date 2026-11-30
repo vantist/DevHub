@@ -55,7 +55,7 @@ before(async () => {
   port = await freePort(); countFile = path.join(tmp, 'orca-calls.log');
   fs.writeFileSync(path.join(tmp, 'services.json'), JSON.stringify({ services: { api: { path: '/api', port: await freePort(), repo: 'repoA', cwd: '.', cmd: 'true' } } }));
   let orca = path.join(tmp, 'fake-orca');
-  orca = writeFakeBin(orca, `#!/usr/bin/env node\nrequire('fs').appendFileSync(${JSON.stringify(countFile)}, process.argv.slice(2).join(' ') + '\\n');\nprocess.stderr.write('session 已過期');\nprocess.exit(1);\n`, { mode: 0o755 });
+  orca = writeFakeBin(orca, `#!/usr/bin/env node\nrequire('fs').appendFileSync(${JSON.stringify(countFile)}, process.argv.slice(2).join(' ') + '\\n');\nprocess.stderr.write('session 已過期');\nprocess.exit(1);\n`);
   const env = { ...process.env, HOME: tmp, DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), ORCA_CLI_COMMAND: orca };
   devhub = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
   await waitFor(() => get('/api/server'), { what: 'devhub 啟動' });

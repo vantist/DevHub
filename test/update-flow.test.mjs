@@ -55,7 +55,7 @@ before(async () => {
   WT = path.join(tmp, 'repo'); fs.mkdirSync(WT);
   let orca = path.join(tmp, 'fake-orca');
   const data = { repos: [{ id: 'r', displayName: 'repo' }], worktrees: [{ repoId: 'r', path: WT, branch: 'refs/heads/main', isMainWorktree: true }] };
-  orca = writeFakeBin(orca, `#!/usr/bin/env node\nconst d = ${JSON.stringify(data)};\nconst a = process.argv.slice(2).join(' ');\nprocess.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { worktrees: d.worktrees } : { repos: d.repos } }));\n`, { mode: 0o755 });
+  orca = writeFakeBin(orca, `#!/usr/bin/env node\nconst d = ${JSON.stringify(data)};\nconst a = process.argv.slice(2).join(' ');\nprocess.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { worktrees: d.worktrees } : { repos: d.repos } }));\n`);
   env = { ...process.env, DEVHUB_URL: `http://127.0.0.1:${port}`, DEVHUB_CONFIG: path.join(tmp, 'cfg', 'services.json'), DEVHUB_PROXY: 'off', ORCA_CLI_COMMAND: orca, DEVHUB_ACTOR: 'tester' };
   delete env.DEVHUB_STATE_DIR; delete env.DEVHUB_NO_UPDATE_CHECK;
   paths = serverPaths(env);
