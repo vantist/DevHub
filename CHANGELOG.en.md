@@ -2,6 +2,12 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it.
 
+## 0.9.3
+
+**Upgrade notes**: admin UI only, **no devhub server restart needed**; just reload the page.
+
+- **Row highlight in the service table**: hovering a group row, a service inside a group, or a standalone service row slightly tints that row so you can tell where you are; keyboard focus on a button inside the row gives the same cue. Touch devices don't get a sticky highlight.
+
 ## 0.9.2
 
 **Upgrade notes**: updating from 0.9.1 **requires restarting the devhub server** (a core change, `coreVersion` 6; managed services are unaffected and their pids stay the same); **config and state files are not converted**. Project-level settings already saved keep working.
