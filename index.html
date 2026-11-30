@@ -123,6 +123,7 @@ details summary{cursor:pointer;color:var(--ink-3);font-size:12px}
 tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 var(--line)}
 #log{flex:1;min-height:0;margin:0;overscroll-behavior:contain;outline:none;padding:8px 14px;overflow:auto;white-space:pre-wrap;word-break:break-all;font:12px/1.45 var(--font-mono)}
 
+#lang{max-width:118px;margin-right:4px;align-self:center}
 /* 對話框與表單 */
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:120;display:none;align-items:center;justify-content:center;padding:16px}.modal.open{display:flex}
 .dlg{background:var(--surface);border-radius:var(--radius-lg);width:min(560px,100%);max-height:min(90vh,calc(100dvh - 32px));overflow:auto;overscroll-behavior:contain;padding:16px;box-shadow:var(--shadow-3),inset 0 0 0 1px var(--line)}.dlg.wide{width:min(720px,100%)}.dlg textarea{width:100%;font:12px/1.4 var(--font-mono);padding:5px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg);color:var(--ink);resize:vertical}.dlg select{max-width:100%}.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g3{display:grid;grid-template-columns:1fr 110px auto;gap:8px;align-items:end}@media(max-width:520px){.g2,.g3{grid-template-columns:1fr}}.kv{display:grid;grid-template-columns:1fr 2fr auto;gap:6px;margin:4px 0}.dlg .step{font-size:inherit;color:inherit;border-radius:var(--radius-sm);padding:8px;margin:6px 0;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}.step .g2{margin-bottom:6px}.dlg h4{margin:14px 0 4px;font-size:13px;color:var(--ink-3)}.dlg details summary{margin-top:10px}.dlg h3{margin:0 0 10px;font-size:15px}.dlg pre.code{margin:2px 0 6px;padding:6px 8px;font:12px/1.4 var(--font-mono);background:var(--bg);border-radius:var(--radius-sm);box-shadow:inset 0 0 0 1px var(--line);white-space:pre-wrap;word-break:break-all;user-select:all}
@@ -139,36 +140,37 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 <body>
 <header class="top">
   <h1 class="brand"><img src="favicon.svg" width="22" height="22" alt=""><span>devhub</span></h1>
-  <span class="pa" id="paVer" hidden><button class="verb" id="pillVer" data-pop="Ver" aria-expanded="false" aria-haspopup="dialog" aria-controls="popVer"></button><div class="pop" id="popVer" role="dialog" aria-label="版本" tabindex="-1" hidden></div></span>
-  <div class="pills"><span class="pa" id="paProxy" hidden><button class="pill" id="pillProxy" data-pop="Proxy" aria-expanded="false" aria-haspopup="dialog" aria-controls="popProxy"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popProxy" role="dialog" aria-label="Proxy" tabindex="-1" hidden></div></span><span class="pa" id="paCert" hidden><button class="pill" id="pillCert" data-pop="Cert" aria-expanded="false" aria-haspopup="dialog" aria-controls="popCert"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popCert" role="dialog" aria-label="憑證" tabindex="-1" hidden></div></span><span class="pa" id="paMachine" hidden><button class="pill" id="pillMachine" data-pop="Machine" aria-expanded="false" aria-haspopup="dialog" aria-controls="popMachine"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popMachine" role="dialog" aria-label="容器引擎" tabindex="-1" hidden></div></span><span class="pa" id="paUpdate" hidden><button class="pill" id="pillUpdate" data-pop="Update" aria-expanded="false" aria-haspopup="dialog" aria-controls="popUpdate"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popUpdate" role="dialog" aria-label="版本更新" tabindex="-1" hidden></div></span></div>
+  <span class="pa" id="paVer" hidden><button class="verb" id="pillVer" data-pop="Ver" aria-expanded="false" aria-haspopup="dialog" aria-controls="popVer"></button><div class="pop" id="popVer" role="dialog" data-i18n-attr="aria-label:pop.version" tabindex="-1" hidden></div></span>
+  <div class="pills"><span class="pa" id="paProxy" hidden><button class="pill" id="pillProxy" data-pop="Proxy" aria-expanded="false" aria-haspopup="dialog" aria-controls="popProxy"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popProxy" role="dialog" aria-label="Proxy" tabindex="-1" hidden></div></span><span class="pa" id="paCert" hidden><button class="pill" id="pillCert" data-pop="Cert" aria-expanded="false" aria-haspopup="dialog" aria-controls="popCert"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popCert" role="dialog" data-i18n-attr="aria-label:pop.cert" tabindex="-1" hidden></div></span><span class="pa" id="paMachine" hidden><button class="pill" id="pillMachine" data-pop="Machine" aria-expanded="false" aria-haspopup="dialog" aria-controls="popMachine"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popMachine" role="dialog" data-i18n-attr="aria-label:pop.machine" tabindex="-1" hidden></div></span><span class="pa" id="paUpdate" hidden><button class="pill" id="pillUpdate" data-pop="Update" aria-expanded="false" aria-haspopup="dialog" aria-controls="popUpdate"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popUpdate" role="dialog" data-i18n-attr="aria-label:pop.update" tabindex="-1" hidden></div></span></div>
   <div class="tools">
-    <button class="ib" data-audit aria-label="活動紀錄" data-tip="活動紀錄"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg></button>
-    <button class="ib" data-px="settings" id="pxSettings" aria-label="設定" data-tip="設定"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
-    <button class="ib" id="wtiOpen" aria-label="worktree 初始化" data-tip="worktree 初始化"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11c0 4-6 3-11.3 6"/></svg></button>
-    <span class="pa"><button class="ib" id="pillMore" data-pop="More" aria-expanded="false" aria-haspopup="dialog" aria-controls="popMore" aria-label="更多" data-tip="更多"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button><div class="pop r" id="popMore" role="dialog" aria-label="更多" tabindex="-1" hidden><div class="acts"><button id="refresh">重新整理 worktree</button><button id="chkUpdate" hidden>檢查新版</button></div><div class="ntf" id="ntf"></div></div></span>
+    <select id="lang" aria-label="Language"></select>
+    <button class="ib" data-audit data-i18n-attr="aria-label:hdr.audit,data-tip:hdr.audit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg></button>
+    <button class="ib" data-px="settings" id="pxSettings" data-i18n-attr="aria-label:hdr.settings,data-tip:hdr.settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+    <button class="ib" id="wtiOpen" data-i18n-attr="aria-label:wti.title,data-tip:wti.title"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11c0 4-6 3-11.3 6"/></svg></button>
+    <span class="pa"><button class="ib" id="pillMore" data-pop="More" aria-expanded="false" aria-haspopup="dialog" aria-controls="popMore" data-i18n-attr="aria-label:hdr.more,data-tip:hdr.more"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button><div class="pop r" id="popMore" role="dialog" data-i18n-attr="aria-label:hdr.more" tabindex="-1" hidden><div class="acts"><button id="refresh" data-i18n="more.refresh"></button><button id="chkUpdate" data-i18n="more.checkUpdate" hidden></button></div><div class="ntf" id="ntf"></div></div></span>
   </div>
 </header>
 
 <div id="cfgNote" class="note" hidden></div>
-<h2>組合</h2>
+<h2 data-i18n="sec.stacks"></h2>
 <div class="stacks" id="stacks"></div>
 
-<h2>服務 <button data-sv="new" style="margin-left:8px">新增服務</button></h2>
+<h2><span data-i18n="sec.services"></span> <button data-sv="new" data-i18n="svc.new" style="margin-left:8px"></button></h2>
 <div class="wrap"><table>
-  <thead><tr><th><span class="tg-sp"></span>名稱</th><th>路徑</th><th>Port</th><th>Worktree</th><th>狀態</th><th>動作</th></tr></thead>
+  <thead><tr><th><span class="tg-sp"></span><span data-i18n="col.name"></span></th><th data-i18n="col.path"></th><th>Port</th><th>Worktree</th><th data-i18n="col.status"></th><th data-i18n="col.actions"></th></tr></thead>
   <tbody id="rows"></tbody>
 </table></div>
 
-<div id="drawer"><div id="grip" title="拖曳調整高度"></div><div class="bar"><b id="logTitle"></b><span id="auditFilters" hidden><select id="auActor" aria-label="操作者"><option value="">全部</option><option value="ui">介面</option><option value="agent">agent</option></select><select id="auSvc" aria-label="服務"></select></span><span class="spacer"></span><button id="clearLog">清除</button><button id="closeLog">關閉</button></div><pre id="log" tabindex="-1"></pre><div id="audit" tabindex="-1" hidden></div></div>
+<div id="drawer"><div id="grip" data-i18n-attr="title:log.drag"></div><div class="bar"><b id="logTitle"></b><span id="auditFilters" hidden><select id="auActor" data-i18n-attr="aria-label:au.actor"><option value="" data-i18n="au.all"></option><option value="ui" data-i18n="au.ui"></option><option value="agent">agent</option></select><select id="auSvc" data-i18n-attr="aria-label:au.service"></select></span><span class="spacer"></span><button id="clearLog" data-i18n="log.clear"></button><button id="closeLog" data-i18n="btn.close"></button></div><pre id="log" tabindex="-1"></pre><div id="audit" tabindex="-1" hidden></div></div>
 <div class="modal" id="editor"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="edTitle"><h3 id="edTitle"></h3><div id="edBody"></div></div></div>
 <div class="modal" id="sedit"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="seTitle"><h3 id="seTitle"></h3><div id="seBody"></div></div></div>
-<div class="modal" id="claimDlg"><div class="dlg" role="alertdialog" aria-modal="true"><div id="cdMsg"></div><div class="foot"><button id="cdNo">取消</button><button class="p d" id="cdYes">仍要操作</button></div></div></div>
-<div class="toast" id="toast"><button class="x" onclick="this.parentNode.style.display='none'">✕</button><span id="toastMsg"></span><details id="toastDetail" hidden><summary>明細</summary><div id="toastLines"></div></details></div>
-<div class="modal" id="sconfirm"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="scTitle"><h3 id="scTitle">重啟 devhub 伺服器</h3><div class="note">只重啟 devhub 伺服器，換成已安裝的最新版；它管理的服務與容器不受影響。代理與管理介面會中斷數秒，完成後本頁自動重新載入。</div><div class="foot"><button data-scc="cancel">取消</button><button class="d" data-scc="ok">確定重啟</button></div></div></div>
-<div class="modal" id="srestarting"><div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="srTitle"><h3 id="srTitle">devhub 伺服器重啟中…</h3><div class="note" id="srMsg">等待新的伺服器就緒，完成後會自動重新載入。</div><div class="foot" id="srFoot" hidden><button data-src="reload">重新整理</button></div></div></div>
-<div class="modal" id="mconfirm"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="mcTitle"><h3 id="mcTitle">停止 podman machine</h3><div id="mcBody"></div></div></div>
-<div class="modal" id="wti"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="wtTitle"><h3 id="wtTitle">worktree 初始化</h3><div id="wtBody"></div></div></div>
-<div class="modal" id="tls"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="tlTitle"><h3 id="tlTitle">設定</h3><div id="tlBody"></div></div></div>
+<div class="modal" id="claimDlg"><div class="dlg" role="alertdialog" aria-modal="true"><div id="cdMsg"></div><div class="foot"><button id="cdNo" data-i18n="btn.cancel"></button><button class="p d" id="cdYes" data-i18n="claim.proceed"></button></div></div></div>
+<div class="toast" id="toast"><button class="x" data-i18n-attr="aria-label:btn.close" onclick="this.parentNode.style.display='none'">✕</button><span id="toastMsg"></span><details id="toastDetail" hidden><summary data-i18n="toast.detail"></summary><div id="toastLines"></div></details></div>
+<div class="modal" id="sconfirm"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="scTitle"><h3 id="scTitle" data-i18n="srv.confirmTitle"></h3><div class="note" data-i18n="srv.confirmNote"></div><div class="foot"><button data-scc="cancel" data-i18n="btn.cancel"></button><button class="d" data-scc="ok" data-i18n="srv.confirmOk"></button></div></div></div>
+<div class="modal" id="srestarting"><div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="srTitle"><h3 id="srTitle" data-i18n="srv.restartingTitle"></h3><div class="note" id="srMsg"></div><div class="foot" id="srFoot" hidden><button data-src="reload" data-i18n="btn.reload"></button></div></div></div>
+<div class="modal" id="mconfirm"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="mcTitle"><h3 id="mcTitle" data-i18n="mc.title"></h3><div id="mcBody"></div></div></div>
+<div class="modal" id="wti"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="wtTitle"><h3 id="wtTitle" data-i18n="wti.title"></h3><div id="wtBody"></div></div></div>
+<div class="modal" id="tls"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="tlTitle"><h3 id="tlTitle" data-i18n="tls.title"></h3><div id="tlBody"></div></div></div>
 
 <script type="module">
 import { stackStatus, startButton, jobSummary, groupButtons, wtOptionList, shouldToggleRow, conflictOptions } from './stackstate.mjs';
@@ -176,6 +178,7 @@ import { tickElapsed, formatSeconds, formatElapsed } from './uptime.mjs';
 import { proxyPill, certPill, machinePill, updatePill, updateNote, popReduce, canRestartServer, serverRestarted, releaseUrl, changelogUrl, changeHtml } from './headerstate.mjs';
 import { parsePrefs, notifySupport, notifyTestMessage, createNotifier, diffState, KINDS } from './notify.mjs';
 import { clampLogHeight, defaultLogHeight, dockScrollDelta, isAtBottom } from './logdock.mjs';
+import { t, num, setLang, getLang, detectLang, isLang, has, LANGS, locale } from './ui/i18n.mjs';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let S = null, last = '';
@@ -187,33 +190,38 @@ async function call(method, url, body) {
   if (!r.ok) {
     // 服務被 agent 保留：頁面內確認，確認後帶 overrideClaim 重送（該保留失效並寫稽核）
     if (r.status === 409 && j.claimBlocked && method === 'POST') {
-      notifyNow({ kind: 'claim', key: `claim:${j.claims?.[0]?.service ?? ''}`, title: '操作被保留擋下', body: j.claims.map((c) => `${actorLabel(c.actor)} 保留了 ${c.service}`).join('、') + '，回到頁面確認' });
+      notifyNow({ kind: 'claim', key: `claim:${j.claims?.[0]?.service ?? ''}`, title: t('claim.blockedTitle'), body: j.claims.map((c) => t('claim.heldItem', { actor: actorLabel(c.actor), service: c.service })).join(t('sep')) + t('claim.backToPage') });
       if (await confirmClaim(j.claims)) return call(method, url, { ...(body || {}), overrideClaim: true });
-      const c = new Error('已取消'); c.cancelled = true; throw c;
+      const c = new Error(t('cancelled')); c.cancelled = true; throw c;
     }
-    const e = new Error(j.error || r.statusText); e.data = j; e.status = r.status; throw e;
+    // 伺服器錯誤：帶穩定 code 的由前端依語言翻譯，其餘原樣顯示（伺服器訊息是繁體中文，見 docs/development.md「介面多語系」）
+    const e = new Error(errText(j) || r.statusText); e.data = j; e.status = r.status; e.raw = j.error; throw e;
   }
   return j;
 }
 const isAgentActor = (a) => /^(agent|mcp)(:|$)/.test(a || ''); // CLI（agent）與 MCP server（mcp）都算 agent 操作
-const actorLabel = (a) => (a === 'ui' ? '介面' : a === 'system' ? '系統' : String(a).replace(':', '：'));
+const actorLabel = (a) => (a === 'ui' ? t('actor.ui') : a === 'system' ? t('actor.system') : String(a).replace(':', t('colon')));
+const errText = (j) => (j.code && has(`err.${j.code}`) ? t(`err.${j.code}`, j.params) : j.error);
+const actText = (a) => (has(`act.${a}`) ? t(`act.${a}`) : a);
+/** 「N 前」：計時元素由 tickElapsed 每秒更新。 */
+const agoHtml = (at) => t('time.ago', { t: `<span data-since="${at}">${formatElapsed(Date.now() - at)}</span>` });
 const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
 /** 下次定時重啟的顯示：同一天只顯示時間，否則加「明天」或日期。 */
-const nextAtText = (ms) => { const d = new Date(ms), t = new Date(), days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 86400000); return `${days === 0 ? '' : days === 1 ? '明天 ' : `${d.getMonth() + 1}/${d.getDate()} `}${hhmm(ms)}`; };
+const nextAtText = (ms) => { const d = new Date(ms), n = new Date(), days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 86400000); return `${days === 0 ? '' : days === 1 ? `${t('time.tomorrow')} ` : `${new Intl.DateTimeFormat(locale(), { month: 'numeric', day: 'numeric' }).format(d)} `}${hhmm(ms)}`; };
 let claimAsk = null;
 function confirmClaim(claims) {
   const nameOf = (k) => S?.services.find((x) => x.key === k)?.label || k;
-  $('#cdMsg').innerHTML = claims.map((c) => `此服務被 <b>${esc(actorLabel(c.actor))}</b> 保留至 ${hhmm(c.expiresAt)}：${esc(nameOf(c.service))}`).join('<br>') + '<br>仍要操作？（操作後該保留失效）';
+  $('#cdMsg').innerHTML = claims.map((c) => t('claim.heldBy', { actor: `<b>${esc(actorLabel(c.actor))}</b>`, time: hhmm(c.expiresAt), service: esc(nameOf(c.service)) })).join('<br>') + `<br>${t('claim.proceedAsk')}`;
   $('#claimDlg').classList.add('open');
   return new Promise((res) => { claimAsk = res; });
 }
 const answerClaim = (v) => { $('#claimDlg').classList.remove('open'); claimAsk?.(v); claimAsk = null; };
 // 成功：數秒後自動消失；失敗：保留到使用者關閉
 function toast(msg, ok = false, lines = null) {
-  const t = $('#toast'); $('#toastMsg').textContent = msg; t.className = 'toast' + (ok ? ' ok' : ''); t.style.display = 'block';
+  const box = $('#toast'); $('#toastMsg').textContent = msg; box.className = 'toast' + (ok ? ' ok' : ''); box.style.display = 'block';
   $('#toastDetail').hidden = !lines; $('#toastDetail').open = false;
-  $('#toastLines').innerHTML = (lines || []).map((l) => `<div class="ln ${l.kind}">${esc(l.label)}：${esc(l.text)}</div>`).join('');
-  clearTimeout(toast.t); if (ok) toast.t = setTimeout(() => (t.style.display = 'none'), lines ? 15000 : 4000);
+  $('#toastLines').innerHTML = (lines || []).map((l) => `<div class="ln ${l.kind}">${esc(l.label)}${t('colon')}${esc(l.text)}</div>`).join('');
+  clearTimeout(toast.t); if (ok) toast.t = setTimeout(() => (box.style.display = 'none'), lines ? 15000 : 4000);
 }
 // 啟動／重啟完成時彈一則摘要（明細收在 toast 內）；已顯示過的 job（含頁面載入時已結束者）不重複
 const seenJobs = new Map();
@@ -224,27 +232,27 @@ function announceJobs() {
     if (job.state === 'running' || seenJobs.get(name) === job.id) continue;
     seenJobs.set(name, job.id);
     if (first) continue;
-    const r = jobSummary(name.replace(/^專案：/, '') + (job.restart ? '（重啟）' : ''), job.steps, { jobState: job.state, error: job.error, labelOf: (k) => by[k]?.label || k, wtLabel: (p) => Object.values(S.worktrees).flat().find((w) => w.path === p)?.branch || p.split(/[\\/]/).pop() });
-    toast((isAgentActor(job.actor) ? `由 ${actorLabel(job.actor)} ` : '') + (job.error && !r.counts.failed ? `${r.text}：${job.error}` : r.text), r.ok, r.lines);
+    const r = jobSummary(name.replace(/^專案：/, '') + (job.restart ? t('job.restartSuffix') : ''), job.steps, { jobState: job.state, error: job.error, labelOf: (k) => by[k]?.label || k, wtLabel: (p) => Object.values(S.worktrees).flat().find((w) => w.path === p)?.branch || p.split(/[\\/]/).pop() });
+    toast((isAgentActor(job.actor) ? t('job.byActor', { actor: actorLabel(job.actor) }) : '') + (job.error && !r.counts.failed ? `${r.text}${t('colon')}${job.error}` : r.text), r.ok, r.lines);
   }
 }
 // agent 對單一服務的操作：頁面載入後新出現的才通知（組合／專案流程已由上面的 job 摘要通知）
-const seenOps = new Map(), OP_TEXT = { start: '啟動', restart: '重啟', takeover: '接管', stop: '停止', forcestop: '強制停止', rebuild: '重新建置' };
+const seenOps = new Map();
 function announceOps() {
   const first = seenOps.size === 0 && !announceOps.started; announceOps.started = true;
   for (const s of S.services) {
     const o = s.lastOp; if (!o || seenOps.get(s.key) === o.at) continue;
     seenOps.set(s.key, o.at);
-    if (!first && !o.job && isAgentActor(o.actor)) toast(`由 ${actorLabel(o.actor)} ${OP_TEXT[o.op] || o.op} ${s.label}`, true);
+    if (!first && !o.job && isAgentActor(o.actor)) toast(t('op.byActor', { actor: actorLabel(o.actor), op: actText(o.op), name: s.label }), true);
   }
 }
-const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { if (e.cancelled) return; toast(e.message); notifyNow({ kind: 'startFail', key: `op:${e.data?.key ?? ''}`, title: e.data?.prestartFailed ? '建置失敗' : '操作失敗', body: e.message }); if (e.data?.prestartFailed) openLog(`/api/logs/${encodeURIComponent(e.data.key)}`, e.data.key, e.data.key); } finally { load(); } };
+const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { if (e.cancelled) return; toast(e.message); notifyNow({ kind: 'startFail', key: `op:${e.data?.key ?? ''}`, title: e.data?.prestartFailed ? t('notify.buildFailed') : t('notify.opFailed'), body: e.message }); if (e.data?.prestartFailed) openLog(`/api/logs/${encodeURIComponent(e.data.key)}`, e.data.key, e.data.key); } finally { load(); } };
 
-function wtLabel(repo, p) { if (p === '(container)') return '容器'; const w = S.worktrees[repo]?.find((x) => x.path === p); return w ? w.branch : p ? p.split(/[\\/]/).pop() : ''; }
+function wtLabel(repo, p) { if (p === '(container)') return t('kind.container'); const w = S.worktrees[repo]?.find((x) => x.path === p); return w ? w.branch : p ? p.split(/[\\/]/).pop() : ''; }
 /** 衝突面板的單選項（預設套用新選擇，見 conflictOptions）。 */
 const radios = (name, c, repo) => conflictOptions(c, (p) => wtLabel(repo, p)).map((o) => `<label><input type="radio" name="${esc(name)}" data-key="${esc(c.key)}" value="${esc(o.value)}" ${o.checked ? 'checked' : ''}> ${esc(o.label)}</label>`).join(' ');
 function wtOptions(repo, cur, extra = '') {
-  const opts = S.worktreeSource === 'none' ? (S.worktrees[repo] || []).map((w) => ({ path: w.path, label: w.branch + (w.isMain ? '（主）' : '') })) : wtOptionList(S.worktrees[repo] || [], cur);
+  const opts = S.worktreeSource === 'none' ? (S.worktrees[repo] || []).map((w) => ({ path: w.path, label: w.branch + (w.isMain ? t('wt.mainSuffix') : '') })) : wtOptionList(S.worktrees[repo] || [], cur);
   return extra + opts.map((o) => `<option value="${esc(o.path)}" ${o.path === cur ? 'selected' : ''}>${esc(o.label)}</option>`).join('');
 }
 const selectedWt = (s) => s.selected || s.runningWorktree || S.worktrees[s.repo]?.find((w) => w.isMain)?.path || '';
@@ -254,11 +262,11 @@ function renderConfigNote() {
   const el = $('#cfgNote'); let dismissed = false;
   try { dismissed = localStorage.getItem('devhub.cfgNoteDismissed') === S.config.file; } catch { /* 不影響功能 */ }
   const bad = (S.repoErrors || []).map((e) => `<br>${esc(e)}`).join('');
-  if (S.worktreeSource === 'none') { el.hidden = false; el.innerHTML = `沒有可用的 worktree 來源，服務無法啟動。Orca CLI 無法使用${S.orcaError ? `：<code>${esc(S.orcaError)}</code>` : ''}；設定檔也沒有 <code>repos</code>（名稱 → 主 checkout 路徑）可改用 git 取得 worktree。${bad}`; return; }
-  if (S.orcaStale) { el.hidden = false; el.innerHTML = `worktree 清單可能過期：<code>${esc(S.orcaStale)}</code>${bad}`; return; }
-  if (S.worktreeSource === 'git' || S.repoErrors?.length) { el.hidden = false; el.innerHTML = `${S.worktreeSource === 'git' ? `worktree 來源：git（設定的 <code>repos</code>）。Orca CLI 無法使用${S.orcaError ? `：<code>${esc(S.orcaError)}</code>` : ''}` : '設定的 <code>repos</code> 有問題'}${bad}`; return; }
+  if (S.worktreeSource === 'none') { el.hidden = false; el.innerHTML = t('cfg.noSource', { err: S.orcaError ? `${t('colon')}<code>${esc(S.orcaError)}</code>` : '', bad }); return; }
+  if (S.orcaStale) { el.hidden = false; el.innerHTML = t('cfg.stale', { v: `<code>${esc(S.orcaStale)}</code>`, bad }); return; }
+  if (S.worktreeSource === 'git' || S.repoErrors?.length) { el.hidden = false; el.innerHTML = S.worktreeSource === 'git' ? t('cfg.gitSource', { err: S.orcaError ? `${t('colon')}<code>${esc(S.orcaError)}</code>` : '', bad }) : t('cfg.badRepos', { bad }); return; }
   el.hidden = !S.config.createdFromExample || dismissed;
-  if (!el.hidden) el.innerHTML = `首次啟動：已從 services.example.json 建立設定檔 <code>${esc(S.config.file)}</code>，請依你的環境編輯（服務、專案、proxy.host 等）。 <button id="cfgDismiss">知道了</button>`;
+  if (!el.hidden) el.innerHTML = `${t('cfg.first', { file: `<code>${esc(S.config.file)}</code>` })} <button id="cfgDismiss">${t('btn.gotIt')}</button>`;
 }
 /** 頁首：狀態膠囊（精簡）＋ popover（詳細資訊與動作）。膠囊與 popover 內容在狀態沒變時不重寫，避免焦點與兩段式確認被重畫打斷。 */
 const LV_DOT = { ok: 'running', warn: 'starting', bad: 'bad', off: 'stopped' };
@@ -268,30 +276,30 @@ function setPill(id, pill) {
   $(`#pa${id}`).hidden = !pill;
   if (!pill) { if (popOpen === id) setPop(null); return; }
   const b = $(`#pill${id}`);
-  b.dataset.lv = pill.level; b.setAttribute('aria-label', `${pill.text}，詳細資訊`);
+  b.dataset.lv = pill.level; b.setAttribute('aria-label', t('pill.aria', { text: pill.text }));
   b.querySelector('.dot').className = `dot ${LV_DOT[pill.level]}`; b.querySelector('.pl').textContent = pill.text;
 }
 function setPopHtml(id, html) { if (popHtml[id] !== html) { popHtml[id] = html; $(`#pop${id}`).innerHTML = html; } }
 function proxyPop(p) {
-  if (!p.enabled) return `<h3>Proxy</h3><div class="na">已停用${p.disabledReason ? `：${esc(p.disabledReason)}` : ''}</div>`;
-  const port = (l, name, n) => `<dt>${name} ${n}</dt><dd><span class="dot ${l.listening ? 'running' : l.error ? 'bad' : 'stopped'}"></span>${l.listening ? '監聽中' : l.error ? esc(l.error) : '未監聽'}</dd>`;
+  if (!p.enabled) return `<h3>Proxy</h3><div class="na">${t('proxy.disabled')}${p.disabledReason ? `${t('colon')}${esc(p.disabledReason)}` : ''}</div>`;
+  const port = (l, name, n) => `<dt>${name} ${n}</dt><dd><span class="dot ${l.listening ? 'running' : l.error ? 'bad' : 'stopped'}"></span>${l.listening ? t('proxy.listening') : l.error ? esc(l.error) : t('proxy.notListening')}</dd>`;
   const url = p.https.listening ? `https://${p.host}${p.httpsPort === 443 ? '' : ':' + p.httpsPort}/devhub/` : '';
-  return `<h3>Proxy${p.phase === 'starting' ? '（啟動中…）' : ''}</h3><dl>${port(p.https, 'HTTPS', p.httpsPort)}${port(p.http, 'HTTP', p.httpPort)}${url ? `<dt>網址</dt><dd><a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a></dd>` : ''}</dl>
-    <div class="acts"><button data-pxlog>Log</button>${p.phase === 'error' ? '<button data-px="rebind">重新綁定</button>' : ''}</div>`;
+  return `<h3>Proxy${p.phase === 'starting' ? t('proxy.startingParen') : ''}</h3><dl>${port(p.https, 'HTTPS', p.httpsPort)}${port(p.http, 'HTTP', p.httpPort)}${url ? `<dt>${t('proxy.url')}</dt><dd><a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a></dd>` : ''}</dl>
+    <div class="acts"><button data-pxlog>Log</button>${p.phase === 'error' ? `<button data-px="rebind">${t('proxy.rebind')}</button>` : ''}</div>`;
 }
 function certPop(p) {
   if (!p.enabled || (!p.cert && !p.certError)) return '';
   const c = p.cert;
-  return `<h3>憑證</h3><dl>${c ? `<dt>到期日</dt><dd>${esc(c.notAfter.slice(0, 10))}（剩 ${c.daysLeft} 天）</dd>` : ''}${p.acmeEnv === 'staging' ? '<dt>環境</dt><dd><span class="stale" style="margin:0">staging，瀏覽器不信任</span></dd>' : ''}</dl>
+  return `<h3>${t('cert.title')}</h3><dl>${c ? `<dt>${t('cert.expires')}</dt><dd>${esc(c.notAfter.slice(0, 10))}${t('cert.daysLeft', { n: c.daysLeft })}</dd>` : ''}${p.acmeEnv === 'staging' ? `<dt>${t('cert.env')}</dt><dd><span class="stale" style="margin:0">${t('cert.staging')}</span></dd>` : ''}</dl>
     ${p.certError ? `<div class="err" style="margin:0 0 10px">${esc(p.certError)}</div>` : ''}
-    <div class="acts"><button data-px="renew" ${p.renewing ? 'disabled' : ''}>${p.renewing ? '申請中…' : ui.renewArmed ? '確定續期？' : '續期'}</button></div>`;
+    <div class="acts"><button data-px="renew" ${p.renewing ? 'disabled' : ''}>${p.renewing ? t('cert.renewing') : ui.renewArmed ? t('cert.confirmRenew') : t('cert.renew')}</button></div>`;
 }
 function machinePop(m) {
   if (!m) return '';
   const dot = m.busy ? 'building' : m.running ? 'running' : 'stopped';
-  const state = m.busy === 'starting' ? '啟動中…' : m.busy === 'stopping' ? '停止中…' : m.running ? '執行中' : '未執行';
-  const btn = !m.managed ? '' : m.running ? `<button class="d" data-mc="stop" ${m.busy ? 'disabled' : ''}>停止</button>` : `<button data-mc="start" ${m.busy ? 'disabled' : ''}>啟動</button>`;
-  return `<h3>${esc(m.managed ? `${ctrName(m)} machine` : m.engine || '容器引擎')}</h3><dl><dt>狀態</dt><dd><span class="dot ${dot}"></span>${state}</dd>${m.error && !m.busy ? `<dt>錯誤</dt><dd><span class="stale" style="margin:0">${esc(m.error)}</span></dd>` : ''}</dl>${btn ? `<div class="acts">${btn}</div>` : ''}`;
+  const state = m.busy === 'starting' ? t('mc.starting') : m.busy === 'stopping' ? t('mc.stopping') : m.running ? t('mc.running') : t('mc.notRunning');
+  const btn = !m.managed ? '' : m.running ? `<button class="d" data-mc="stop" ${m.busy ? 'disabled' : ''}>${t('btn.stop')}</button>` : `<button data-mc="start" ${m.busy ? 'disabled' : ''}>${t('btn.start')}</button>`;
+  return `<h3>${esc(m.managed ? `${ctrName(m)} machine` : m.engine || t('mc.engineFallback'))}</h3><dl><dt>${t('mc.state')}</dt><dd><span class="dot ${dot}"></span>${state}</dd>${m.error && !m.busy ? `<dt>${t('mc.error')}</dt><dd><span class="stale" style="margin:0">${esc(m.error)}</span></dd>` : ''}</dl>${btn ? `<div class="acts">${btn}</div>` : ''}`;
 }
 // 新版檢查：資料來自 devhub server（背景每小時檢查一次），瀏覽器不連遠端；只提示，不自動更新
 let U = null;
@@ -300,19 +308,19 @@ const PAGE_ASSETS = document.querySelector('meta[name="devhub-assets"]')?.conten
 let uiStale = false;
 const UI_LANG = document.documentElement.lang.startsWith('en') ? 'en' : 'zh'; // 更新內容依介面語系取中文或英文
 function updatePop(u) {
-  const note = updateNote(u, uiStale), reload = note?.reload ? '<button data-reload>重新整理</button>' : '';
+  const note = updateNote(u, uiStale), reload = note?.reload ? `<button data-reload>${t('btn.reload')}</button>` : '';
   if (!u?.enabled) return note ? `<h3>${esc(note.title)}</h3><p class="nt">${esc(note.note)}</p><div class="acts">${reload}</div>` : '';
-  const restart = u.restartNeeded || u.restart === 'server', restartStep = restart ? '<li>執行 <code>devhub server restart</code>（只重啟 devhub 伺服器，服務不受影響）</li>' : '<li>重新整理本頁（不需重啟）</li>';
+  const restart = u.restartNeeded || u.restart === 'server', restartStep = restart ? `<li>${t('upd.stepRestart')}</li>` : `<li>${t('upd.stepReload')}</li>`;
   const how = u.kind === 'clone'
-    ? `<ol class="steps"><li>在 clone 目錄執行 <code>git pull</code></li>${restartStep}</ol>`
-    : u.restartOnly || u.restartNeeded ? `<ol class="steps"><li>已下載新版，執行 <code>devhub server restart</code> 換上（只重啟 devhub 伺服器，服務不受影響）</li></ol>`
-    : `<ol class="steps"><li>在 Claude Code 執行 <code>/devhub:update</code><br>或終端機：<code>${esc(u.updateCmd)}</code></li><li>重開 Claude Code</li>${restartStep}</ol>`;
-  const head = note ? `<h3>${esc(note.title)}</h3><p class="nt">${esc(note.note)}</p>` : '<h3>版本檢查</h3>';
-  const when = u.checkedAt ? `<dt>上次檢查</dt><dd>${esc(new Date(u.checkedAt).toLocaleString('zh-TW', { hour12: false }))}</dd>` : '';
-  const err = u.error ? `<dt>錯誤</dt><dd><span class="stale" style="margin:0">${esc(u.error)}${u.failures > 1 ? `（連續 ${u.failures} 次）` : ''}</span></dd>` : '';
-  const ver = u.restartNeeded && u.installed ? `<dt>執行中</dt><dd>${esc(u.local)}</dd><dt>已安裝</dt><dd>${esc(u.installed)}</dd>` : u.updateAvailable ? `<dt>目前</dt><dd>${esc(u.local)}</dd><dt>最新</dt><dd>${esc(u.remote)}</dd>` : `<dt>目前</dt><dd>${esc(u.local)}</dd>`;
+    ? `<ol class="steps"><li>${t('upd.stepPull')}</li>${restartStep}</ol>`
+    : u.restartOnly || u.restartNeeded ? `<ol class="steps"><li>${t('upd.stepDownloaded')}</li></ol>`
+    : `<ol class="steps"><li>${t('upd.stepPlugin', { cmd: `<code>${esc(u.updateCmd)}</code>` })}</li><li>${t('upd.stepReopen')}</li>${restartStep}</ol>`;
+  const head = note ? `<h3>${esc(note.title)}</h3><p class="nt">${esc(note.note)}</p>` : `<h3>${t('upd.check')}</h3>`;
+  const when = u.checkedAt ? `<dt>${t('upd.lastCheck')}</dt><dd>${esc(new Date(u.checkedAt).toLocaleString(locale(), { hour12: false }))}</dd>` : '';
+  const err = u.error ? `<dt>${t('mc.error')}</dt><dd><span class="stale" style="margin:0">${esc(u.error)}${u.failures > 1 ? t('upd.failures', { n: u.failures }) : ''}</span></dd>` : '';
+  const ver = u.restartNeeded && u.installed ? `<dt>${t('upd.running')}</dt><dd>${esc(u.local)}</dd><dt>${t('upd.installed')}</dt><dd>${esc(u.installed)}</dd>` : u.updateAvailable ? `<dt>${t('upd.current')}</dt><dd>${esc(u.local)}</dd><dt>${t('upd.latest')}</dt><dd>${esc(u.remote)}</dd>` : `<dt>${t('upd.current')}</dt><dd>${esc(u.local)}</dd>`;
   const chg = u.changes?.length ? `<div class="chg"><h4>更新內容（${u.changes.length} 版）</h4><div class="chgs">${u.changes.map((c, i) => `<details class="v"${i === 0 ? ' open' : ''}><summary><span class="vn">${esc(c.version)}</span>${c.restart ? '<span class="badge">需重啟</span>' : ''}</summary><ul class="sum">${c.titles.map((t) => `<li>${esc(t)}</li>`).join('')}</ul><details class="full"><summary>完整內文</summary>${changeHtml(c.body)}</details></details>`).join('')}</div><a href="${changelogUrl(UI_LANG)}" target="_blank" rel="noopener">完整更新紀錄</a></div>` : '';
-  return `${head}<dl>${ver}${when}${err}</dl>${u.updateAvailable || u.restartNeeded ? chg + how : ''}<div class="acts">${reload}${canRestartServer(u) ? '<button class="d" data-srv>立即重啟 devhub 伺服器</button>' : ''}<button data-upd ${u.checking ? 'disabled' : ''}>${u.checking ? '檢查中…' : '立即檢查'}</button></div>`;
+  return `${head}<dl>${ver}${when}${err}</dl>${u.updateAvailable || u.restartNeeded ? chg + how : ''}<div class="acts">${reload}${canRestartServer(u) ? `<button class="d" data-srv>${t('upd.restartNow')}</button>` : ''}<button data-upd ${u.checking ? 'disabled' : ''}>${u.checking ? t('upd.checking') : t('upd.checkNow')}</button></div>`;
 }
 async function loadUpdate() {
   try { U = await call('GET', `/api/update?lang=${UI_LANG}`); } catch { return; } // 暫時連不上 server：保留上次結果
@@ -331,7 +339,7 @@ function renderUpdate() {
 async function checkUpdate() {
   try { U = await call('POST', `/api/update/check?lang=${UI_LANG}`); } catch (e) { return toast(e.message); }
   $('#chkUpdate').hidden = !U.enabled; renderUpdate();
-  toast(U.updateAvailable ? `有新版 ${U.remote}` : U.error ? `檢查失敗：${U.error}` : `已是最新（${U.local}）`, !U.error);
+  toast(U.updateAvailable ? t('upd.newVersion', { v: U.remote }) : U.error ? t('upd.checkFailed', { err: U.error }) : t('upd.upToDate', { v: U.local }), !U.error);
 }
 function renderHeader() {
   const p = S.proxy, m = S.machine;
@@ -357,17 +365,17 @@ document.querySelector('header').addEventListener('focusout', (e) => { if (popOp
 
 function renderMachineConfirm() {
   const names = S.machine?.containers || [];
-  $('#mcBody').innerHTML = `<div class="note">停止 machine 會一併停止裡面所有執行中的容器${names.length ? `（${names.length} 個）` : ''}，其中的資料庫等服務會中斷連線。</div>
-    ${names.length ? `<div class="chips">${names.map((n) => `<span class="chip">${esc(n)}</span>`).join('')}</div>` : '<div class="na">目前沒有執行中的容器。</div>'}
-    <div class="foot"><button data-mcc="cancel">取消</button><button class="d" data-mcc="ok" ${S.machine?.busy ? 'disabled' : ''}>確定停止 machine</button></div>`;
+  $('#mcBody').innerHTML = `<div class="note">${t('mc.stopWarn', { count: names.length ? t('mc.countParen', { n: names.length }) : '' })}</div>
+    ${names.length ? `<div class="chips">${names.map((n) => `<span class="chip">${esc(n)}</span>`).join('')}</div>` : `<div class="na">${t('mc.noContainers')}</div>`}
+    <div class="foot"><button data-mcc="cancel">${t('btn.cancel')}</button><button class="d" data-mcc="ok" ${S.machine?.busy ? 'disabled' : ''}>${t('mc.confirmStop')}</button></div>`;
 }
 $('#mconfirm').addEventListener('click', (e) => {
   if (e.target.id === 'mconfirm') { $('#mconfirm').classList.remove('open'); return $('#pillMachine').focus(); }
   const b = e.target.closest('button[data-mcc]'); if (!b) return;
   $('#mconfirm').classList.remove('open'); $('#pillMachine').focus();
-  if (b.dataset.mcc === 'ok') guard(async () => { toast('正在停止 podman machine…', true); await call('POST', '/api/machine/stop', { confirm: true }); toast('podman machine 已停止', true); })();
+  if (b.dataset.mcc === 'ok') guard(async () => { toast(t('mc.stoppingToast'), true); await call('POST', '/api/machine/stop', { confirm: true }); toast(t('mc.stoppedToast'), true); })();
 });
-const STATUS_TEXT = { running: '執行中', starting: '啟動中', building: '建置中', occupied: '佔用', stopping: '停止中', stopped: '停止', partial: '部分執行' };
+const statusText = (s) => t(`status.${s}`);
 /** 狀態圖示：inline SVG（不用 emoji），顏色跟著文字。 */
 const ICON = {
   box: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>',
@@ -381,34 +389,34 @@ function saveCollapsed() { try { localStorage.setItem('devhub.collapsed', JSON.s
 /** 狀態欄下方：agent 的保留（鎖頭圖示＋倒數，點擊兩段式解除）與最近一次 agent 操作（點擊看該服務的活動紀錄）。 */
 function opLines(s) {
   const o = isAgentActor(s.lastOp?.actor) ? s.lastOp : null, same = o && s.claim?.actor === o.actor;
-  const when = o && `<button data-a="auditsvc" title="看這個服務的活動紀錄"><span data-since="${o.at}">${formatElapsed(Date.now() - o.at)}</span> 前</button>`;
-  const lock = s.claim ? `<button class="lk ${ui.unclaim[s.key] ? 'sure' : ''}" data-a="unclaim" title="${esc(`${actorLabel(s.claim.actor)} 保留 ${wtLabel(s.repo, s.claim.worktree)}；點擊解除`)}">${ui.unclaim[s.key] ? '再按一次解除保留' : `${ICON.lock}${esc(actorLabel(s.claim.actor))} · <span data-until="${s.claim.expiresAt}">${formatElapsed(s.claim.expiresAt - Date.now())}</span>`}</button>` : '';
+  const when = o && `<button data-a="auditsvc" title="${esc(t('op.auditTip'))}">${agoHtml(o.at)}</button>`;
+  const lock = s.claim ? `<button class="lk ${ui.unclaim[s.key] ? 'sure' : ''}" data-a="unclaim" title="${esc(t('claim.unclaimTip', { actor: actorLabel(s.claim.actor), wt: wtLabel(s.repo, s.claim.worktree) }))}">${ui.unclaim[s.key] ? t('claim.unclaimConfirm') : `${ICON.lock}${esc(actorLabel(s.claim.actor))} · <span data-until="${s.claim.expiresAt}">${formatElapsed(s.claim.expiresAt - Date.now())}</span>`}</button>` : '';
   if (same) return `<div class="op">${lock} · ${when}</div>`; // 保留者就是最近操作者：合成一行
-  return (lock ? `<div class="op">${lock}</div>` : '') + (o ? `<div class="op"><button data-a="auditsvc" title="看這個服務的活動紀錄">${esc(actorLabel(o.actor))} · <span data-since="${o.at}">${formatElapsed(Date.now() - o.at)}</span> 前</button></div>` : '');
+  return (lock ? `<div class="op">${lock}</div>` : '') + (o ? `<div class="op"><button data-a="auditsvc" title="${esc(t('op.auditTip'))}">${esc(actorLabel(o.actor))} · ${agoHtml(o.at)}</button></div>` : '');
 }
 function svcRow(s, child) {
   const ct = isCtr(s);
-  const st = s.status === 'stopping' ? `<span data-since="${s.stoppingSince}" data-fmt="s" data-pre="停止中 ">停止中 ${formatSeconds(Date.now() - s.stoppingSince)}</span>` : s.protectedBy ? `被系統程序占用（${esc(s.protectedBy)}）` : s.status === 'building' && s.building ? `建置中（${s.building.i + 1}/${s.building.n}）` : s.status === 'partial' && s.members ? `${s.members.running}/${s.members.total} 執行中` : STATUS_TEXT[s.status];
-  const kindMark = ct ? `<span class="ctr" title="${s.kind === 'compose' ? 'compose 專案' : '容器'}（${esc(S.machine?.engine || 'podman')}）">${ICON.box}</span>` : '';
-  const health = s.health === 'unhealthy' ? ` <span class="stale" title="${esc(s.healthError || '')}">unhealthy</span>` : !ct && s.health ? ` <span class="na hs" title="${esc(s.healthError || '健康檢查通過')}">${s.health}</span>` : '';
+  const st = s.status === 'stopping' ? `<span data-since="${s.stoppingSince}" data-fmt="s" data-pre="${esc(t('status.stopping'))} ">${t('status.stopping')} ${formatSeconds(Date.now() - s.stoppingSince)}</span>` : s.protectedBy ? t('svc.protectedBy', { who: esc(s.protectedBy) }) : s.status === 'building' && s.building ? t('svc.building', { i: s.building.i + 1, total: s.building.n }) : s.status === 'partial' && s.members ? t('svc.partial', { run: s.members.running, total: s.members.total }) : statusText(s.status);
+  const kindMark = ct ? `<span class="ctr" title="${esc(t('svc.kindTitle', { kind: s.kind === 'compose' ? t('kind.compose') : t('kind.container'), engine: S.machine?.engine || 'podman' }))}">${ICON.box}</span>` : '';
+  const health = s.health === 'unhealthy' ? ` <span class="stale" title="${esc(s.healthError || '')}">unhealthy</span>` : !ct && s.health ? ` <span class="na hs" title="${esc(s.healthError || t('svc.healthOk'))}">${s.health}</span>` : '';
   const wt = selectedWt(s);
-  const stale = !ct && s.status === 'running' && s.runningWorktree && wt && s.runningWorktree !== wt ? '<span class="stale">需重啟</span>' : '';
+  const stale = !ct && s.status === 'running' && s.runningWorktree && wt && s.runningWorktree !== wt ? `<span class="stale">${t('svc.needsRestart')}</span>` : '';
   const off = !s.configured;
   const dis = s.busy || off ? 'disabled' : '';
-  const lock = s.protectedBy ? 'disabled title="系統程序占用，不可接管"' : '';
-  const acts = off ? '<span class="na">未設定</span>' : [
-    s.status === 'stopped' || s.status === 'partial' ? `<button class="p" data-a="start" ${dis}>${s.status === 'partial' ? '啟動其餘' : '啟動'}</button>` : '',
-    s.status === 'occupied' ? `<button class="p" data-a="takeover" ${dis || lock}>接管</button>` : '',
-    s.status === 'running' || s.status === 'starting' || s.status === 'partial' ? `<button data-a="restart" ${dis}>重啟</button>` : '',
-    s.status === 'stopping' ? `<button class="d" data-a="forcestop">強制停止</button>` : '',
-    s.status !== 'stopped' && s.status !== 'stopping' ? `<button class="d" data-a="stop" ${(s.busy && s.status !== 'building') || s.protectedBy ? 'disabled' : ''} ${lock ? 'title="系統程序占用，不可停止"' : ''}>停止</button>` : '',
+  const lock = s.protectedBy ? `disabled title="${esc(t('svc.noTakeover'))}"` : '';
+  const acts = off ? `<span class="na">${t('svc.notConfigured')}</span>` : [
+    s.status === 'stopped' || s.status === 'partial' ? `<button class="p" data-a="start" ${dis}>${s.status === 'partial' ? t('btn.startRest') : t('btn.start')}</button>` : '',
+    s.status === 'occupied' ? `<button class="p" data-a="takeover" ${dis || lock}>${t('btn.takeover')}</button>` : '',
+    s.status === 'running' || s.status === 'starting' || s.status === 'partial' ? `<button data-a="restart" ${dis}>${t('btn.restart')}</button>` : '',
+    s.status === 'stopping' ? `<button class="d" data-a="forcestop">${t('btn.forceStop')}</button>` : '',
+    s.status !== 'stopped' && s.status !== 'stopping' ? `<button class="d" data-a="stop" ${(s.busy && s.status !== 'building') || s.protectedBy ? 'disabled' : ''} ${lock ? `title="${esc(t('svc.noStop'))}"` : ''}>${t('btn.stop')}</button>` : '',
   ].join('');
   const bdis = s.busy || s.status === 'building' ? 'disabled' : '';
-  const extra = [s.prestart && !off ? `<button data-a="rebuild" ${bdis}>重新建置</button>` : '', `<button data-sv="edit">編輯</button>`, `<button class="d" data-sv="del" ${bdis}>刪除</button>`].join('');
-  const nextRestart = s.nextRestartAt ? `<div class="op" title="服務執行中才會重啟；被 agent 保留時略過">下次重啟 ${nextAtText(s.nextRestartAt)}</div>` : '';
+  const extra = [s.prestart && !off ? `<button data-a="rebuild" ${bdis}>${t('btn.rebuild')}</button>` : '', `<button data-sv="edit">${t('btn.edit')}</button>`, `<button class="d" data-sv="del" ${bdis}>${t('btn.delete')}</button>`].join('');
+  const nextRestart = s.nextRestartAt ? `<div class="op" title="${esc(t('svc.nextRestartTip'))}">${t('svc.nextRestart', { at: nextAtText(s.nextRestartAt) })}</div>` : '';
   const sd = ui.sdel[s.key], rb = ui.rb[s.key];
-  const panel = sd ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf">${sd.referrers ? `<b>無法刪除：被組合引用</b> ${sd.referrers.map(esc).join('、')} <button data-sv="delcancel">關閉</button>` : `<b>確定刪除服務「${esc(s.label)}」？</b> ${ct ? '只會移除設定，不會停止或刪除容器與 volume。' : '只會移除設定，不會動程式碼。'} <button class="d" data-sv="delok">確定刪除</button> <button data-sv="delcancel">取消</button>`}</div></td></tr>`
-    : rb ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf"><b>${s.status === 'occupied' ? '服務由 devhub 以外啟動。' : '服務執行中。'}</b>建置完成後要${s.status === 'occupied' ? '接管並' : ''}重啟嗎？ <button class="p" data-a="rebuild-restart">${s.status === 'occupied' ? '建置並接管重啟' : '建置並重啟'}</button> <button data-a="rebuild-only">${s.status === 'occupied' ? '只建置' : '只建置不重啟'}</button> <button data-a="rebuild-cancel">取消</button></div></td></tr>` : '';
+  const panel = sd ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf">${sd.referrers ? `<b>${t('del.blocked')}</b> ${sd.referrers.map(esc).join(t('sep'))} <button data-sv="delcancel">${t('btn.close')}</button>` : `<b>${t('del.confirmSvc', { name: esc(s.label) })}</b> ${ct ? t('del.noteCtr') : t('del.noteProc')} <button class="d" data-sv="delok">${t('btn.confirmDelete')}</button> <button data-sv="delcancel">${t('btn.cancel')}</button>`}</div></td></tr>`
+    : rb ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf"><b>${s.status === 'occupied' ? t('rb.external') : t('rb.running')}</b>${s.status === 'occupied' ? t('rb.askTakeover') : t('rb.ask')} <button class="p" data-a="rebuild-restart">${s.status === 'occupied' ? t('rb.buildTakeover') : t('rb.buildRestart')}</button> <button data-a="rebuild-only">${s.status === 'occupied' ? t('rb.onlyBuild') : t('rb.onlyBuildNoRestart')}</button> <button data-a="rebuild-cancel">${t('btn.cancel')}</button></div></td></tr>` : '';
   return `<tr data-k="${esc(s.key)}" class="${child ? 'child' : ''}">
     <td class="n ${child ? 'ch' : ''}">${child ? '' : '<span class="tg-sp"></span>'}${esc(child ? (s.role || s.label) : s.label)}</td><td class="m">${esc(s.path || '—')}</td><td class="m">${s.port ?? '—'}</td>
     <td>${off || (ct && !s.repo) ? '<span class="na">—</span>' : `<select data-sel>${wtOptions(s.repo, wt)}</select>${stale}`}</td>
@@ -427,15 +435,15 @@ function groupRow(g, members) {
   const canStop = members.some((m) => m.runningWorktree) && !busy;
   const job = S.jobs[`專案：${g.project}`];
   const c = ui.gconf[g.project];
-  const jobMsg = job?.state === 'running' ? ` · ${job.steps.filter((x) => ['up', 'skipped', 'failed'].includes(x.status)).length}/${job.steps.length} 處理中` : '';
-  const cdoc = c ? `<div class="conf"><b>成員正被其他組合使用${c.some((x) => x.current !== x.wanted) ? '，且 worktree 不同' : ''}</b>${c.map((x) => { const m = members.find((y) => y.key === x.key); return `<div class="c">${esc(m?.role || x.key)}：${esc(x.usedBy.join('、'))} 正在用 ${esc(wtLabel(m?.repo, x.current))}${x.current === x.wanted ? '，重啟會影響它' : `，要換成 ${esc(wtLabel(m?.repo, x.wanted))}`}
+  const jobMsg = job?.state === 'running' ? ` · ${t('grp.processing', { done: job.steps.filter((x) => ['up', 'skipped', 'failed'].includes(x.status)).length, total: job.steps.length })}` : '';
+  const cdoc = c ? `<div class="conf"><b>${t('conf.title')}${c.some((x) => x.current !== x.wanted) ? t('conf.diffWt') : ''}</b>${c.map((x) => { const m = members.find((y) => y.key === x.key); return `<div class="c">${esc(t('conf.line', { name: m?.role || x.key, who: x.usedBy.join(t('sep')), wt: wtLabel(m?.repo, x.current), tail: x.current === x.wanted ? t('conf.affects') : t('conf.switchTo', { wt: wtLabel(m?.repo, x.wanted) }) }))}
       <div>${radios(`g-${x.key}`, x, m?.repo)}</div></div>`; }).join('')}
-    <button class="p" data-ga="resolve">${ui.grestart[g.project] ? '確定並重啟' : '確定並啟動'}</button> <button data-ga="cancel">取消</button></div>` : '';
+    <button class="p" data-ga="resolve">${ui.grestart[g.project] ? t('conf.okRestart') : t('conf.okStart')}</button> <button data-ga="cancel">${t('btn.cancel')}</button></div>` : '';
   return `<tr class="grp" data-g="${esc(g.project)}">
-    <td class="n"><button class="tg" data-ga="toggle" aria-expanded="${open}" title="${open ? '收合' : '展開'}">${open ? '▾' : '▸'}</button>${esc(g.project)}</td><td></td><td></td>
-    <td>${conf.length ? `<select data-gsel>${wtOptions(members[0].repo, cur, cur ? '' : '<option value="" disabled selected>混合</option>')}</select>` : '<span class="na">—</span>'}</td>
-    <td><span class="dot ${running === members.length ? 'running' : running ? 'starting' : 'stopped'}"></span>${running}/${members.length} 執行中${jobMsg}</td>
-    <td class="act"><div class="ab"><button class="p" data-ga="start" ${gb.startDisabled ? 'disabled' : ''}>${esc(gb.label)}</button>${gb.restart ? `<button data-ga="restart" ${busy || job?.state === 'running' ? 'disabled' : ''}>全部重啟</button>` : ''}<button class="d" data-ga="stop" ${canStop ? '' : 'disabled'}>全部停止</button></div></td></tr>
+    <td class="n"><button class="tg" data-ga="toggle" aria-expanded="${open}" title="${open ? t('btn.collapse') : t('btn.expand')}">${open ? '▾' : '▸'}</button>${esc(g.project)}</td><td></td><td></td>
+    <td>${conf.length ? `<select data-gsel>${wtOptions(members[0].repo, cur, cur ? '' : `<option value="" disabled selected>${t('grp.mixed')}</option>`)}</select>` : '<span class="na">—</span>'}</td>
+    <td><span class="dot ${running === members.length ? 'running' : running ? 'starting' : 'stopped'}"></span>${t('grp.runningOf', { run: running, total: members.length })}${jobMsg}</td>
+    <td class="act"><div class="ab"><button class="p" data-ga="start" ${gb.startDisabled ? 'disabled' : ''}>${esc(gb.label)}</button>${gb.restart ? `<button data-ga="restart" ${busy || job?.state === 'running' ? 'disabled' : ''}>${t('btn.restartAll')}</button>` : ''}<button class="d" data-ga="stop" ${canStop ? '' : 'disabled'}>${t('btn.stopAll')}</button></div></td></tr>
     ${cdoc ? `<tr class="grp"><td colspan="6">${cdoc}</td></tr>` : ''}`;
 }
 
@@ -451,8 +459,8 @@ function renderRows() {
 /** 頁面內刪除確認（不用 confirm()）；被其他組合引用時只列出引用者。 */
 function delBlock(name, d) {
   return d.referrers
-    ? `<div class="conf"><b>無法刪除：被其他組合引用</b><div class="c">${d.referrers.map(esc).join('、')}</div><button data-sa="delcancel">關閉</button></div>`
-    : `<div class="conf"><b>確定刪除組合「${esc(name)}」？</b><div class="c">只會移除組合定義，不會停止任何服務。</div><button class="d" data-sa="delok">確定刪除</button> <button data-sa="delcancel">取消</button></div>`;
+    ? `<div class="conf"><b>${t('del.blockedStack')}</b><div class="c">${d.referrers.map(esc).join(t('sep'))}</div><button data-sa="delcancel">${t('btn.close')}</button></div>`
+    : `<div class="conf"><b>${t('del.confirmStack', { name: esc(name) })}</b><div class="c">${t('del.noteStack')}</div><button class="d" data-sa="delok">${t('btn.confirmDelete')}</button> <button data-sa="delcancel">${t('btn.cancel')}</button></div>`;
 }
 
 function renderStacks() {
@@ -467,25 +475,25 @@ function renderStacks() {
     const sb = startButton(ss);
     const mis = new Map(ss.mismatched.map((x) => [x.key, x.current]));
     const chips = members.map((m) => mis.has(m.key)
-      ? `<span class="chip diff" title="目前跑的是 ${esc(wtLabel(m.repo, mis.get(m.key)))}（卡片選的是 ${esc(wtLabel(m.repo, wantOf(m)))}）"><span class="dot ${m.status}"></span>${esc(m.label)}</span>`
+      ? `<span class="chip diff" title="${esc(t('stack.chipDiff', { cur: wtLabel(m.repo, mis.get(m.key)), want: wtLabel(m.repo, wantOf(m)) }))}"><span class="dot ${m.status}"></span>${esc(m.label)}</span>`
       : `<span class="chip"><span class="dot ${m.status}"></span>${esc(m.label)}</span>`).join('');
     const repoSel = repos.map((r) => {
       const cur = ui.repoWt[r] ?? members.find((m) => m.repo === r && selectedWt(m))?.selected ?? S.worktrees[r]?.find((w) => w.isMain)?.path;
       return `<div class="row"><label title="${esc(S.projects[r] || r)}">${esc(S.projects[r] || r)}</label><select data-repo="${esc(r)}">${wtOptions(r, cur)}</select></div>`;
     }).join('');
     const ov = members.filter((m) => m.configured && m.repo).map((m) =>
-      `<div class="row"><label title="${esc(m.label)}">${esc(m.label)}</label><select data-ov="${esc(m.key)}">${wtOptions(m.repo, ui.overrides[m.key] ?? '', '<option value="">跟隨</option>')}</select></div>`).join('');
+      `<div class="row"><label title="${esc(m.label)}">${esc(m.label)}</label><select data-ov="${esc(m.key)}">${wtOptions(m.repo, ui.overrides[m.key] ?? '', `<option value="">${t('stack.follow')}</option>`)}</select></div>`).join('');
     return `<div class="stack" data-s="${esc(name)}">
       <div class="hd"><span class="dot ${{ all: 'running', partial: 'half', none: 'stopped' }[ss.state]}"></span><b title="${esc(name)}">${esc(name)}</b>${ss.state === 'partial' ? `<span class="frac">${ss.running}/${ss.total}</span>` : ''}
-        <span class="btns"><button class="p" data-sa="start" ${st.error || sb.disabled || job?.state === 'running' ? 'disabled' : ''}>${esc(sb.label)}</button>${sb.restart ? `<button data-sa="restart" ${st.error || job?.state === 'running' ? 'disabled' : ''}>全部重啟</button>` : ''}<button class="d" data-sa="stop" ${st.error || !ss.canStop ? 'disabled' : ''} ${!ss.canStop && ss.state !== 'none' ? 'title="這些成員不是由 devhub 啟動的，這裡無法停止"' : ''}>停止</button><button data-sa="edit">編輯</button><button class="d" data-sa="del">刪除</button></span></div>
+        <span class="btns"><button class="p" data-sa="start" ${st.error || sb.disabled || job?.state === 'running' ? 'disabled' : ''}>${esc(sb.label)}</button>${sb.restart ? `<button data-sa="restart" ${st.error || job?.state === 'running' ? 'disabled' : ''}>${t('btn.restartAll')}</button>` : ''}<button class="d" data-sa="stop" ${st.error || !ss.canStop ? 'disabled' : ''} ${!ss.canStop && ss.state !== 'none' ? `title="${esc(t('stack.cantStop'))}"` : ''}>${t('btn.stop')}</button><button data-sa="edit">${t('btn.edit')}</button><button class="d" data-sa="del">${t('btn.delete')}</button></span></div>
       ${ui.del[name] ? delBlock(name, ui.del[name]) : ''}
-      ${st.error ? `<div class="err">${esc(st.error)}</div>` : `<div class="chips">${chips}</div>${repoSel}<details><summary>逐列覆寫</summary>${ov}</details>`}
-      ${job?.state === 'running' ? `<div class="step">${job.restart ? '重啟' : '啟動'}中 ${job.steps.filter((x) => ['up', 'skipped', 'failed'].includes(x.status)).length}/${job.steps.length}</div>` : ''}
-      ${conf ? `<div class="conf"><b>成員正被其他組合使用${conf.some((c) => c.current !== c.wanted) ? '，且 worktree 不同' : ''}</b>${conf.map((c) => `<div class="c">${esc(by[c.key]?.label || c.key)}：${esc(c.usedBy.join('、'))} 正在用 ${esc(wtLabel(by[c.key]?.repo, c.current))}${c.current === c.wanted ? '，重啟會影響它' : `，要換成 ${esc(wtLabel(by[c.key]?.repo, c.wanted))}`}
+      ${st.error ? `<div class="err">${esc(st.error)}</div>` : `<div class="chips">${chips}</div>${repoSel}<details><summary>${t('stack.override')}</summary>${ov}</details>`}
+      ${job?.state === 'running' ? `<div class="step">${t(job.restart ? 'stack.restarting' : 'stack.starting', { done: job.steps.filter((x) => ['up', 'skipped', 'failed'].includes(x.status)).length, total: job.steps.length })}</div>` : ''}
+      ${conf ? `<div class="conf"><b>${t('conf.title')}${conf.some((c) => c.current !== c.wanted) ? t('conf.diffWt') : ''}</b>${conf.map((c) => `<div class="c">${esc(t('conf.line', { name: by[c.key]?.label || c.key, who: c.usedBy.join(t('sep')), wt: wtLabel(by[c.key]?.repo, c.current), tail: c.current === c.wanted ? t('conf.affects') : t('conf.switchTo', { wt: wtLabel(by[c.key]?.repo, c.wanted) }) }))}
         <div>${radios(`r-${c.key}`, c, by[c.key]?.repo)}</div></div>`).join('')}
-        <button class="p" data-sa="resolve">${ui.srestart[name] ? '確定並重啟' : '確定並啟動'}</button> <button data-sa="cancel">取消</button></div>` : ''}
+        <button class="p" data-sa="resolve">${ui.srestart[name] ? t('conf.okRestart') : t('conf.okStart')}</button> <button data-sa="cancel">${t('btn.cancel')}</button></div>` : ''}
     </div>`;
-  }).join('') + `<div class="stack"><div class="hd"><b>新增組合</b><button class="p" data-sa="new">新增組合</button></div><div class="hd" style="margin-top:10px"><b>存成組合</b></div><div class="row"><input id="newStack" placeholder="名稱" style="flex:1;font:inherit;padding:3px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)"><button data-sa="save">由執行中服務建立</button></div></div>`;
+  }).join('') + `<div class="stack"><div class="hd"><b>${t('stack.new')}</b><button class="p" data-sa="new">${t('stack.new')}</button></div><div class="hd" style="margin-top:10px"><b>${t('stack.saveAs')}</b></div><div class="row"><input id="newStack" placeholder="${esc(t('field.name'))}" aria-label="${esc(t('field.name'))}" style="flex:1;font:inherit;padding:3px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)"><button data-sa="save">${t('stack.fromRunning')}</button></div></div>`;
 }
 
 function render() {
@@ -520,7 +528,7 @@ function showNotes(list) {
     try {
       const n = new Notification(e.title, { body: e.body, tag: e.tag, renotify: true });
       n.onclick = () => { n.close(); openFromNote(e); };
-    } catch (err) { console.warn('devhub 通知失敗', err); }
+    } catch (err) { console.warn('devhub notification failed', err); }
   }
 }
 const notifyNow = (e) => showNotes(notifier.handle([e], noteCtx()));
@@ -532,9 +540,9 @@ function notifyTick() {
 }
 function renderNotify() {
   const sup = supportNow(), on = NP.enabled && sup.usable;
-  const html = `<label><input type="checkbox" id="ntfOn" ${on ? 'checked' : ''} ${sup.usable || on ? '' : 'disabled'}> 瀏覽器通知</label>`
+  const html = `<label><input type="checkbox" id="ntfOn" ${on ? 'checked' : ''} ${sup.usable || on ? '' : 'disabled'}> ${t('ntf.title')}</label>`
     + (!sup.usable || ntfMsg ? `<div class="na">${esc(ntfMsg || sup.text)}</div>` : '')
-    + (on ? `<details id="ntfKinds" ${ntfOpen ? 'open' : ''}><summary>通知項目</summary><div class="kinds">${Object.entries(KINDS).map(([k, t]) => `<label><input type="checkbox" data-nk="${k}" ${NP.kinds[k] ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div></details><div class="acts"><button id="ntfTest">傳送測試通知</button></div>` : '');
+    + (on ? `<details id="ntfKinds" ${ntfOpen ? 'open' : ''}><summary>${t('ntf.kinds')}</summary><div class="kinds">${Object.entries(KINDS).map(([k, label]) => `<label><input type="checkbox" data-nk="${k}" ${NP.kinds[k] ? 'checked' : ''}> ${esc(label)}</label>`).join('')}</div></details><div class="acts"><button id="ntfTest">${t('ntf.test')}</button></div>` : '');
   if (html !== ntfHtml) { ntfHtml = html; $('#ntf').innerHTML = html; }
 }
 $('#ntf').addEventListener('change', async (e) => {
@@ -544,9 +552,9 @@ $('#ntf').addEventListener('change', async (e) => {
     else {
       let sup = supportNow();
       // 第一次開啟才詢問權限（change 事件是使用者手勢）
-      if (sup.state === 'default') { try { await Notification.requestPermission(); } catch (err) { ntfMsg = `無法取得通知權限：${err.message}`; } sup = supportNow(); }
+      if (sup.state === 'default') { try { await Notification.requestPermission(); } catch (err) { ntfMsg = t('ntf.permFail', { err: err.message }); } sup = supportNow(); }
       NP.enabled = sup.state === 'granted';
-      if (!NP.enabled && !ntfMsg) ntfMsg = sup.state === 'denied' ? sup.text : '未允許通知，已維持關閉。';
+      if (!NP.enabled && !ntfMsg) ntfMsg = sup.state === 'denied' ? sup.text : t('ntf.notAllowed');
     }
     savePrefs();
   } else if (e.target.dataset.nk) { NP.kinds[e.target.dataset.nk] = e.target.checked; savePrefs(); }
@@ -558,10 +566,10 @@ $('#ntf').addEventListener('click', async (e) => {
   const support = supportNow(); let error, shown;
   if (support.usable) {
     try {
-      const n = new Notification('devhub 通知已開啟', { body: '分頁在背景時，服務狀態變化會這樣提醒你', tag: 'devhub:test', renotify: true });
+      const n = new Notification(t('ntf.testTitle'), { body: t('ntf.testBody'), tag: 'devhub:test', renotify: true });
       n.onclick = () => { n.close(); window.focus(); };
       shown = await new Promise((ok) => { n.onshow = () => ok(true); n.onerror = () => ok(false); setTimeout(() => ok(false), 2000); });
-    } catch (err) { error = err.message; console.warn('devhub 測試通知失敗', err); }
+    } catch (err) { error = err.message; console.warn('devhub test notification failed', err); }
   }
   const r = notifyTestMessage({ support, error, shown });
   ntfMsg = r.text; renderNotify();
@@ -570,7 +578,7 @@ $('#ntf').addEventListener('click', async (e) => {
 window.addEventListener('focus', renderNotify);
 $('#ntf').addEventListener('toggle', (e) => { if (e.target.id === 'ntfKinds') ntfOpen = e.target.open; }, true);
 
-async function load(refresh) { try { S = await call('GET', '/api/state' + (refresh ? '?refresh=1' : '')); if (PAGE_ASSETS && S.assets && S.assets !== PAGE_ASSETS && !uiStale) { uiStale = true; renderUpdate(); toast('介面已更新，重新整理本頁即可套用（不需重啟）', true); } announceJobs(); announceOps(); render(); notifyTick(); } catch (e) { toast(e.message); } }
+async function load(refresh) { try { S = await call('GET', '/api/state' + (refresh ? '?refresh=1' : '')); if (PAGE_ASSETS && S.assets && S.assets !== PAGE_ASSETS && !uiStale) { uiStale = true; renderUpdate(); toast(t('ui.updated'), true); } announceJobs(); announceOps(); render(); notifyTick(); } catch (e) { toast(e.message); } }
 
 // ---------- 事件 ----------
 function groupAction(b, tr) {
@@ -605,10 +613,10 @@ $('#rows').addEventListener('click', (e) => {
   if (a === 'unclaim') {
     if (!ui.unclaim[key]) { ui.unclaim[key] = true; render.force = true; return render(); }
     delete ui.unclaim[key];
-    return guard(async () => { await call('POST', `/api/claims/${encodeURIComponent(key)}/release`, {}); toast('已解除保留', true); render.force = true; })();
+    return guard(async () => { await call('POST', `/api/claims/${encodeURIComponent(key)}/release`, {}); toast(t('claim.released'), true); render.force = true; })();
   }
   const sv0 = S.services.find((x) => x.key === key);
-  if (S.machine && !S.machine.running && S.machine.managed && sv0 && isCtr(sv0) && ['start', 'restart'].includes(a)) toast('podman machine 未執行，正在啟動，完成後才會啟動容器…', true);
+  if (S.machine && !S.machine.running && S.machine.managed && sv0 && isCtr(sv0) && ['start', 'restart'].includes(a)) toast(t('mc.startingFirst'), true);
   guard(() => call('POST', `/api/services/${encodeURIComponent(key)}/${a}`, { worktree: tr.querySelector('[data-sel]')?.value }))();
 });
 $('#rows').addEventListener('change', (e) => {
@@ -642,13 +650,13 @@ $('#stacks').addEventListener('click', (e) => {
   if (a === 'restart') guard(() => start({}, true))();
   if (a === 'resolve') guard(() => start(Object.fromEntries([...card.querySelectorAll('.conf input:checked')].map((i) => [i.dataset.key, i.value]))))();
   if (a === 'cancel') { delete ui.conflicts[name]; render.force = true; render(); }
-  if (a === 'stop') guard(() => call('POST', `/api/stacks/${encodeURIComponent(name)}/stop`).then((r) => { if (r.kept?.length) toast(`保留（其他組合使用中）：${r.kept.map((k) => k.key).join('、')}`); }))();
+  if (a === 'stop') guard(() => call('POST', `/api/stacks/${encodeURIComponent(name)}/stop`).then((r) => { if (r.kept?.length) toast(t('stack.kept', { list: r.kept.map((k) => k.key).join(t('sep')) })); }))();
   if (a === 'new') return openEditor(null);
   if (a === 'edit') return openEditor(name);
   if (a === 'del') { const refs = Object.keys(S.stacks).filter((n) => n !== name && S.stacks[n].raw?.includes('@' + name)); ui.del[name] = refs.length ? { referrers: refs } : { confirm: true }; render.force = true; return render(); }
   if (a === 'delcancel') { delete ui.del[name]; render.force = true; return render(); }
   if (a === 'delok') return guard(async () => { await call('DELETE', `/api/stacks/${encodeURIComponent(name)}`); delete ui.del[name]; render.force = true; })();
-  if (a === 'save') guard(async () => { const n = $('#newStack').value.trim(); if (!n) throw new Error('請輸入名稱'); await call('POST', '/api/stacks', { name: n }); })();
+  if (a === 'save') guard(async () => { const n = $('#newStack').value.trim(); if (!n) throw new Error(t('stack.nameRequired')); await call('POST', '/api/stacks', { name: n }); })();
 });
 document.addEventListener('click', (e) => { if (e.target.id === 'cfgDismiss') { try { localStorage.setItem('devhub.cfgNoteDismissed', S.config.file); } catch { /* 不影響功能 */ } $('#cfgNote').hidden = true; } });
 document.querySelector('header').addEventListener('click', (e) => {
@@ -657,11 +665,11 @@ document.querySelector('header').addEventListener('click', (e) => {
   if (b.dataset.px === 'renew') { // 兩段式確認：Let's Encrypt 有申請次數限制，避免誤按
     if (!ui.renewArmed) { ui.renewArmed = true; renderHeader(); $('[data-px="renew"]')?.focus(); clearTimeout(ui.renewT); ui.renewT = setTimeout(() => { ui.renewArmed = false; if (S) renderHeader(); }, 5000); return; }
     ui.renewArmed = false; clearTimeout(ui.renewT); renderHeader();
-    guard(async () => { toast('向 Let\'s Encrypt 申請憑證…', true); const r = await call('POST', '/api/proxy/renew'); toast(`憑證已更新，到期 ${r.notAfter.slice(0, 10)}`, true); })();
+    guard(async () => { toast(t('cert.requesting'), true); const r = await call('POST', '/api/proxy/renew'); toast(t('cert.renewed', { date: r.notAfter.slice(0, 10) }), true); })();
   }
-  if (b.dataset.px === 'rebind') { popEvent({ type: 'outside' }); guard(async () => { await call('POST', '/api/proxy/rebind'); toast('已重新綁定', true); })(); }
+  if (b.dataset.px === 'rebind') { popEvent({ type: 'outside' }); guard(async () => { await call('POST', '/api/proxy/rebind'); toast(t('proxy.rebound'), true); })(); }
   if (b.dataset.px === 'settings') openTls();
-  if (b.dataset.mc === 'start') guard(async () => { toast('正在啟動 podman machine…', true); await call('POST', '/api/machine/start'); toast('podman machine 已啟動', true); })();
+  if (b.dataset.mc === 'start') guard(async () => { toast(t('mc.startingToast'), true); await call('POST', '/api/machine/start'); toast(t('mc.startedToast'), true); })();
   if (b.dataset.mc === 'stop') { setPop(null, true); renderMachineConfirm(); $('#mconfirm').classList.add('open'); }
   if ('pxlog' in b.dataset) { setPop(null, true); openLog('/api/proxy/logs', 'Proxy', null); } // 焦點先回膠囊，Log 關閉時才有地方還
   if ('audit' in b.dataset) openAudit();
@@ -686,44 +694,45 @@ async function restartServer() {
   if (restartLock) return;
   restartLock = true;
   const before = await serverInfo();
-  if (!before?.devhub || before.startedAt == null) { restartLock = false; return toast('無法取得伺服器資訊，未重啟'); }
+  if (!before?.devhub || before.startedAt == null) { restartLock = false; return toast(t('srv.noInfo')); }
   try { await call('POST', '/api/server/restart'); } catch (e) { restartLock = false; return toast(e.message); }
-  $('#srMsg').textContent = '等待新的伺服器就緒，完成後會自動重新載入。'; $('#srFoot').hidden = true; $('#srestarting').classList.add('open');
+  $('#srMsg').textContent = t('srv.restartingMsg'); $('#srFoot').hidden = true; $('#srestarting').classList.add('open');
   const end = Date.now() + 90_000;
   for (;;) {
     await new Promise((r) => setTimeout(r, 1000));
     if (serverRestarted(before, await serverInfo())) return location.reload();
-    if (Date.now() > end) { $('#srMsg').textContent = '逾時仍未就緒。請在終端機執行 devhub server status 確認，並查看 server.log（macOS／Linux 為 ~/.config/devhub/server.log，Windows 為 %APPDATA%\\devhub\\server.log），或稍後重新整理本頁。'; $('#srFoot').hidden = false; restartLock = false; return; }
+    if (Date.now() > end) { $('#srMsg').textContent = t('srv.timeout'); $('#srFoot').hidden = false; restartLock = false; return; }
   }
 }
 
 // ---------- 組合編輯器 ----------
 let ed = null; // { old, name, members:[token], error, dragFrom }
-const edLabel = (t) => t.startsWith('@') ? `組合 ${t.slice(1)}` : (S.services.find((x) => x.key === t)?.label || t);
+const edLabel = (tok) => tok.startsWith('@') ? t('ed.stackLabel', { name: tok.slice(1) }) : (S.services.find((x) => x.key === tok)?.label || tok);
 
 function openEditor(old) {
   ed = { old, name: old ?? '', members: old ? [...(S.stacks[old].raw || [])] : [], error: '', dragFrom: null };
-  $('#edTitle').textContent = old ? `編輯組合：${old}` : '新增組合';
+  setEdTitle();
   $('#editor').classList.add('open'); renderEditor(); $('#edName').focus();
 }
 function closeEditor() { ed = null; $('#editor').classList.remove('open'); }
+const setEdTitle = () => { $('#edTitle').textContent = ed.old ? t('ed.editTitle', { name: ed.old }) : t('stack.new'); };
 
 function renderEditor(focus) {
   const taken = new Set(ed.members);
   const svcOpts = S.services.filter((s) => !taken.has(s.key)).map((s) => `<option value="${esc(s.key)}">${esc(s.label)}</option>`).join('');
-  const stackOpts = Object.keys(S.stacks).filter((n) => n !== ed.old && !taken.has('@' + n)).map((n) => `<option value="@${esc(n)}">組合 ${esc(n)}（@${esc(n)}）</option>`).join('');
+  const stackOpts = Object.keys(S.stacks).filter((n) => n !== ed.old && !taken.has('@' + n)).map((n) => `<option value="@${esc(n)}">${esc(t('ed.stackOpt', { name: n }))}</option>`).join('');
   const last = ed.members.length - 1;
   $('#edBody').innerHTML = `
-    ${ed.old && S.stacks[ed.old]?.active ? '<div class="note">此組合執行中；變更會在下次啟動才生效，不會自動啟停。</div>' : ''}
-    <label class="l" for="edName">名稱</label><input type="text" id="edName" value="${esc(ed.name)}" maxlength="60">
-    <label class="l">成員（沒有 dependsOn 的同時啟動，順序僅供顯示，可拖曳或用 ↑↓ 調整）</label>
-    <div id="edList">${ed.members.map((t, i) => `<div class="mem" draggable="true" data-i="${i}"><span class="gr" aria-hidden="true">⠿</span><span class="ix">${i + 1}</span>
-      <span class="nm" title="${esc(edLabel(t))}">${esc(edLabel(t))}</span>${t.startsWith('@') ? '<span class="tagx">組合</span>' : ''}
-      <button data-mv="up" data-i="${i}" ${i === 0 ? 'disabled' : ''} aria-label="上移">↑</button><button data-mv="down" data-i="${i}" ${i === last ? 'disabled' : ''} aria-label="下移">↓</button><button class="d" data-mv="rm" data-i="${i}" aria-label="移除">✕</button></div>`).join('') || '<div class="na">尚無成員</div>'}</div>
-    <label class="l" for="edAdd">加入</label>
-    <div class="row"><select id="edAdd" style="flex:1"><option value="">選擇服務或組合…</option>${svcOpts ? `<optgroup label="服務">${svcOpts}</optgroup>` : ''}${stackOpts ? `<optgroup label="組合">${stackOpts}</optgroup>` : ''}</select><button data-ed="add">加入</button></div>
+    ${ed.old && S.stacks[ed.old]?.active ? `<div class="note">${t('ed.activeNote')}</div>` : ''}
+    <label class="l" for="edName">${t('field.name')}</label><input type="text" id="edName" value="${esc(ed.name)}" maxlength="60">
+    <label class="l">${t('ed.members')}</label>
+    <div id="edList">${ed.members.map((tok, i) => `<div class="mem" draggable="true" data-i="${i}"><span class="gr" aria-hidden="true">⠿</span><span class="ix">${i + 1}</span>
+      <span class="nm" title="${esc(edLabel(tok))}">${esc(edLabel(tok))}</span>${tok.startsWith('@') ? `<span class="tagx">${t('ed.stackTag')}</span>` : ''}
+      <button data-mv="up" data-i="${i}" ${i === 0 ? 'disabled' : ''} aria-label="${esc(t('btn.up'))}">↑</button><button data-mv="down" data-i="${i}" ${i === last ? 'disabled' : ''} aria-label="${esc(t('btn.down'))}">↓</button><button class="d" data-mv="rm" data-i="${i}" aria-label="${esc(t('btn.remove'))}">✕</button></div>`).join('') || `<div class="na">${t('ed.noMembers')}</div>`}</div>
+    <label class="l" for="edAdd">${t('ed.add')}</label>
+    <div class="row"><select id="edAdd" style="flex:1"><option value="">${t('ed.pick')}</option>${svcOpts ? `<optgroup label="${esc(t('ed.optSvc'))}">${svcOpts}</optgroup>` : ''}${stackOpts ? `<optgroup label="${esc(t('ed.optStack'))}">${stackOpts}</optgroup>` : ''}</select><button data-ed="add">${t('ed.add')}</button></div>
     ${ed.error ? `<div class="err" role="alert">${esc(ed.error)}</div>` : ''}
-    <div class="foot"><button data-ed="cancel">取消</button><button class="p" data-ed="save">儲存</button></div>`;
+    <div class="foot"><button data-ed="cancel">${t('btn.cancel')}</button><button class="p" data-ed="save">${t('btn.save')}</button></div>`;
   if (focus) $(`#edList [data-mv="${focus.dir}"][data-i="${focus.i}"]:not([disabled])`)?.focus() ?? $(`#edList [data-mv][data-i="${focus.i}"]:not([disabled])`)?.focus();
 }
 function edMove(i, j) { if (j < 0 || j >= ed.members.length) return; ed.name = $('#edName').value; const [m] = ed.members.splice(i, 1); ed.members.splice(j, 0, m); }
@@ -770,12 +779,12 @@ function doRebuild(key, restart) {
   delete ui.rb[key]; render.force = true;
   const s = S.services.find((x) => x.key === key);
   guard(async () => {
-    toast(`建置 ${s.label}…`, true);
+    toast(t('rb.building', { name: s.label }), true);
     let outcome;
     try { ({ outcome } = await call('POST', `/api/services/${enc(key)}/rebuild`, { worktree: selectedWt(s), restart })); }
-    catch (e) { throw new Error(e.status === 409 ? e.message : `${s.label} 建置失敗，現有服務未停止、未重啟：${e.message}`); }
+    catch (e) { throw new Error(e.status === 409 ? e.message : t('rb.failed', { name: s.label, err: e.message })); }
     const o = outcome || {};
-    const msg = o.action === 'restart' ? '建置完成，已重啟' : o.action === 'takeover' ? '建置完成，已接管重啟' : o.action === 'skip' ? `建置完成，未重啟：${o.reason}` : s.protectedBy ? `建置完成，未重啟：port 被系統程序占用（${s.protectedBy}），不可接管` : '建置完成，未重啟';
+    const msg = o.action === 'restart' ? t('rb.doneRestarted') : o.action === 'takeover' ? t('rb.doneTakeover') : o.action === 'skip' ? t('rb.doneSkipped', { reason: o.reason }) : s.protectedBy ? t('rb.doneProtected', { who: s.protectedBy }) : t('rb.doneNoRestart');
     toast(`${s.label} ${msg}`, true);
   })();
 }
@@ -804,7 +813,7 @@ async function openServiceEditor(key) {
   const cur = key ? S.services.find((x) => x.key === key) : null;
   let c = cur?.conf || {};
   if (key) { // /api/state 預設把 env 值遮成 ***；編輯要原值，否則存檔會把真實值蓋成 ***
-    try { c = (await call('GET', '/api/state?reveal=1')).services.find((x) => x.key === key)?.conf || c; } catch (e) { return toast(`讀不到原始設定：${e.message}`); }
+    try { c = (await call('GET', '/api/state?reveal=1')).services.find((x) => x.key === key)?.conf || c; } catch (e) { return toast(t('sv.readFail', { err: e.message })); }
   }
   sv = {
     isNew: !key, key: key || '', remote: c.remote, status: cur?.status || 'stopped', error: '', imp: null,
@@ -817,10 +826,11 @@ async function openServiceEditor(key) {
     steps: (c.prestart || []).map((p) => ({ cmd: p.cmd, cwd: p.cwd || '', when: p.when, watch: (p.watch || []).join('\n') })),
   };
   sv.open = new Set(Object.entries(svCounts()).filter(([, n]) => n).map(([g]) => g)); // 有值的選填區塊開啟時自動展開
-  $('#seTitle').textContent = key ? `編輯服務：${cur.label}` : '新增服務';
+  sv.title = cur?.label; setSeTitle();
   $('#sedit').classList.add('open'); renderServiceEditor();
 }
 function closeServiceEditor() { sv = null; $('#sedit').classList.remove('open'); }
+const setSeTitle = () => { $('#seTitle').textContent = sv.isNew ? t('svc.new') : t('sv.editTitle', { name: sv.title }); };
 
 /** 選填欄位依主題分組；回傳各組已設定的項目數（標題旁顯示，有值的組開啟編輯時自動展開）。 */
 function svCounts() {
@@ -843,66 +853,66 @@ function renderServiceEditor() {
   const inp = (id, v, ph = '', extra = '') => `<input type="text" id="${id}" value="${esc(v)}" placeholder="${esc(ph)}" ${extra}>`;
   const fld = (id, label, v, ph, extra) => `<div><label class="l" for="${id}">${label}</label>${inp(id, v, ph, extra)}</div>`;
   const area = (id, label, v, ph = '', rows = 2) => `<div><label class="l" for="${id}">${label}</label><textarea id="${id}" rows="${rows}" placeholder="${esc(ph)}">${esc(v)}</textarea></div>`;
-  const grp = (id, title, body) => `<details class="grp" data-g="${id}" data-t="${title}" ${sv.open.has(id) ? 'open' : ''}><summary>${title}${cnt[id] ? ` · ${cnt[id]}` : ''}</summary>${body}</details>`;
+  const grp = (id, title, body) => `<details class="grp" data-g="${id}" data-t="${esc(title)}" ${sv.open.has(id) ? 'open' : ''}><summary>${esc(title)}${cnt[id] ? ` · ${cnt[id]}` : ''}</summary>${body}</details>`;
   const running = ['running', 'starting', 'building', 'partial'].includes(sv.status);
-  const repoSel = `<div><label class="l" for="sf-repo">專案</label><select id="sf-repo"><option value="">（無）</option>${S.repos.map((r) => `<option ${r === f.repo ? 'selected' : ''} value="${esc(r)}">${esc(S.projects[r] ? `${S.projects[r]}（${r}）` : r)}</option>`).join('')}</select></div>`;
-  const imp = sv.imp ? `<select id="sf-imp" aria-label="匯入的容器"><option value="">選擇容器…</option>${sv.imp.map((c, i) => `<option value="${i}">${esc(c.name)}（${esc(c.state)}${c.port ? `，port ${c.port}` : ''}）</option>`).join('')}</select>` : '';
-  const hc = isP || isK ? `<div class="g3" ${f.hcType === 'exec' ? 'style="grid-template-columns:200px 1fr"' : ''}><div><label class="l" for="sf-hct">healthcheck</label><select id="sf-hct"><option value="">不設定</option>${[['http', 'http'], ['tcp', 'tcp'], ['exec', 'exec']].map(([v, t]) => `<option value="${v}" ${f.hcType === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-      ${f.hcType ? `<div><label class="l" for="sf-hcv">${f.hcType === 'tcp' ? 'port' : f.hcType === 'exec' ? '指令' : '路徑'}</label>${inp('sf-hcv', f.hcValue, f.hcType === 'exec' ? 'curl -fs localhost:5000/ping' : f.hcType === 'tcp' ? '留空＝服務 port' : '/health')}</div>` : ''}
-      ${f.hcType === 'http' ? fld('sf-hcs', '狀態碼', f.hcStatus, '200,204') : ''}</div>
-    ${f.hcType ? `<div class="g2">${fld('sf-hci', '間隔（秒）', f.hcInterval, '5')}${fld('sf-hcto', '逾時（秒）', f.hcTimeout, '3')}</div>
-    <div class="g2">${fld('sf-hcr', '重試', f.hcRetries, '3')}${fld('sf-hcsp', '啟動寬限（秒）', f.hcStart, '0')}</div>` : ''}` : '';
+  const repoSel = `<div><label class="l" for="sf-repo">${t('sv.project')}</label><select id="sf-repo"><option value="">${t('sv.none')}</option>${S.repos.map((r) => `<option ${r === f.repo ? 'selected' : ''} value="${esc(r)}">${esc(S.projects[r] ? `${S.projects[r]} (${r})` : r)}</option>`).join('')}</select></div>`;
+  const imp = sv.imp ? `<select id="sf-imp" aria-label="${esc(t('sv.importedAria'))}"><option value="">${t('sv.pickCtr')}</option>${sv.imp.map((c, i) => `<option value="${i}">${esc(c.name)} (${esc(c.state)}${c.port ? `, port ${c.port}` : ''})</option>`).join('')}</select>` : '';
+  const hc = isP || isK ? `<div class="g3" ${f.hcType === 'exec' ? 'style="grid-template-columns:200px 1fr"' : ''}><div><label class="l" for="sf-hct">healthcheck</label><select id="sf-hct"><option value="">${t('sv.hcNone')}</option>${['http', 'tcp', 'exec'].map((v) => `<option value="${v}" ${f.hcType === v ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      ${f.hcType ? `<div><label class="l" for="sf-hcv">${f.hcType === 'tcp' ? 'port' : f.hcType === 'exec' ? t('sv.hcCmd') : t('sv.hcPath')}</label>${inp('sf-hcv', f.hcValue, f.hcType === 'exec' ? 'curl -fs localhost:5000/ping' : f.hcType === 'tcp' ? t('sv.hcTcpPh') : '/health')}</div>` : ''}
+      ${f.hcType === 'http' ? fld('sf-hcs', t('sv.hcStatus'), f.hcStatus, '200,204') : ''}</div>
+    ${f.hcType ? `<div class="g2">${fld('sf-hci', t('sv.interval'), f.hcInterval, '5')}${fld('sf-hcto', t('sv.timeout'), f.hcTimeout, '3')}</div>
+    <div class="g2">${fld('sf-hcr', t('sv.retries'), f.hcRetries, '3')}${fld('sf-hcsp', t('sv.startPeriod'), f.hcStart, '0')}</div>` : ''}` : '';
   $('#seBody').innerHTML = `
-    ${running ? '<div class="note">此服務執行中；變更會在下次啟動才生效，不會自動重啟。</div>' : ''}
-    <div class="g2"><div><label class="l" for="sf-kind">類型</label><select id="sf-kind" ${sv.isNew ? '' : 'disabled'}><option value="process" ${isP ? 'selected' : ''}>程序</option><option value="container" ${isK ? 'selected' : ''}>容器</option><option value="compose" ${isC ? 'selected' : ''}>compose 專案</option></select></div>
-      ${fld('sf-key', '識別名稱', sv.key, 'myService', sv.isNew ? 'title="設定欄位 key；唯一，建立後不可改"' : 'readonly title="設定欄位 key；唯一，建立後不可改"')}</div>
-    ${isP ? `<div class="g2">${repoSel}${fld('sf-cwd', '工作目錄', f.cwd, 'src/backend/Api', 'title="相對於 worktree；設定欄位 cwd"')}</div>
-      <label class="l" for="sf-cmd">啟動指令</label>${inp('sf-cmd', f.cmd, 'dotnet10 run --launch-profile X', 'title="設定欄位 cmd"')}` : ''}
-    ${isK ? `${sv.isNew ? `<div class="row"><button data-se="import">從現有容器匯入</button>${imp}</div>` : ''}
-      <div class="g2">${fld('sf-container', '容器名稱', f.container, 'some-postgres')}${fld('sf-image', 'image', f.image, 'docker.io/library/postgres:latest', 'title="有建置時為映像名稱，留空自動命名"')}</div>` : ''}
-    ${isC ? `<div class="g2">${repoSel}${fld('sf-project', '專案名稱 -p', f.project, 'myapp')}</div>
-      ${fld('sf-cfile', 'compose 檔', f.composeFile, f.repo ? 'docker-compose.yml' : '/path/to/compose.yml', `title="${f.repo ? '相對於 worktree' : '絕對路徑'}"`)}` : ''}
-    <div class="g3">${fld('sf-path', 'path', f.path, isP ? '/myservice' : '（不設）')}${fld('sf-port', 'port', f.port, '5000', isP ? '' : 'title="TCP 服務如資料庫只填 port"')}
-      <label style="padding-bottom:6px"><input type="checkbox" id="sf-strip" ${f.stripPrefix ? 'checked' : ''}> 剝除前綴</label></div>
-    ${isP ? grp('env', '環境', `${sv.env.map(([ek, v], i) => `<div class="kv"><input type="text" data-ek="${i}" value="${esc(ek)}" placeholder="KEY" aria-label="環境變數名稱"><input type="text" data-ev="${i}" value="${esc(v)}" placeholder="value" aria-label="環境變數值"><button data-se="envrm" data-i="${i}" aria-label="移除">✕</button></div>`).join('')}
-      <button data-se="envadd">新增環境變數</button>
+    ${running ? `<div class="note">${t('sv.runningNote')}</div>` : ''}
+    <div class="g2"><div><label class="l" for="sf-kind">${t('sv.kind')}</label><select id="sf-kind" ${sv.isNew ? '' : 'disabled'}><option value="process" ${isP ? 'selected' : ''}>${t('kind.process')}</option><option value="container" ${isK ? 'selected' : ''}>${t('kind.container')}</option><option value="compose" ${isC ? 'selected' : ''}>${t('kind.compose')}</option></select></div>
+      ${fld('sf-key', t('sv.key'), sv.key, 'myService', sv.isNew ? `title="${esc(t('sv.keyTip'))}"` : `readonly title="${esc(t('sv.keyTip'))}"`)}</div>
+    ${isP ? `<div class="g2">${repoSel}${fld('sf-cwd', t('sv.cwd'), f.cwd, 'src/backend/Api', `title="${esc(t('sv.cwdTip'))}"`)}</div>
+      <label class="l" for="sf-cmd">${t('sv.cmd')}</label>${inp('sf-cmd', f.cmd, 'dotnet10 run --launch-profile X', `title="${esc(t('sv.cmdTip'))}"`)}` : ''}
+    ${isK ? `${sv.isNew ? `<div class="row"><button data-se="import">${t('sv.import')}</button>${imp}</div>` : ''}
+      <div class="g2">${fld('sf-container', t('sv.containerName'), f.container, 'some-postgres')}${fld('sf-image', 'image', f.image, 'docker.io/library/postgres:latest', `title="${esc(t('sv.imageTip'))}"`)}</div>` : ''}
+    ${isC ? `<div class="g2">${repoSel}${fld('sf-project', t('sv.composeProject'), f.project, 'myapp')}</div>
+      ${fld('sf-cfile', t('sv.composeFile'), f.composeFile, f.repo ? 'docker-compose.yml' : '/path/to/compose.yml', `title="${esc(f.repo ? t('sv.relWt') : t('sv.absPath'))}"`)}` : ''}
+    <div class="g3">${fld('sf-path', 'path', f.path, isP ? '/myservice' : t('sv.unset'))}${fld('sf-port', 'port', f.port, '5000', isP ? '' : `title="${esc(t('sv.portTip'))}"`)}
+      <label style="padding-bottom:6px"><input type="checkbox" id="sf-strip" ${f.stripPrefix ? 'checked' : ''}> ${t('sv.strip')}</label></div>
+    ${isP ? grp('env', t('sv.g.env'), `${sv.env.map(([ek, v], i) => `<div class="kv"><input type="text" data-ek="${i}" value="${esc(ek)}" placeholder="KEY" aria-label="${esc(t('sv.envName'))}"><input type="text" data-ev="${i}" value="${esc(v)}" placeholder="value" aria-label="${esc(t('sv.envValue'))}"><button data-se="envrm" data-i="${i}" aria-label="${esc(t('btn.remove'))}">✕</button></div>`).join('')}
+      <button data-se="envadd">${t('sv.envAdd')}</button>
       <div class="g2">${area('sf-envf', 'envFile', f.envFile, '.env\n.env.local?')}${area('sf-req', 'requires', f.requires, 'node >=22\ndotnet 10')}</div>`) : ''}
-    ${isK ? grp('build', '建置', `<div class="g2">${repoSel}${fld('sf-bctx', 'context', f.bContext, f.repo ? './api' : '/path/to/api')}</div>
+    ${isK ? grp('build', t('sv.g.build'), `<div class="g2">${repoSel}${fld('sf-bctx', 'context', f.bContext, f.repo ? './api' : '/path/to/api')}</div>
       <div class="g2">${fld('sf-bfile', 'file', f.bFile, 'Containerfile.dev')}${fld('sf-btarget', 'target', f.bTarget, 'dev')}</div>${area('sf-bargs', 'args', f.bArgs, 'KEY=VALUE')}`)
-      + grp('cargs', '容器參數', `<div class="g2">${area('sf-ports', 'ports', f.ports, '8080:80')}${area('sf-vols', 'volumes', f.volumes, 'data:/var/lib/data')}</div>
+      + grp('cargs', t('sv.g.cargs'), `<div class="g2">${area('sf-ports', 'ports', f.ports, '8080:80')}${area('sf-vols', 'volumes', f.volumes, 'data:/var/lib/data')}</div>
       <div class="g2">${area('sf-envs', 'environment', f.environment, 'KEY=VALUE')}${area('sf-cargs', 'createArgs', f.createArgs, '-p\n5432:5432')}</div>`) : ''}
-    ${grp('ready', '就緒與依賴', `${hc}${isK ? `<label class="l" for="sf-ready">readyCmd</label>${inp('sf-ready', f.readyCmd, 'pg_isready -h 127.0.0.1 -p 5432', 'title="舊寫法，等同 healthcheck exec；兩者擇一"')}` : ''}
-      <div class="g2">${area('sf-deps', 'dependsOn', f.dependsOn, 'db service_healthy')}${fld('sf-stopt', '停止逾時（秒）', f.stopTimeoutSec, '10')}</div>`)}
-    ${grp('sched', '定時重啟', `<div class="note" style="color:var(--ink-3)">每天在這些時間重啟（伺服器本機時間，24 小時制，可設多個，以逗號或空白分隔）。只有服務執行中才會重啟，停止中的不會被啟動；被 agent 保留時略過並記錄。</div>
-      ${fld('sf-rst', 'restartAt', f.restartAt, '04:00, 13:30', 'title="HH:MM 清單；設定欄位 restartAt"')}`)}
-    ${grp('route', '進階路由', `<div class="g3">${fld('sf-host', 'host', f.host, 'api', 'title="子網域"')}${fld('sf-rwp', 'rewritePrefix', f.rewritePrefix, '/v2')}${fld('sf-tmo', 'timeout（秒）', f.timeout, '30')}</div>
-      <div class="g2"><label><input type="checkbox" id="sf-chg" ${f.changeOrigin ? 'checked' : ''}> Host 改為 127.0.0.1:port</label><label><input type="checkbox" id="sf-nofwd" ${f.noForwarded ? 'checked' : ''}> 不加 X-Forwarded-*</label></div>
-      <label class="l" for="sf-reqh">requestHeaders</label>${inp('sf-reqh', f.reqH, '{"X-Env":"dev","Cookie":null}', 'title="JSON；值 null＝移除"')}
-      <label class="l" for="sf-resh">responseHeaders</label>${inp('sf-resh', f.resH, '{"X-Frame-Options":null,"Content-Security-Policy":[{"from":"a","to":"b"}]}', 'title="JSON；值 null＝移除，[{from,to}]＝子字串替換"')}`)}
-    ${isP ? grp('pre', '啟動前', `${sv.steps.map((st, i) => `<div class="step"><div class="g2"><div><label class="l">指令</label><input type="text" data-sc="${i}" title="設定欄位 cmd" value="${esc(st.cmd)}" placeholder="npm run build"></div>
-      <div><label class="l">工作目錄</label><input type="text" data-sw="${i}" title="相對於 worktree；設定欄位 cwd" value="${esc(st.cwd)}"></div></div>
+    ${grp('ready', t('sv.g.ready'), `${hc}${isK ? `<label class="l" for="sf-ready">readyCmd</label>${inp('sf-ready', f.readyCmd, 'pg_isready -h 127.0.0.1 -p 5432', `title="${esc(t('sv.readyCmdTip'))}"`)}` : ''}
+      <div class="g2">${area('sf-deps', 'dependsOn', f.dependsOn, 'db service_healthy')}${fld('sf-stopt', t('sv.stopTimeout'), f.stopTimeoutSec, '10')}</div>`)}
+    ${grp('sched', t('sv.g.sched'), `<div class="note" style="color:var(--ink-3)">${t('sv.schedNote')}</div>
+      ${fld('sf-rst', 'restartAt', f.restartAt, '04:00, 13:30', `title="${esc(t('sv.restartAtTip'))}"`)}`)}
+    ${grp('route', t('sv.g.route'), `<div class="g3">${fld('sf-host', 'host', f.host, 'api', `title="${esc(t('sv.hostTip'))}"`)}${fld('sf-rwp', 'rewritePrefix', f.rewritePrefix, '/v2')}${fld('sf-tmo', t('sv.timeoutSec'), f.timeout, '30')}</div>
+      <div class="g2"><label><input type="checkbox" id="sf-chg" ${f.changeOrigin ? 'checked' : ''}> ${t('sv.changeOrigin')}</label><label><input type="checkbox" id="sf-nofwd" ${f.noForwarded ? 'checked' : ''}> ${t('sv.noFwd')}</label></div>
+      <label class="l" for="sf-reqh">requestHeaders</label>${inp('sf-reqh', f.reqH, '{"X-Env":"dev","Cookie":null}', `title="${esc(t('sv.reqHTip'))}"`)}
+      <label class="l" for="sf-resh">responseHeaders</label>${inp('sf-resh', f.resH, '{"X-Frame-Options":null,"Content-Security-Policy":[{"from":"a","to":"b"}]}', `title="${esc(t('sv.resHTip'))}"`)}`)}
+    ${isP ? grp('pre', t('sv.g.pre'), `${sv.steps.map((st, i) => `<div class="step"><div class="g2"><div><label class="l">${t('sv.cmd')}</label><input type="text" data-sc="${i}" title="${esc(t('sv.cmdTip'))}" value="${esc(st.cmd)}" placeholder="npm run build"></div>
+      <div><label class="l">${t('sv.cwd')}</label><input type="text" data-sw="${i}" title="${esc(t('sv.cwdTip'))}" value="${esc(st.cwd)}"></div></div>
       <div class="g2"><div><label class="l">when</label><select data-sn="${i}"><option value="always" ${st.when === 'always' ? 'selected' : ''}>always</option><option value="changed" ${st.when === 'changed' ? 'selected' : ''}>changed</option></select></div>
-      <div><label class="l">watch</label><textarea data-sg="${i}" rows="2" placeholder="每行一個路徑或 glob；changed 必填">${esc(st.watch)}</textarea></div></div>
-      <button class="d" data-se="steprm" data-i="${i}">移除此步驟</button></div>`).join('')}
-      <button data-se="stepadd">新增步驟</button>`) : ''}
-    ${isP ? grp('wti', 'worktree 初始化', `<div class="note" style="color:var(--ink-3)">新 worktree 第一次啟動時從主 checkout 補齊；與專案層設定合併（copy 取聯集，deps 覆蓋該服務所屬目錄，run 專案層先、服務層後）。</div>
-      ${area('sf-wcopy', 'copy（gitignore 樣式，相對此服務的工作目錄；/ 開頭＝worktree 根目錄）', f.wCopy, '.env\nappsettings.Local.json', 3)}
-      <div class="g2"><div><label class="l" for="sf-wdeps">deps（相依性策略）</label><select id="sf-wdeps">${[['', '沿用專案層'], ['auto', 'auto'], ['install', 'install'], ['off', 'none（不處理）']].map(([v, t]) => `<option value="${v}" ${f.wDeps === v || (f.wDeps === 'none' && v === 'off') ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-        <div class="row" style="align-items:end"><button data-se="wtisug" title="依此服務的 cwd 與 envFile 推敲">帶入建議</button></div></div>
+      <div><label class="l">watch</label><textarea data-sg="${i}" rows="2" placeholder="${esc(t('sv.watchPh'))}">${esc(st.watch)}</textarea></div></div>
+      <button class="d" data-se="steprm" data-i="${i}">${t('sv.stepRm')}</button></div>`).join('')}
+      <button data-se="stepadd">${t('sv.stepAdd')}</button>`) : ''}
+    ${isP ? grp('wti', t('wti.title'), `<div class="note" style="color:var(--ink-3)">${t('sv.wtiNote')}</div>
+      ${area('sf-wcopy', t('sv.wCopy'), f.wCopy, '.env\nappsettings.Local.json', 3)}
+      <div class="g2"><div><label class="l" for="sf-wdeps">${t('sv.wDeps')}</label><select id="sf-wdeps">${[['', t('sv.wDepsInherit')], ['auto', 'auto'], ['install', 'install'], ['off', t('sv.wDepsNone')]].map(([v, label]) => `<option value="${v}" ${f.wDeps === v || (f.wDeps === 'none' && v === 'off') ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></div>
+        <div class="row" style="align-items:end"><button data-se="wtisug" title="${esc(t('sv.wSuggestTip'))}">${t('sv.wSuggest')}</button></div></div>
       ${sv.wtiHint ? `<div class="src">${esc(sv.wtiHint)}</div>` : ''}
-      ${area('sf-wrun', 'run（每個 worktree 只跑一次，在此服務的工作目錄執行，每行一個指令）', f.wRun, 'cp "$DEVHUB_MAIN_CHECKOUT/src/next.config.ts" next.config.ts\ngit update-index --skip-worktree next.config.ts', 2)}
-      <div class="src">在複製與相依性之後執行；環境變數 DEVHUB_MAIN_CHECKOUT、DEVHUB_WORKTREE、DEVHUB_REPO、DEVHUB_SERVICE、DEVHUB_SERVICE_CWD。失敗則服務不啟動，下次啟動重試。</div>`) : ''}
-    ${grp('show', '顯示', `<div class="g2"><div><label class="l" for="sf-role">角色</label>${inp('sf-role', f.role, '後端、前端或自訂', 'list="roles"')}<datalist id="roles"><option value="後端"><option value="前端"></datalist></div>${fld('sf-label', '顯示名稱', f.label)}</div>`)}
+      ${area('sf-wrun', t('sv.wRun'), f.wRun, 'cp "$DEVHUB_MAIN_CHECKOUT/src/next.config.ts" next.config.ts\ngit update-index --skip-worktree next.config.ts', 2)}
+      <div class="src">${t('sv.wRunNote')}</div>`) : ''}
+    ${grp('show', t('sv.g.show'), `<div class="g2"><div><label class="l" for="sf-role">${t('sv.role')}</label>${inp('sf-role', f.role, t('sv.rolePh'), 'list="roles"')}<datalist id="roles"><option value="${esc(t('sv.roleBackend'))}"><option value="${esc(t('sv.roleFrontend'))}"></datalist></div>${fld('sf-label', t('sv.label'), f.label)}</div>`)}
     ${sv.snap ? snapHtml(sv.snap) : ''}
     ${sv.error ? `<div class="err" role="alert">${esc(sv.error)}</div>` : ''}
-    <div class="foot">${sv.isNew ? '' : `<button data-se="snap" aria-pressed="${!!sv.snap}" title="依已儲存的設定" style="margin-right:auto">環境快照</button>`}<button data-se="cancel">取消</button><button class="p" data-se="save">儲存</button></div>`;
+    <div class="foot">${sv.isNew ? '' : `<button data-se="snap" aria-pressed="${!!sv.snap}" title="${esc(t('sv.snapTip'))}" style="margin-right:auto">${t('sv.snap')}</button>`}<button data-se="cancel">${t('btn.cancel')}</button><button class="p" data-se="save">${t('btn.save')}</button></div>`;
   if (sv.reveal) { sv.reveal = false; revealError(); }
 }
 
 /** 錯誤訊息提到的欄位名稱 → 輸入框；用於展開收合區塊並聚焦。 */
 const ERR_FIELDS = [[/worktreeInit\.run|worktreeInit.*run/, '#sf-wrun'], [/worktreeInit\.copy|worktreeInit.*copy/, '#sf-wcopy'], [/worktreeInit\.deps|worktreeInit.*deps/, '#sf-wdeps'], [/requestHeaders/, '#sf-reqh'], [/responseHeaders|rewriteHeaders/, '#sf-resh'], [/rewritePrefix/, '#sf-rwp'], [/dependsOn/, '#sf-deps'], [/stopTimeoutSec|停止逾時/, '#sf-stopt'], [/restartAt/, '#sf-rst'], [/envFile/, '#sf-envf'], [/requires/, '#sf-req'], [/prestart/, '[data-sc]'], [/createArgs/, '#sf-cargs'], [/readyCmd/, '#sf-ready'], [/healthcheck|retries|intervalSec|startPeriodSec/, '#sf-hcv'], [/build|context/, '#sf-bctx'], [/volumes/, '#sf-vols'], [/ports/, '#sf-ports'], [/environment/, '#sf-envs'], [/\bhost\b|子網域/, '#sf-host'], [/timeout/, '#sf-tmo']];
 function revealError() {
-  const sel = ERR_FIELDS.find(([re]) => re.test(sv.error || ''))?.[1], el = sel && document.querySelector(`#seBody ${sel}`);
+  const src = sv.errRaw ?? sv.error ?? '', sel = ERR_FIELDS.find(([re]) => re.test(src))?.[1], el = sel && document.querySelector(`#seBody ${sel}`);
   if (!el) return;
   const d = el.closest('details.grp'); if (d) { d.open = true; sv.open.add(d.dataset.g); }
   el.focus(); el.scrollIntoView({ block: 'center' });
@@ -963,53 +973,53 @@ $('#sedit').addEventListener('change', (e) => {
 /** 「帶入建議」：依表單目前的專案、cwd、envFile（未儲存的值也可）推敲，併進 copy，deps 尚未選時帶入建議的策略；伺服器只讀路徑。 */
 async function serviceWtiSuggest() {
   const f = sv.f;
-  if (!f.repo) { sv.error = '先選擇專案，才能依 cwd 推敲'; return renderServiceEditor(); }
+  if (!f.repo) { sv.error = t('sv.pickRepoFirst'); return renderServiceEditor(); }
   const q = new URLSearchParams({ repo: f.repo, cwd: f.cwd.trim() });
   for (const l of unlines(f.envFile)) q.append('envFile', l);
   try {
     const { suggest: s } = await call('GET', `/api/worktree-init/suggest?${q}`), have = new Set(unlines(f.wCopy)), add = (s.proposal.copy ?? []).filter((p) => !have.has(p));
     if (add.length) f.wCopy = [...unlines(f.wCopy), ...add].join('\n');
     if (!f.wDeps && s.proposal.deps) f.wDeps = s.proposal.deps;
-    sv.wtiHint = s.copy.length || s.dep ? `找到 ${s.copy.length} 個設定檔${s.dep ? `、相依性 ${s.dep.manager}（${s.dep.path || '根目錄'}）` : ''}，已帶入（尚未儲存）` : '依此服務的 cwd 與 envFile 沒有找到候選';
+    sv.wtiHint = s.copy.length || s.dep ? t('sv.wtiFound', { n: s.copy.length, dep: s.dep ? t('sv.wtiFoundDep', { mgr: s.dep.manager, path: s.dep.path || t('wti.root') }) : '' }) : t('sv.wtiNone');
     sv.open.add('wti');
-  } catch (e) { sv.error = e.message; }
+  } catch (e) { sv.error = e.message; sv.errRaw = e.raw; }
   renderServiceEditor();
 }
 /** 環境快照（依已儲存的設定）：實際 cwd、最終環境變數與來源（敏感值已遮蔽）、工具版本、就緒探測。 */
 async function showSnapshot() {
   sv.snap = null;
-  try { sv.snap = await call('GET', `/api/services/${enc(sv.key)}/env`); } catch (e) { sv.error = e.message; }
+  try { sv.snap = await call('GET', `/api/services/${enc(sv.key)}/env`); } catch (e) { sv.error = e.message; sv.errRaw = e.raw; }
   renderServiceEditor();
 }
 function snapHtml(r) {
   const row = (k, v) => `<tr><th>${esc(k)}</th><td>${v}</td></tr>`, code = (t) => `<code>${esc(t)}</code>`;
   const ev = Object.entries(r.env || r.environment || {});
   const rows = r.kind === 'process'
-    ? [row('worktree', code(`${r.worktree}${r.branch ? `（${r.branch}）` : ''}`)), row('工作目錄', code(r.cwd) + (r.cwdExists ? '' : ' <b>（不存在）</b>')), row('啟動指令', code(r.cmd)),
-      ...(r.envFiles.length ? [row('envFile', r.envFiles.map((f) => code(f.path) + (f.exists ? '' : f.required ? ' <b>找不到</b>' : '（不存在，略過）')).join('、'))] : []),
-      ...(r.requires.length ? [row('工具版本', r.requires.map((c) => `${esc(c.tool)} ${esc(c.required)} → ${esc(c.found ?? '未安裝')} ${c.ok === null ? '（無法比對）' : c.ok ? '✔' : '✘'}`).join('<br>'))] : [])]
-    : [row(r.engine, code(r.container ? `容器 ${r.container}` : `compose 專案 ${r.project}`)), ...(r.ports.length ? [row('ports', code(r.ports.join('、')))] : [])];
-  if (r.ready) rows.push(row('就緒探測', r.ready.error ? `<b>設定錯誤：${esc(r.ready.error)}</b>` : `${esc(r.ready.probe)}${r.ready.source === 'readyCmd' ? '（readyCmd）' : ''}`));
-  const vars = ev.length ? `<table class="snap"><tbody>${ev.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${code(v)}${r.envSources?.[k] ? `<span class="src">${esc(r.envSources[k])}</span>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="src">沒有宣告環境變數</div>';
-  return `<h4>環境快照（敏感值以 *** 遮蔽）</h4><table class="snap"><tbody>${rows.join('')}</tbody></table><h4>環境變數</h4>${vars}${(r.errors || []).map((e) => `<div class="err">✘ ${esc(e)}</div>`).join('')}${(r.warnings || []).map((w) => `<div class="note">⚠ ${esc(w)}</div>`).join('')}`;
+    ? [row('worktree', code(`${r.worktree}${r.branch ? ` (${r.branch})` : ''}`)), row(t('sv.cwd'), code(r.cwd) + (r.cwdExists ? '' : ` <b>${t('snap.missing')}</b>`)), row(t('sv.cmd'), code(r.cmd)),
+      ...(r.envFiles.length ? [row('envFile', r.envFiles.map((f) => code(f.path) + (f.exists ? '' : f.required ? ` <b>${t('snap.notFound')}</b>` : t('snap.skipped'))).join(t('sep')))] : []),
+      ...(r.requires.length ? [row(t('snap.tools'), r.requires.map((c) => `${esc(c.tool)} ${esc(c.required)} → ${esc(c.found ?? t('snap.notInstalled'))} ${c.ok === null ? t('snap.cantCompare') : c.ok ? '✔' : '✘'}`).join('<br>'))] : [])]
+    : [row(r.engine, code(r.container ? t('snap.container', { name: r.container }) : t('snap.compose', { name: r.project }))), ...(r.ports.length ? [row('ports', code(r.ports.join(t('sep'))))] : [])];
+  if (r.ready) rows.push(row(t('snap.ready'), r.ready.error ? `<b>${esc(t('snap.configError', { err: r.ready.error }))}</b>` : `${esc(r.ready.probe)}${r.ready.source === 'readyCmd' ? ' (readyCmd)' : ''}`));
+  const vars = ev.length ? `<table class="snap"><tbody>${ev.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${code(v)}${r.envSources?.[k] ? `<span class="src">${esc(r.envSources[k])}</span>` : ''}</td></tr>`).join('')}</tbody></table>` : `<div class="src">${t('snap.noEnv')}</div>`;
+  return `<h4>${t('snap.title')}</h4><table class="snap"><tbody>${rows.join('')}</tbody></table><h4>${t('snap.envVars')}</h4>${vars}${(r.errors || []).map((e) => `<div class="err">✘ ${esc(e)}</div>`).join('')}${(r.warnings || []).map((w) => `<div class="note">⚠ ${esc(w)}</div>`).join('')}`;
 }
 /** 「從現有容器匯入」：列出引擎上的全部容器（含已停止），選一個預填欄位。 */
 async function importContainers() {
-  try { sv.imp = (await call('GET', '/api/containers')).containers; } catch (e) { sv.error = e.message; }
-  if (sv.imp && !sv.imp.length) { sv.imp = null; sv.error = '引擎上沒有任何容器'; }
+  try { sv.imp = (await call('GET', '/api/containers')).containers; } catch (e) { sv.error = e.message; sv.errRaw = e.raw; }
+  if (sv.imp && !sv.imp.length) { sv.imp = null; sv.error = t('sv.noContainers'); sv.errRaw = null; }
   renderServiceEditor();
 }
 
 function saveServiceEditor() {
-  const hdr = (txt, name) => { if (!txt.trim()) return undefined; try { return JSON.parse(txt); } catch (err) { throw new Error(`${name} 不是有效的 JSON：${err.message}`); } };
+  const hdr = (txt, name) => { if (!txt.trim()) return undefined; try { return JSON.parse(txt); } catch (err) { throw new Error(t('sv.badJson', { name, err: err.message })); } };
   let adv;
-  try { adv = { requestHeaders: hdr(sv.f.reqH, 'requestHeaders'), responseHeaders: hdr(sv.f.resH, 'responseHeaders') }; } catch (err) { sv.error = err.message; sv.reveal = true; return renderServiceEditor(); }
+  try { adv = { requestHeaders: hdr(sv.f.reqH, 'requestHeaders'), responseHeaders: hdr(sv.f.resH, 'responseHeaders') }; } catch (err) { sv.error = err.message; sv.errRaw = null; sv.reveal = true; return renderServiceEditor(); }
   Object.assign(adv, { host: sv.f.host.trim(), rewritePrefix: sv.f.rewritePrefix.trim(), timeout: sv.f.timeout === '' ? undefined : Number(sv.f.timeout), changeOrigin: sv.f.changeOrigin, xForwarded: sv.f.noForwarded ? false : undefined });
   const env = {}; for (const [k, val] of sv.env) if (k.trim()) env[k.trim()] = val;
   const f = sv.f, kind = f.kind, isP = kind === 'process';
   const body = { key: sv.key, kind, repo: f.repo, role: f.role, label: f.label, path: f.path, port: f.port === '' ? (isP ? NaN : undefined) : Number(f.port), stripPrefix: f.stripPrefix, stopTimeoutSec: f.stopTimeoutSec === '' ? undefined : Number(f.stopTimeoutSec), restartAt: f.restartAt.split(/[\s,，、]+/).filter(Boolean), remote: sv.remote, ...adv };
   const deps = {};
-  for (const ln of f.dependsOn.split('\n').map((x) => x.trim()).filter(Boolean)) { const [dk, cnd = 'service_started', ...rest] = ln.split(/\s+/); if (rest.length) { sv.error = `dependsOn 格式是「key」或「key condition」：${ln}`; sv.reveal = true; return renderServiceEditor(); } deps[dk] = cnd; }
+  for (const ln of f.dependsOn.split('\n').map((x) => x.trim()).filter(Boolean)) { const [dk, cnd = 'service_started', ...rest] = ln.split(/\s+/); if (rest.length) { sv.error = t('sv.depsFormat', { ln }); sv.errRaw = null; sv.reveal = true; return renderServiceEditor(); } deps[dk] = cnd; }
   body.dependsOn = deps;
   if ((isP || kind === 'container') && f.hcType) {
     const n = (x) => (x === '' ? undefined : Number(x)), v = f.hcValue.trim();
@@ -1026,7 +1036,7 @@ function saveServiceEditor() {
   else Object.assign(body, { project: f.project, composeFile: f.composeFile });
   (sv.isNew ? call('POST', '/api/services', body) : call('PUT', `/api/services/${enc(sv.key)}`, body))
     .then(() => { closeServiceEditor(); render.force = true; load(); })
-    .catch((err) => { sv.error = err.message; sv.reveal = true; renderServiceEditor(); });
+    .catch((err) => { sv.error = err.message; sv.errRaw = err.raw; sv.reveal = true; renderServiceEditor(); });
 }
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && sv) closeServiceEditor(); });
 // toggle 不冒泡，用 capture 記住使用者手動展開／收合，重畫時維持
@@ -1050,47 +1060,47 @@ const tlPayload = () => {
   else Object.assign(txtResolvers, tl.info.settings.txtResolvers);
   return { host: f.host, mode: f.mode, certFile: f.certFile, keyFile: f.keyFile, dnsProvider: f.dnsProvider, cfEnvFile: f.cfEnvFile, duckdnsEnvFile: f.duckdnsEnvFile, certDir: f.certDir, duckdnsSetIp: f.duckdnsSetIp, txtResolvers: Object.keys(txtResolvers).length ? txtResolvers : undefined };
 };
-const tlReissue = () => tl.f.mode !== 'letsencrypt' ? '' : tl.f.host.trim().toLowerCase() !== tl.info.settings.host ? `主機名稱 ${tl.info.settings.host} → ${tl.f.host.trim()}` : tl.f.dnsProvider !== tl.info.settings.dnsProvider ? `DNS 供應商 ${tl.info.settings.dnsProvider} → ${tl.f.dnsProvider}` : '';
+const tlReissue = () => tl.f.mode !== 'letsencrypt' ? '' : tl.f.host.trim().toLowerCase() !== tl.info.settings.host ? t('tls.reissueHost', { from: tl.info.settings.host, to: tl.f.host.trim() }) : tl.f.dnsProvider !== tl.info.settings.dnsProvider ? t('tls.reissueDns', { from: tl.info.settings.dnsProvider, to: tl.f.dnsProvider }) : '';
 const caGuide = (ca) => {
-  if (!ca.exists) return `<div class="note">根 CA 尚未建立，套用後會自動產生。</div>`;
+  if (!ca.exists) return `<div class="note">${t('tls.caMissing')}</div>`;
   const steps = (g) => g.steps.map((x) => `<div class="note">${esc(x.label)}</div><pre class="code" tabindex="0">${esc(x.cmd)}</pre>`).join('');
-  return `<label class="l">根 CA</label><pre class="code" tabindex="0">${esc(ca.file)}</pre><div class="note">SHA-256　${esc(ca.fingerprint)}</div>
+  return `<label class="l">${t('tls.rootCa')}</label><pre class="code" tabindex="0">${esc(ca.file)}</pre><div class="note">SHA-256 ${esc(ca.fingerprint)}</div>
     ${ca.guide.guides.map((g, i) => `<details ${i ? '' : 'open'}><summary><b>${esc(g.platform)}</b></summary>${steps(g)}</details>`).join('')}`;
 };
 function renderTls() {
-  const { info, f } = tl, lock = (k) => (info.envLocked[k] ? `disabled title="被環境變數 ${esc(info.envLocked[k])} 鎖定"` : '');
+  const { info, f } = tl, lock = (k) => (info.envLocked[k] ? `disabled title="${esc(t('tls.envLocked', { name: info.envLocked[k] }))}"` : '');
   const field = (k, label, ph = '') => `<label class="l" for="tl-${k}">${label}</label><input type="text" id="tl-${k}" data-f="${k}" value="${esc(f[k])}" placeholder="${esc(ph)}" ${lock(k)}>`;
   const tokenBox = (p, label) => {
     const st = info.tokens[p], arm = tl.clear[p];
-    return `<label class="l" for="tl-tok-${p}">${label} token　<b>${st.set ? '已設定' : '未設定'}</b>${st.fromEnv ? '（環境變數優先）' : ''}　<code>${esc(st.file)}</code></label>
-      <div class="row"><input type="password" id="tl-tok-${p}" data-tok="${p}" autocomplete="new-password" placeholder="${arm ? '將於套用時清除' : '留空＝不變更'}" style="flex:1;font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)" ${arm ? 'disabled' : ''}>
-      <button data-tl="clear" data-p="${p}" ${st.set || arm ? '' : 'disabled'}>${arm ? '取消清除' : '清除 token'}</button></div>
-      <div class="note" data-tl-note>只在這裡輸入；agent 不會也不應經手，請勿貼進對話。${st.set || st.fromEnv ? '' : '未設定時無法申請憑證。'}</div>`;
+    return `<label class="l" for="tl-tok-${p}">${label} token <b>${st.set ? t('tls.set') : t('tls.unset')}</b>${st.fromEnv ? t('tls.envFirst') : ''} <code>${esc(st.file)}</code></label>
+      <div class="row"><input type="password" id="tl-tok-${p}" data-tok="${p}" autocomplete="new-password" placeholder="${esc(arm ? t('tls.clearOnApply') : t('tls.keepBlank'))}" style="flex:1;font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)" ${arm ? 'disabled' : ''}>
+      <button data-tl="clear" data-p="${p}" ${st.set || arm ? '' : 'disabled'}>${arm ? t('tls.cancelClear') : t('tls.clearToken')}</button></div>
+      <div class="note" data-tl-note>${t('tls.tokenNote')}${st.set || st.fromEnv ? '' : t('tls.tokenUnsetNote')}</div>`;
   };
   const duck = f.dnsProvider === 'duckdns', mode = f.mode;
-  const MODE_NAMES = { letsencrypt: "Let's Encrypt", 'local-ca': '本機 CA', custom: '自備憑證' };
-  const letsencrypt = `<label class="l" for="tl-dnsProvider">DNS 供應商</label><select id="tl-dnsProvider" data-f="dnsProvider" ${lock('dnsProvider')}><option value="cloudflare" ${duck ? '' : 'selected'}>cloudflare</option><option value="duckdns" ${duck ? 'selected' : ''}>duckdns</option></select>
-    ${duck ? `${field('duckdnsEnvFile', 'DuckDNS env 檔路徑')}${tokenBox('duckdns', 'DuckDNS')}
-      <details class="grp" ${f.doh || f.udp || f.duckdnsSetIp ? 'open' : ''}><summary>TXT 解析器與 A 紀錄${f.doh || f.udp || f.duckdnsSetIp ? ` · ${unlines(f.doh).length + unlines(f.udp).length + (f.duckdnsSetIp ? 1 : 0)}` : ''}</summary>
-      <label class="l"><input type="checkbox" data-f="duckdnsSetIp" ${f.duckdnsSetIp ? 'checked' : ''}> 申請前把 A 紀錄設為 127.0.0.1</label>
+  const MODE_NAMES = { letsencrypt: "Let's Encrypt", 'local-ca': t('tls.modeLocalCa'), custom: t('tls.modeCustom') };
+  const letsencrypt = `<label class="l" for="tl-dnsProvider">${t('tls.dnsProvider')}</label><select id="tl-dnsProvider" data-f="dnsProvider" ${lock('dnsProvider')}><option value="cloudflare" ${duck ? '' : 'selected'}>cloudflare</option><option value="duckdns" ${duck ? 'selected' : ''}>duckdns</option></select>
+    ${duck ? `${field('duckdnsEnvFile', t('tls.duckEnvFile'))}${tokenBox('duckdns', 'DuckDNS')}
+      <details class="grp" ${f.doh || f.udp || f.duckdnsSetIp ? 'open' : ''}><summary>${t('tls.txtResolvers')}${f.doh || f.udp || f.duckdnsSetIp ? ` · ${unlines(f.doh).length + unlines(f.udp).length + (f.duckdnsSetIp ? 1 : 0)}` : ''}</summary>
+      <label class="l"><input type="checkbox" data-f="duckdnsSetIp" ${f.duckdnsSetIp ? 'checked' : ''}> ${t('tls.duckSetIp')}</label>
       <div class="g2"><div><label class="l" for="tl-doh">DoH</label><textarea id="tl-doh" data-f="doh" rows="3" placeholder="https://cloudflare-dns.com/dns-query">${esc(f.doh)}</textarea></div>
       <div><label class="l" for="tl-udp">UDP</label><textarea id="tl-udp" data-f="udp" rows="3" placeholder="1.1.1.1">${esc(f.udp)}</textarea></div></div></details>`
-    : `${field('cfEnvFile', 'Cloudflare env 檔路徑')}${tokenBox('cloudflare', 'Cloudflare')}`}`;
-  const body = mode === 'local-ca' ? caGuide(info.ca) : mode === 'custom' ? `${field('certFile', '憑證檔（PEM）', '~/certs/dev.crt')}${field('keyFile', '私鑰檔（PEM，未加密）', '~/certs/dev.key')}` : letsencrypt;
+    : `${field('cfEnvFile', t('tls.cfEnvFile'))}${tokenBox('cloudflare', 'Cloudflare')}`}`;
+  const body = mode === 'local-ca' ? caGuide(info.ca) : mode === 'custom' ? `${field('certFile', t('tls.certFile'), '~/certs/dev.crt')}${field('keyFile', t('tls.keyFile'), '~/certs/dev.key')}` : letsencrypt;
   $('#tlBody').innerHTML = `
-    <label class="l"><input type="checkbox" data-as ${info.autoStart ? 'checked' : ''}> agent session 開始時自動啟動 devhub（立即生效）</label>
-    <label class="l"><input type="checkbox" data-vp ${info.adminViaProxy ? 'checked' : ''}> 允許經代理網域（/devhub/）開啟管理介面（立即生效）</label>
-    ${info.requireToken ? `<div class="note">管理 API 已啟用 token：<code>${esc(info.tokenFile)}</code></div>` : ''}
-    <label class="l" for="tl-mode">憑證</label><select id="tl-mode" data-f="mode">${Object.entries(MODE_NAMES).map(([k, v]) => `<option value="${k}" ${k === mode ? 'selected' : ''}>${v}</option>`).join('')}</select>
-    ${field('host', '主機名稱', mode === 'letsencrypt' ? 'dev.example.com' : 'dev.localhost')}
+    <label class="l"><input type="checkbox" data-as ${info.autoStart ? 'checked' : ''}> ${t('tls.autostart')}</label>
+    <label class="l"><input type="checkbox" data-vp ${info.adminViaProxy ? 'checked' : ''}> ${t('tls.viaProxy')}</label>
+    ${info.requireToken ? `<div class="note">${t('tls.tokenEnabled')}<code>${esc(info.tokenFile)}</code></div>` : ''}
+    <label class="l" for="tl-mode">${t('tls.cert')}</label><select id="tl-mode" data-f="mode">${Object.entries(MODE_NAMES).map(([k, v]) => `<option value="${k}" ${k === mode ? 'selected' : ''}>${v}</option>`).join('')}</select>
+    ${field('host', t('tls.host'), mode === 'letsencrypt' ? 'dev.example.com' : 'dev.localhost')}
     ${body}
-    ${mode === 'custom' ? '' : `<details class="grp"><summary>憑證目錄</summary>${field('certDir', '路徑')}</details>`}
-    <div class="note">路徑只接受家目錄底下。${mode === 'letsencrypt' ? '主機名稱、DNS 供應商或憑證模式變更才會重新申請憑證。' : ''}</div>
+    ${mode === 'custom' ? '' : `<details class="grp"><summary>${t('tls.certDir')}</summary>${field('certDir', t('tls.path'))}</details>`}
+    <div class="note">${t('tls.pathNote')}${mode === 'letsencrypt' ? t('tls.reissueNote') : ''}</div>
     ${tl.error ? `<div class="note">${esc(tl.error)}</div>` : ''}
-    ${tl.checks ? `<div>${tl.checks.map((c) => `<div class="note" style="color:var(--${c.ok === false ? 'danger' : 'ok'})">${c.ok === false ? '✗' : '✓'} <b>${esc(c.name)}</b>：${esc(c.detail)}</div>`).join('')}</div>` : ''}
-    ${tl.confirm ? `<div class="step"><b>確認重新申請憑證</b><div class="note">${esc(tl.confirm)}。Let's Encrypt 對同一網域有申請次數限制（每週 5 張重複憑證）。失敗時會保留舊憑證與舊設定。</div>
-      <button class="p" data-tl="confirm" ${tl.busy ? 'disabled' : ''}>${tl.busy ? '申請中…' : '確定套用並申請'}</button> <button data-tl="back" ${tl.busy ? 'disabled' : ''}>返回</button></div>` : ''}
-    <div class="foot"><button data-tl="test" ${tl.busy ? 'disabled' : ''}>測試連線</button><button class="p" data-tl="apply" ${tl.busy || tl.confirm ? 'disabled' : ''}>套用</button><button data-tl="close" ${tl.busy ? 'disabled' : ''}>關閉</button></div>`;
+    ${tl.checks ? `<div>${tl.checks.map((c) => `<div class="note" style="color:var(--${c.ok === false ? 'danger' : 'ok'})">${c.ok === false ? '✗' : '✓'} <b>${esc(c.name)}</b>${t('colon')}${esc(c.detail)}</div>`).join('')}</div>` : ''}
+    ${tl.confirm ? `<div class="step"><b>${t('tls.confirmTitle')}</b><div class="note">${esc(tl.confirm)}${t('tls.confirmNote')}</div>
+      <button class="p" data-tl="confirm" ${tl.busy ? 'disabled' : ''}>${tl.busy ? t('cert.renewing') : t('tls.confirmApply')}</button> <button data-tl="back" ${tl.busy ? 'disabled' : ''}>${t('btn.back')}</button></div>` : ''}
+    <div class="foot"><button data-tl="test" ${tl.busy ? 'disabled' : ''}>${t('tls.test')}</button><button class="p" data-tl="apply" ${tl.busy || tl.confirm ? 'disabled' : ''}>${t('tls.apply')}</button><button data-tl="close" ${tl.busy ? 'disabled' : ''}>${t('btn.close')}</button></div>`;
 }
 $('#tlBody').addEventListener('input', (e) => {
   const d = e.target.dataset; if (!tl) return;
@@ -1103,8 +1113,8 @@ $('#tlBody').addEventListener('change', async (e) => {
   if (!tl || (e.target.dataset.as === undefined && e.target.dataset.vp === undefined)) return;
   const box = e.target, enabled = box.checked;
   try {
-    if (box.dataset.vp !== undefined) { await call('POST', '/api/server/settings', { adminViaProxy: enabled }); tl.info.adminViaProxy = enabled; toast(enabled ? '已開啟代理網域的管理入口' : '已關閉：代理網域的 /devhub/ 回 404，請改用 http://127.0.0.1:4999', true); }
-    else { await call('POST', '/api/server/autostart', { enabled }); tl.info.autoStart = enabled; toast(enabled ? '已開啟自動啟動' : '已關閉自動啟動', true); }
+    if (box.dataset.vp !== undefined) { await call('POST', '/api/server/settings', { adminViaProxy: enabled }); tl.info.adminViaProxy = enabled; toast(enabled ? t('tls.viaProxyOn') : t('tls.viaProxyOff'), true); }
+    else { await call('POST', '/api/server/autostart', { enabled }); tl.info.autoStart = enabled; toast(enabled ? t('tls.autostartOn') : t('tls.autostartOff'), true); }
   } catch (err) { box.checked = !enabled; toast(err.message); }
 });
 async function tlRun(path, extra) {
@@ -1129,14 +1139,14 @@ $('#tlBody').addEventListener('click', async (e) => {
     if (a === 'apply' && reason) { tl.confirm = reason; return renderTls(); } // 頁面內二次確認，不用 confirm()
     try {
       const r = await tlRun('/api/tls/apply', { confirmReissue: a === 'confirm' });
-      toast(r.reissued ? '已套用，憑證已更新並熱更新' : '已套用', true);
-      if (r.newUrl) { tl.error = ''; tl.checks = [{ name: '主機名稱已變更', ok: true, detail: `請改開 ${r.newUrl}（需解析到 127.0.0.1，必要時在 /etc/hosts 加一行）` }]; tl.confirm = null; tl.busy = false; return renderTls(); }
+      toast(r.reissued ? t('tls.appliedReissued') : t('tls.applied'), true);
+      if (r.newUrl) { tl.error = ''; tl.checks = [{ name: t('tls.hostChanged'), ok: true, detail: t('tls.hostChangedDetail', { url: r.newUrl }) }]; tl.confirm = null; tl.busy = false; return renderTls(); }
       render.force = true; load();
       if (tl.f.mode === 'local-ca') { tl.info = await call('GET', '/api/tls'); tl.tok = {}; tl.clear = {}; tl.busy = false; return renderTls(); } // 留在面板上顯示根 CA 與信任指引
       closeTls();
     } catch (err) {
       if (!tl) return;
-      tl.confirm = err.data?.needsConfirm ? err.data.reason : null; tl.error = err.data?.needsConfirm ? '' : `套用失敗，舊設定與舊憑證保持不變：${err.message}`;
+      tl.confirm = err.data?.needsConfirm ? err.data.reason : null; tl.error = err.data?.needsConfirm ? '' : t('tls.applyFailed', { err: err.message });
       renderTls();
     }
   }
@@ -1188,7 +1198,7 @@ function wtiMerge(r, s) {
     if (copy.length === (cur.copy?.length ?? 0) && deps === (cur.deps ?? '')) continue; // 已經一樣
     r.svc[key] = { ...(copy.length ? { copy } : {}), ...(base.run?.length ? { run: base.run } : {}), ...(deps ? { deps } : {}) }; ns++; // run 不由推敲產生，但寫入時是整包覆寫，要保留原有的
   }
-  r.hint = s.services.some((x) => x.copy.length || x.dep) ? `依 ${s.services.length} 個服務推敲：專案層帶入 ${add.length} 個設定檔、${nd.length} 個相依性目錄；${ns} 個服務的服務層待儲存（尚未儲存）` : '依服務的 cwd／envFile 沒有找到候選';
+  r.hint = s.services.some((x) => x.copy.length || x.dep) ? t('wti.hintFound', { svc: s.services.length, copy: add.length, dirs: nd.length, ns }) : t('wti.hintNone');
 }
 async function wtiSuggest(idx) {
   wt.busy = true; wt.error = ''; renderWti();
@@ -1207,34 +1217,34 @@ async function wtiSave(idx) {
   }
   if (!Object.keys(repos).length && !Object.keys(services).length) return;
   wt.busy = true; wt.error = ''; renderWti();
-  try { await call('PUT', '/api/worktree-init', { repos, ...(Object.keys(services).length ? { services } : {}) }); await loadWti(true, rs.map((r) => r.repo)); toast(`已寫入 ${rs.length} 個專案的 worktree 初始化設定`, true); }
+  try { await call('PUT', '/api/worktree-init', { repos, ...(Object.keys(services).length ? { services } : {}) }); await loadWti(true, rs.map((r) => r.repo)); toast(t('wti.saved', { n: rs.length }), true); }
   catch (e) { wt.error = e.message; for (const r of rs) delete r.removing; }
   wt.busy = false; renderWti();
 }
-const wtiState = (r) => (r.configured ? '專案層已設定' : r.services.some((s) => s.config) ? '只有服務層設定' : '未設定');
+const wtiState = (r) => (r.configured ? t('wti.stateProject') : r.services.some((s) => s.config) ? t('wti.stateService') : t('wti.stateNone'));
 function wtiCard(r, i) {
   const busy = wt.busy, ov = r.services.filter((s) => s.config), eff = r.effective, dirty = wtiDirty(r);
-  const dep = (d, j) => `<div class="row"><input type="text" style="flex:1" data-wp="${i}" data-j="${j}" value="${esc(d.path)}" placeholder="（根目錄）" aria-label="相依性目錄"><select style="flex:none" data-wd="${i}" data-j="${j}" aria-label="${esc(d.path || '根目錄')} 相依性策略">${['auto', 'install', 'off'].map((m) => `<option value="${m}" ${m === d.mode ? 'selected' : ''}>${m}</option>`).join('')}</select><button data-wt="deprm" data-i="${i}" data-j="${j}" aria-label="移除">✕</button></div>`;
-  const svc = (s) => `<div class="row"><code style="flex:1">${esc(s.key)} · ${esc(s.cwd || '.')}</code><span class="src">${r.svc[s.key] ? `待儲存：${[r.svc[s.key].copy?.length ? `copy ${r.svc[s.key].copy.length}` : '', r.svc[s.key].run?.length ? `run ${r.svc[s.key].run.length}` : '', r.svc[s.key].deps ? `deps ${r.svc[s.key].deps}` : ''].filter(Boolean).join('、')}` : s.config ? [s.config.copy?.length ? `copy ${s.config.copy.length}` : '', s.config.run?.length ? `run ${s.config.run.length}` : '', s.config.deps ? `deps ${s.config.deps}（${(s.depDir ?? s.cwd) || '.'}）` : ''].filter(Boolean).join('、') : '沿用專案層'}</span><button data-wt="svc" data-k="${esc(s.key)}">編輯</button></div>`;
-  return `<details class="wtc" data-wi="${i}" ${r.open ? 'open' : ''}><summary><b>${esc(r.repo)}</b> <span class="src">${wtiState(r)}${dirty ? '　· 有未儲存的變更' : ''}</span></summary>
+  const dep = (d, j) => `<div class="row"><input type="text" style="flex:1" data-wp="${i}" data-j="${j}" value="${esc(d.path)}" placeholder="${esc(t('wti.rootPh'))}" aria-label="${esc(t('wti.depDir'))}"><select style="flex:none" data-wd="${i}" data-j="${j}" aria-label="${esc(t('wti.depStrategy', { dir: d.path || t('wti.root') }))}">${['auto', 'install', 'off'].map((m) => `<option value="${m}" ${m === d.mode ? 'selected' : ''}>${m}</option>`).join('')}</select><button data-wt="deprm" data-i="${i}" data-j="${j}" aria-label="${esc(t('btn.remove'))}">✕</button></div>`;
+  const svc = (s) => `<div class="row"><code style="flex:1">${esc(s.key)} · ${esc(s.cwd || '.')}</code><span class="src">${r.svc[s.key] ? `${t('wti.pending')}${[r.svc[s.key].copy?.length ? `copy ${r.svc[s.key].copy.length}` : '', r.svc[s.key].run?.length ? `run ${r.svc[s.key].run.length}` : '', r.svc[s.key].deps ? `deps ${r.svc[s.key].deps}` : ''].filter(Boolean).join(t('sep'))}` : s.config ? [s.config.copy?.length ? `copy ${s.config.copy.length}` : '', s.config.run?.length ? `run ${s.config.run.length}` : '', s.config.deps ? `deps ${s.config.deps} (${(s.depDir ?? s.cwd) || '.'})` : ''].filter(Boolean).join(t('sep')) : t('wti.inherit')}</span><button data-wt="svc" data-k="${esc(s.key)}">${t('btn.edit')}</button></div>`;
+  return `<details class="wtc" data-wi="${i}" ${r.open ? 'open' : ''}><summary><b>${esc(r.repo)}</b> <span class="src">${wtiState(r)}${dirty ? t('wti.dirty') : ''}</span></summary>
     ${r.error ? `<div class="err" role="alert">${esc(r.error)}</div>` : ''}
-    <label class="l" for="wc-${i}">copy（gitignore 樣式，相對 worktree 根目錄）</label><textarea id="wc-${i}" data-wcopy="${i}" rows="3" placeholder="/src/api/.env">${esc(r.copy)}</textarea>
-    ${r.include.length ? `<div class="src">另有 .worktreeinclude 的 ${r.include.length} 個樣式（一併複製）</div>` : ''}
-    <label class="l">deps（相依性目錄與策略）</label>${r.deps.map(dep).join('') || '<div class="src">未設定：自動偵測根目錄與各服務 cwd（auto）</div>'}
-    <div class="row"><button data-wt="depadd" data-i="${i}">新增目錄</button><button data-wt="suggest" data-i="${i}" ${busy || !r.services.length ? 'disabled' : ''} title="依各服務的 cwd 與 envFile 推敲">帶入建議</button><span style="flex:1"></span>${r.configured ? `<button class="d" data-wt="remove" data-i="${i}" ${busy ? 'disabled' : ''}>移除專案層設定</button>` : ''}<button class="p" data-wt="save" data-i="${i}" ${busy || !dirty || r.error ? 'disabled' : ''}>儲存</button></div>
+    <label class="l" for="wc-${i}">${t('wti.copyLabel')}</label><textarea id="wc-${i}" data-wcopy="${i}" rows="3" placeholder="/src/api/.env">${esc(r.copy)}</textarea>
+    ${r.include.length ? `<div class="src">${t('wti.include', { n: r.include.length })}</div>` : ''}
+    <label class="l">${t('wti.depsLabel')}</label>${r.deps.map(dep).join('') || `<div class="src">${t('wti.depsAuto')}</div>`}
+    <div class="row"><button data-wt="depadd" data-i="${i}">${t('wti.addDir')}</button><button data-wt="suggest" data-i="${i}" ${busy || !r.services.length ? 'disabled' : ''} title="${esc(t('sv.wSuggestTip'))}">${t('sv.wSuggest')}</button><span style="flex:1"></span>${r.configured ? `<button class="d" data-wt="remove" data-i="${i}" ${busy ? 'disabled' : ''}>${t('wti.removeProject')}</button>` : ''}<button class="p" data-wt="save" data-i="${i}" ${busy || !dirty || r.error ? 'disabled' : ''}>${t('btn.save')}</button></div>
     ${r.hint ? `<div class="src">${esc(r.hint)}</div>` : ''}
-    <label class="l" for="wr-${i}">run（每個 worktree 第一次初始化時在 worktree 根目錄執行，每行一個指令）</label><textarea id="wr-${i}" data-wrun="${i}" rows="2" placeholder="cp &quot;$DEVHUB_MAIN_CHECKOUT/src/next.config.ts&quot; src/ &amp;&amp; git update-index --skip-worktree src/next.config.ts">${esc(r.run)}</textarea>
-    <label class="l">服務（${r.services.length}）${ov.length ? `：${ov.length} 個覆蓋專案層` : ''}</label>${r.services.map(svc).join('') || '<div class="src">這個專案沒有服務</div>'}
-    ${eff ? `<label class="l">實際生效（專案層與服務層合併，已儲存）</label><div class="src">copy ${eff.copy?.length ?? 0} 個${eff.copy?.length ? `：${esc(eff.copy.join('、'))}` : ''}<br>deps ${eff.deps?.length ? esc(eff.deps.map((d) => `${d.path || '.'}（${d.mode}）`).join('、')) : '自動偵測'}<br>run ${eff.runs?.length ?? 0} 個${eff.runs?.length ? `（專案層先、服務層後）：${esc(eff.runs.map((x) => x.cmd).join(' ； '))}` : ''}</div>` : ''}</details>`;
+    <label class="l" for="wr-${i}">${t('wti.runLabel')}</label><textarea id="wr-${i}" data-wrun="${i}" rows="2" placeholder="cp &quot;$DEVHUB_MAIN_CHECKOUT/src/next.config.ts&quot; src/ &amp;&amp; git update-index --skip-worktree src/next.config.ts">${esc(r.run)}</textarea>
+    <label class="l">${t('wti.services', { n: r.services.length })}${ov.length ? t('wti.overrides', { n: ov.length }) : ''}</label>${r.services.map(svc).join('') || `<div class="src">${t('wti.noServices')}</div>`}
+    ${eff ? `<label class="l">${t('wti.effective')}</label><div class="src">${t('wti.effCopy', { n: eff.copy?.length ?? 0 })}${eff.copy?.length ? `${t('colon')}${esc(eff.copy.join(t('sep')))}` : ''}<br>deps ${eff.deps?.length ? esc(eff.deps.map((d) => `${d.path || '.'} (${d.mode})`).join(t('sep'))) : t('wti.autoDetect')}<br>${t('wti.effRun', { n: eff.runs?.length ?? 0 })}${eff.runs?.length ? `${t('wti.effRunOrder')}${t('colon')}${esc(eff.runs.map((x) => x.cmd).join(' ; '))}` : ''}</div>` : ''}</details>`;
 }
 function renderWti() {
   const rs = wt.repos, shown = rs?.filter((r) => r.services.length || r.configured) ?? [], hidden = rs?.filter((r) => !r.services.length && !r.configured) ?? [];
   const n = rs ? rs.filter((r) => wtiDirty(r) && !r.error).length : 0;
-  $('#wtBody').innerHTML = `<div class="src">新 worktree 第一次啟動服務時，從主 checkout 補齊設定檔與相依性。專案層是共用設定；服務層（服務編輯器）會與它合併：copy 取聯集，deps 覆蓋同目錄，run 專案層先、服務層後。</div>
+  $('#wtBody').innerHTML = `<div class="src">${t('wti.intro')}</div>
     ${wt.error ? `<div class="err" role="alert">${esc(wt.error)}</div>` : ''}
-    ${rs ? shown.map((r) => wtiCard(r, rs.indexOf(r))).join('') || '<div class="note">還沒有設定服務的專案</div>' : wt.error ? '' : '<div class="note">載入中…</div>'}
-    ${hidden.length ? `<details class="grp"><summary>沒有服務的專案（${hidden.length}）</summary><div class="src">${hidden.map((r) => esc(r.repo)).join('、')}</div></details>` : ''}
-    <div class="foot"><button data-wt="suggestall" ${wt.busy || !rs ? 'disabled' : ''} title="只填尚未設定的專案">帶入全部建議</button><button class="p" data-wt="saveall" ${wt.busy || !n ? 'disabled' : ''}>儲存 ${n} 項變更</button><button data-wt="close" ${wt.busy ? 'disabled' : ''}>關閉</button></div>`;
+    ${rs ? shown.map((r) => wtiCard(r, rs.indexOf(r))).join('') || `<div class="note">${t('wti.empty')}</div>` : wt.error ? '' : `<div class="note">${t('wti.loading')}</div>`}
+    ${hidden.length ? `<details class="grp"><summary>${t('wti.noSvcProjects', { n: hidden.length })}</summary><div class="src">${hidden.map((r) => esc(r.repo)).join(t('sep'))}</div></details>` : ''}
+    <div class="foot"><button data-wt="suggestall" ${wt.busy || !rs ? 'disabled' : ''} title="${esc(t('wti.suggestAllTip'))}">${t('wti.suggestAll')}</button><button class="p" data-wt="saveall" ${wt.busy || !n ? 'disabled' : ''}>${t('wti.saveN', { n })}</button><button data-wt="close" ${wt.busy ? 'disabled' : ''}>${t('btn.close')}</button></div>`;
 }
 $('#wtiOpen').addEventListener('click', openWti);
 $('#wtBody').addEventListener('input', (e) => {
@@ -1253,10 +1263,10 @@ $('#wtBody').addEventListener('change', (e) => {
 function wtiRefreshButtons() {
   document.querySelectorAll('#wtBody details.wtc').forEach((det) => {
     const r = wt.repos[det.dataset.wi], dirty = wtiDirty(r), sp = det.querySelector('summary .src');
-    sp.textContent = wtiState(r) + (dirty ? '　· 有未儲存的變更' : ''); det.querySelector('[data-wt="save"]').disabled = wt.busy || !dirty || !!r.error;
+    sp.textContent = wtiState(r) + (dirty ? t('wti.dirty') : ''); det.querySelector('[data-wt="save"]').disabled = wt.busy || !dirty || !!r.error;
   });
   const n = wt.repos.filter((r) => wtiDirty(r) && !r.error).length, a = $('#wtBody [data-wt="saveall"]');
-  a.textContent = `儲存 ${n} 項變更`; a.disabled = wt.busy || !n;
+  a.textContent = t('wti.saveN', { n }); a.disabled = wt.busy || !n;
 }
 $('#wtBody').addEventListener('toggle', (e) => { const i = e.target.dataset?.wi; if (wt?.repos && i !== undefined) wt.repos[i].open = e.target.open; }, true);
 $('#wtBody').addEventListener('click', (e) => {
@@ -1291,7 +1301,7 @@ function openLog(url, title, rowKey) {
   const was = $('#drawer').classList.contains('open');
   if (!was) logOpener = document.activeElement;
   logRowKey = rowKey; const row = logRow(), r = row?.getBoundingClientRect();
-  $('#log').textContent = ''; $('#logTitle').textContent = `Log：${title}`; $('#drawer').classList.add('open');
+  $('#log').textContent = ''; $('#logTitle').textContent = `Log${t('colon')}${title}`; $('#drawer').classList.add('open');
   if (!was) setLogHeight(defaultLogHeight(innerHeight)); // 每次重新開啟都回到 45vh；已開著時切換服務保留拖曳高度
   markLogRow();
   if (r) { const d = dockScrollDelta(r.top, r.height, innerHeight, $('#drawer').offsetHeight); if (d) scrollBy({ top: d, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); }
@@ -1322,7 +1332,7 @@ function closeLog() {
   logOpener = null; o?.focus({ preventScroll: true });
 }
 // ---------- 活動紀錄（沿用 Log 停靠版型） ----------
-const ACTION_TEXT = { ...OP_TEXT, 'group.start': '專案啟動', 'group.restart': '專案重啟', 'group.stop': '專案停止', 'stack.start': '組合啟動', 'stack.restart': '組合重啟', 'stack.stop': '組合停止', 'stack.create': '新增組合', 'stack.update': '修改組合', 'stack.delete': '刪除組合', 'service.add': '新增服務', 'service.update': '修改服務', 'service.delete': '刪除服務', 'service.restart-at': '修改定時重啟', 'schedule.restart': '定時重啟', 'schedule.skip': '定時重啟略過（被保留）', 'proxy.renew': '憑證續期', 'proxy.rebind': '重新綁定', 'tls.apply': '套用代理設定', 'server.restart': '重啟 devhub 伺服器', 'server.autostart': '自動啟動設定', 'server.settings': '管理入口設定', claim: '保留', 'claim.renew': '延長保留', 'claim.release': '解除保留', 'claim.override': '覆寫保留', 'claim.expire': '保留到期' };
+// 稽核動作文字：actText（語系檔 act.* ）
 let auditTimer = null, auditOn = false;
 function leaveAudit() {
   clearInterval(auditTimer); auditTimer = null; auditOn = false;
@@ -1339,11 +1349,16 @@ async function loadAudit() {
   const nameOf = (k) => S?.services.find((x) => x.key === k)?.label || k;
   const el = $('#audit'), keep = el.scrollTop;
   el.innerHTML = entries.length ? entries.map((e) => {
-    const target = e.target ? nameOf(e.target) : (e.services || []).map(nameOf).join('、');
+    const target = e.target ? nameOf(e.target) : (e.services || []).map(nameOf).join(t('sep'));
     const wt = e.worktree ? e.worktree.split(/[\\/]/).pop() : '';
-    return `<div class="au ${e.result === 'ok' ? '' : 'fail'}" title="${esc(`${e.ts}\n${e.actor} · ${e.source} · ${e.ms}ms${e.error ? '\n' + e.error : ''}`)}"><span class="t"><span data-since="${Date.parse(e.ts)}">${formatElapsed(Date.now() - Date.parse(e.ts))}</span> 前</span><span>${esc(actorLabel(e.actor))}</span><span>${esc(ACTION_TEXT[e.action] || e.action)}</span><span class="r">${esc(target)}${wt ? ` · ${esc(wt)}` : ''}</span><span class="r">${e.result === 'ok' ? '' : `失敗：${esc(e.error || '')}`}</span></div>`;
-  }).join('') : '<div class="au none">沒有符合的紀錄</div>';
+    return `<div class="au ${e.result === 'ok' ? '' : 'fail'}" title="${esc(`${e.ts}\n${e.actor} · ${e.source} · ${e.ms}ms${e.error ? '\n' + e.error : ''}`)}"><span class="t">${agoHtml(Date.parse(e.ts))}</span><span>${esc(actorLabel(e.actor))}</span><span>${esc(actText(e.action))}</span><span class="r">${esc(target)}${wt ? ` · ${esc(wt)}` : ''}</span><span class="r">${e.result === 'ok' ? '' : esc(t('au.failed', { err: e.error || '' }))}</span></div>`;
+  }).join('') : `<div class="au none">${t('au.none')}</div>`;
   el.scrollTop = keep;
+}
+/** 活動紀錄的服務篩選選單（語言切換時也重建，保留目前選擇）。 */
+function fillAuSvc(target) {
+  $('#auSvc').innerHTML = `<option value="">${t('au.allSvc')}</option>` + S.services.map((s) => `<option value="${esc(s.key)}">${esc(s.label)}</option>`).join('');
+  $('#auSvc').value = target;
 }
 /** @param {string} [target] 只看某服務（從服務列的「最近操作來源」進來） */
 function openAudit(target = '') {
@@ -1353,9 +1368,8 @@ function openAudit(target = '') {
   logRowKey = undefined; markLogRow();
   auditOn = true;
   $('#log').hidden = true; $('#audit').hidden = false; $('#auditFilters').hidden = false; $('#clearLog').hidden = true;
-  $('#logTitle').textContent = '活動紀錄';
-  $('#auSvc').innerHTML = '<option value="">全部服務</option>' + S.services.map((s) => `<option value="${esc(s.key)}">${esc(s.label)}</option>`).join('');
-  $('#auSvc').value = target;
+  $('#logTitle').textContent = t('hdr.audit');
+  fillAuSvc(target);
   $('#drawer').classList.add('open');
   if (!was) setLogHeight(defaultLogHeight(innerHeight));
   $('#audit').focus({ preventScroll: true });
@@ -1369,6 +1383,29 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#claimDlg').cl
 $('#closeLog').onclick = closeLog;
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#drawer').classList.contains('open') && !document.querySelector('.modal.open')) closeLog(); });
 $('#clearLog').onclick = () => { $('#log').textContent = ''; };
+
+// ---------- 語言 ----------
+// 預設依瀏覽器語言；選擇記在 localStorage（讀寫失敗不影響功能）。切換即時生效：靜態文字走 data-i18n，動態內容整塊重畫。
+const LANG_KEY = 'devhub.lang';
+$('#lang').innerHTML = LANGS.map((l) => `<option value="${l.code}">${esc(l.label)}</option>`).join('');
+function applyLang(code) {
+  setLang(code);
+  document.documentElement.lang = LANGS.find((l) => l.code === getLang()).html;
+  $('#lang').value = getLang(); $('#lang').setAttribute('aria-label', t('lang.label'));
+  for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+  for (const el of document.querySelectorAll('[data-i18n-attr]')) for (const p of el.dataset.i18nAttr.split(',')) { const [a, k] = p.split(':'); el.setAttribute(a, t(k)); }
+  if (!S) return;
+  for (const k of Object.keys(popHtml)) delete popHtml[k];
+  ntfHtml = ''; render.force = true; render(); renderUpdate();
+  if (ed) { ed.name = $('#edName')?.value ?? ed.name; setEdTitle(); renderEditor(); }
+  if (sv) { collectService(); setSeTitle(); renderServiceEditor(); }
+  if (tl) renderTls();
+  if (wt?.repos) renderWti();
+  if ($('#mconfirm').classList.contains('open')) renderMachineConfirm();
+  if (auditOn) { $('#logTitle').textContent = t('hdr.audit'); fillAuSvc($('#auSvc').value); loadAudit(); }
+}
+$('#lang').addEventListener('change', (e) => { try { localStorage.setItem(LANG_KEY, e.target.value); } catch { /* 偏好存不起來，本次仍有效 */ } applyLang(e.target.value); });
+applyLang(isLang(lsGet(LANG_KEY)) ? lsGet(LANG_KEY) : detectLang(navigator.languages));
 
 load();
 loadUpdate(); setInterval(() => { if (!restartLock && (!document.hidden || NP.enabled)) loadUpdate(); }, 5 * 60_000);

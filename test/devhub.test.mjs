@@ -422,7 +422,7 @@ test('ADMIN_ASSETS：每個對應檔案都存在，tokens.css 以 text/css 提�
 
 test('服務編輯器：儲存錯誤自動展開收合區塊並聚焦，區塊數量隨輸入更新（headless Chrome 實測見 commit 說明）', () => {
   const h = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(h, /sv\.error = err\.message; sv\.reveal = true/);
+  assert.match(h, /sv\.error = err\.message; sv\.errRaw = err\.raw; sv\.reveal = true/);
   assert.match(h, /function revealError\(\)[\s\S]*d\.open = true[\s\S]*el\.focus\(\)/);
   assert.match(h, /\$\('#sedit'\)\.addEventListener\('input', \(\) => \{ if \(sv\) updateCounts\(\); \}\)/);
 });

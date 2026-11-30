@@ -1,5 +1,11 @@
 # 變更紀錄
 
+## 0.14.0
+
+**升級須知**：從 0.13.1 更新後**需要重啟 devhub 伺服器**（核心變更，`coreVersion` 13；受管服務不受影響、pid 不變）。**不會轉換設定檔與狀態檔**，已開啟的 agent session 不受影響。
+
+- **管理介面支援繁體中文、英文、日文、韓文**：頁首新增語言選單（各語言以自己的名稱顯示），切換立即生效、不必重新整理，並設定 `<html lang>`。預設依瀏覽器語言（`navigator.languages`；任何中文歸繁體中文，都不認得時用英文），選擇記在瀏覽器的 `localStorage`（`devhub.lang`）。所有介面文字（按鈕、`title`／`aria-label`／`placeholder`、確認對話框、提示、空狀態、瀏覽器通知、相對時間、複數與日期格式）都抽到 `ui/i18n/{zh-TW,en,ja,ko}.mjs`，術語表見 `ui/i18n/GLOSSARY.md`。伺服器回給介面的錯誤訊息仍是繁體中文（CLI、MCP、API 輸出不變）；常見錯誤（找不到服務／專案／worktree、已在執行、port 被占用等）另帶穩定的 `code` 與 `params`，介面依語言翻譯，沒有 `code` 的訊息原樣顯示。設定檔與狀態檔不變。新增 `test/i18n-ui.test.mjs`：四個語系 key 與參數必須一致，並掃描介面程式碼不得殘留寫死的中文。
+
 ## 0.13.1
 
 **升級須知**：只改給 agent 讀的說明文字，**不需重啟 devhub 伺服器**（核心未變，`coreVersion` 仍為 12）。已開啟的 agent session 重開後才會看到新的 skill、MCP 與提示。

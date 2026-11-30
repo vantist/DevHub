@@ -14,7 +14,8 @@ const fail = (msg) => { console.error(`✗ ${msg}`); process.exit(1); };
 if (out === root || out === join(root, 'site') || !relative(root, out) || relative(root, out).startsWith('..')) fail(`輸出目錄必須是 repo 內的子目錄（且不是 site/）：${out}`);
 
 rmSync(out, { recursive: true, force: true });
-cpSync(join(root, 'site'), out, { recursive: true, dereference: true });
+// ui/i18n*（管理介面的語系檔與模組）只給管理介面用，介紹站不需要，不發佈
+cpSync(join(root, 'site'), out, { recursive: true, dereference: true, filter: (src) => !/[\\/]ui[\\/]i18n/.test(src) });
 
 // 版本號取自 package.json、更新紀錄頁取自 CHANGELOG*.md：發版時跟著更新，不必手改 site/
 const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;

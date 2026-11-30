@@ -2,7 +2,7 @@
 
 # 開發與維護
 
-目錄：[測試](#測試)・[檔案結構](#檔案結構)・[安全模型](#安全模型)・[設計系統](#設計系統)・[部署首頁](#部署首頁)・[文件多語系](#文件多語系i18n)・[發布與升版](#發布與升版)
+目錄：[測試](#測試)・[檔案結構](#檔案結構)・[安全模型](#安全模型)・[設計系統](#設計系統)・[部署首頁](#部署首頁)・[文件多語系](#文件多語系i18n)・[介面多語系](#介面多語系)・[發布與升版](#發布與升版)
 
 ## 測試
 
@@ -23,6 +23,7 @@ node --test test/    # 執行測試
 |---|---|
 | `devhub.mjs` | 主程式：HTTP 服務、管理 API、程序管理、組合、Proxy 啟動順序 |
 | `index.html` | 管理介面（單檔，無建置步驟） |
+| `ui/i18n.mjs`、`ui/i18n/*.mjs` | 管理介面多語系：`t()`、語言偵測，與 zh-TW／en／ja／ko 語系檔（見[介面多語系](#介面多語系)） |
 | `platform.mjs` | 平台層：集中 port 監聽者、程序名稱、啟動／停止、路徑、檔案權限、綁定位址的作業系統差異（POSIX／Windows） |
 | `worktreeinit.mjs` | 新 worktree 自動初始化（零依賴，git、檔案系統與安裝指令可注入）：樣式驗證、以 git 比對「忽略且符合樣式」的檔案、安全複製、自動推敲、`node_modules` 連結／安裝切換；API 與 CLI（`worktree-init`）在 `devhub.mjs`、`cli.mjs` |
 | `worktrees.mjs` | 沒有 Orca 時，以設定的 `repos` 經 `git worktree list --porcelain` 取得 worktree |
@@ -131,7 +132,7 @@ devhub server token off          # 關閉並刪除 token 檔
 
 ## 文件多語系（i18n）
 
-介紹首頁與文件支援繁體中文（zh-TW，預設與主要來源）與英文（en）。管理介面（`index.html`）不在範圍，目前只有繁體中文。
+介紹首頁與文件支援繁體中文（zh-TW，預設與主要來源）與英文（en）。管理介面的多語系另見[介面多語系](#介面多語系)。
 
 | 內容 | 繁體中文 | 英文 |
 |---|---|---|
@@ -146,6 +147,17 @@ devhub server token off          # 關閉並刪除 token 檔
 - **語言切換**：每份文件第一行最後一個連結指向另一語系的對應頁；英文文件第一行是 `[← Back to README](../../README.en.md)｜[Docs index](README.md)｜[繁體中文](../<檔名>)`。
 - **錨點**：英文標題不同，所以英文文件內的連結要指向英文文件的錨點，不可沿用中文錨點。
 - **檢查**：`test/i18n.test.mjs` 確認每份 `docs/*.md` 都有 `docs/en/` 對應檔（反之亦然）、兩語系的導覽表列數與順序一致、介紹首頁兩語系的區塊 `id` 與連結數量一致、語言切換連結存在；`test/docs-links.test.mjs` 同樣檢查英文文件的連結與錨點。漏翻時測試會失敗。
+
+## 介面多語系
+
+管理介面（`index.html`）支援繁體中文（`zh-TW`，基準語系）、英文（`en`）、日文（`ja`）、韓文（`ko`）。
+
+- **字串**：全部在 `ui/i18n/<code>.mjs`（`export default` 的扁平物件，`{name}` 是參數，`xxx.one` 是英文單數形）；程式用 `t('key', { 參數 })`（`ui/i18n.mjs`），靜態 HTML 用 `data-i18n="key"`、`data-i18n-attr="屬性:key,…"`。`stackstate.mjs`、`headerstate.mjs`、`notify.mjs` 也走 `t()`，測試預設語言是 `zh-TW`，斷言維持中文。
+- **新增或修改字串**：先改 `zh-TW.mjs`，再補另外三個語系；日文、韓文用自然的介面用語，不逐字直譯；術語依 `ui/i18n/GLOSSARY.md` 固定。數字用 `Intl`（`num()`、`Intl.DateTimeFormat`），不要手拼；port、版本號這類識別值不要經過格式化。
+- **語言選擇**：預設依 `navigator.languages`（中文都歸 `zh-TW`，都不認得用 `en`），選擇記在 `localStorage` 的 `devhub.lang`；切換時整塊重畫並設定 `<html lang>`。
+- **伺服器訊息**：`HttpError` 的 `message` 維持繁體中文（CLI、MCP、API 與 agent 都讀它）；常見的使用者可見錯誤額外帶 `{ code, params }`（`HttpError(status, message, { code: 'svcNotFound', params: { key } })`），介面用 `err.<code>` 翻譯，沒有對應 key 就顯示原訊息。新增有 `code` 的錯誤時，四個語系都要補 `err.<code>`，`zh-TW` 的文字要與 `message` 同文。
+- **檢查**：`test/i18n-ui.test.mjs` 要求四個語系的 key 與 `{參數}` 一致、程式用到的 key 都存在、介面程式碼（註解除外）沒有寫死的中文（例外見該檔 `ALLOW`）、`HttpError` 的 `code` 都有翻譯。
+- **介面截圖兩套**：繁中介面圖給 `README.md` 與繁中首頁，英文介面圖（把介面切到 `en`）給 `README.en.md`、日韓 README 與英文、日文、韓文首頁共用；兩套用相同的示範資料、畫面與尺寸，英文版放 `docs/images/en/`。**介面有可見變化時兩套都要重拍。**
 
 ## 發布與升版
 

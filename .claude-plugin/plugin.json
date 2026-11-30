@@ -1,7 +1,7 @@
 {
   "name": "devhub",
-  "version": "0.13.1",
-  "description": "Local dev tooling for AI agents: restart, switch worktrees, claim and inspect local dev servers through MCP, CLI and skill",
+  "version": "0.14.0",
+  "description": "給 AI agent 用的本機開發工具：以 CLI、MCP 重啟、切換 worktree、保留、查詢本機 dev server",
   "homepage": "https://github.com/vantist/DevHub",
   "license": "MIT",
   "keywords": ["devhub", "dev-server"]

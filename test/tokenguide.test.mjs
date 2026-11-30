@@ -64,7 +64,8 @@ test('CLI help：tls 說明 --token-stdin／--token-file 是使用者自己用�
 });
 
 test('介面：token 欄位旁標示只在這裡輸入；入門頁、skill、docs 中英都有位置與不經 agent 的說明', () => {
-  assert.match(read('index.html'), /只在這裡輸入；agent 不會也不應經手，請勿貼進對話/);
+  assert.match(read('ui/i18n/zh-TW.mjs'), /只在這裡輸入；agent 不會也不應經手，請勿貼進對話/); // 介面字串在語系檔
+  assert.match(read('index.html'), /t\('tls\.tokenNote'\)/);
   const skill = read('skills/devhub/references/proxy-and-certs.md');
   assert.match(skill, /## DNS provider tokens/);
   assert.match(skill, /127\.0\.0\.1:4999.*\n?.*token field/);

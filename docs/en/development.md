@@ -2,7 +2,7 @@
 
 # Development and maintenance
 
-Contents: [Testing](#testing)・[File layout](#file-layout)・[Security model](#security-model)・[Design system](#design-system)・[Deploying the intro page](#deploying-the-intro-page)・[Documentation i18n](#documentation-i18n)・[Release and versioning](#release-and-versioning)
+Contents: [Testing](#testing)・[File layout](#file-layout)・[Security model](#security-model)・[Design system](#design-system)・[Deploying the intro page](#deploying-the-intro-page)・[Documentation i18n](#documentation-i18n)・[Admin UI i18n](#admin-ui-i18n)・[Release and versioning](#release-and-versioning)
 
 ## Testing
 
@@ -23,6 +23,7 @@ In integration tests, whenever you wait for a condition to become true, always u
 |---|---|
 | `devhub.mjs` | Main program: HTTP server, management API, process management, stacks, proxy startup order |
 | `index.html` | Admin UI (a single file, no build step) |
+| `ui/i18n.mjs`, `ui/i18n/*.mjs` | Admin UI i18n: `t()`, language detection, and the zh-TW／en／ja／ko locale files (see [Admin UI i18n](#admin-ui-i18n)) |
 | `platform.mjs` | Platform layer: operating-system differences (POSIX／Windows) in port listeners, process names, start／stop, paths, file permissions and bind addresses |
 | `worktreeinit.mjs` | Automatic initialization of new worktrees (zero dependencies, git, filesystem and install command are injectable): pattern validation, matching "ignored and matching a pattern" files through git, safe copying, auto-suggest, `node_modules` link/install switching; the API and CLI (`worktree-init`) live in `devhub.mjs` and `cli.mjs` |
 | `worktrees.mjs` | Without Orca, gets worktrees from the configured `repos` through `git worktree list --porcelain` |
@@ -131,7 +132,7 @@ The intro page is [`site/index.html`](../../site/index.html) (Traditional Chines
 
 ## Documentation i18n
 
-The intro page and the docs support Traditional Chinese (zh-TW, the default and the primary source) and English (en). The admin UI (`index.html`) is out of scope and is currently Traditional Chinese only.
+The intro page and the docs support Traditional Chinese (zh-TW, the default and the primary source) and English (en). For the admin UI see [Admin UI i18n](#admin-ui-i18n).
 
 | Content | Traditional Chinese | English |
 |---|---|---|
@@ -146,6 +147,17 @@ The intro page and the docs support Traditional Chinese (zh-TW, the default and 
 - **Language switch**: the last link on the first line of each doc points to the matching page in the other language; the first line of an English doc is `[← Back to README](../../README.en.md)｜[Docs index](README.md)｜[繁體中文](../<file name>)`.
 - **Anchors**: English headings differ, so links inside English docs must point to anchors of the English docs, never reuse Chinese anchors.
 - **Checks**: `test/i18n.test.mjs` confirms that every `docs/*.md` has a counterpart in `docs/en/` (and vice versa), that the navigation tables in both languages have the same rows in the same order, that the intro page's section `id`s and link counts match across both languages, and that the language switch links exist; `test/docs-links.test.mjs` also checks the links and anchors of the English docs. A missed translation makes the tests fail.
+
+## Admin UI i18n
+
+The admin UI (`index.html`) supports Traditional Chinese (`zh-TW`, the base locale), English (`en`), Japanese (`ja`) and Korean (`ko`).
+
+- **Strings**: all in `ui/i18n/<code>.mjs` (a flat `export default` object; `{name}` is a parameter and `xxx.one` is the English singular form). Code calls `t('key', { params })` (`ui/i18n.mjs`); static HTML uses `data-i18n="key"` and `data-i18n-attr="attribute:key,…"`. `stackstate.mjs`, `headerstate.mjs` and `notify.mjs` also go through `t()`; tests run in `zh-TW` by default, so their assertions stay in Chinese.
+- **Adding or changing a string**: edit `zh-TW.mjs` first, then the other three locales. Japanese and Korean use natural interface wording, not word-for-word translation, and terms are fixed by `ui/i18n/GLOSSARY.md`. Numbers and dates go through `Intl` (`num()`, `Intl.DateTimeFormat`) rather than hand-built strings; identifiers such as ports and versions must not be formatted.
+- **Language choice**: the default follows `navigator.languages` (any Chinese maps to `zh-TW`, anything unrecognized falls back to `en`); the choice is stored in `localStorage` as `devhub.lang`. Switching redraws the page and sets `<html lang>`.
+- **Server messages**: the `message` of an `HttpError` stays Traditional Chinese (the CLI, MCP, the API and agents all read it). Common user-visible errors also carry `{ code, params }` (`HttpError(status, message, { code: 'svcNotFound', params: { key } })`), which the UI translates through `err.<code>`; with no matching key the original message is shown. When adding an error with a `code`, add `err.<code>` to all four locales, and make the `zh-TW` text identical to the `message`.
+- **Checks**: `test/i18n-ui.test.mjs` requires the four locales to have the same keys and `{parameters}`, every key used in code to exist, no hard-coded Chinese in the UI code (comments excluded; exceptions are in the file's `ALLOW`), and a translation for every `HttpError` `code`.
+- **Two screenshot sets**: Traditional Chinese UI images for `README.md` and the Chinese intro page; English UI images (switch the UI to `en`) for `README.en.md` and the Japanese and Korean READMEs, shared with the English, Japanese and Korean intro pages. Both sets use the same demo data, screen and size, and the English set lives in `docs/images/en/`. **When the UI visibly changes, retake both sets.**
 
 ## Release and versioning
 

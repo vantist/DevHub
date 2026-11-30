@@ -2,6 +2,12 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it.
 
+## 0.14.0
+
+**Upgrade notes**: updating from 0.13.1 **requires restarting the devhub server** (a core change, `coreVersion` 13; managed services are unaffected and keep their pids). **Config and state files are not converted**, and agent sessions that are already open are unaffected.
+
+- **The admin UI is available in Traditional Chinese, English, Japanese and Korean**: a language menu in the header (each language shown in its own name) switches instantly without a reload and sets `<html lang>`. The default follows the browser language (`navigator.languages`; any Chinese maps to Traditional Chinese, and anything unrecognized falls back to English); the choice is kept in the browser's `localStorage` (`devhub.lang`). All UI text (buttons, `title`/`aria-label`/`placeholder`, confirmation dialogs, toasts, empty states, browser notifications, relative time, plural and date formats) moved to `ui/i18n/{zh-TW,en,ja,ko}.mjs`; the glossary is `ui/i18n/GLOSSARY.md`. Error messages the server returns to the UI are still Traditional Chinese (CLI, MCP and API output are unchanged); common errors (service/project/worktree not found, already running, port held and so on) also carry a stable `code` and `params`, which the UI translates, and messages without a `code` are shown as they are. Config and state files are unchanged. New `test/i18n-ui.test.mjs`: the four locales must have the same keys and parameters, and the UI code is scanned so no hard-coded Chinese remains.
+
 ## 0.13.1
 
 **Upgrade notes**: only the text agents read changes, **no devhub server restart needed** (the core is unchanged, `coreVersion` stays 12). An already-open agent session sees the new skill, MCP text and hints after it is reopened.
