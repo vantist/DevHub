@@ -36,7 +36,7 @@ test('介紹首頁兩語系的區塊 id、外部連結數與語言切換一致',
     assert.ok(h.includes(`<link rel="canonical" href="${self}">`));
     for (const hl of ['zh-Hant-TW', 'en', 'x-default']) assert.match(h, new RegExp(`rel="alternate" hreflang="${hl}"`));
   }
-  assert.equal(/[　-鿿]/.test(en.replace(/繁體中文/g, '')), false, '英文首頁不應殘留中文');
+  assert.equal(/[　-鿿]/.test(en.replace(/繁體中文|日本語|한국어/g, '')), false, '英文首頁不應殘留中文');
 });
 
 // 簡體字與大陸用語；術語表本身要列出這些詞，所以排除。見 docs/glossary.md「避免的大陸用語」
@@ -44,6 +44,46 @@ const MAINLAND = ['默認', '配置', '軟件', '服務器', '端口', '進程',
 // 「項目」作 item 是台灣用法（例如「刻意排除的項目」），只有指 project 時才錯，無法機器判斷，靠術語表與審稿；「用戶端」是 client 的台灣用法
 const MAINLAND_RE = [/用戶(?!端)/, /項目(?=管理|名稱|路徑|目錄)/];
 const SIMPLIFIED = /[们这个为开关与实应务对请说过还时没间点终须动复览构议设读词语证认让该选项]/;
+
+test('四份 README 頂端都列出四種語言，日韓 README 的 docs 連結指向英文文件、截圖與英文版共用', () => {
+  const bar = (f) => read(f).split('\n')[2];
+  const names = ['繁體中文', 'English', '日本語', '한국어'];
+  for (const f of ['README.md', 'README.en.md', 'README.ja.md', 'README.ko.md']) {
+    for (const n of names) assert.ok(bar(f).includes(n), `${f} ${n}`);
+    for (const l of ['README.md', 'README.en.md', 'README.ja.md', 'README.ko.md']) if (l !== f) assert.ok(bar(f).includes(`(${l})`), `${f} → ${l}`);
+  }
+  for (const f of ['README.ja.md', 'README.ko.md']) {
+    const md = read(f);
+    assert.equal(/\]\(docs\/(?!en\/|[^)]*\.png)/.test(md), false, `${f} 的 docs 連結應指向 docs/en/`);
+    assert.deepEqual([...md.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)].map((m) => m[1]), [...read('README.en.md').matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)].map((m) => m[1]), `${f} 截圖與英文版相同`);
+  }
+});
+
+test('日文、韓文首頁與英文首頁的區塊 id、連結、語言切換、hreflang 一致，更新紀錄與入門指南導向英文頁', () => {
+  const en = read('site/en/index.html'), zh = read('site/index.html');
+  const ids = (h) => [...h.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  const ext = (h) => [...h.matchAll(/\shref="(https?:\/\/[^"#]+)/g)].map((m) => m[1]).filter((u) => !u.includes('devhub.vantist.dev')).sort();
+  const langs = ['zh-Hant-TW', 'en', 'ja', 'ko'];
+  for (const [code, html] of [['ja', 'ja'], ['ko', 'ko']]) {
+    const h = read(`site/${code}/index.html`);
+    assert.deepEqual(ids(h), ids(en), code);
+    assert.deepEqual(ext(h), ext(en), code);
+    assert.match(h, new RegExp(`<html lang="${html}">`));
+    assert.ok(h.includes(`<link rel="canonical" href="https://devhub.vantist.dev/${code}/">`), code);
+    for (const hl of [...langs, 'x-default']) assert.match(h, new RegExp(`rel="alternate" hreflang="${hl}"`), `${code} ${hl}`);
+    // 語言切換列出其餘三種語言；更新紀錄、入門指南連到英文頁並標示
+    assert.equal([...h.matchAll(/<a class="lang"[^>]*data-lang-switch>/g)].length, 3, code);
+    assert.match(h, /href="\.\.\/en\/changelog\/"/);
+    assert.match(h, /href="\.\.\/en\/agents\/"/);
+    assert.equal(h.includes('href="changelog/"') || h.includes('href="agents/"'), false, code);
+    assert.match(h, /__VERSION__/);
+  }
+  for (const [name, h] of [['zh', zh], ['en', en]]) {
+    for (const hl of ['ja', 'ko']) assert.match(h, new RegExp(`rel="alternate" hreflang="${hl}"`), `${name} ${hl}`);
+    assert.match(h, /data-lang-switch>日本語<\/a>/, name);
+    assert.match(h, /data-lang-switch>한국어<\/a>/, name);
+  }
+});
 
 test('繁體中文文件與介紹首頁沒有大陸用語與簡體字', () => {
   const files = ['README.md', 'CHANGELOG.md', 'site/index.html', ...mdNames('docs').filter((n) => n !== 'glossary.md').map((n) => `docs/${n}`)];

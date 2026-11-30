@@ -165,7 +165,7 @@ test('文件與介紹首頁列出的版本檢查工具與版本檔與 repro.mjs 
     assert.deepEqual(firstCol(md, tools).sort(), [...KNOWN_TOOLS].sort(), f);
     assert.deepEqual(firstCol(md, files), VERSION_FILES, f);
   }
-  for (const f of ['site/index.html', 'site/en/index.html']) {
+  for (const f of ['site/index.html', 'site/en/index.html', 'site/ja/index.html', 'site/ko/index.html']) {
     const html = read(f);
     const tags = (kind) => [...new RegExp(`data-tags="${kind}">(.*)</p>`).exec(html)[1].matchAll(/<code>([^<]+)<\/code>/g)].map((m) => m[1]);
     assert.deepEqual(tags('tools'), KNOWN_TOOLS, f);
