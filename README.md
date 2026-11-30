@@ -1,6 +1,6 @@
 # devhub
 
-繁體中文｜[English](README.en.md)
+繁體中文｜[English](README.en.md)｜[日本語](README.ja.md)｜[한국어](README.ko.md)
 
 給 AI agent 驅動開發用的本機開發工具：Claude Code、Codex、Antigravity 透過 MCP、CLI 或 skill 直接啟動、重啟、停止服務、切換 git worktree、保留服務不被其他 agent 切走，人只要用說的。所有服務經內建 HTTPS 反向代理共用同一個開發網域，網頁介面讓你隨時看到 agent 做了什麼，也能自己操作。
 

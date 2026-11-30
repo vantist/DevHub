@@ -137,6 +137,7 @@ devhub server token off          # 關閉並刪除 token 檔
 |---|---|---|
 | 介紹首頁 | `site/index.html` | `site/en/index.html` |
 | README | `README.md` | `README.en.md` |
+| 日文、韓文 | `site/ja/index.html`、`site/ko/index.html`、`README.ja.md`、`README.ko.md`（只有這幾份；`docs/` 連到 `docs/en/`，更新紀錄與入門指南頁連到英文頁） | 同左，以英文版為翻譯來源 |
 | 文件 | `docs/*.md` | `docs/en/*.md`（同檔名） |
 | 變更紀錄 | `CHANGELOG.md` | `CHANGELOG.en.md`（版本標題與條目數要一致，以繁體中文為準） |
 

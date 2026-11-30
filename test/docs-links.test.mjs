@@ -15,6 +15,8 @@ const walk = (dir, ext) => fs.readdirSync(dir, { withFileTypes: true }).flatMap(
 const MD_FILES = [
   path.join(ROOT, 'README.md'),
   path.join(ROOT, 'README.en.md'),
+  path.join(ROOT, 'README.ja.md'),
+  path.join(ROOT, 'README.ko.md'),
   ...walk(path.join(ROOT, 'docs'), '.md'),
   ...walk(path.join(ROOT, 'skills'), '.md'),
   ...walk(path.join(ROOT, 'commands'), '.md'),
@@ -71,14 +73,14 @@ test('README、docs、skills、commands 的相對連結與錨點都存在', () =
   assert.deepEqual(errors, []);
 });
 
-for (const page of ['site/index.html', 'site/en/index.html']) {
+for (const page of ['site/index.html', 'site/en/index.html', 'site/ja/index.html', 'site/ko/index.html']) {
   test(`${page} 的連結與錨點都存在`, () => {
     const f = path.join(ROOT, page);
     const html = fs.readFileSync(f, 'utf8');
     const errors = [];
     for (const m of html.matchAll(/\s(?:href|src)="([^"]+)"/g)) {
       // 更新紀錄與入門指南頁由 build:site 產生（test/changelog.test.mjs 檢查），原始碼裡沒有對應檔案
-      if (m[1] === 'changelog/' || m[1] === 'agents/') continue;
+      if (['changelog/', 'agents/', '../en/changelog/', '../en/agents/'].includes(m[1])) continue; // 日文、韓文首頁連到英文的這兩頁
       const e = check(f, m[1]);
       if (e) errors.push(e);
     }

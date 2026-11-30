@@ -16,6 +16,12 @@ if (out === root || out === join(root, 'site') || !relative(root, out) || relati
 rmSync(out, { recursive: true, force: true });
 cpSync(join(root, 'site'), out, { recursive: true, dereference: true });
 
+// 日文、韓文首頁沒有自己的更新紀錄頁與入門指南頁（導向英文頁）；這裡只注入版本號
+for (const f of [join('ja', 'index.html'), join('ko', 'index.html')]) {
+  const raw = readFileSync(join(out, f), 'utf8');
+  if (!raw.includes(VERSION_PLACEHOLDER)) fail(`${f} 缺少版本佔位 ${VERSION_PLACEHOLDER}`);
+  writeFileSync(join(out, f), raw.replaceAll(VERSION_PLACEHOLDER, JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version));
+}
 // 版本號取自 package.json、更新紀錄頁取自 CHANGELOG*.md：發版時跟著更新，不必手改 site/
 const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
 if (!/^\d+\.\d+\.\d+/.test(version)) fail(`package.json 的 version 格式不正確：${version}`);
@@ -63,7 +69,7 @@ for (const f of files) {
 }
 if (!files.some((f) => f.endsWith(join('ui', 'tokens.css')))) fail('缺少 ui/tokens.css');
 // 兩個語系的首頁、更新紀錄頁與共用資源都要在：/（zh-TW）、/en/（英文）、/changelog/、/en/changelog/、/agents/、/en/agents/、site.css、site.js
-for (const need of ['index.html', join('en', 'index.html'), join('changelog', 'index.html'), join('en', 'changelog', 'index.html'), join('agents', 'index.html'), join('en', 'agents', 'index.html'), 'site.css', 'site.js']) {
+for (const need of ['index.html', join('en', 'index.html'), join('ja', 'index.html'), join('ko', 'index.html'), join('changelog', 'index.html'), join('en', 'changelog', 'index.html'), join('agents', 'index.html'), join('en', 'agents', 'index.html'), 'site.css', 'site.js']) {
   if (!files.some((f) => relative(out, f) === need)) fail(`缺少 ${need}`);
 }
 console.log(`✓ 檢查通過：${files.length} 個檔案（${out}）`);

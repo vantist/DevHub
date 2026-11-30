@@ -1,9 +1,8 @@
 (function(){
-  var en=/^en/i.test(document.documentElement.lang);
-  var T=en?{cp:'Copy',done:'Copied',lbl:'Copy command',lblq:'Copy this sentence',tabs:'Agent type'}:{cp:'複製',done:'已複製',lbl:'複製指令',lblq:'複製這句話',tabs:'agent 種類'};
+  var TT={en:{cp:'Copy',done:'Copied',lbl:'Copy command',lblq:'Copy this sentence',tabs:'Agent type'},ja:{cp:'コピー',done:'コピーしました',lbl:'コマンドをコピー',lblq:'この文をコピー',tabs:'エージェントの種類'},ko:{cp:'복사',done:'복사됨',lbl:'명령 복사',lblq:'이 문장 복사',tabs:'에이전트 종류'},zh:{cp:'複製',done:'已複製',lbl:'複製指令',lblq:'複製這句話',tabs:'agent 種類'}};
+  var T=TT[document.documentElement.lang.slice(0,2).toLowerCase()]||TT.zh;
   // 語言切換連結帶上目前的錨點，讓切換後停在對應章節
-  var sw=document.querySelector('[data-lang-switch]');
-  if(sw){var base=sw.getAttribute('href');var sync=function(){sw.setAttribute('href',base+location.hash)};sync();addEventListener('hashchange',sync)}
+  document.querySelectorAll('[data-lang-switch]').forEach(function(sw){var base=sw.getAttribute('href');var sync=function(){sw.setAttribute('href',base+location.hash)};sync();addEventListener('hashchange',sync)});
   document.documentElement.classList.add('js');
   var live=document.createElement('span');live.setAttribute('role','status');
   live.style.cssText='position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)';

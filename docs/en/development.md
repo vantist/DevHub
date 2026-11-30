@@ -137,6 +137,7 @@ The intro page and the docs support Traditional Chinese (zh-TW, the default and 
 |---|---|---|
 | Intro page | `site/index.html` | `site/en/index.html` |
 | README | `README.md` | `README.en.md` |
+| Japanese and Korean | `site/ja/index.html`, `site/ko/index.html`, `README.ja.md`, `README.ko.md` (only these; `docs/` links go to `docs/en/`, and the changelog and getting-started pages link to the English ones) | Same; the English version is the translation source |
 | Docs | `docs/*.md` | `docs/en/*.md` (same file name) |
 | Changelog | `CHANGELOG.md` | `CHANGELOG.en.md` (same version headings and item counts; the Traditional Chinese one is authoritative) |
 
