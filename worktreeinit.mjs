@@ -241,7 +241,8 @@ export async function suggest({ git, root, cap = LIMITS.suggestCap, fsx = fs }) 
 }
 
 // ---------- 相依性 ----------
-const fileHash = (p, fsx = fs) => { try { return sha(fsx.readFileSync(p)); } catch { return null; } };
+// 換行不列入比對：Windows 的 git autocrlf 會讓同一份 lockfile 在 worktree 變成 CRLF，內容其實相同
+const fileHash = (p, fsx = fs) => { try { return sha(Buffer.from(fsx.readFileSync(p).toString('latin1').replace(/\r\n/g, '\n'), 'latin1')); } catch { return null; } };
 const lstat = (p, fsx = fs) => { try { return fsx.lstatSync(p); } catch { return null; } };
 const isRealDir = (p, fsx = fs) => { const s = lstat(p, fsx); return !!s && s.isDirectory(); };
 
