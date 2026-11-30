@@ -20,8 +20,8 @@
     "@modelcontextprotocol/sdk": "1.32.2"
   },
   "devhub": {
-    "coreVersion": 9,
-    "coreHash": "96d629b1",
+    "coreVersion": 10,
+    "coreHash": "940d4566",
     "configSchema": 5,
     "stateSchema": 2
   }
