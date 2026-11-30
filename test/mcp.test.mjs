@@ -396,6 +396,7 @@ test('分組 tool：proxy／tls／ca／machine／server／config／plugin 各至
   const tls = await call('devhub_tls', { action: 'show' });
   assert.equal(tls.isError, false, JSON.stringify(tls.structuredContent));
   assert.ok(tls.structuredContent.settings);
+  assert.match(tls.structuredContent.tokenGuide, /127\.0\.0\.1:\d+.*不索取、不經手/);
   const ca = await call('devhub_ca', { action: 'path' }); // 未啟用 local-ca：CLI 回說明（isError），不是協定錯誤
   assert.equal(ca.isError, true);
   assert.match(ca.structuredContent.error, /尚未建立本機根 CA/);

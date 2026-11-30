@@ -79,7 +79,7 @@ codex plugin add devhub@devhub</code></pre></div></div>
   <p class="sub">Things the agent won't do for you, or will always ask about first.</p>
   <ul class="heads-up">
     <li><b>Trusting the local CA</b><span>With a local CA, <code>devhub ca trust</code> only prints the per-platform install commands. You run them yourself; the agent never elevates privileges.</span></li>
-    <li><b>Tokens and DNS records</b><span>You prepare the DuckDNS or Cloudflare token and the domain's A record. The token goes into the admin UI; the agent neither reads nor displays it.</span></li>
+    <li><b>Tokens and DNS records</b><span>You prepare the DuckDNS or Cloudflare token and the domain's A record. Enter the token only in the admin UI (<code>http://127.0.0.1:4999</code> or <code>https://&lt;proxy host&gt;/devhub/</code> → Settings at the top right); the agent never asks for, reads or displays it, so don't paste it into the chat.</span></li>
     <li><b>Binding 443/80 on Linux</b><span>Needs a one-time <code>setcap</code> with sudo, or a high port instead. macOS and Windows don't need it.</span></li>
     <li><b>Asks for your consent first</b><span>Deleting a service or stack, renewing the certificate, changing TLS settings, releasing someone else's claim, switching a worktree a running stack uses, and restarting the devhub server never happen without your explicit yes.</span></li>
     <li><b>Tools and config files</b><span>Missing tools such as Node are reported, never installed or version-switched for you. It also doesn't edit <code>~/.config/devhub/</code> directly — only through devhub commands.</span></li>

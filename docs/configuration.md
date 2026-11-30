@@ -76,7 +76,7 @@
 | `healthcheck` | 選填（程序與容器服務）。就緒與持續健康檢查；不設就只看 port（容器另看映像的 health），見[就緒模型](#就緒模型) |
 | `kind` | `process`（預設）、`container`、`compose`，見下 |
 | `proxy.host` | 開發網域。留空則不啟用代理，管理介面仍可用 |
-| `proxy.cfEnvFile` | 放 `CLOUDFLARE_API_TOKEN` 的檔案，預設 `~/.config/devhub/cf.env` |
+| `proxy.cfEnvFile` | 放 `CLOUDFLARE_API_TOKEN` 的檔案，預設 `~/.config/devhub/cf.env`；token 由使用者在管理介面「設定」輸入（或自己建立檔案），agent 不經手 |
 | `proxy.certDir` | 憑證目錄，預設 `~/.config/devhub/certs` |
 | `proxy.rules` | 宣告式特殊規則，優先於服務路由，見下 |
 | `tls.mode` | 憑證來源：`letsencrypt`（預設，沒寫就是它）、`local-ca`（devhub 產生根 CA 並簽發，見 [https-proxy.md](https-proxy.md#本機-ca不用-lets-encrypt)）或 `custom`。舊設定不用修改 |

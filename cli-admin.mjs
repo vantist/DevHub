@@ -50,6 +50,7 @@ export async function readToken(ctx) {
 const tlsText = (i) => [
   `host        ${i.settings.host || '（未設定）'}`, `mode        ${i.settings.mode}`, `dnsProvider ${i.settings.dnsProvider}`, `certDir     ${i.settings.certDir}`, `cfEnvFile   ${i.settings.cfEnvFile}`, `duckdnsEnvFile ${i.settings.duckdnsEnvFile}`, `duckdnsSetIp ${i.settings.duckdnsSetIp}`,
   ...Object.entries(i.tokens).map(([p, t]) => `token ${p}：${t.set ? '已設定' : '未設定'}${t.fromEnv ? '（環境變數優先）' : ''}`),
+  ...(i.settings.mode === 'letsencrypt' && i.tokens[i.settings.dnsProvider] && !i.tokens[i.settings.dnsProvider].set && i.tokenGuide ? [`→ ${i.tokenGuide}`] : []),
   ...(Object.keys(i.envLocked).length ? [`被環境變數鎖定：${Object.entries(i.envLocked).map(([k, v]) => `${k}（${v}）`).join('、')}`] : []), `autoStart   ${i.autoStart ? 'on' : 'off'}`,
 ].join('\n');
 

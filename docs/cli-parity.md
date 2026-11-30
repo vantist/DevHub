@@ -64,7 +64,7 @@
 | 憑證續期 | 憑證 →「續期」 | `POST /api/proxy/renew` | `devhub proxy renew --yes` | `devhub_proxy renew`（需 confirm） | 已對齊 |
 | 查看代理與憑證設定 | 設定面板 | `GET /api/tls` | `devhub tls show` | `devhub_tls show` | 已對齊 |
 | 測試連線 | 設定面板「測試連線」 | `POST /api/tls/test` | `devhub tls test` | `devhub_tls test` | 已對齊 |
-| 套用設定、寫入或清除 token | 設定面板「套用」「清除 token」 | `POST /api/tls/apply` | `devhub tls apply --yes` | `devhub_tls apply`（需 confirm；不含 token） | 已對齊 |
+| 套用設定、寫入或清除 token | 設定面板「套用」「清除 token」 | `POST /api/tls/apply` | `devhub tls apply --yes` | `devhub_tls apply`（需 confirm；不含 token，使用者在介面輸入） | 已對齊 |
 | 查看本機根 CA 路徑與信任指引 | 設定面板（憑證模式為本機 CA 時） | `GET /api/ca` | `devhub ca path`、`devhub ca trust` | `devhub_ca path`<br>`devhub_ca trust` | 已對齊 |
 | Podman machine 狀態 | 頁首 Machine 膠囊 | `GET /api/state` | `devhub machine status` | `devhub_machine status` | 已對齊 |
 | 啟動 Podman machine | Machine →「啟動」 | `POST /api/machine/start` | `devhub machine start` | `devhub_machine start` | 已對齊 |
@@ -83,10 +83,10 @@
 ## 排除與刻意的差異
 
 - **清除 Log 畫面**、**覆寫保留後繼續操作**：見上表的理由。
-- token 只能從 stdin 或檔案寫入（`--token-stdin`、`--token-file`），不接受命令列參數，也絕不輸出；介面可以輸入、CLI 不能把 token 放在參數裡，這是為了不進 shell 歷史與程序清單。
+- DNS token 以使用者在介面輸入為主；CLI 的 `--token-stdin`、`--token-file` 是使用者自己在終端機用的替代方式（agent 不代為執行），不接受命令列參數，也絕不輸出，為了不進 shell 歷史與程序清單。
 - 需要 `--yes` 的操作：刪除服務與組合、憑證續期、套用 TLS 設定、停止 Podman machine、覆寫他人的保留。非互動模式沒有 `--yes` 一律拒絕（exit 8）；互動終端機會詢問。
 - **MCP 刻意不提供**：
-  - 寫入 token（`tls apply` 的 `--token-stdin`、`--token-file`、`--clear-token`，`server token` 全部）：token 與登入網址不能進對話紀錄，維持 CLI 以 stdin 或檔案。
+  - 寫入 token（`tls apply` 的 `--token-stdin`、`--token-file`、`--clear-token`，`server token` 全部）：token 與登入網址不能進對話紀錄；DNS token 由使用者在介面輸入，`server token` 維持 CLI 專屬。
   - `logs --follow`、`proxy logs --follow`：MCP 工具呼叫不能串流，改用 `since` 參數輪詢（記下上次最後一行的時間再查）。
   - `service show --reveal`：MCP 一律遮蔽 env 與秘密值（結果會進對話紀錄），維持現行規則。
   - `--file`（讀本機檔案）：改用 `json` 參數直接傳 JSON 物件；`server restart --force-older`（降版）只在 CLI。

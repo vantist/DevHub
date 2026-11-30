@@ -1,5 +1,14 @@
 # 變更紀錄
 
+## 0.11.1
+
+**升級須知**：從 0.11.0 更新後**需要重啟 devhub 伺服器**（核心變更，`coreVersion` 9；受管服務不受影響、pid 不變），**不會轉換設定檔與狀態檔**。介面重新整理即可看到新標示；已開啟的 agent session 重開後才會看到 MCP 與 CLI 的新說明。
+
+- **DNS 供應商 token 一律由使用者在介面輸入，agent 不經手，且介面與 agent 兩端都講清楚**：設定面板的 Cloudflare、DuckDNS token 欄位旁標示「只在這裡輸入；agent 不會也不應經手，請勿貼進對話」。MCP `devhub_tls` 的說明、`skills/devhub/SKILL.md`、[給 agent 使用](docs/agents.md#dns-供應商-token給-agent)（中英）與入門指南頁明寫：遇到需要 token 時請使用者到 `https://<代理網域>/devhub/`（沒有代理用 `http://127.0.0.1:4999`）→ 右上角「設定」→ 憑證 Let's Encrypt → DNS 供應商 → token 欄位輸入，不要請使用者把 token 貼進對話。
+- **缺少或錯誤時的訊息帶輸入位置**：找不到 `CLOUDFLARE_API_TOKEN`／`DUCKDNS_TOKEN`、Cloudflare 回 401／403、DuckDNS 拒絕時，憑證申請、`tls test`、`proxy status` 的錯誤訊息都附上同一段指引（含介面網址），agent 可直接轉告使用者；`devhub tls show`（MCP `devhub_tls show`、`GET /api/tls` 的 `tokenGuide`）在 token 未設定時也附上。訊息仍不含 token。
+- **釐清兩種 token**：CLI 的 `--token-stdin`／`--token-file`／`--clear-token` 保留（向下相容），文件與 `devhub tls --help` 說明那是給使用者自己在終端機使用的替代方式，agent 不代為執行、也不索取；管理 API token（`devhub server token`）是另一回事，CLI 專屬，不與 DNS token 混用說明。
+- 更新 `docs/tls-panel.png`。修正 [HTTPS 反向代理](docs/https-proxy.md#設定面板) 與實際不符的「TLS 設定不開放給 CLI」。
+
 ## 0.11.0
 
 **升級須知**：從 0.10.0 更新後**需要重啟 devhub 伺服器**（核心變更，`coreVersion` 8；受管服務不受影響、pid 不變）。設定檔的 `schemaVersion` 升為 5，**啟動時自動轉換**（先備份為 `.bak-<時間>`；只是新增選填欄位，資料不變），轉換後更舊的 devhub 會拒絕開啟該檔案。已開啟的 agent session 重開後才會看到 MCP 與 CLI 的新說明。

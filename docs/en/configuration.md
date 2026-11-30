@@ -76,7 +76,7 @@ Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#
 | `healthcheck` | Optional (process and container services). Readiness and continuous health checks; without it only the port is checked (for containers also the image's health), see [Readiness model](#readiness-model) |
 | `kind` | `process` (default), `container`, `compose`, see below |
 | `proxy.host` | The dev domain. Empty disables the proxy; the admin UI still works |
-| `proxy.cfEnvFile` | File holding `CLOUDFLARE_API_TOKEN`, default `~/.config/devhub/cf.env` |
+| `proxy.cfEnvFile` | File holding `CLOUDFLARE_API_TOKEN`, default `~/.config/devhub/cf.env`; the user enters the token in the management UI's "Settings" (or creates the file themselves), an agent never handles it |
 | `proxy.certDir` | Certificate directory, default `~/.config/devhub/certs` |
 | `proxy.rules` | Declarative special rules, taking precedence over service routes, see below |
 | `tls.mode` | Certificate source: `letsencrypt` (default; this is what you get if unset), `local-ca` (devhub generates a root CA and issues from it, see [https-proxy.md](https-proxy.md#local-ca-without-lets-encrypt)) or `custom`. Old configs need no change |

@@ -2,6 +2,15 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it.
 
+## 0.11.1
+
+**Upgrade notes**: updating from 0.11.0 **requires restarting the devhub server** (a core change, `coreVersion` 9; managed services are unaffected and keep their pids) and **does not convert the config or state files**. Reload the page to see the new labels in the UI; an already-open agent session sees the new MCP and CLI text after it is reopened.
+
+- **DNS provider tokens are always entered by the user in the UI and never handled by an agent, and both sides now say so clearly**: the Cloudflare and DuckDNS token fields in the Settings panel are labeled "Enter it only here; agents don't and shouldn't handle it, and don't paste it into the chat". The MCP `devhub_tls` description, `skills/devhub/SKILL.md`, [For agents](docs/en/agents.md#dns-provider-tokens-for-agents) (both languages) and the getting-started page now state that when a token is needed, the user should enter it at `https://<proxy host>/devhub/` (or `http://127.0.0.1:4999` without a proxy) → "Settings" at the top right → Certificate: Let's Encrypt → DNS provider → the token field, and that the user must not be asked to paste a token into the conversation.
+- **Messages for a missing or wrong token say where to enter it**: when `CLOUDFLARE_API_TOKEN`／`DUCKDNS_TOKEN` isn't found, Cloudflare returns 401／403, or DuckDNS rejects the request, the errors from certificate issuance, `tls test` and `proxy status` carry the same guidance (including the UI URL) for an agent to relay as is; `devhub tls show` (MCP `devhub_tls show`, `tokenGuide` of `GET /api/tls`) adds it while a token isn't set. Messages still never contain the token.
+- **The two kinds of token are told apart**: the CLI's `--token-stdin`／`--token-file`／`--clear-token` stay (backward compatible), and the docs and `devhub tls --help` say they are an alternative for the user to run in their own terminal, which an agent doesn't run for them or ask for; the management API token (`devhub server token`) is a different thing, CLI-only, and not described together with the DNS token.
+- Updated `docs/tls-panel.png`. Fixed [HTTPS reverse proxy](docs/en/https-proxy.md#settings-panel), which wrongly said "TLS settings aren't exposed to the CLI".
+
 ## 0.11.0
 
 **Upgrade notes**: updating from 0.10.0 **requires restarting the devhub server** (a core change, `coreVersion` 8; managed services are unaffected and their pids stay the same). The `schemaVersion` of the config file goes to 5 and is **converted automatically at startup** (backed up first as `.bak-<time>`; it only adds an optional field, the data is unchanged); after the conversion older devhub versions refuse to open the file. Agent sessions that are already open need a restart to see the new MCP and CLI help.

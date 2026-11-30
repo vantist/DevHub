@@ -1014,7 +1014,8 @@ function renderTls() {
     const st = info.tokens[p], arm = tl.clear[p];
     return `<label class="l" for="tl-tok-${p}">${label} token　<b>${st.set ? '已設定' : '未設定'}</b>${st.fromEnv ? '（環境變數優先）' : ''}　<code>${esc(st.file)}</code></label>
       <div class="row"><input type="password" id="tl-tok-${p}" data-tok="${p}" autocomplete="new-password" placeholder="${arm ? '將於套用時清除' : '留空＝不變更'}" style="flex:1;font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)" ${arm ? 'disabled' : ''}>
-      <button data-tl="clear" data-p="${p}" ${st.set || arm ? '' : 'disabled'}>${arm ? '取消清除' : '清除 token'}</button></div>`;
+      <button data-tl="clear" data-p="${p}" ${st.set || arm ? '' : 'disabled'}>${arm ? '取消清除' : '清除 token'}</button></div>
+      <div class="note" data-tl-note>只在這裡輸入；agent 不會也不應經手，請勿貼進對話。${st.set || st.fromEnv ? '' : '未設定時無法申請憑證。'}</div>`;
   };
   const duck = f.dnsProvider === 'duckdns', mode = f.mode;
   const MODE_NAMES = { letsencrypt: "Let's Encrypt", 'local-ca': '本機 CA', custom: '自備憑證' };

@@ -19,7 +19,7 @@ CLI 只需 Node（零依賴），不必 `npm install`。devhub 伺服器本身�
 
 ## MCP 與 CLI
 
-client 有 devhub 的 MCP tool（Claude Code、Codex、Antigravity 的 plugin 都已自動註冊 `devhub`）時**優先用 MCP**，CLI 當備援（沒有 MCP、MCP 沒連上，或要做 MCP 刻意不提供的事：寫入 token、`logs --follow`、`service show --reveal`）。**同一個 agent 不要混用兩者**：actor 不同（`mcp:<client>` 與 `agent`），claim 的 session 也不同，MCP 保留的服務改用 CLI 會被擋（exit 5）；非混用不可時，兩邊設同一個 `DEVHUB_SESSION`。
+client 有 devhub 的 MCP tool（Claude Code、Codex、Antigravity 的 plugin 都已自動註冊 `devhub`）時**優先用 MCP**，CLI 當備援（沒有 MCP、MCP 沒連上，或要做 MCP 刻意不提供的事：`logs --follow`、`service show --reveal`）。**同一個 agent 不要混用兩者**：actor 不同（`mcp:<client>` 與 `agent`），claim 的 session 也不同，MCP 保留的服務改用 CLI 會被擋（exit 5）；非混用不可時，兩邊設同一個 `DEVHUB_SESSION`。
 
 MCP 依類別分組，用 `action` 區分子操作（參數與必填見各 tool 的說明；對照表見 [docs/cli-parity.md](../../docs/cli-parity.md)）：`devhub_ops`（start／stop／restart／rebuild）、`devhub_observe`（status／logs／env／worktrees／audit）、`devhub_claim`（claim／renew／release／list）、`devhub_project`、`devhub_stack`、`devhub_service`、`devhub_worktree_init`（show／suggest／set／apply）、`devhub_proxy`、`devhub_tls`、`devhub_ca`、`devhub_machine`、`devhub_server`、`devhub_config`、`devhub_plugin`。舊名 `devhub_status`、`devhub_restart` 等仍可呼叫。需要使用者同意的操作（見「先徵得使用者同意」）在 MCP 要傳 `confirm: true`，**先取得使用者明確同意才傳**，缺少時會回錯誤。下文以 CLI 指令說明，MCP 對應 `devhub restart --here` ＝ `devhub_ops` `{action: "restart", here: true}`。注意：Codex、Antigravity 啟動 MCP server 時 cwd 是 plugin 目錄而非專案目錄，用 `here` 時要一併傳 `cwd`（專案或 worktree 路徑），例如 `{action: "restart", here: true, cwd: "<worktree 路徑>"}`。
 
@@ -106,11 +106,17 @@ devhub server autostart [on|off]   # 開關 session 開始時自動啟動（預�
 | `proxy renew --yes` | 向 Let's Encrypt 申請憑證，有次數限制 |
 | `service delete`、`stack delete`（`--yes`） | 從設定檔移除，無法還原 |
 | `machine stop --yes` | 停掉 machine 內所有容器（指令會先列出受影響的容器，把清單給使用者看） |
-| `tls apply --yes`（TLS 設定；含寫入或 `--clear-token` 清除 token、`--reissue`） | 改寫代理設定、DNS token，可能重新申請憑證 |
+| `tls apply --yes`（TLS 設定；含 `--clear-token`、`--reissue`） | 改寫代理設定，可能重新申請憑證 |
 | `release <服務> --override --yes` | 解除別人的保留，擁有者或其他 agent 的工作可能被切走 |
 | `--switch`、`--force-switch`、`server restart` | 切換組合正在用的 worktree、重啟擁有者的伺服器 |
 
-token 只經 `--token-stdin` 或 `--token-file` 寫入，不放命令列，不輸出。
+## 需要 DNS token 時（Cloudflare、DuckDNS）
+
+token 只由使用者本人在管理介面輸入：**不索取、不經手、不要請使用者貼進對話**，也不代為執行 `tls … --token-stdin`／`--token-file`（那是使用者自己在終端機用的替代方式）。缺少或錯誤時（`tls show` 顯示未設定、`tls test`／`proxy status` 的訊息、憑證申請失敗），把訊息裡的指引轉告使用者：
+
+> 請開啟 `https://<代理網域>/devhub/`（沒有代理用 `http://127.0.0.1:4999`），右上角「設定」→ 憑證選「Let's Encrypt」→ DNS 供應商 → token 欄位，填好按「套用」。token 不要貼給我。
+
+使用者說填好後再 `tls test` 確認。`devhub server token`（管理 API token）是另一回事，CLI 專屬、不顯示內容。
 
 ## 身分
 

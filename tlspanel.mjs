@@ -9,6 +9,7 @@ import { expandHome } from './config.mjs';
 import { plat } from './platform.mjs';
 import { parseEnvFile, cloudflareProbe, loadCloudflareToken, ensurePrivateDir } from './certs.mjs';
 import { tlsMode, MODES, caInfo, loadCustomCert } from './localca.mjs';
+import { tokenGuide } from './tokenguide.mjs';
 import { PROVIDERS, providerName, validateTls, duckdnsDns, loadDuckdnsToken, maskSecret } from './dnsproviders.mjs';
 
 /** 驗證失敗或不允許的操作；status 對應 HTTP 狀態，extra 併入回應。 */
@@ -211,14 +212,14 @@ export async function testConnection({ settings, token, env = process.env, fetch
   const file = expandHome(s.dnsProvider === 'duckdns' ? s.duckdnsEnvFile : s.cfEnvFile, home);
   let tk = token ? checkToken(token) : null;
   const checks = [];
-  const label = s.dnsProvider === 'duckdns' ? 'DuckDNS' : 'Cloudflare';
+  const label = s.dnsProvider === 'duckdns' ? 'DuckDNS' : 'Cloudflare', hint = tokenGuide({ provider: s.dnsProvider, host: s.host, env });
   try {
-    tk ??= s.dnsProvider === 'duckdns' ? loadDuckdnsToken({ env, file }) : loadCloudflareToken({ env, file });
+    tk ??= s.dnsProvider === 'duckdns' ? loadDuckdnsToken({ env, file, host: s.host }) : loadCloudflareToken({ env, file, host: s.host });
     if (s.dnsProvider === 'duckdns') {
-      await duckdnsDns({ host: s.host, token: tk, fetch: f }).removeTxt();
+      await duckdnsDns({ host: s.host, token: tk, fetch: f, hint }).removeTxt();
       checks.push({ name: 'DuckDNS token 與子網域', ok: true, detail: '子網域存在且 token 有效。限制：DuckDNS 沒有唯讀驗證 API，此測試會清除該子網域的 TXT 紀錄（平時為空），不動 A 紀錄' });
     } else {
-      const r = await cloudflareProbe({ token: tk, host: s.host, fetch: f });
+      const r = await cloudflareProbe({ token: tk, host: s.host, fetch: f, hint });
       checks.push({ name: 'Cloudflare zone 與權限', ok: r.canEdit !== false, detail: `找到 zone ${r.zone}，可讀取 DNS 紀錄。${r.canEdit === true ? '具備 DNS 編輯權限' : r.canEdit === false ? '但缺少 DNS 編輯權限（需要 Zone:DNS:Edit）' : '限制：無法在不寫入的情況下確認 DNS 編輯權限，申請憑證時才會實際驗證'}` });
     }
   } catch (e) { checks.push({ name: `${label} 驗證`, ok: false, detail: maskSecret(e.message, tk) }); }
