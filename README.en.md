@@ -83,6 +83,8 @@ devhub server restart   # only needed when the core changed (the update notice s
 - **Restart-free updates**: updates to the UI, CLI, MCP, hooks and skill don't need the devhub server restarted; the server swaps the UI in live and a page reload is enough; only core changes need `devhub server restart`, and a restart doesn't stop managed processes or containers. The notice says "no restart needed" or "the devhub server needs a restart (your services are not affected)", and when an update includes a config format upgrade it says the config is converted automatically (backed up first).
 - **New-version check**: the SessionStart hook and a "New version x.y.z" pill in the admin UI header notify you, notify only and never update; the network is touched at most once an hour. Run `devhub plugin check` to check manually, and set `DEVHUB_NO_UPDATE_CHECK=1` to turn it off.
 
+The popover of the "Restart server" pill also has a "Restart devhub server now" button: after an in-page confirmation only the devhub server restarts (managed services are unaffected), and the page reloads by itself once the new server is ready.
+
 ![New version pill](docs/update-pill.png)
 
 For details see [Automatic updates](docs/en/agents.md#automatic-updates) and [Does an update need a restart?](docs/en/agents.md#does-an-update-need-a-restart).

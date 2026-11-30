@@ -83,6 +83,8 @@ devhub server restart
 - **更新免重啟**：介面、CLI、MCP、hook、skill 的更新不必重啟 devhub 伺服器，介面由伺服器即時換上、頁面重新整理即可；只有核心變更才要 `devhub server restart`，重啟時受管服務的程序與容器不會被停掉。提示會說「不需重啟」或「需要重啟 devhub 伺服器（服務不受影響）」，更新含設定格式升級時註明會自動轉換（先備份）。
 - **新版檢查**：SessionStart hook 與管理介面頁首的「新版 x.y.z」膠囊會提示，只提示、不更新；每小時最多連網一次。`devhub plugin check` 手動檢查，`DEVHUB_NO_UPDATE_CHECK=1` 關閉。
 
+「需重啟伺服器」膠囊的 popover 也有「立即重啟 devhub 伺服器」按鈕：頁內確認後只重啟 devhub 伺服器（受管服務不受影響），頁面在新伺服器就緒後自動重新載入。
+
 ![新版膠囊](docs/update-pill.png)
 
 細節見[自動更新](docs/agents.md#自動更新)與[更新要不要重啟](docs/agents.md#更新要不要重啟)。

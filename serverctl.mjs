@@ -280,7 +280,7 @@ function logTail(file, n = 15) {
 
 /** log 超過 1 MiB 就換成 .1（只留一份），避免無限成長。 */
 function rotateLog(file) {
-  try { if (fs.statSync(file).size > LOG_ROTATE_BYTES) fs.renameSync(file, `${file}.1`); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  try { if (fs.statSync(file).size > LOG_ROTATE_BYTES) fs.renameSync(file, `${file}.1`); } catch (e) { if (!['ENOENT', 'EBUSY', 'EPERM', 'EACCES'].includes(e.code)) throw e; } // Windows 上檔案仍被開著寫入時改名會失敗：略過輪替，不可讓啟動中斷
 }
 
 /** Windows 以 WMI 建立程序時不繼承環境，只帶 devhub 與服務執行需要的變數（PATH 等系統變數＋全部 DEVHUB_*）。 */
@@ -353,6 +353,34 @@ export async function startServer({ port, paths, root = ROOT, env = process.env,
   if (copied) cleanup({ runtimeDir: paths.runtime, keep: [after.runtimeRoot, runRoot, before.runtimeRoot, before.record?.runtimeRoot], p });
   // 同時有兩個 start 時輸的那個會因 EADDRINUSE 結束；此時回報贏家（already），且不覆寫 server.json
   return { already: !ours, pid: after.pid, root: after.root ?? (ours ? runRoot : null), sourceRoot: after.sourceRoot ?? (ours ? root : null), runtimeRoot: after.runtimeRoot ?? (ours ? runRoot : null), version: after.version ?? (ours ? version : null), port, log: paths.log, notes, managed: ours || after.managed };
+}
+
+// ---------- 由管理 API 觸發的重啟 ----------
+/**
+ * 另啟獨立程序執行 `bin/devhub.mjs server restart`（與 CLI 的 devhub server restart 同一套流程：停止、再從 root 啟動），
+ * 呼叫者（執行中的伺服器）會在那個流程裡被停止，所以必須脫離它：POSIX 用 detached spawn，Windows 優先走 WMI 建立程序（失敗退回 detached spawn）。
+ * 輸出附加到 server.log。root 是要換上的版本目錄（通常是已安裝的最新版）。
+ * @returns {Promise<{pid:number, root:string}>}
+ */
+export async function launchRestart({ root, paths, port, env = process.env, p = plat, spawnFn = spawn }) {
+  const script = path.join(root, 'bin', 'devhub.mjs');
+  if (!fs.existsSync(script)) throw new ServerError(`找不到 CLI：${script}`);
+  const args = [script, 'server', 'restart'], childEnv = { ...env, DEVHUB_URL: `http://127.0.0.1:${port}` };
+  fs.mkdirSync(paths.dir, { recursive: true, mode: 0o700 });
+  rotateLog(paths.log); // 子程序會把輸出接到 server.log，先輪替；之後它自己的 start 在 Windows 無法改名被占用的檔案
+  const fd = fs.openSync(paths.log, 'a', 0o600);
+  const userPass = readEnvPassthrough(paths.config, (f) => fs.readFileSync(f, 'utf8'));
+  try {
+    fs.writeSync(fd, `--- ${new Date().toISOString()} 管理介面要求重啟 devhub 伺服器（換成 ${root}）---\n`);
+    if (p.isWin && p.launchBreakaway) {
+      try { return { pid: (await p.launchBreakaway({ node: process.execPath, args, cwd: root, env: winLaunchEnv(childEnv, [...userPass, ...SERVER_OWN]), logFile: paths.log })).pid, root }; }
+      catch (e) { fs.writeSync(fd, `WMI 脫離啟動失敗，改用 detached spawn：${e.message}\n`); }
+    }
+    const child = spawnFn(process.execPath, args, { cwd: root, detached: true, windowsHide: true, stdio: ['ignore', fd, fd], env: childEnv });
+    child.once?.('error', (e) => { try { fs.appendFileSync(paths.log, `重啟程序啟動失敗：${e.message}\n`); } catch { /* 寫不了 log 不影響 */ } });
+    child.unref?.();
+    return { pid: child.pid, root };
+  } finally { fs.closeSync(fd); }
 }
 
 // ---------- stop ----------

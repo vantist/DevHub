@@ -73,7 +73,8 @@
 | 新版檢查狀態與立即檢查 | 頁首「新版」膠囊與「更多 → 檢查新版」 | `GET /api/update`、`POST /api/update/check` | `devhub plugin check` | `devhub_plugin check` | 排除：CLI 直接呼叫同一份 `refreshCheck`（共用快取檔），不需要伺服器在執行；API 只供頁面讀取背景檢查結果 |
 | 自動啟動開關 | 設定面板「自動啟動 devhub」 | `POST /api/server/autostart` | `devhub server autostart on` | `devhub_server autostart` | 排除：CLI 直接寫設定檔的 `server.autoStart`（與介面同一個欄位），伺服器沒在執行時也能改，所以不經這條 API |
 | 代理網域的管理入口開關 | 設定面板「允許經代理網域（/devhub/）開啟管理介面」 | `POST /api/server/settings` | `devhub server proxy-admin on` | `devhub_server proxy-admin` | 排除：CLI 直接寫設定檔的 `server.adminViaProxy`（與介面同一個欄位），伺服器沒在執行時也能改，所以不經這條 API |
-| 啟動、停止、重啟 devhub 伺服器 | （無；介面本身依附伺服器） | — | `devhub server start`<br>`devhub server stop`<br>`devhub server restart` | `devhub_server start`<br>`devhub_server stop`<br>`devhub_server restart`（restart 需 confirm） | CLI 專屬：不經管理 API，伺服器沒在執行時也能用 |
+| 啟動、停止 devhub 伺服器 | （無；介面本身依附伺服器） | — | `devhub server start`<br>`devhub server stop` | `devhub_server start`<br>`devhub_server stop` | CLI 專屬：不經管理 API，伺服器沒在執行時也能用 |
+| 重啟 devhub 伺服器 | 頁首「需重啟伺服器」膠囊 →「立即重啟 devhub 伺服器」 | `POST /api/server/restart` | `devhub server restart` | `devhub_server restart`（需 confirm） | 排除：CLI 直接在本機停止並啟動，伺服器沒在執行時也能用，所以不經這條 API；API 只供介面使用，由伺服器另啟獨立程序執行同一個 `devhub server restart` |
 | 查看與設定 Claude Code 的 plugin 自動更新 | （無） | — | `devhub plugin autoupdate` | `devhub_plugin autoupdate`（`on`／`off` 只在使用者明說時） | CLI 專屬：直接改使用者的 Claude Code `settings.json`，不經管理 API |
 | 管理 API 的選用 token | （無；設定面板只切換代理入口） | — | `devhub server token` | 排除：token 與登入網址會出現在輸出並進入對話紀錄；維持只在 CLI 操作 | CLI 專屬：直接改設定檔與 `admin.token`，不經管理 API |
 | 設定檔路徑 | 頁面頂端的設定檔提示 | `GET /api/state` | `devhub config path` | `devhub_config path` | 已對齊 |
