@@ -672,7 +672,7 @@ async function restartServer() {
   for (;;) {
     await new Promise((r) => setTimeout(r, 1000));
     if (serverRestarted(before, await serverInfo())) return location.reload();
-    if (Date.now() > end) { $('#srMsg').textContent = '逾時仍未就緒。請在終端機執行 devhub server status 與 devhub logs 確認，或稍後重新整理本頁。'; $('#srFoot').hidden = false; restartLock = false; return; }
+    if (Date.now() > end) { $('#srMsg').textContent = '逾時仍未就緒。請在終端機執行 devhub server status 確認，並查看 server.log（macOS／Linux 為 ~/.config/devhub/server.log，Windows 為 %APPDATA%\\devhub\\server.log），或稍後重新整理本頁。'; $('#srFoot').hidden = false; restartLock = false; return; }
   }
 }
 
