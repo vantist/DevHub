@@ -79,13 +79,13 @@ test('Windows 的 orca／glab（.cmd shim）經 shell 並拒絕危險字元；gi
   assert.equal(createPlatform({ platform: 'linux', execFile: fakeExec() }).cmdSpec('orca', ['a b']).shell, undefined); // POSIX 不變
 });
 
-test('啟動指令：Windows 用 shell（cmd.exe /d /s /c）且不 detached；POSIX 用 /bin/sh -c 且 detached', () => {
+test('啟動指令：Windows 用 shell（cmd.exe /d /s /c）且 detached（不與 devhub 共用主控台，devhub 結束時 cmd.exe 不會跟著消失）；POSIX 用 /bin/sh -c 且 detached', () => {
   const seen = [];
   const sp = (...a) => { seen.push(a); return { pid: 1 }; };
   win({ spawn: sp }).spawnShell('npm run dev', { cwd: 'C:\\x', env: { A: '1' }, fd: 5 });
   createPlatform({ platform: 'darwin', spawn: sp }).spawnShell('npm run dev', { cwd: '/x', env: {}, fd: 5 });
   assert.deepEqual(seen[0].slice(0, 2), ['npm run dev', []]);
-  assert.equal(seen[0][2].shell, true); assert.equal(seen[0][2].detached, undefined); assert.equal(seen[0][2].windowsHide, true);
+  assert.equal(seen[0][2].shell, true); assert.equal(seen[0][2].detached, true); assert.equal(seen[0][2].windowsHide, true);
   assert.deepEqual(seen[1].slice(0, 2), ['/bin/sh', ['-c', 'npm run dev']]);
   assert.equal(seen[1][2].detached, true); assert.deepEqual(seen[1][2].stdio, ['ignore', 5, 5]);
 });
@@ -182,6 +182,7 @@ test('環境變數合併：Windows 不分大小寫覆蓋 Path 且不補 ~/.local
 
 test('checkHomePath／certDir：POSIX 行為不變（Windows 預設目錄由 userPath／configDir 測試涵蓋）', () => {
   assert.equal(certDir('production', undefined), real.isWin ? real.path.join(real.configDir(), 'certs') : certDir('production', undefined));
+  if (real.isWin) return; // 以下是 POSIX 路徑字面值
   assert.equal(checkHomePath('/home/u/a/b', '/home/u'), '/home/u/a/b');
   assert.throws(() => checkHomePath('/etc/x', '/home/u'), PanelError);
 });
