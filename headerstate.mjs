@@ -60,6 +60,12 @@ export function updateNote(u, uiStale = false) {
   return null;
 }
 
+/** 版本膠囊 popover 是否提供「立即重啟 devhub 伺服器」：只在需要重啟時（已安裝的新版含核心變更，或來源已更新但執行中的仍是舊版）。 */
+export const canRestartServer = (u) => !!(u?.enabled && (u.restartNeeded || u.restartOnly));
+
+/** 重啟後新伺服器是否就緒：GET /api/server 有回應且 startedAt 與重啟前不同（舊伺服器還在時 startedAt 相同）。 */
+export const serverRestarted = (before, cur) => !!(cur?.devhub && before?.startedAt != null && cur.startedAt != null && cur.startedAt !== before.startedAt);
+
 /**
  * popover 開關狀態機：state 為目前開著的 id 或 null。
  * restoreFocus：是否要把焦點還給觸發按鈕（只有 Esc 需要；點外面或點觸發鈕本身不需要）。

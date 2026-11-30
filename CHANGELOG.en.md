@@ -2,6 +2,12 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it.
 
+## 0.12.0
+
+**Upgrade notes**: updating from 0.11.2 **requires restarting the devhub server** (a core change, `coreVersion` 10; managed services are unaffected and keep their pids). **Config and state files are not converted**, and agent sessions that are already open are unaffected.
+
+- **The admin UI can restart the devhub server**: the popover of the "Restart server" header pill gains a "Restart devhub server now" button (shown only when a restart is needed). Pressing it first asks for an in-page confirmation (only the devhub server restarts, managed services are unaffected, the proxy and the UI are interrupted for a few seconds); after you confirm it calls the new management API `POST /api/server/restart` (protected by the same local-origin and token checks as the other management APIs). The server spawns an independent process that runs the same flow as `devhub server restart`, switching to the latest installed version (on Windows the process is created through WMI, outside the agent's Job Object). The page shows "restarting" and polls, then reloads by itself once the new server is ready; on timeout (90 seconds) it suggests checking with `devhub server status` and `devhub logs`. An instance not started by the `devhub server` command (no `server.json`) gets 409: stop it yourself and run `devhub server start`. The CLI and MCP already had `server restart`; see [CLI and UI parity](docs/en/cli-parity.md).
+
 ## 0.11.2
 
 **Upgrade notes**: wording and plugin descriptions only, **no devhub server restart needed**.

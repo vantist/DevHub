@@ -119,6 +119,7 @@ test('requireToken：沒帶 token 一律 401 並說明怎麼取得；標頭、?t
   assert.match(no.json.error, /devhub server token url/);
   assert.ok(!no.body.includes(token));
   assert.equal((await raw(port, 'POST', '/api/server/autostart', { body: { enabled: true } })).status, 401);
+  assert.equal((await raw(port, 'POST', '/api/server/restart', { body: {} })).status, 401, '重啟 API 與其他管理 API 一樣受 token 保護');
   assert.equal((await raw(port, 'GET', '/api/state', { headers: { 'x-devhub-token': 'f'.repeat(64) } })).status, 401);
   // 沒帶 token 的 /api/server 只回最小資訊，讓 devhub server status／start 辨認得出這是 devhub
   const srv = await raw(port, 'GET', '/api/server');
@@ -130,6 +131,9 @@ test('requireToken：沒帶 token 一律 401 並說明怎麼取得；標頭、?t
 
   assert.equal((await raw(port, 'GET', '/api/state', { headers: { 'x-devhub-token': token } })).status, 200);
   assert.equal((await raw(port, 'POST', '/api/server/autostart', { headers: { 'x-devhub-token': token }, body: { enabled: false } })).status, 200);
+  // 不是由 devhub server 指令啟動的實例（沒有對應的 server.json）：拒絕，不會起任何重啟程序
+  const rs = await raw(port, 'POST', '/api/server/restart', { headers: { 'x-devhub-token': token }, body: {} });
+  assert.deepEqual([rs.status, /不是由 devhub server 指令啟動/.test(rs.json.error)], [409, true]);
 
   // ?token= 換 cookie：錯的 401；對的 302、HttpOnly、SameSite=Strict、網址不留 token
   assert.equal((await raw(port, 'GET', `/?token=${'0'.repeat(64)}`)).status, 401);

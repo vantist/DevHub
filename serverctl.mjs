@@ -355,6 +355,32 @@ export async function startServer({ port, paths, root = ROOT, env = process.env,
   return { already: !ours, pid: after.pid, root: after.root ?? (ours ? runRoot : null), sourceRoot: after.sourceRoot ?? (ours ? root : null), runtimeRoot: after.runtimeRoot ?? (ours ? runRoot : null), version: after.version ?? (ours ? version : null), port, log: paths.log, notes, managed: ours || after.managed };
 }
 
+// ---------- 由管理 API 觸發的重啟 ----------
+/**
+ * 另啟獨立程序執行 `bin/devhub.mjs server restart`（與 CLI 的 devhub server restart 同一套流程：停止、再從 root 啟動），
+ * 呼叫者（執行中的伺服器）會在那個流程裡被停止，所以必須脫離它：POSIX 用 detached spawn，Windows 優先走 WMI 建立程序（失敗退回 detached spawn）。
+ * 輸出附加到 server.log。root 是要換上的版本目錄（通常是已安裝的最新版）。
+ * @returns {Promise<{pid:number, root:string}>}
+ */
+export async function launchRestart({ root, paths, port, env = process.env, p = plat, spawnFn = spawn }) {
+  const script = path.join(root, 'bin', 'devhub.mjs');
+  if (!fs.existsSync(script)) throw new ServerError(`找不到 CLI：${script}`);
+  const args = [script, 'server', 'restart'], childEnv = { ...env, DEVHUB_URL: `http://127.0.0.1:${port}` };
+  fs.mkdirSync(paths.dir, { recursive: true, mode: 0o700 });
+  const fd = fs.openSync(paths.log, 'a', 0o600);
+  try {
+    fs.writeSync(fd, `--- ${new Date().toISOString()} 管理介面要求重啟 devhub 伺服器（換成 ${root}）---\n`);
+    if (p.isWin && p.launchBreakaway) {
+      try { return { pid: (await p.launchBreakaway({ node: process.execPath, args, cwd: root, env: winLaunchEnv(childEnv, SERVER_OWN), logFile: paths.log })).pid, root }; }
+      catch (e) { fs.writeSync(fd, `WMI 脫離啟動失敗，改用 detached spawn：${e.message}\n`); }
+    }
+    const child = spawnFn(process.execPath, args, { cwd: root, detached: true, windowsHide: true, stdio: ['ignore', fd, fd], env: childEnv });
+    child.once?.('error', (e) => { try { fs.appendFileSync(paths.log, `重啟程序啟動失敗：${e.message}\n`); } catch { /* 寫不了 log 不影響 */ } });
+    child.unref?.();
+    return { pid: child.pid, root };
+  } finally { fs.closeSync(fd); }
+}
+
 // ---------- stop ----------
 /**
  * 停止「由 server 指令啟動」且確認是 devhub 的程序：只送訊號給 devhub 本身（不含程序樹），

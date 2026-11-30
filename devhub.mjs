@@ -30,7 +30,7 @@ import { createUpdateService } from './updatecheck.mjs';
 import { createAssets } from './assets.mjs';
 import { migrate, migrateFile, readVersioned, writeVersioned, SchemaTooNewError, CONFIG_SCHEMA, STATE_SCHEMA } from './migrate.mjs';
 import { readRelease, coreHash, API_VERSION, MIN_CLI_API, apiGate } from './release.mjs';
-import { autoStartOf, withAutoStart, readVersion } from './serverctl.mjs';
+import { autoStartOf, withAutoStart, readVersion, readServerInfo, serverPaths, launchRestart } from './serverctl.mjs';
 import { requireTokenOf, adminViaProxyOf, withServerSetting, tokenFile, ensureToken, tokenAuth, authCookie, tokenHelp, stripTokenParam, sameToken } from './admintoken.mjs';
 import { normalizeWorktreeInit, normalizeServiceWorktreeInit, mergeInits, nearestDepDir, suggestService, suggestRepo, initWorktree, readIncludeFile } from './worktreeinit.mjs';
 import { editRestartAt, nextRestartAt, createScheduler, hhmmOf } from './schedule.mjs';
@@ -1408,6 +1408,15 @@ async function apiRoutes(req, res, url, op) {
   if (req.method === 'GET' && a === 'server' && !b) return json({ devhub: true, pid: process.pid, root: ROOT, sourceRoot: process.env.DEVHUB_SOURCE_ROOT || ROOT, runtimeRoot: ROOT, version: VERSION, coreVersion: RELEASE.coreVersion, coreHash: RELEASE.coreHash, assetVersion: ASSETS.current().version, apiVersion: API_VERSION, minCliApi: MIN_CLI_API, configSchema: CONFIG_SCHEMA, stateSchema: STATE_SCHEMA, startedAt: STARTED_AT, autoStart: autoStartOf(loadConfig()), requireToken: requireTokenOf(loadConfig()), adminViaProxy: adminViaProxyOf(loadConfig()) });
   if (req.method === 'GET' && a === 'update' && !b) return json(UPDATES.status());
   if (post && a === 'update' && b === 'check') return json(await UPDATES.check());
+  if (post && a === 'server' && b === 'restart') { // 介面的「立即重啟 devhub 伺服器」：另啟程序執行 devhub server restart，只重啟 devhub 本身，受管服務不受影響
+    await readJson(req);
+    const sp = serverPaths(process.env);
+    if (readServerInfo(sp.file)?.pid !== process.pid) throw new HttpError(409, '這個 devhub 不是由 devhub server 指令啟動的，無法從介面重啟；請自行停止它，再執行 devhub server start');
+    const root = ASSETS.current().installed?.root ?? SOURCE_ROOT;
+    let r;
+    try { r = await launchRestart({ root, paths: sp, port: PORT }); } catch (e) { throw new HttpError(500, `無法啟動重啟程序：${e.message}`); }
+    return json({ ok: true, restarting: true, pid: r.pid, root: r.root, from: VERSION }, 202);
+  }
   if (post && a === 'server' && b === 'autostart') {
     const { enabled } = await readJson(req);
     if (typeof enabled !== 'boolean') throw new HttpError(400, 'enabled 必須是 true 或 false');

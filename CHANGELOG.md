@@ -1,5 +1,11 @@
 # 變更紀錄
 
+## 0.12.0
+
+**升級須知**：從 0.11.2 更新後**需要重啟 devhub 伺服器**（核心變更，`coreVersion` 10；受管服務不受影響、pid 不變）。**不會轉換設定檔與狀態檔**，已開啟的 agent session 不受影響。
+
+- **管理介面可直接重啟 devhub 伺服器**：頁首「需重啟伺服器」膠囊的 popover 新增「立即重啟 devhub 伺服器」按鈕（只在需要重啟時出現）。按下先在頁內確認（只重啟 devhub 伺服器、受管服務不受影響、代理與介面中斷數秒），確認後呼叫新的管理 API `POST /api/server/restart`（與其他管理 API 同樣受本機來源與 token 保護）；伺服器另啟獨立程序執行與 `devhub server restart` 相同的流程，換成已安裝的最新版（Windows 走 WMI 建立程序，脫離 agent 的 Job Object）。頁面顯示「重啟中」並輪詢，新伺服器就緒後自動重新載入；逾時（90 秒）會提示改用 `devhub server status` 與 `devhub logs` 檢查。不是由 `devhub server` 指令啟動的實例（沒有 `server.json`）回 409，請自行停止後用 `devhub server start`。CLI 與 MCP 本來就有 `server restart`，對照見 [CLI 與介面功能對照](docs/cli-parity.md)。
+
 ## 0.11.2
 
 **升級須知**：只改文案與 plugin 描述，**不需重啟 devhub 伺服器**。

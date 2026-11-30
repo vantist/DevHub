@@ -10,7 +10,7 @@ import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import {
   readServerInfo, writeServerInfo, clearServerInfo, autoStartOf, withAutoStart, readAutoStart, setAutoStart, probe, inspect, updateHint, updateInfo, compareSemver, proxyNotes,
-  startServer, stopServer, serverPaths, managementPort, ServerError,
+  startServer, stopServer, launchRestart, serverPaths, managementPort, ServerError,
 } from '../serverctl.mjs';
 import { createPlatform } from '../platform.mjs';
 import { sessionHint } from '../scripts/session-hint.mjs';
@@ -463,4 +463,33 @@ test('整合：server start／status／restart／stop 與單一實例（暫存 D
     assert.equal((await cli(['server', 'status'], env)).code, 6);
   } finally { blocker.close(); }
   await sleep(50);
+});
+
+// ---------- launchRestart（管理介面的立即重啟） ----------
+test('launchRestart：POSIX 以 detached spawn 執行 <root>/bin/devhub.mjs server restart，環境帶 DEVHUB_URL，輸出附加到 server.log', async () => {
+  const root = dir(); fs.mkdirSync(path.join(root, 'bin')); fs.writeFileSync(path.join(root, 'bin', 'devhub.mjs'), '');
+  const paths = serverPaths({ DEVHUB_CONFIG: path.join(dir(), 'services.json') });
+  let call;
+  const r = await launchRestart({ root, paths, port: 4777, env: { A: '1' }, p: fakePlat({ isWin: false }), spawnFn: (cmd, a, o) => { call = { cmd, a, o }; return fakeChild(321); } });
+  assert.deepEqual(r, { pid: 321, root });
+  assert.deepEqual(call.a, [path.join(root, 'bin', 'devhub.mjs'), 'server', 'restart']);
+  assert.equal(call.o.detached, true);
+  assert.equal(call.o.cwd, root);
+  assert.deepEqual([call.o.env.A, call.o.env.DEVHUB_URL], ['1', 'http://127.0.0.1:4777']);
+  assert.match(fs.readFileSync(paths.log, 'utf8'), /管理介面要求重啟/);
+});
+
+test('launchRestart：Windows 走 WMI 脫離啟動；WMI 失敗退回 detached spawn；找不到 bin/devhub.mjs 丟 ServerError', async () => {
+  const root = dir(); fs.mkdirSync(path.join(root, 'bin')); fs.writeFileSync(path.join(root, 'bin', 'devhub.mjs'), '');
+  const paths = serverPaths({ DEVHUB_CONFIG: path.join(dir(), 'services.json') });
+  let wmi;
+  const ok = await launchRestart({ root, paths, port: 1, env: { DEVHUB_X: 'y', SECRET_NOT_KEPT: 'z' }, p: fakePlat({ isWin: true, launchBreakaway: async (o) => { wmi = o; return { pid: 77 }; } }), spawnFn: () => { throw new Error('不該 spawn'); } });
+  assert.equal(ok.pid, 77);
+  assert.deepEqual(wmi.args.slice(1), ['server', 'restart']);
+  assert.equal(wmi.env.DEVHUB_X, 'y');
+  assert.equal(wmi.env.SECRET_NOT_KEPT, undefined);
+  const fb = await launchRestart({ root, paths, port: 1, p: fakePlat({ isWin: true, launchBreakaway: async () => { throw new Error('WMI 壞了'); } }), spawnFn: () => fakeChild(88) });
+  assert.equal(fb.pid, 88);
+  assert.match(fs.readFileSync(paths.log, 'utf8'), /WMI 脫離啟動失敗.*WMI 壞了/);
+  await assert.rejects(launchRestart({ root: dir(), paths, port: 1, p: fakePlat(), spawnFn: () => fakeChild(1) }), (e) => e instanceof ServerError && /找不到 CLI/.test(e.message));
 });

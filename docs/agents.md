@@ -91,7 +91,10 @@ devhub plugin check                       # 立即比對遠端與本機版本，
 | 伺服器核心（程序管理、代理、TLS、管理 API、設定與狀態格式） | 已載入執行中的程序，換版要 `devhub server restart`（只重啟 devhub 伺服器） | 是 |
 
 ![不需重啟的新版](update-pill.png)
+「需重啟伺服器」膠囊的 popover 也能直接按「立即重啟 devhub 伺服器」：頁內確認後呼叫 `POST /api/server/restart`，伺服器另啟獨立程序（Windows 走 WMI）執行與 `devhub server restart` 相同的流程，換成已安裝的最新版；只重啟 devhub、受管服務不受影響，頁面輪詢到新伺服器就緒後自動重新載入。不是由 `devhub server` 指令啟動的實例回 409。
+
 ![需要重啟 devhub 伺服器的新版](update-pill-restart.png)
+![重啟前的頁內確認](restart-confirm.png)
 
 - **提示的三種文字**：新版尚未安裝時，膠囊與 SessionStart 提示說「不需重啟，重新整理頁面即可」或「需要重啟 devhub 伺服器（服務不受影響）」；新版已安裝但核心不同時膠囊顯示「需重啟伺服器」；介面已即時換上時顯示「介面已更新」。遠端沒宣告 `coreVersion`（舊版）時保守視為需要重啟。更新含設定檔或狀態檔的格式升級時，提示會加註「啟動時會自動轉換（先備份為 `.bak-<時間>`）」。
 - **重啟不會停掉服務**：受管程序以獨立程序群組啟動、輸出直接寫進 Log 檔，pid 記在 `state.json`；`devhub server stop／restart` 只送訊號給 devhub 本身，新伺服器啟動後依 `state.json` 接管（同一個 pid、同一份 Log），容器本來就由引擎管理。保留（claim）、活動紀錄、worktree 選擇與組合狀態都在檔案裡，重啟後延續。實測重啟期間服務的連線不中斷、pid 不變。

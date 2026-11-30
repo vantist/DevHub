@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { proxyPill, certPill, machinePill, popReduce } from '../headerstate.mjs';
+import { proxyPill, certPill, machinePill, popReduce, canRestartServer, serverRestarted } from '../headerstate.mjs';
 
 const ok = { enabled: true, phase: 'ready', https: { listening: true }, http: { listening: true }, cert: { daysLeft: 89, notAfter: '2027-02-23T00:00:00Z' } };
 
@@ -44,4 +44,17 @@ test('popReduce：點觸發鈕開關、切換到另一顆、Esc 關閉並還焦�
   assert.deepEqual(popReduce('Cert', { type: 'escape' }), { open: null, restoreFocus: true });
   assert.deepEqual(popReduce(null, { type: 'escape' }), { open: null, restoreFocus: false });
   assert.deepEqual(popReduce('Cert', { type: 'outside' }), { open: null, restoreFocus: false });
+});
+
+test('canRestartServer：只在需要重啟（核心有變更，或來源已更新但執行中仍是舊版）時提供按鈕', () => {
+  assert.equal(canRestartServer({ enabled: true, restartNeeded: true }), true);
+  assert.equal(canRestartServer({ enabled: true, restartOnly: true }), true);
+  for (const u of [null, {}, { enabled: false, restartNeeded: true }, { enabled: true }, { enabled: true, updateAvailable: true, restart: 'server' }]) assert.equal(canRestartServer(u), false);
+});
+
+test('serverRestarted：startedAt 變了才算新伺服器就緒；舊的還在、沒回應、缺欄位都不算', () => {
+  const before = { devhub: true, startedAt: 100 };
+  assert.equal(serverRestarted(before, { devhub: true, startedAt: 200 }), true);
+  for (const cur of [{ devhub: true, startedAt: 100 }, null, {}, { devhub: true }]) assert.equal(serverRestarted(before, cur), false);
+  assert.equal(serverRestarted({ devhub: true }, { devhub: true, startedAt: 200 }), false);
 });
