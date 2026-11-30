@@ -1,0 +1,31 @@
+# Troubleshooting
+
+## A service will not start
+
+1. Read `logTail` from the failed call, or `devhub logs <service> --tail 200`.
+2. `devhub env <service> --here` shows the real cwd, environment variables, envFile, tool-version checks and readiness probe. Missing tool version or envFile: report it to the user. devhub does not install tools.
+3. `dependsOn` not ready: the call exits 1 and names the dependency. Start that service first (stacks and projects order this automatically).
+4. Prestart build outdated: `devhub restart <service> --here --rebuild`.
+
+## Readiness
+
+`ready` is the single readiness flag in `status`. Services with a `healthcheck` (containers: `readyCmd`) also report `health` (`starting`, `healthy`, `unhealthy`) and `healthError`. Wait for `ready: true` before testing the address.
+
+## Port problems
+
+- Port held by an external process: `external: true` in `status`. Stopping or taking over needs `--takeover`, which kills the holder; use it only when you know the holder is stale, otherwise report it.
+- Port belongs to no configured service: report only.
+- System processes are never touched.
+- A service stuck in "stopping": `devhub stop <service> --force`.
+
+## Worktree resolution
+
+`--here` needs the directory to belong to a worktree registered in Orca. Otherwise exit 1 ("目前目錄不屬於任何 Orca worktree"): pass `--worktree <path>`. `devhub worktrees --refresh` re-reads Orca's list.
+
+## Claims
+
+`devhub claims` lists holders and expiry (default 30 minutes, max 4 hours; `--ttl 2h`). Extend your own with `devhub claim renew`. Free yours with `devhub release --here`. Another session's claim: wait with `--wait-claim`, otherwise report. `--override` is only for when the user says so.
+
+## Audit
+
+`devhub audit [--actor ui|agent|mcp|agent:<name>] [--since <ISO time>] [--limit N]` shows who did what, including scheduled restarts.

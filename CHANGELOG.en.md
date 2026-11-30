@@ -2,6 +2,15 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it.
 
+## 0.13.1
+
+**Upgrade notes**: only the text agents read changes, **no devhub server restart needed** (the core is unchanged, `coreVersion` stays 12). An already-open agent session sees the new skill, MCP text and hints after it is reopened.
+
+- **Agent-facing text rewritten in English**: `skills/devhub/SKILL.md`, the MCP tool and parameter descriptions, the `/devhub:*` commands, the SessionStart hint and the plugin manifest descriptions are now English (agents follow English instructions more reliably). The CLI's human-readable messages and the user docs (README, `docs/`) are unchanged.
+- **Skill uses progressive disclosure**: the `SKILL.md` main file shrinks from 128 lines to 94 and keeps only when to use it, the restart-test-release flow (with completion criteria), exit codes and what to do, operations that need the user's consent, and what never to do. The full command table, service and stack config, worktree initialization, proxy and certificates (including the DNS token handoff), the devhub server, the MCP map and troubleshooting moved to `skills/devhub/references/`, each pointed to by one line saying when to read it.
+- **Fewer questions to the user**: only operations in the "needs consent" table require confirmation; everything else (including `restart --here`, `claim`, `release`, reading logs and `env`) the agent handles itself. The CLI-or-MCP rule (use MCP when present, never mix) now opens the main file.
+- MCP tool descriptions trimmed: one summary plus the action list per tool, shared rules (`confirm`, `here`/`cwd`) stated only in the parameter descriptions, parameter descriptions one sentence. Behavior, parameters and exit codes are unchanged.
+
 ## 0.13.0
 
 **Upgrade notes**: updating from 0.12.1 **requires restarting the devhub server** (a core change, `coreVersion` 12; managed services are unaffected and keep their pids). **Config and state files are not converted**, and older config files without the new field keep working.

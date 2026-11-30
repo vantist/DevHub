@@ -1,7 +1,7 @@
 ---
-description: 啟動 devhub 伺服器（背景執行，免 clone）
+description: Start the devhub server in the background (no clone needed)
 ---
 
-執行 `node "${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs" server start --json`。
+Run `node "${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs" server start --json`.
 
-回報結果：已啟動或已在執行（附 pid、root、version）。若 JSON 的 `notes` 有代理（443／80）綁定失敗的原因一併說明，管理 API 仍可使用；有 `hint` 時照 `relation` 轉告：`newer`（`updateAvailable` 為 true）才建議使用者執行 restart 換成這份 plugin 的版本；`same` 只是資訊（來源目錄不同），`older` 表示這份比執行中的舊，都不要建議重啟。exit code 6 表示 4999 被非 devhub 的程序占用，停下並回報使用者，不要自行結束該程序。
+Report whether it started or was already running (with pid, root, version). If `notes` says binding the proxy (443/80) failed, say why; the management API still works. If `hint` is present, relay it by `relation`: for `newer` (`updateAvailable` true) suggest the user run restart to switch to this plugin's version; `same` is informational (different source directory) and `older` means this copy is older than the running one, so do not suggest a restart for either. Exit code 6 means port 4999 is held by a non-devhub process: stop and report it, and leave that process alone.

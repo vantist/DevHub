@@ -1,5 +1,14 @@
 # 變更紀錄
 
+## 0.13.1
+
+**升級須知**：只改給 agent 讀的說明文字，**不需重啟 devhub 伺服器**（核心未變，`coreVersion` 仍為 12）。已開啟的 agent session 重開後才會看到新的 skill、MCP 與提示。
+
+- **給 agent 的說明改用英文並重寫**：`skills/devhub/SKILL.md`、MCP 各 tool 與參數的說明、`/devhub:*` 指令、SessionStart 提示與各 plugin manifest 的描述改為英文（agent 對英文指示較穩定）；CLI 的人類可讀訊息與使用者文件（README、`docs/`）不變。
+- **skill 漸進式揭露**：`SKILL.md` 主檔從 128 行縮到 94 行，只留何時用、重啟測試與釋放的流程（附完成標準）、exit code 與對應動作、需使用者同意的操作與禁止事項；完整指令表、服務與組合設定、worktree 初始化、代理與憑證（含 DNS token 交接）、devhub 伺服器、MCP 對照與疑難排解拆到 `skills/devhub/references/`，主檔以一行說明何時讀哪份。
+- **少問使用者**：明列只有「需使用者同意」表內的操作才要確認，其餘（含 `restart --here`、`claim`、`release`、讀 Log 與 `env`）agent 自行處理；CLI 與 MCP 二選一的規則（有 MCP 就用 MCP、不混用）寫在主檔最前面。
+- MCP tool 說明精簡：每個 tool 一段摘要加 action 清單，共用規則（`confirm`、`here`／`cwd`）只寫在參數說明；參數說明一句話。行為、參數與 exit code 不變。
+
 ## 0.13.0
 
 **升級須知**：從 0.12.1 更新後**需要重啟 devhub 伺服器**（核心變更，`coreVersion` 12；受管服務不受影響、pid 不變）。**不會轉換設定檔與狀態檔**，舊設定檔沒有新欄位照常運作。

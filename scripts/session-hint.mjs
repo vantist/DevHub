@@ -23,26 +23,26 @@ export async function sessionHint({ env = process.env, root = ROOT, load = loadD
     const d = await load();
     const port = d.managementPort(env), paths = d.serverPaths(env);
     const st = await d.inspect({ port, file: paths.file, runtimeDir: paths.runtime, roots: [root] });
-    if (st.unknown) return `devhub 狀態無法確認：port ${port} 暫時沒有回應（可能剛啟動或忙碌）；請稍後再試，不要自行啟動或重啟。`;
-    if (st.occupied) return `devhub 無法使用：port ${port} 被非 devhub 的程序占用；請回報使用者。`;
+    if (st.unknown) return `devhub status unknown: port ${port} is not answering (it may be starting or busy). Retry shortly; do not start or restart it yourself.`;
+    if (st.occupied) return `devhub unavailable: port ${port} is held by a non-devhub process. Report this to the user.`;
     if (st.running) {
       const upd = d.updateHint(st, { root, version: d.readVersion(root), hash: d.hashSource?.(root) });
-      return `devhub 執行中：測試服務請用 devhub skill（重啟、claim、release）。${upd ? `（${upd}）` : ''}`;
+      return `devhub is running. Use the devhub skill to run and test services.${upd ? `（${upd}）` : ''}`;
     }
     if (!d.readAutoStart(paths.config)) {
-      return 'devhub 未執行；需要時請詢問使用者，由使用者執行 /devhub:start 或 `devhub server start`（或經使用者允許再代為執行），不要自行啟動。要在 session 開始時自動啟動：`devhub server autostart on`。';
+      return 'devhub is not running. If you need it, ask the user to run /devhub:start or `devhub server start` (or run it for them after they agree); do not start it on your own. To start it automatically at session start: `devhub server autostart on`.';
     }
     const child = spawnFn(process.execPath, [path.join(root, 'bin', 'devhub.mjs'), 'server', 'start', '--json'], { detached: true, stdio: 'ignore', windowsHide: true, env: sanitizeEnv(env, { passthrough: SERVER_OWN }) });
     child.on?.('error', () => {}); // 啟動失敗交給 server.log，不影響 session
     child.unref?.();
     const end = Date.now() + waitMs;
     while (Date.now() < end) {
-      if ((await d.probe(port)).kind === 'devhub') return 'devhub 未執行，已依 autoStart 設定自動啟動，現在可用。';
+      if ((await d.probe(port)).kind === 'devhub') return 'devhub was not running; started it per the autoStart setting. It is ready.';
       await sleep(pollMs);
     }
-    return `devhub 未執行，已依 autoStart 設定在背景啟動中（首次可能要安裝依賴），稍後再用；失敗時看 ${paths.log}。`;
+    return `devhub was not running; starting it in the background per the autoStart setting (the first start may install dependencies). Try again shortly; if it fails, read ${paths.log}.`;
   } catch (e) {
-    return `devhub 狀態未知（檢查失敗：${e?.message ?? e}）；需要時請詢問使用者，不要自行啟動。`;
+    return `devhub status unknown (check failed: ${e?.message ?? e}). If you need it, ask the user; do not start it on your own.`;
   }
 }
 

@@ -1,12 +1,12 @@
 {
   "name": "devhub",
   "owner": { "name": "devhub" },
-  "description": "devhub：給 AI agent 用的本機開發工具（agent plugin）",
+  "description": "devhub: local dev tooling for AI agents (agent plugin)",
   "plugins": [
     {
       "name": "devhub",
       "source": "./",
-      "description": "給 AI agent 用的本機開發工具：以 CLI、MCP 重啟、切換 worktree、保留、查詢本機 dev server（skill 加 /devhub:restart、status、logs 指令）"
+      "description": "Local dev tooling for AI agents: restart, switch worktrees, claim and inspect local dev servers through MCP, CLI and skill (skill plus /devhub:restart, status and logs commands)"
     }
   ]
 }

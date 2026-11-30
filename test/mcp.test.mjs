@@ -108,7 +108,7 @@ test('toolList：14 個分組 tool 各有 action enum、schema 與唯讀／破�
     assert.equal(t.inputSchema.type, 'object'); assert.equal(t.inputSchema.additionalProperties, false);
     assert.equal(typeof t.annotations.readOnlyHint, 'boolean');
     assert.ok(t.inputSchema.properties.action.enum.length >= 2 || t.name === 'devhub_ca' || t.name === 'devhub_config' || t.name === 'devhub_plugin');
-    for (const a of t.inputSchema.properties.action.enum) assert.ok(t.description.includes(`- ${a}：`), `${t.name} 說明沒列出 action ${a}`);
+    for (const a of t.inputSchema.properties.action.enum) assert.ok(t.description.includes(`- ${a}: `), `${t.name} 說明沒列出 action ${a}`);
   }
   const by = (n) => list.find((t) => t.name === n);
   for (const n of ['devhub_observe', 'devhub_ca', 'devhub_config']) assert.deepEqual([by(n).annotations.readOnlyHint, by(n).annotations.destructiveHint], [true, false]);
@@ -116,7 +116,7 @@ test('toolList：14 個分組 tool 各有 action enum、schema 與唯讀／破�
   assert.deepEqual(by('devhub_plugin').annotations.destructiveHint, false);
   assert.deepEqual(by('devhub_ops').inputSchema.required, ['action']);
   assert.deepEqual(by('devhub_claim').inputSchema.required, []); // 舊版相容：省略 action＝claim
-  assert.match(by('devhub_ops').inputSchema.properties.takeover.description, /適用：start、restart、stop/);
+  assert.match(by('devhub_ops').inputSchema.properties.takeover.description, /applies to: start, restart, stop/);
   assert.deepEqual(ALIASES.map((a) => a.name), ['devhub_status', 'devhub_env', 'devhub_logs', 'devhub_restart', 'devhub_start', 'devhub_stop', 'devhub_release', 'devhub_claims']);
   assert.equal(buildCall('devhub_claims').argv[0], 'claims');
   assert.ok(TOOLS.every((t) => Object.values(t.actions).every((a) => a.cmd)));

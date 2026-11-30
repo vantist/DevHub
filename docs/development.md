@@ -44,7 +44,7 @@ node --test test/    # 執行測試
 | `pluginupdate.mjs` | plugin 自動更新：Claude Code `settings.json` 的 autoUpdate 開關（冪等、備份）與遠端版本檢查（快取、背景執行）；CLI `devhub plugin` 與 SessionStart hook 共用，零依賴 |
 | `scripts/session-hint.mjs` | Claude Code 的 SessionStart hook：提示 devhub 狀態，autoStart 開啟時啟動它 |
 | `audit.mjs`、`claims.mjs` | 操作稽核紀錄、agent 保留 |
-| `skills/devhub/SKILL.md` | 給 agent 的 skill |
+| `skills/devhub/SKILL.md`、`skills/devhub/references/` | 給 agent 的 skill：主檔只放每次都要的流程與規則，其餘拆到 references（英文） |
 | `lib.mjs`、`stackstate.mjs` | 組合展開、啟停規劃、GitLab 名稱等純邏輯 |
 | `services.example.json` | 設定範例 |
 | `site/index.html`、`site/en/index.html` | 介紹首頁：繁體中文（`/`）與英文（`/en/`）各一份完整靜態頁，共用 `site/site.css`、`site/site.js` 與圖片，無外部資源 |

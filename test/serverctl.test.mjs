@@ -371,7 +371,7 @@ const spawnSpy = () => { const calls = []; return { calls, fn: (cmd, args, o) =>
 test('hook：devhub 執行中只提示；root 不同時附 restart 提示', async () => {
   const spy = spawnSpy();
   const out = await sessionHint({ root: '/plugin', load: async () => hookDeps({ st: { running: true, root: '/plugin' } }), spawnFn: spy.fn });
-  assert.match(out, /devhub 執行中.*devhub skill/); assert.doesNotMatch(out, /restart/);
+  assert.match(out, /devhub is running.*devhub skill/); assert.doesNotMatch(out, /restart/);
   assert.match(await sessionHint({ root: '/plugin', load: async () => hookDeps({ st: { running: true, root: '/old' } }), spawnFn: spy.fn }), /請 restart/);
   assert.equal(spy.calls.length, 0);
 });
@@ -379,7 +379,7 @@ test('hook：devhub 執行中只提示；root 不同時附 restart 提示', asyn
 test('hook：autoStart 關閉時只提示（說明 /devhub:start、devhub server start 與如何開自動啟動），不啟動', async () => {
   const spy = spawnSpy();
   const out = await sessionHint({ load: async () => hookDeps({ st: { running: false, occupied: false }, auto: false }), spawnFn: spy.fn });
-  for (const k of ['未執行', '/devhub:start', 'devhub server start', 'devhub server autostart on', '不要自行啟動']) assert.ok(out.includes(k), k);
+  for (const k of ['is not running', '/devhub:start', 'devhub server start', 'devhub server autostart on', 'do not start it on your own']) assert.ok(out.includes(k), k);
   assert.equal(spy.calls.length, 0);
 });
 
@@ -389,12 +389,12 @@ test('hook：autoStart 開啟且未執行時在背景啟動 server start（detac
   const load = async () => hookDeps({ st: { running: false, occupied: false }, auto: true, up: () => ready });
   setTimeout(() => { ready = true; }, 30);
   const out = await sessionHint({ root: '/plugin', load, spawnFn: spy.fn, waitMs: 2000, pollMs: 5 });
-  assert.match(out, /已依 autoStart 設定自動啟動/);
+  assert.match(out, /started it per the autoStart setting/);
   assert.equal(spy.calls.length, 1);
   assert.deepEqual(spy.calls[0].args, [path.join('/plugin', 'bin', 'devhub.mjs'), 'server', 'start', '--json']);
   assert.deepEqual([spy.calls[0].o.detached, spy.calls[0].o.stdio], [true, 'ignore']);
   const slow = await sessionHint({ root: '/plugin', load: async () => hookDeps({ st: { running: false }, auto: true, up: () => false }), spawnFn: spawnSpy().fn, waitMs: 30, pollMs: 5 });
-  assert.match(slow, /背景啟動中.*server\.log/);
+  assert.match(slow, /in the background.*server\.log/);
 });
 
 test('hook：任何失敗都只回傳提示、不丟例外（載入、偵測、讀設定、spawn 失敗）；port 被占用時回報', async () => {
@@ -404,8 +404,8 @@ test('hook：任何失敗都只回傳提示、不丟例外（載入、偵測、�
     sessionHint({ load: async () => hookDeps({ st: { running: false }, throwAt: 'auto' }) }),
     sessionHint({ load: async () => hookDeps({ st: { running: false }, auto: true, up: () => false }), spawnFn: () => { throw new Error('spawn ENOENT'); }, waitMs: 10 }),
   ];
-  for (const out of await Promise.all(bad)) { assert.equal(typeof out, 'string'); assert.match(out, /devhub 狀態未知/); }
-  assert.match(await sessionHint({ load: async () => hookDeps({ st: { running: false, occupied: true } }) }), /被非 devhub 的程序占用/);
+  for (const out of await Promise.all(bad)) { assert.equal(typeof out, 'string'); assert.match(out, /devhub status unknown/); }
+  assert.match(await sessionHint({ load: async () => hookDeps({ st: { running: false, occupied: true } }) }), /non-devhub process/);
 });
 
 test('hook：以真實 node 執行，devhub 未執行且 autoStart 關閉時輸出提示、結束碼 0', async () => {
@@ -415,7 +415,7 @@ test('hook：以真實 node 執行，devhub 未執行且 autoStart 關閉時輸�
     let out = ''; c.stdout.on('data', (b) => { out += b; }); c.on('close', (code) => resolve({ code, out }));
   });
   assert.equal(r.code, 0);
-  assert.match(r.out, /devhub 未執行.*\/devhub:start/s);
+  assert.match(r.out, /devhub is not running.*\/devhub:start/s);
 });
 
 // ---------- 真實起停（暫存設定與替代 port） ----------

@@ -125,7 +125,8 @@ test('對照表沒有過期的路由（列了 API 但伺服器已經沒有），
 });
 
 test('每個 CLI 指令都出現在 skill 與 docs/agents.md（依類別列出）', () => {
-  const skill = read('skills/devhub/SKILL.md'), agents = read('docs/agents.md');
+  const dir = 'skills/devhub/references';
+  const skill = [read('skills/devhub/SKILL.md'), ...fs.readdirSync(path.join(ROOT, dir)).map((f) => read(`${dir}/${f}`))].join('\n'), agents = read('docs/agents.md');
   for (const name of Object.keys(COMMAND_DOCS)) {
     assert.match(skill, new RegExp(`devhub ${name}\\b`), `SKILL.md 沒提到 devhub ${name}`);
     assert.match(agents, new RegExp(`devhub ${name}\\b`), `docs/agents.md 沒提到 devhub ${name}`);

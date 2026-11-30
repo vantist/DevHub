@@ -1,8 +1,8 @@
 ---
-description: 重啟目前 worktree 的 devhub 服務並確認都已啟動
-argument-hint: "[服務（名稱、port、/路徑）...]"
+description: Restart this worktree's devhub services and confirm they are up
+argument-hint: "[service (key, port, /path or display name)...]"
 ---
 
-執行 `node "${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs" restart --here --json $ARGUMENTS`（指定了服務就是只重啟那些；服務可用 key、port 如 `5411`、路徑 `/demoapi` 或顯示名稱，要在目前 worktree 啟動時加 `--here`）。
+Run `node "${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs" restart --here --json $ARGUMENTS`. With service arguments, only those restart.
 
-回報每個服務的 `status` 與 port；失敗時附 `logTail` 的重點。exit code 3、4、5 依 devhub skill 處理：停下並回報使用者，不要自行啟動 devhub、不要加 `--force-switch`。
+Report each service's `status` and port; on failure include the key lines of `logTail`. For exit codes 3, 4 and 5, follow the devhub skill: stop and report to the user, do not start devhub on your own, and do not add `--force-switch`.

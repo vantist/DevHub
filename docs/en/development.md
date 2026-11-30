@@ -44,7 +44,7 @@ In integration tests, whenever you wait for a condition to become true, always u
 | `pluginupdate.mjs` | Plugin auto-update: the autoUpdate switch in Claude Code's `settings.json` (idempotent, with backup) and the remote version check (cached, in the background); shared by the CLI `devhub plugin` and the SessionStart hook, zero dependencies |
 | `scripts/session-hint.mjs` | Claude Code's SessionStart hook: hints at devhub's state and starts it when autoStart is on |
 | `audit.mjs`, `claims.mjs` | Operation audit log, agent claims |
-| `skills/devhub/SKILL.md` | The skill for agents |
+| `skills/devhub/SKILL.md`, `skills/devhub/references/` | The skill for agents: the main file holds the always-needed flow and rules, the rest lives in references (English) |
 | `lib.mjs`, `stackstate.mjs` | Pure logic for stack expansion, start／stop planning, GitLab names and so on |
 | `services.example.json` | Config example |
 | `site/index.html`, `site/en/index.html` | The intro page: one complete static page each in Traditional Chinese (`/`) and English (`/en/`), sharing `site/site.css`, `site/site.js` and the images, with no external resources |
