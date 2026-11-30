@@ -14,6 +14,9 @@ One row per service, showing state (● running／● occupied／○ stopped), p
 
 - **Start and stop a service**: pick a worktree on the service row, then press "Start". "Stop" ends the whole process group, and "Restart" = stop the old one and start a new one. When another process holds the port the row shows "Occupied" and you can press "Take over" (SIGTERM first, with the same wait deadline as "Stop", then SIGKILL on timeout; ports held by system processes cannot be taken over).
 - **Service editor**: add, edit and delete services, see [Managing stacks and services](#managing-stacks-and-services).
+- **Scheduled restart**: when a service has `restartAt` and is running, its state shows "Next restart 04:00" underneath; set the times in the "Scheduled restart" section of the service editor. The rules (only running services are restarted, skipped while an agent holds a claim, missed times are not made up) are in [configuration.md](configuration.md#scheduled-restart).
+
+  ![Next restart](../restart-at-row.png)
 
 ## Stop deadline and force stop
 
@@ -124,6 +127,8 @@ After turning on "More → Browser notifications", state changes are announced w
 Every state-changing operation (start, stop, restart, takeover, rebuild, creating／editing／deleting stacks and services, proxy settings, renewal, and claim creation／extension／release／expiry／override) is appended to `audit.jsonl` next to the config file; for the fields and rotation see [agents.md](agents.md#audit).
 
 ![Activity log](../audit-panel.png)
+
+Automatic restarts and skips appear here too (actor "System", "Scheduled restart" and "Scheduled restart skipped").
 
 The header's "Activity log" opens a panel (using the same dock layout as the log) that you can filter by actor (all／UI／agent) and service; failures are marked red and times update automatically. The "last action source" on a service row (for example `agent: claude · 2m ago`) opens that service's records directly when clicked; when an agent acts, the page pops up "Restarted by agent …".
 

@@ -7,7 +7,7 @@ import { mergeResponseHeaders } from './proxy.mjs';
 import { writeJsonAtomic } from './lib.mjs';
 
 /** 目前支援的格式版本。 */
-export const CONFIG_SCHEMA = 3;
+export const CONFIG_SCHEMA = 4;
 export const STATE_SCHEMA = 2;
 
 const LABEL = { config: '設定檔', state: '狀態檔' };
@@ -54,6 +54,11 @@ const CONFIG_STEPS = [
   {
     // 服務新增選填的 worktreeInit（{ copy, deps }，與專案層合併）；舊設定沒有它，行為不變，不需轉換資料。升版理由同上
     to: 3, name: '服務新增選填欄位 worktreeInit（不需轉換資料）',
+    up() {},
+  },
+  {
+    // 服務新增選填的 restartAt（HH:MM 清單，定時重啟）；舊設定沒有它，行為不變，不需轉換資料。升版理由同上
+    to: 4, name: '服務新增選填欄位 restartAt（不需轉換資料）',
     up() {},
   },
 ];

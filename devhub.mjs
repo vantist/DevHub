@@ -33,6 +33,7 @@ import { readRelease, coreHash, API_VERSION, MIN_CLI_API, apiGate } from './rele
 import { autoStartOf, withAutoStart, readVersion } from './serverctl.mjs';
 import { requireTokenOf, adminViaProxyOf, withServerSetting, tokenFile, ensureToken, tokenAuth, authCookie, tokenHelp, stripTokenParam, sameToken } from './admintoken.mjs';
 import { normalizeWorktreeInit, normalizeServiceWorktreeInit, mergeInits, nearestDepDir, suggestService, suggestRepo, initWorktree, readIncludeFile } from './worktreeinit.mjs';
+import { editRestartAt, nextRestartAt, createScheduler, hhmmOf } from './schedule.mjs';
 import { resolveRuntime, currentSettings, tokenStatus, testConnection, applyTlsChange, PanelError } from './tlspanel.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -832,6 +833,8 @@ function decorate(services, cfg) {
     sv.label = serviceLabel(sv.key, c, serviceProject(c));
     sv.role = c?.role;
     sv.project = c?.label || serviceProject(c) || c?.repo || sv.key;
+    // 下一次定時重啟：只有服務正在執行才會重啟，停止中的服務不顯示
+    sv.nextRestartAt = c?.restartAt?.length && ['running', 'starting', 'partial'].includes(sv.status) ? nextRestartAt(c.restartAt, Date.now()) : null;
   }
   return services.sort(compareServices);
 }
@@ -1037,6 +1040,13 @@ async function removeService(key) {
   delete state.selected[key];
   saveState();
   return { ok: true };
+}
+
+/** 改寫服務的定時重啟時間（set／add／remove／clear；只動 restartAt，不經過整份服務的驗證，所以不必取得含秘密的原始設定）。 */
+async function editServiceRestartAt(key, mode, times) {
+  const r = validated(() => editRestartAt(readRawConfig().services[key].restartAt, mode, times));
+  updateConfig((raw) => { if (r.restartAt) raw.services[key].restartAt = r.restartAt; else delete raw.services[key].restartAt; });
+  return { key, restartAt: r.restartAt ?? [], added: r.added, removed: r.removed, ignored: r.ignored, nextRestartAt: r.restartAt ? nextRestartAt(r.restartAt, Date.now()) : null };
 }
 
 /** 以 applyStackEdit 的驗證錯誤轉成 400。 */
@@ -1475,6 +1485,7 @@ async function apiRoutes(req, res, url, op) {
   if (post && a === 'services' && !b) return json(await saveService(null, await readJson(req), true), 201);
   if (req.method === 'PUT' && a === 'services' && b && !c) return json(await saveService(knownKey(b), await readJson(req), false));
   if (req.method === 'DELETE' && a === 'services' && b && !c) return json(await removeService(b));
+  if (req.method === 'PUT' && a === 'services' && b && c === 'restart-at') { const body = await readJson(req); return json(await editServiceRestartAt(knownKey(b), body.mode, body.times)); }
   if (post && a === 'services' && b && c === 'rebuild') { const body = await readJson(req); const key = knownService(b); if (body.restart) enforceClaims(op, [{ key, action: 'restart' }]);
  noteOp([key], 'rebuild', actor); op.worktree = body.worktree || state.selected[key]; return json(await exclusive(key, () => rebuildService(key, body.worktree || state.selected[key], !!body.restart)).then((outcome) => ({ ok: true, outcome }))); }
 
@@ -1582,6 +1593,36 @@ async function admin(req, res, viaProxy = false) {
     res.end(JSON.stringify({ error: e.message, ...e.extra }));
   }
 }
+
+// ---------- 定時重啟（restartAt） ----------
+/** 在服務 Log 補一行（容器的 Log 來自引擎，沒有 devhub 的 Log 檔，略過）。 */
+const appendSvcLog = (key, text) => { try { fs.appendFileSync(logFile(key), `[devhub] ${new Date().toISOString()} ${text}\n`); } catch { /* Log 不存在或寫不了不影響重啟本身 */ } };
+
+/**
+ * 定時重啟沿用手動重啟的流程（prestart 規則、依賴、容器預建置，同一把 busy 鎖）；結果寫稽核（actor system）與服務 Log。
+ * 停止或啟動失敗時服務可能維持停止，Log 與稽核會記下原因。規則與錯過時間的處理見 schedule.mjs 的 createScheduler。
+ */
+const SCHEDULER = createScheduler({
+  services: () => loadConfig().services,
+  running: async (key, svc) => {
+    if (isContainerKind(svc)) return ['stopped', 'stopping'].includes((await ctr.statusOf(svc)).status) ? null : { worktree: state.selected[key] };
+    const p = liveProc(key);
+    return p ? { worktree: p.worktree } : null;
+  },
+  claimOf: (key) => { sweepClaims(); return CLAIMS.get(key); },
+  restart: (key, svc, { worktree }) => exclusive(key, async () => {
+    if (svc.build) await prebuildContainer(key, svc, worktree); // 先建置：失敗時舊容器維持執行
+    await stopService(key);
+    await startService(key, worktree);
+  }),
+  record: ({ key, at, action, ok, error, claim, worktree, ms }) => {
+    const label = hhmmOf(at);
+    appendSvcLog(key, action === 'skip' ? `定時重啟（${label}）略過：${describeClaim(claim)}` : ok ? `定時重啟（${label}）完成` : `定時重啟（${label}）失敗：${error}`);
+    AUDIT.append({ ts: new Date().toISOString(), actor: 'system', source: 'server', action: action === 'skip' ? 'schedule.skip' : 'schedule.restart', target: key, worktree, params: { at: label, ...(claim ? { reason: 'claimed', heldBy: claim.actor } : {}) }, result: ok ? 'ok' : 'fail', error, ms });
+    LISTENERS.invalidate(); SNAP.invalidate();
+  },
+});
+setInterval(() => SCHEDULER.tick().catch((e) => console.error('定時重啟檢查失敗：', e)), 30_000).unref();
 
 const server = http.createServer((req, res) => admin(req, res, false));
 setInterval(sweepClaims, 15_000).unref();

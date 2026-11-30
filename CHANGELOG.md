@@ -1,5 +1,12 @@
 # 變更紀錄
 
+## 0.10.0
+
+**升級須知**：從 0.9.3 更新後**需要重啟 devhub 伺服器**（核心變更，`coreVersion` 7；受管服務不受影響、pid 不變）。設定檔的 `schemaVersion` 升為 4，**啟動時自動轉換**（先備份為 `.bak-<時間>`；只是新增選填欄位，資料不變），轉換後更舊的 devhub 會拒絕開啟該檔案。已開啟的 agent session 重開後才會看到 MCP 與 CLI 的新參數。
+
+- **服務定時重啟**：服務新增選填欄位 `restartAt`（HH:MM 清單，例如 `["04:00", "13:30"]`，伺服器本機時間、每天重複），適合例如授權每日到期的開發伺服器。只重啟執行中的服務（停止中的不啟動），沿用手動重啟的流程（prestart 規則、`dependsOn`、容器預建置、busy 鎖）；被 agent 保留（claim）的服務略過並記錄、不補跑；devhub 沒在執行或電腦睡眠而錯過的時間不補跑（容許 2 分鐘延遲）。每次自動重啟與略過寫入活動紀錄（actor「系統」，動作 `schedule.restart`／`schedule.skip`）與程序服務的 Log；服務列顯示「下次重啟」，`/api/state` 與 `devhub status` 有 `nextRestartAt`。規則見 [定時重啟](docs/configuration.md#定時重啟)。
+- **介面、CLI、MCP 都能設定**：服務編輯器新增「定時重啟」區塊；`devhub service restart-at <服務> [list|add|remove|set|clear] [HH:MM ...]` 與 MCP `devhub_service` 的 `restart-at`（`op`、`times`）可一次增刪多個時間，立即生效、只改這個欄位。對應管理 API：`PUT /api/services/:key/restart-at`。`skills/devhub/SKILL.md` 與 [給 agent 使用](docs/agents.md#定時重啟給-agent) 附 agent 用法範例。
+
 ## 0.9.3
 
 **升級須知**：只改管理介面，**不需重啟 devhub 伺服器**，重新整理頁面即可。

@@ -471,6 +471,7 @@ function statusRow(st, s) {
     ...(s.kind && s.kind !== 'process' ? { members: s.members ?? null } : {}), // 容器／compose：成員數
     ...(isCtr(s) || s.conf?.healthcheck ? { health: s.health ?? null, ...(s.healthError ? { healthError: s.healthError } : {}) } : {}), // 健康狀態：starting／healthy／unhealthy（沒設 healthcheck 的程序服務不輸出）
     ...(s.conf?.dependsOn ? { dependsOn: parseDependsOn(s.conf.dependsOn) } : {}),
+    ...(s.conf?.restartAt?.length ? { restartAt: s.conf.restartAt, nextRestartAt: s.nextRestartAt ?? null } : {}), // 定時重啟：時間清單與下一次（服務停止中為 null）
     ready: s.status === 'running' && (!s.health || s.health === 'healthy'), // 統一的「就緒」：port 已監聽（容器為執行中）且探測（healthcheck／readyCmd／引擎 health）沒有進行中或失敗
     external: s.status === 'occupied', protectedBy: s.protectedBy || null, pid: s.pid ?? null,
     startedAt: s.startedAt ?? null, uptimeSec: s.startedAt ? Math.floor((Date.now() - s.startedAt) / 1000) : null,
@@ -601,7 +602,7 @@ async function cmdStack(ctx, [sub, name, extra]) {
 /** 容器名稱 → 服務 key（英數底線連字號、英文字母開頭）。 */
 const keyFromName = (n) => n.replace(/[^A-Za-z0-9_-]/g, '-').replace(/^[^A-Za-z]+/, '') || 'container';
 
-async function cmdService(ctx, [sub, key]) {
+async function cmdService(ctx, [sub, key, ...more]) {
   const o = ctx.opts;
   // 預設拿遮蔽版（env 值是 ***）；show --reveal 要原值，update 只給 --set 時以現有設定為底，也要原值才不會把 *** 存回
   const st = await getState(ctx, false, (sub === 'show' && !!o.reveal) || (sub === 'update' && !o.file && !!o.set?.length));
@@ -622,6 +623,20 @@ async function cmdService(ctx, [sub, key]) {
     const r = await ctx.client.request('PUT', `/api/services/${enc(k)}`, applySets(base, o.set));
     return { ok: true, json: { ok: true, ...r }, text: `✔ 已更新服務 ${r.key}（下次啟動生效）` };
   }
+  if (sub === 'restart-at') { // 定時重啟時間：list（預設）、add、remove、set、clear；一次可給多個 HH:MM
+    const k = target(), [mode = 'list', ...times] = more, cur = svcOf(st, k).conf.restartAt ?? [];
+    const fmt = (l) => (l.length ? l.join('、') : '（無）');
+    if (mode === 'list') {
+      if (times.length) throw usage('list 不接受時間：devhub service restart-at <服務> [list|add|remove|set|clear] [HH:MM ...]');
+      const next = svcOf(st, k).nextRestartAt;
+      return { ok: true, json: { ok: true, key: k, restartAt: cur, nextRestartAt: next ?? null }, text: `${k} 定時重啟：${fmt(cur)}${cur.length ? (next ? `；下一次 ${new Date(next).toLocaleString()}` : '（服務未執行，不會重啟）') : ''}` };
+    }
+    if (!['add', 'remove', 'set', 'clear'].includes(mode)) throw usage(`未知操作：${mode}（list|add|remove|set|clear）`);
+    if (mode === 'clear' && times.length) throw usage('clear 不接受時間：devhub service restart-at <服務> clear');
+    const r = await ctx.client.request('PUT', `/api/services/${enc(k)}/restart-at`, { mode, ...(mode === 'clear' ? {} : { times }) });
+    const note = [r.added.length && `新增 ${fmt(r.added)}`, r.removed.length && `移除 ${fmt(r.removed)}`, r.ignored.length && `${mode === 'add' ? '已存在' : '本來就沒有'}：${fmt(r.ignored)}`].filter(Boolean).join('；');
+    return { ok: true, json: { ok: true, ...r }, text: `✔ ${k} 定時重啟：${fmt(r.restartAt)}${note ? `（${note}）` : ''}（已生效，不必重啟服務）` };
+  }
   if (sub === 'delete') { const k = target(); await confirm(ctx, `刪除服務 ${k}（從設定檔移除）`); await ctx.client.request('DELETE', `/api/services/${enc(k)}`); return { ok: true, json: { ok: true, key: k }, text: `✔ 已刪除服務 ${k}` }; }
   if (sub === 'select') {
     const k = target(), tgt = await resolveTarget(ctx, st);
@@ -641,7 +656,7 @@ async function cmdService(ctx, [sub, key]) {
     const r = await ctx.client.request('POST', '/api/services', body);
     return { ok: true, json: { ok: true, ...r }, text: `✔ 已匯入容器 ${c.name} 為服務 ${r.key}` };
   }
-  throw usage('用法：devhub service list|show|add|update|delete|select|containers|import-container（devhub service --help）');
+  throw usage('用法：devhub service list|show|add|update|delete|select|restart-at|containers|import-container（devhub service --help）');
 }
 
 const isPlainObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);

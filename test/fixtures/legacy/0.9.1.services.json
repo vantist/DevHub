@@ -1,0 +1,79 @@
+{
+  "stackTimeoutSec": 120,
+  "proxy": {
+    "host": "dev.example.test",
+    "cfEnvFile": "~/.config/devhub/cf.env",
+    "certDir": "~/.config/devhub/certs",
+    "rules": []
+  },
+  "server": {
+    "autoStart": false,
+    "adminViaProxy": true
+  },
+  "services": {
+    "api": {
+      "path": "/api",
+      "port": 5001,
+      "stripPrefix": true,
+      "role": "後端",
+      "repo": "my-project",
+      "cwd": "src/Api",
+      "cmd": "dotnet run",
+      "responseHeaders": {
+        "X-Frame-Options": [
+          {
+            "from": "DENY",
+            "to": "SAMEORIGIN"
+          }
+        ],
+        "Server": null
+      },
+      "healthcheck": {
+        "http": "/health"
+      },
+      "worktreeInit": {
+        "copy": [
+          ".env"
+        ],
+        "deps": "install"
+      }
+    },
+    "cache": {
+      "kind": "container",
+      "container": "my-redis",
+      "image": "redis:7",
+      "port": 6379
+    },
+    "web": {
+      "path": "/web",
+      "port": 3000,
+      "repo": "my-project",
+      "cwd": "web",
+      "cmd": "npm run dev",
+      "responseHeaders": {
+        "X-Frame-Options": "SAMEORIGIN"
+      }
+    }
+  },
+  "stacks": {
+    "All": [
+      "api",
+      "cache",
+      "web"
+    ]
+  },
+  "schemaVersion": 3,
+  "worktreeInit": {
+    "my-project": {
+      "copy": [
+        ".env*"
+      ],
+      "deps": [
+        {
+          "path": "",
+          "mode": "auto"
+        }
+      ]
+    }
+  }
+}

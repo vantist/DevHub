@@ -37,6 +37,7 @@
 | 本機 CA | local CA | devhub 自己產生的根 CA |
 | 自備憑證 | your own certificate | `tls.mode` 為 `custom` |
 | 管理介面 | admin UI | 網頁介面；管理 API 稱 management API |
+| 定時重啟 | scheduled restart | 每天在設定的時間自動重啟執行中的服務；欄位名 `restartAt` 不翻 |
 | 接管 | take over | 停止占用 port 的外部程序後由 devhub 啟動 |
 | 強制停止 | force stop | |
 | 保留（claim） | claim | agent 保留服務，避免被其他 session 切走 |

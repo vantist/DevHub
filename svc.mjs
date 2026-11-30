@@ -3,6 +3,7 @@ import { mergeResponseHeaders } from './proxy.mjs';
 import { KINDS, validateContainerFields } from './container.mjs';
 import { parseDependsOn, dependsOnForStore, normalizeHealthcheck, orderByDeps } from './health.mjs';
 import { normalizeServiceWorktreeInit } from './worktreeinit.mjs';
+import { normalizeRestartAt } from './schedule.mjs';
 import { normalizeEnvFile, envFileForStore, normalizeRequires, isMaskedValue } from './repro.mjs';
 
 const KEY_RE = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
@@ -103,6 +104,8 @@ export function validateService(services, input, { isNew, orcaRepos = null }) {
   }
   if (input.remote && String(input.remote).trim()) out.remote = String(input.remote).trim();
   Object.assign(out, routeExtra);
+  const restartAt = normalizeRestartAt(input.restartAt); // 程序、容器、compose 都可定時重啟
+  if (restartAt) out.restartAt = restartAt;
   const deps = dependsOnForStore(parseDependsOn(input.dependsOn, key));
   if (deps) {
     out.dependsOn = deps;

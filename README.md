@@ -15,6 +15,9 @@
 - 新 worktree 自動初始化：第一次在新 worktree 啟動服務時，自動從主 checkout 複製被 git 忽略的設定檔、連結或安裝 `node_modules`；頁首的「worktree 初始化」設定頁可檢視與編輯每個專案的設定（複製清單、相依性策略）、看出哪些服務覆蓋了它；服務編輯器也能設定單一服務。「帶入建議」依各服務的 `cwd` 與 `envFile` 推敲（只列路徑、不讀內容），只屬於單一服務的設定寫進服務層，專案層只放跨服務共用的項目。
 
   ![worktree 初始化設定頁](docs/worktree-init-panel.png)
+- 定時重啟：服務設 `restartAt`（例如 `["04:00", "13:30"]`，伺服器本機時間）後每天自動重啟，適合授權每日到期的開發伺服器。只重啟執行中的服務，被 agent 保留時略過，錯過的時間不補跑；結果寫進活動紀錄與服務 Log，服務列顯示「下次重啟」；介面、CLI（`devhub service restart-at`）與 MCP 都能設定。
+
+  ![服務列顯示下次重啟](docs/restart-at-row.png)
 - 瀏覽器通知：分頁在背景時，服務意外停止、啟動／建置失敗、健康狀態變化、組合全部就緒、有新版等會跳出系統通知（「更多」選單開啟，可細選項目，不加依賴）。
 - 給 agent 的 CLI 與 plugin：Claude Code、Codex、Antigravity 可自行重啟服務（CLI 或 MCP），操作留有稽核紀錄；服務設定的 env 值對 agent 預設遮蔽（`--reveal` 才顯示原值）。管理 API 可選用 token（`devhub server token on`），代理網域的 `/devhub/` 入口可關閉（`devhub server proxy-admin off`），預設都不啟用。
 
