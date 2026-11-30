@@ -26,8 +26,8 @@
 | 列出引擎上的容器 | 編輯器「從現有容器匯入」 | `GET /api/containers` | `devhub service containers` | `devhub_service containers` | 已對齊 |
 | 匯入現有容器為服務 | 編輯器「從現有容器匯入」 | `GET /api/containers`<br>`POST /api/services` | `devhub service import-container <容器名稱>` | `devhub_service import-container` | 已對齊 |
 | worktree 初始化：查看設定與各 worktree 紀錄 | （尚無介面） | `GET /api/worktree-init` | `devhub worktree-init show` | `devhub_worktree_init show` | 已對齊 |
-| worktree 初始化：自動推敲（單一或所有專案，只列路徑） | （尚無介面） | `GET /api/worktree-init` | `devhub worktree-init suggest` | `devhub_worktree_init suggest` | 已對齊 |
-| worktree 初始化：寫入或移除設定（單一或一次多個專案） | （尚無介面） | `PUT /api/worktree-init` | `devhub worktree-init set` | `devhub_worktree_init set` | 已對齊 |
+| worktree 初始化：自動推敲（單一或所有專案，只列路徑） | 「更多 → worktree 初始化」 | `GET /api/worktree-init` | `devhub worktree-init suggest` | `devhub_worktree_init suggest` | 已對齊 |
+| worktree 初始化：寫入或移除設定（單一或一次多個專案） | 「更多 → worktree 初始化」套用 | `PUT /api/worktree-init` | `devhub worktree-init set` | `devhub_worktree_init set` | 已對齊 |
 | worktree 初始化：對指定 worktree 手動重做 | （尚無介面） | `POST /api/worktree-init/:repo/apply` | `devhub worktree-init apply` | `devhub_worktree_init apply` | 已對齊 |
 | 專案列：全部啟動／重啟 | 專案列「全部啟動」「全部重啟」 | `POST /api/groups/:name/start` | `devhub project start <專案>`<br>`devhub project restart <專案>` | `devhub_project start`<br>`devhub_project restart` | 已對齊 |
 | 專案列：全部停止 | 專案列「全部停止」 | `POST /api/groups/:name/stop` | `devhub project stop <專案>` | `devhub_project stop` | 已對齊 |

@@ -25,6 +25,7 @@
 - 服務原本選的 worktree 被刪除時，下拉選單會標示「（已不存在）」並維持選取，不會悄悄改選別的，執行中的服務不受影響；Orca 暫時失敗時沿用上次清單並在頁首提示。
 - 同專案有多個服務時，專案列的下拉一次套用到全部子服務，子服務也可各自覆寫。
 - worktree 清單來自 Orca CLI，沒有 Orca 時來自設定檔 `repos`，見 [getting-started.md](getting-started.md#沒有-orca-時使用-repos)；兩者都沒有就無法選擇 worktree、無法啟動服務。
+- **一次替所有專案設定初始化**：「更多 → worktree 初始化」列出每個專案的建議（只顯示主 checkout 的檔案路徑與相依性策略，不讀檔案內容）。每個專案可展開勾選要複製的設定檔、調整每個目錄的相依性策略（`auto`、`install`、`off`），勾選專案後按「套用」一次寫入 `worktreeInit`。已有設定的專案標示「已設定，不覆蓋」且不能勾選；要改請用 `devhub worktree-init set --overwrite`。![worktree 初始化建議](worktree-init-panel.png)
 - 新 worktree 沒有被 git 忽略的設定檔與 `node_modules`：專案設定了 `worktreeInit` 時，第一次在該 worktree 啟動服務會自動從主 checkout 補齊（複製設定檔、`node_modules` 連結或安裝），見 [configuration.md](configuration.md#worktree-初始化)；Log 看得到做了什麼（只記路徑）。
 
 ## 健康狀態
@@ -91,7 +92,7 @@ prestart 的欄位見 [configuration.md](configuration.md#prestart)。服務列�
 | 新版膠囊 | 只在有新版（顯示「新版 x.y.z」）或版本檢查連續失敗 3 次（顯示「版本檢查失敗」與原因）時出現，平常不佔版面；popover 依安裝方式說明更新步驟並有「立即檢查」。devhub 伺服器每小時背景檢查一次，瀏覽器不連遠端；只提示，不自動更新或重啟。文字分三種：「新版 x.y.z」（popover 說明不需重啟，或需要重啟 devhub 伺服器）、「需重啟伺服器」（新版已安裝但核心有變更）、「介面已更新」（已即時換上，重新整理即可，按鈕直接重新載入）。「更多 → 檢查新版」隨時可手動檢查。`DEVHUB_NO_UPDATE_CHECK=1` 停用 |
 | Podman／Docker 膠囊 | machine 狀態與啟動／停止（停止前列出受影響的容器）；沒有容器服務時不顯示 |
 | 活動紀錄、設定 | 右側圖示按鈕（有 tooltip 與 `aria-label`）；設定面板見 [https-proxy.md](https-proxy.md#設定面板) |
-| 「更多」選單 | 瀏覽器通知（見下節）；檢查新版；重新整理 worktree（清單本來就每 30 秒自動更新，這裡只是手動立即更新） |
+| 「更多」選單 | 瀏覽器通知（見下節）；檢查新版；worktree 初始化（見 [worktree](#worktree)）；重新整理 worktree（清單本來就每 30 秒自動更新，這裡只是手動立即更新） |
 
 膠囊的狀態一律是「形狀加文字」：圓點＝正常、菱形＝注意、方形＝異常、空心圓＝未啟用。點開 popover 後可用 `Esc` 關閉（焦點回到膠囊）、點外面關閉，並有 `aria-expanded`。設計規則與 tokens 見 [development.md](development.md#設計系統)。
 

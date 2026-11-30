@@ -98,6 +98,7 @@ td.n .tg-sp{display:inline-block;width:var(--tg-w)}
 .stack .hd{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-bottom:8px}.stack .hd b{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.stack .hd .btns{display:flex;flex-wrap:wrap;gap:6px;flex:1 0 100%}.stack .hd .dot{margin-right:0}.frac{color:var(--warn);font-size:12px;flex:none}.chip.diff{box-shadow:inset 0 0 0 1px var(--warn)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.chip{border-radius:var(--radius-pill);padding:1px 10px;font-size:12px;box-shadow:inset 0 0 0 1px var(--line)}
 .row{display:flex;gap:8px;align-items:center;margin:4px 0;font-size:13px}.row label{width:110px;flex:none;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis}.row select{flex:1;min-width:0;max-width:100%}
+.wtc{padding:8px 0;border-top:1px solid var(--line)}.wtc:first-of-type{border-top:0}
 .step{font-size:12px;color:var(--ink-3)}.err{color:var(--danger);font-size:13px;margin-top:6px}
 .conf{border-radius:var(--radius-sm);padding:8px 10px;margin-top:8px;font-size:13px;box-shadow:inset 0 0 0 1px var(--warn)}.conf .c{margin:6px 0}
 details summary{cursor:pointer;color:var(--ink-3);font-size:12px}
@@ -130,7 +131,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
   <div class="tools">
     <button class="ib" data-audit aria-label="活動紀錄" data-tip="活動紀錄"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg></button>
     <button class="ib" data-px="settings" id="pxSettings" aria-label="設定" data-tip="設定"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
-    <span class="pa"><button class="ib" id="pillMore" data-pop="More" aria-expanded="false" aria-haspopup="dialog" aria-controls="popMore" aria-label="更多" data-tip="更多"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button><div class="pop r" id="popMore" role="dialog" aria-label="更多" tabindex="-1" hidden><div class="acts"><button id="refresh">重新整理 worktree</button><button id="chkUpdate" hidden>檢查新版</button></div><div class="ntf" id="ntf"></div></div></span>
+    <span class="pa"><button class="ib" id="pillMore" data-pop="More" aria-expanded="false" aria-haspopup="dialog" aria-controls="popMore" aria-label="更多" data-tip="更多"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button><div class="pop r" id="popMore" role="dialog" aria-label="更多" tabindex="-1" hidden><div class="acts"><button id="refresh">重新整理 worktree</button><button id="wtiOpen">worktree 初始化</button><button id="chkUpdate" hidden>檢查新版</button></div><div class="ntf" id="ntf"></div></div></span>
   </div>
 </header>
 
@@ -150,6 +151,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 <div class="modal" id="claimDlg"><div class="dlg" role="alertdialog" aria-modal="true"><div id="cdMsg"></div><div class="foot"><button id="cdNo">取消</button><button class="p d" id="cdYes">仍要操作</button></div></div></div>
 <div class="toast" id="toast"><button class="x" onclick="this.parentNode.style.display='none'">✕</button><span id="toastMsg"></span><details id="toastDetail" hidden><summary>明細</summary><div id="toastLines"></div></details></div>
 <div class="modal" id="mconfirm"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="mcTitle"><h3 id="mcTitle">停止 podman machine</h3><div id="mcBody"></div></div></div>
+<div class="modal" id="wti"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="wtTitle"><h3 id="wtTitle">worktree 初始化建議</h3><div id="wtBody"></div></div></div>
 <div class="modal" id="tls"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="tlTitle"><h3 id="tlTitle">設定</h3><div id="tlBody"></div></div></div>
 
 <script type="module">
@@ -637,6 +639,7 @@ document.querySelector('header').addEventListener('click', (e) => {
   if ('reload' in b.dataset) location.reload();
   if (b.id === 'chkUpdate') { setPop(null, true); checkUpdate(); }
   if (b.id === 'refresh') { setPop(null, true); load(true); }
+  if (b.id === 'wtiOpen') { setPop(null, true); openWti(); }
 });
 
 // ---------- 組合編輯器 ----------
@@ -1055,6 +1058,60 @@ $('#tlBody').addEventListener('click', async (e) => {
   }
 });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && tl && !tl.busy) closeTls(); });
+
+// ---------- worktree 初始化建議 ----------
+// 只顯示主 checkout 的檔案路徑與相依性策略（伺服器不讀內容）；已有設定的專案不勾選也不覆蓋（要改請用 CLI 的 --overwrite）。
+let wt = null; // { repos: [{ repo, configured, copy:[{path,pattern,on}], deps:[{path,manager,mode,on}], error }], busy, error }
+async function openWti() {
+  wt = { repos: null, busy: true, error: '' }; $('#wti').classList.add('open'); renderWti();
+  try {
+    const { repos } = await call('GET', '/api/worktree-init?suggest=1');
+    wt.repos = repos.map((r) => ({
+      repo: r.repo, configured: r.configured, error: r.configError || r.suggestError || '',
+      copy: (r.suggest?.copy ?? []).map((c) => ({ path: c.path, pattern: c.pattern })),
+      deps: (r.suggest?.deps ?? []).map((d) => ({ path: d.path, manager: d.manager, mode: d.mode })),
+      truncated: !!r.suggest?.truncated, total: r.suggest?.total ?? 0, on: !r.configured && !!(r.suggest?.copy.length || r.suggest?.deps.length), skip: new Set(),
+    }));
+  } catch (e) { wt.error = e.message; }
+  if (wt) { wt.busy = false; renderWti(); }
+}
+function closeWti() { wt = null; $('#wti').classList.remove('open'); }
+const wtiSelected = () => (wt.repos ?? []).filter((r) => r.on && !r.configured);
+function renderWti() {
+  const rs = wt.repos, sel = rs ? wtiSelected().length : 0;
+  const card = (r, i) => {
+    const copy = r.copy.filter((c) => !r.skip.has(c.pattern)).length;
+    return `<div class="wtc"><label class="l"><input type="checkbox" data-wr="${i}" ${r.on ? 'checked' : ''} ${r.configured || r.error || !(r.copy.length || r.deps.length) ? 'disabled' : ''}> <b>${esc(r.repo)}</b> ${r.configured ? '<span class="src">已設定，不覆蓋</span>' : r.error ? `<span class="src">${esc(r.error)}</span>` : !(r.copy.length || r.deps.length) ? '<span class="src">沒有候選</span>' : ''}</label>
+      ${r.configured || r.error ? '' : `<details class="grp" ${r.on ? 'open' : ''}><summary>設定檔 ${copy}／${r.copy.length}${r.truncated ? `（共 ${r.total}，只列前 ${r.copy.length}）` : ''}　相依性 ${r.deps.length}</summary>
+        ${r.copy.map((c) => `<label class="l"><input type="checkbox" data-wc="${i}" data-p="${esc(c.pattern)}" ${r.skip.has(c.pattern) ? '' : 'checked'}> <code>${esc(c.path)}</code></label>`).join('')}
+        ${r.deps.map((d, j) => `<div class="row"><code style="flex:1">${esc(d.path || '（根目錄）')} · ${esc(d.manager)}</code><select style="flex:none" data-wd="${i}" data-j="${j}" aria-label="${esc(d.path || '根目錄')} 相依性策略">${['auto', 'install', 'off'].map((m) => `<option value="${m}" ${m === d.mode ? 'selected' : ''}>${m}</option>`).join('')}</select></div>`).join('')}</details>`}</div>`;
+  };
+  $('#wtBody').innerHTML = `<div class="note">依主 checkout 的檔案路徑推敲，不讀檔案內容。</div>
+    ${wt.error ? `<div class="note">${esc(wt.error)}</div>` : ''}
+    ${rs ? (rs.length ? rs.map(card).join('') : '<div class="note">沒有專案</div>') : '<div class="note">推敲中…</div>'}
+    <div class="foot"><button class="p" data-wt="apply" ${wt.busy || !sel ? 'disabled' : ''}>套用選取的 ${sel} 個專案</button><button data-wt="close" ${wt.busy ? 'disabled' : ''}>關閉</button></div>`;
+}
+$('#wtBody').addEventListener('change', (e) => {
+  const d = e.target.dataset; if (!wt?.repos) return;
+  if (d.wr !== undefined) wt.repos[d.wr].on = e.target.checked;
+  else if (d.wc !== undefined) { const r = wt.repos[d.wc]; e.target.checked ? r.skip.delete(d.p) : r.skip.add(d.p); }
+  else if (d.wd !== undefined) wt.repos[d.wd].deps[d.j].mode = e.target.value;
+  else return;
+  renderWti();
+});
+$('#wtBody').addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if (!b?.dataset.wt || !wt) return;
+  if (b.dataset.wt === 'close') return closeWti();
+  const repos = {};
+  for (const r of wtiSelected()) {
+    const copy = r.copy.filter((c) => !r.skip.has(c.pattern)).map((c) => c.pattern);
+    repos[r.repo] = { ...(copy.length ? { copy } : {}), ...(r.deps.length ? { deps: r.deps.map((d) => ({ path: d.path, mode: d.mode })) } : {}) };
+  }
+  wt.busy = true; wt.error = ''; renderWti();
+  try { await call('PUT', '/api/worktree-init', { repos }); toast(`已寫入 ${Object.keys(repos).length} 個專案的 worktree 初始化設定`, true); closeWti(); }
+  catch (err) { if (wt) { wt.busy = false; wt.error = err.message; renderWti(); } }
+});
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && wt && !wt.busy) closeWti(); });
 
 // ---------- Log 抽屜（SSE，停靠在頁面下方） ----------
 let es = null, logRowKey, logOpener = null; // logOpener：開啟 Log 的按鈕，Esc 關閉時把焦點還給它
