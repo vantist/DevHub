@@ -305,3 +305,46 @@ test('同一相依性目錄有多個服務設定：依 key 排序以最後一個
     assert.notEqual((await cli(['worktree-init', 'suggest', '--service', 'ghost'])).code, 0);
   } finally { fs.writeFileSync(cfgFile, JSON.stringify(orig)); }
 });
+
+test('run：第一次啟動執行（skip-worktree 的追蹤檔從主 checkout 補上），啟動失敗時服務不啟動、Log 有錯誤、下次重試；成功後不再跑、apply --force 才重跑', async () => {
+  const orig = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+  try {
+    // 主 checkout：追蹤中的檔案有本機修改，並以 skip-worktree 隱藏
+    w(MAIN, 'local.cfg', 'git-version'); sh(MAIN, 'add', 'local.cfg'); sh(MAIN, 'commit', '-q', '-m', 'cfg');
+    sh(WT, 'merge', '-q', 'main'); // 新 worktree 拿到的是 git 版本
+    w(MAIN, 'local.cfg', 'local-version'); sh(MAIN, 'update-index', '--skip-worktree', 'local.cfg');
+    // 以 node 腳本做跨平台的 cp + skip-worktree + 計數；FAKE_RUN_FAIL 讓它 exit 4
+    w(tmp, 'fakerun.mjs', `import fs from 'node:fs'; import { execFileSync } from 'node:child_process';
+const { DEVHUB_MAIN_CHECKOUT: m, DEVHUB_WORKTREE: wt, DEVHUB_REPO: repo } = process.env;
+if (process.env.FAKE_RUN_FAIL) { console.error('run 失敗了'); process.exit(4); }
+fs.copyFileSync(m + '/local.cfg', 'local.cfg'); execFileSync('git', ['update-index', '--skip-worktree', 'local.cfg']);
+fs.appendFileSync(wt + '/run-count.txt', repo + ';' + process.cwd() + '\\n');\n`);
+    setCfg((j) => { j.worktreeInit = { repo: { copy: ['.env*'], deps: [{ path: '', mode: 'off' }], run: [`node "${path.join(tmp, 'fakerun.mjs')}"`] } }; j.services.app.env = { FAKE_RUN_FAIL: '1' }; });
+    const bad = await startApp(WT);
+    assert.equal(bad.status, 500, JSON.stringify(bad.json));
+    assert.match(bad.json.error, /app 未啟動：worktree 初始化失敗：run 第 1\/1 個指令失敗（exit 4）/);
+    const log = await logOf('app');
+    if (process.platform !== 'win32') assert.match(log, /run 失敗了/); // Windows 上子程序寫進共用 Log fd 的輸出不穩定（與 devhub 自己的寫入位置互相覆蓋），只驗 devhub 寫的訊息
+    assert.match(log, /run 第 1\/1 個指令失敗（exit 4）/); assert.match(log, /worktree 初始化失敗/);
+    assert.equal(fs.readFileSync(path.join(WT, 'local.cfg'), 'utf8'), 'git-version', '失敗時沒有補上');
+    setCfg((j) => { delete j.services.app.env; });
+    { const rr = await startApp(WT); assert.equal(rr.status, 200, JSON.stringify(rr.json)); } // 下次啟動重試
+    await waitFor(async () => (await state()).services.find((s) => s.key === 'app').status === 'running', { what: 'app 執行中' });
+    assert.equal(fs.readFileSync(path.join(WT, 'local.cfg'), 'utf8'), 'local-version');
+    assert.match(sh(WT, 'ls-files', '-v', 'local.cfg').toString(), /^S /, 'worktree 內也被 skip-worktree 隱藏');
+    assert.equal(fs.readFileSync(path.join(WT, 'run-count.txt'), 'utf8'), `repo;${WT}\n`, '專案層在 worktree 根目錄執行，且只跑一次');
+    await stopApp();
+    assert.equal((await startApp(WT)).status, 200); // 再啟動不重跑
+    await waitFor(async () => (await state()).services.find((s) => s.key === 'app').status === 'running', { what: 'app 執行中' });
+    assert.equal(fs.readFileSync(path.join(WT, 'run-count.txt'), 'utf8').trim().split('\n').length, 1);
+    await stopApp();
+    const ap = await req('POST', '/api/worktree-init/repo/apply', { worktree: WT, force: true });
+    assert.equal(ap.status, 200, JSON.stringify(ap.json)); assert.deepEqual(ap.json.result.run, { ran: 1, total: 1 });
+    assert.equal(fs.readFileSync(path.join(WT, 'run-count.txt'), 'utf8').trim().split('\n').length, 2, 'force 重跑');
+    const shown = (await req('GET', '/api/worktree-init?repo=repo')).json.repos[0];
+    assert.equal(shown.config.run.length, 1); assert.equal(shown.effective.runs[0].cwd, '');
+    assert.ok(shown.worktrees.find((x) => x.path === WT).init.runAt);
+    const cl = await cli(['worktree-init', 'show', 'repo']);
+    assert.match(cl.out ?? cl.stdout ?? '', /run：node /);
+  } finally { fs.writeFileSync(cfgFile, JSON.stringify(orig)); }
+});

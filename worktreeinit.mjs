@@ -12,7 +12,7 @@ import { isSafeRelPath } from './svc.mjs';
 export const DEP_MODES = ['auto', 'install', 'off'];
 /** 建置輸出與快取：不複製、不推敲（路徑任一段命中就排除）。 */
 export const HEAVY_DIRS = new Set(['node_modules', 'bin', 'obj', 'dist', 'build', 'out', '.next', '.nuxt', '.turbo', '.cache', '.parcel-cache', '.venv', 'venv', '__pycache__', 'target', 'coverage', '.gradle', '.git', '.vs', 'packages']);
-export const LIMITS = { patterns: 200, patternLength: 300, listCap: 5000, copyFiles: 1000, copyBytes: 10 * 1024 * 1024, includeBytes: 64 * 1024, suggestCap: 300 };
+export const LIMITS = { runCmds: 20, runCmdLength: 2000, patterns: 200, patternLength: 300, listCap: 5000, copyFiles: 1000, copyBytes: 10 * 1024 * 1024, includeBytes: 64 * 1024, suggestCap: 300 };
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const posix = (p) => String(p).replace(/\\/g, '/');
@@ -34,6 +34,20 @@ function validatePattern(p, where) {
   return s;
 }
 
+/** run 指令清單：每筆非空字串、不含換行與 NUL；空或未給回傳 undefined。 */
+function normalizeRun(v, name) {
+  if (v === undefined || v === null) return undefined;
+  if (!Array.isArray(v)) throw new Error(`${name} 必須是指令清單`);
+  if (v.length > LIMITS.runCmds) throw new Error(`${name} 最多 ${LIMITS.runCmds} 個指令`);
+  const run = v.map((c, i) => {
+    if (typeof c !== 'string' || !c.trim()) throw new Error(`${name}[${i}] 必須是非空白的指令`);
+    if (/[\r\n\0]/.test(c)) throw new Error(`${name}[${i}] 必須是不含換行的指令（多步驟請拆成多筆）`);
+    if (c.trim().length > LIMITS.runCmdLength) throw new Error(`${name}[${i}] 過長（上限 ${LIMITS.runCmdLength} 字）`);
+    return c.trim();
+  });
+  return run.length ? run : undefined;
+}
+
 /** copy 清單（gitignore 樣式）；空或未給回傳 undefined。 */
 function normalizeCopy(v, name) {
   if (v === undefined || v === null) return undefined;
@@ -44,16 +58,18 @@ function normalizeCopy(v, name) {
 }
 
 /**
- * 驗證並標準化單一 repo 的 worktreeInit：`{ copy?: string[], deps?: [{ path, mode, cmd? }] }`。
+ * 驗證並標準化單一 repo 的 worktreeInit：`{ copy?: string[], deps?: [{ path, mode, cmd? }], run?: string[] }`。
  * 全部選填；空物件代表「只啟用預設的相依性處理」。錯誤丟 Error（訊息可直接顯示）。
  */
 export function normalizeWorktreeInit(input, name = 'worktreeInit') {
   if (input === undefined || input === null) return null;
   if (!isObj(input)) throw new Error(`${name} 必須是物件`);
-  for (const k of Object.keys(input)) if (!['copy', 'deps'].includes(k)) throw new Error(`${name} 不認得欄位 ${k}（只有 copy、deps）`);
+  for (const k of Object.keys(input)) if (!['copy', 'deps', 'run'].includes(k)) throw new Error(`${name} 不認得欄位 ${k}（只有 copy、deps、run）`);
   const out = {};
   const copy = normalizeCopy(input.copy, `${name}.copy`);
   if (copy) out.copy = copy;
+  const run = normalizeRun(input.run, `${name}.run`);
+  if (run) out.run = run;
   if (input.deps !== undefined && input.deps !== null) {
     if (!Array.isArray(input.deps)) throw new Error(`${name}.deps 必須是清單`);
     const seen = new Set();
@@ -87,15 +103,17 @@ export function normalizeWorktreeInitMap(map) {
 }
 
 /**
- * 驗證並標準化「服務層」的 worktreeInit：`{ copy?: string[], deps?: 'auto'|'install'|'off' }`（`none` 是 `off` 的別名）。
+ * 驗證並標準化「服務層」的 worktreeInit：`{ copy?: string[], deps?: 'auto'|'install'|'off', run?: string[] }`（`none` 是 `off` 的別名）。
  * copy 樣式相對於服務的 cwd（`/` 開頭＝worktree 根目錄，見 servicePattern）；deps 是這個服務 cwd 所屬相依性目錄的策略。全空回傳 null（不寫入設定）。
  */
 export function normalizeServiceWorktreeInit(input, name = 'worktreeInit') {
   if (input === undefined || input === null) return null;
   if (!isObj(input)) throw new Error(`${name} 必須是物件`);
-  for (const k of Object.keys(input)) if (!['copy', 'deps'].includes(k)) throw new Error(`${name} 不認得欄位 ${k}（只有 copy、deps）`);
+  for (const k of Object.keys(input)) if (!['copy', 'deps', 'run'].includes(k)) throw new Error(`${name} 不認得欄位 ${k}（只有 copy、deps、run）`);
   const out = {}, copy = normalizeCopy(input.copy, `${name}.copy`);
   if (copy) out.copy = copy;
+  const run = normalizeRun(input.run, `${name}.run`);
+  if (run) out.run = run;
   if (input.deps !== undefined && input.deps !== null && input.deps !== '') {
     const m = input.deps === 'none' ? 'off' : input.deps;
     if (!DEP_MODES.includes(m)) throw new Error(`${name}.deps 必須是 auto、install、none（或 off）`);
@@ -417,6 +435,10 @@ export function mergeInits(cfg, serviceInits = [], { root, serviceCwds = [], fsx
   if (!cfg && !withInit.length) return null;
   const out = { ...(cfg ?? {}) }, copy = [...new Set([...(cfg?.copy ?? []), ...withInit.flatMap((s) => (s.init.copy ?? []).map((p) => servicePattern(p, s.cwd)))])];
   if (copy.length) out.copy = copy;
+  // run：專案層（worktree 根目錄）先、服務層（服務 cwd）後；服務依 key 排序（呼叫端已排序）。合併後每筆帶執行目錄與來源服務
+  const runs = [...(cfg?.run ?? []).map((cmd) => ({ cmd, cwd: '' })), ...withInit.flatMap((s) => (s.init.run ?? []).map((cmd) => ({ cmd, cwd: normCwd(s.cwd), service: s.key })))];
+  delete out.run;
+  if (runs.length) out.runs = runs;
   const modes = withInit.filter((s) => s.init.deps);
   if (modes.length) {
     const deps = (cfg?.deps ?? depDirs(undefined, serviceCwds)).map((d) => ({ ...d }));
@@ -433,15 +455,17 @@ export function mergeInits(cfg, serviceInits = [], { root, serviceCwds = [], fsx
 /**
  * 初始化一個 worktree（冪等）。主 checkout 本身不處理。
  * 複製：沒有紀錄、樣式變了或 force 時執行；相依性：每次呼叫都檢查（lockfile 可能因切換分支而變）。
+ * run：複製與相依性之後依序執行；成功一次就留紀錄，之後不再跑（force 才重跑）；失敗不留紀錄（下次啟動重試），相依性失敗時不執行。
  * @param {object} o
  * @param {object|null} o.cfg 該 repo 的 worktreeInit（已標準化）；null＝專案層未設定
  * @param {{cwd:string, init:object|null}[]} [o.serviceInits] 此 repo 各服務的服務層設定（已標準化）；專案層與服務層都沒有才算未啟用
  * @param {{path:string, isMain?:boolean}} o.wt @param {string} o.main 主 checkout 路徑
  * @param {Record<string,object>} o.store 狀態檔的 worktreeInit（路徑 → 紀錄，會被更新）
+ * @param {(cmd:string, cwd:string, env:Record<string,string>)=>Promise<number>} [o.exec] 執行 run 指令（回傳 exit code）；沒給就不執行 run
  * @param {string[]} o.serviceCwds 此 repo 各服務的 cwd（沒設 deps 時用來找相依性目錄）
  * @returns {Promise<{skipped?:string, copy?:object, deps?:object[], changed:boolean}>}
  */
-export async function initWorktree({ cfg: repoCfg, wt, main, store, git, install, log = () => {}, serviceCwds = [], serviceInits = [], force = false, fsx = fs }) {
+export async function initWorktree({ cfg: repoCfg, wt, main, store, git, install, exec, repo = '', log = () => {}, serviceCwds = [], serviceInits = [], force = false, fsx = fs }) {
   const cfg = mergeInits(repoCfg, serviceInits, { root: wt.path, serviceCwds, fsx });
   if (!cfg) return { skipped: '未設定 worktreeInit', changed: false };
   if (wt.isMain || (main && path.resolve(main) === path.resolve(wt.path))) return { skipped: '主 checkout 不處理', changed: false };
@@ -465,5 +489,28 @@ export async function initWorktree({ cfg: repoCfg, wt, main, store, git, install
   } else if (!patterns.length && rec.copy) delete rec.copy;
   rec.deps ??= {};
   const deps = await syncDeps({ main, wt: wt.path, dirs: depDirs(cfg.deps, serviceCwds), records: rec.deps, install, log, force, fsx });
-  return { copy, deps, changed: true };
+  const run = cfg.runs?.length && exec && (force || !rec.run) && !deps.some((d) => d.action === 'failed') ? await runCommands({ runs: cfg.runs, wt: wt.path, main, repo, exec, log, fsx }) : undefined;
+  if (run && !run.failed) rec.run = { at: Date.now(), count: run.ran };
+  else if (run?.failed || !cfg.runs?.length) delete rec.run; // --force 重跑失敗：舊紀錄作廢，下次啟動會重試
+  return { copy, deps, ...(run ? { run } : {}), changed: true };
+}
+
+/**
+ * 依序執行合併後的 run 指令（專案層在 worktree 根目錄、服務層在服務 cwd）；第一個非 0 結束就中止。
+ * 環境變數：DEVHUB_MAIN_CHECKOUT、DEVHUB_WORKTREE、DEVHUB_REPO；服務層再加 DEVHUB_SERVICE、DEVHUB_SERVICE_CWD（絕對路徑）。Log 只印指令與目錄，不印環境變數值。
+ * @returns {Promise<{ran:number, total:number, failed?:{index:number, cmd:string, cwd:string, code:number, service?:string}}>}
+ */
+export async function runCommands({ runs, wt, main, repo = '', exec, log, fsx = fs }) {
+  let ran = 0;
+  for (const [i, r] of runs.entries()) {
+    const cwd = r.cwd ? path.join(wt, r.cwd) : wt;
+    const env = { DEVHUB_MAIN_CHECKOUT: main, DEVHUB_WORKTREE: wt, DEVHUB_REPO: repo, ...(r.service ? { DEVHUB_SERVICE: r.service, DEVHUB_SERVICE_CWD: cwd } : {}) };
+    const fail = (code) => ({ ran, total: runs.length, failed: { index: i, cmd: r.cmd, cwd: r.cwd, code, ...(r.service ? { service: r.service } : {}) } });
+    log(`[devhub] worktree 初始化：執行 run ${i + 1}/${runs.length}（${r.cwd || '.'}${r.service ? `，服務 ${r.service}` : ''}）：${r.cmd}`);
+    if (!fsx.existsSync(cwd)) { log(`[devhub] 目錄不存在：${cwd}`); return fail(127); }
+    const code = await exec(r.cmd, cwd, env);
+    if (code !== 0) return fail(code);
+    ran++;
+  }
+  return { ran, total: runs.length };
 }

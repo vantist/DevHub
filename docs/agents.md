@@ -219,7 +219,10 @@ devhub worktree-init suggest --service api                 # 單一服務；寫�
 devhub worktree-init set --all --file suggest.json         # 檢視、刪去不要的之後一次寫入；已有設定的專案預設略過（--overwrite 才覆蓋）
 devhub worktree-init set my-app --file my-app.json         # 單一專案；--set 'copy=[".env*"]' 只改一個欄位；--remove 移除
 devhub worktree-init show [<專案>]                         # 設定、主 checkout、各 worktree 是否已初始化
-devhub worktree-init apply my-app --worktree <路徑>        # 對現有 worktree 手動重做；--force 連已記錄的複製與連結一併重做
+devhub worktree-init apply my-app --worktree <路徑>        # 對現有 worktree 手動重做；--force 連已記錄的複製、連結與 run 指令一併重做
+# 初始化後執行指令 run（每個 worktree 一次；環境變數 DEVHUB_MAIN_CHECKOUT、DEVHUB_WORKTREE；服務層另有 DEVHUB_SERVICE、DEVHUB_SERVICE_CWD）。
+# 例：next.config.ts 被 git 追蹤、主 checkout 用 skip-worktree 隱藏了本機修改，新 worktree 要補上：
+devhub service update web --set 'worktreeInit={"run":["cp \"$DEVHUB_MAIN_CHECKOUT/src/frontend/next.config.ts\" next.config.ts","git update-index --skip-worktree next.config.ts"]}'
 ```
 
 新 worktree 第一次啟動服務時才會自動執行（見 [configuration.md](configuration.md#worktree-初始化)）；`suggest` 讓 agent 一輪設完所有專案：每個專案的 `suggest.proposal` 是可直接 `set` 的專案層設定（只含跨服務共用或在服務 `cwd` 之外的項目，可能是空的），只屬於單一服務的建議在 `suggest.serviceProposals`（key → `{ copy, deps }`，用 `service update` 寫入；`suggest` 的文字輸出會列出現成的指令），`configured: true` 表示已有設定。

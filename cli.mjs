@@ -693,10 +693,10 @@ async function cmdWorktreeInit(ctx, [sub, repoArg]) {
       L.push(`${r.repo}${r.configured ? '（已設定）' : '（未設定）'}　主 checkout：${r.main ?? '找不到'}`);
       if (sub === 'show') {
         if (r.configError) L.push(`  ✘ ${r.configError}`);
-        if (r.config) L.push(`  copy：${r.config.copy?.join('、') || '（無）'}${r.include.length ? `；.worktreeinclude ${r.include.length} 個樣式` : ''}`, `  deps：${r.config.deps?.map((d) => `${d.path || '.'}(${d.mode})`).join('、') || '自動偵測'}`);
-        for (const sv of r.services.filter((x) => x.config)) L.push(`  服務 ${sv.key} 覆蓋：copy ${sv.config.copy?.length ?? 0} 個${sv.config.deps ? `；deps ${sv.config.deps}` : ''}`);
-        if (r.effective) L.push(`  生效（合併後）：copy ${r.effective.copy?.length ?? 0} 個；deps ${r.effective.deps?.map((d) => `${d.path || '.'}(${d.mode})`).join('、') || '自動偵測'}`);
-        for (const w of r.worktrees.filter((x) => !x.isMain)) L.push(`  ${w.branch}　${w.init ? `已初始化（複製 ${w.init.copied} 個；${Object.entries(w.init.deps).map(([d, k]) => `${d}:${k}`).join('、') || '無相依性'}）` : '尚未初始化'}`);
+        if (r.config) L.push(`  copy：${r.config.copy?.join('、') || '（無）'}${r.include.length ? `；.worktreeinclude ${r.include.length} 個樣式` : ''}`, `  deps：${r.config.deps?.map((d) => `${d.path || '.'}(${d.mode})`).join('、') || '自動偵測'}`, `  run：${r.config.run?.length ? r.config.run.join(' ； ') : '（無）'}`);
+        for (const sv of r.services.filter((x) => x.config)) L.push(`  服務 ${sv.key} 覆蓋：copy ${sv.config.copy?.length ?? 0} 個${sv.config.deps ? `；deps ${sv.config.deps}` : ''}${sv.config.run?.length ? `；run ${sv.config.run.length} 個` : ''}`);
+        if (r.effective) L.push(`  生效（合併後）：copy ${r.effective.copy?.length ?? 0} 個；deps ${r.effective.deps?.map((d) => `${d.path || '.'}(${d.mode})`).join('、') || '自動偵測'}；run ${r.effective.runs?.length ?? 0} 個（專案層先、服務層後）`);
+        for (const w of r.worktrees.filter((x) => !x.isMain)) L.push(`  ${w.branch}　${w.init ? `已初始化（複製 ${w.init.copied} 個；${Object.entries(w.init.deps).map(([d, k]) => `${d}:${k}`).join('、') || '無相依性'}${w.init.runAt ? '；run 已執行' : ''}）` : '尚未初始化'}`);
       } else if (r.suggestError) L.push(`  ✘ ${r.suggestError}`);
       else if (r.suggest) {
         const s = r.suggest;
@@ -741,6 +741,7 @@ async function cmdWorktreeInit(ctx, [sub, repoArg]) {
   const c = r.result.copy, L = [`✔ ${repo} 的 ${tgt.branch} 初始化完成（Log：${r.log}）`];
   if (c) L.push(`  複製 ${c.copied.length} 個${c.skipped.length ? `、略過 ${c.skipped.length} 個` : ''}${c.error ? `（失敗：${c.error}）` : ''}`);
   for (const d of r.result.deps ?? []) L.push(`  ${d.path || '.'}　${d.manager ?? '-'}　${DEP_ACTION[d.action] ?? d.action}${d.detail ? `（${d.detail}）` : ''}`);
+  if (r.result.run) L.push(`  run 指令：執行 ${r.result.run.ran}/${r.result.run.total} 個`);
   return { ok: true, json: r, text: L.join('\n') };
 }
 
