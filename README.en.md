@@ -120,3 +120,7 @@ The admin UI is currently in Traditional Chinese only; the English docs translat
 | [Development and maintenance](docs/en/development.md) | Changing the code, running tests, understanding the file layout and security model, deploying the intro page |
 | [Windows acceptance checklist](docs/en/windows-acceptance.md) | Verifying on real Windows and reporting the results |
 | [Glossary](docs/en/glossary.md) | Fixed translations and writing rules to check before writing or translating docs |
+
+## License
+
+[MIT](LICENSE)

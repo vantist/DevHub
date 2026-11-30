@@ -1,6 +1,7 @@
 {
   "name": "devhub",
   "private": true,
+  "license": "MIT",
   "version": "0.7.0",
   "type": "module",
   "description": "本機 Dev Server 啟動器與內建反向代理",
