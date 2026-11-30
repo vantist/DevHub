@@ -20,9 +20,21 @@ Recommended: install from the repo, so the skill and CLI arrive together and you
 - In Claude Code you can also use `/plugin marketplace add vantist/DevHub` and `/plugin install devhub@devhub` inside a session.
 - Antigravity's CLI clones the GitHub URL directly and doesn't install from Releases; `agy plugin install <local directory>` works too.
 - Installing and updating inside a Claude Code session goes over HTTPS; if that fails because you have no GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`.
-- After installation the agent sees the `devhub` skill automatically; Claude Code additionally gets the commands `/devhub:restart`, `/devhub:status`, `/devhub:logs`, `/devhub:start`, `/devhub:stop` and `/devhub:update`, and a SessionStart hint (by default it only says whether devhub is running and starts nothing; it starts devhub only when autostart is on, see the next section); Antigravity turns the commands into skills.
+- After installation the agent sees the `devhub` skill automatically; Claude Code additionally gets the commands `/devhub:restart`, `/devhub:status`, `/devhub:logs`, `/devhub:start`, `/devhub:stop` and `/devhub:update`, and a SessionStart hint (by default it only says whether devhub is running and starts nothing; it starts devhub only when autostart is on, see the next section); Antigravity turns the commands into skills and also gets a SessionStart hint (see the table below).
 - The plugin contains the CLI (`bin/devhub.mjs`, zero dependencies, only Node needed), and when invoked from the plugin it always uses the plugin's own copy: Claude Code's commands and skill run `node "${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs"`; Codex and Antigravity, which have no such variable, use `../../bin/devhub.mjs` relative to the skill's directory; only manual use from a clone uses the global `devhub`.
-- Per-platform config files: `.claude-plugin/` (Claude Code), `.codex-plugin/` and `.agents/plugins/` (Codex), `.antigravity-plugin/` (Antigravity). There is only one copy of the skill and commands (`skills/`, `commands/`), shared by all three; the version is authoritative in `package.json`, and a test checks that every config file's version matches.
+- Per-platform config files: `.claude-plugin/` and `.mcp.json` (Claude Code), the root `plugin.json` and `mcp.json`, `.codex-plugin/` and `.agents/plugins/` (Codex), `.antigravity-plugin/`, `mcp_config.json` and `hooks.json` (Antigravity). There is only one copy of the skill and commands (`skills/`, `commands/`), shared by all three; the version is authoritative in `package.json`, and a test checks that all five config files' versions match.
+
+| Auto-loaded after install | Claude Code | Codex | Antigravity |
+|---|---|---|---|
+| skill | ✔ | ✔ | ✔ |
+| MCP server | ✔ `.mcp.json` | ✔ root `mcp.json` | ✔ `mcp_config.json` |
+| SessionStart hint | ✔ `hooks/hooks.json` | ✘ | ✔ root `hooks.json` |
+| `/devhub:*` commands | ✔ | ✘ (the skill covers them) | converted to skills |
+
+- None of the three needs manual MCP registration, no `codex mcp add` or `agy mcp add`. Verified on real installs: Codex 0.172.0 (isolated `CODEX_HOME`, skill and MCP status checked through the app-server) and Antigravity 1.5.16 (after installing, a session received the SessionStart hint and loaded the 13 MCP tools).
+- **Codex**: MCP needs the root `plugin.json` ([Agent Plugins](https://agent-plugins.org) format; Codex-specific settings go under `extensions.com.openai`) plus the root `mcp.json`, which is what makes the path expand (`${PLUGIN_ROOT}`); the old `.codex-plugin/plugin.json` with `.mcp.json` expands no variable at all (not even `${CLAUDE_PLUGIN_ROOT}`), so the server fails to start. The format is supported from about Codex 0.147.0; older Codex reads only `.codex-plugin/plugin.json` (kept as a fallback, and a test keeps the two in sync): the skill works, but MCP needs manual registration: `codex mcp add devhub -- node <plugin directory>/bin/devhub.mjs mcp`. The Agent Plugins format doesn't load hooks, so Codex has no SessionStart hint (Codex plugin hooks also require the user to review and trust each one).
+- **Antigravity**: reads `mcp_config.json` (`${PLUGIN_ROOT}`) and the root `hooks.json` (a SessionStart hook must print JSON, hence the `--agy` flag); `.antigravity-plugin/plugin.json` takes precedence over the root `plugin.json`, which is safely ignored, and the "never loaded" warnings `agy plugin validate` prints for `.mcp.json`, `mcp.json`, `hooks/hooks.json` and `commands/` are expected (those files are for other agents).
+- Codex and Antigravity start the MCP server with the plugin directory as cwd, not the project directory: pass the `cwd` parameter when using `here` (see [MCP server](#mcp-server)).
 
 ### Migrating from the old source
 
@@ -115,7 +127,7 @@ It is the top-level field `"server": { "autoStart": true }` in `~/.config/devhub
 | `true` | When devhub isn't running, runs `devhub server start` in the background (detached, waiting up to 8 seconds to confirm it is usable; the hook's timeout is 12 seconds) and prints a line with the result; if it is already running it only hints |
 
 - Any failure in the hook (loading, detection, reading the config, starting) only prints a hint and exits 0, so it never breaks a session.
-- Only Claude Code has a SessionStart hook. Codex and Antigravity currently have no corresponding plugin hook mechanism and **can only start it manually** (`devhub server start`); the skill still tells the agent to ask the user first when devhub isn't running and not to start it on its own (except in a Claude Code session where autostart is on).
+- Claude Code and Antigravity have a SessionStart hook (the same script; Antigravity gets JSON via `--agy`). Codex's plugin format doesn't load hooks, so there **it can only be started manually** (`devhub server start`); the skill still tells the agent to ask the user first when devhub isn't running and not to start it on its own (except in a Claude Code or Antigravity session where autostart is on).
 - Even when several agents open sessions at once, only one server runs (single instance). After a plugin update the running one is still the old copy: `devhub server status` and the SessionStart hint tell you the source has been updated, and `devhub server restart` switches to the new one.
 
 ### Environment cleanup
@@ -355,8 +367,10 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:name] [--service <key>] [--since 
 **Registration**
 
 - Claude Code: the plugin's `.mcp.json` registers it automatically (`node "${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs" mcp`), so it is there once the plugin is installed; check with `/mcp`.
-- Codex: `codex mcp add devhub -- node <plugin directory>/bin/devhub.mjs mcp`. The Codex plugin doesn't register it automatically yet (the MCP field and path expansion of its plugin manifest haven't been verified).
-- Antigravity and other clients: add to their MCP settings the command `node` and args `["<plugin or clone directory>/bin/devhub.mjs", "mcp"]`.
+- Codex (from about 0.147.0): the plugin's root `mcp.json` registers it automatically (`${PLUGIN_ROOT}`, together with the root `plugin.json`); only older versions need it manually: `codex mcp add devhub -- node <plugin directory>/bin/devhub.mjs mcp`.
+- Antigravity: the plugin's `mcp_config.json` registers it automatically (`${PLUGIN_ROOT}`), with tool names prefixed by the plugin; check with `agy plugin list`.
+- Codex and Antigravity start the stdio server with the plugin directory as cwd: pass the `cwd` parameter when using `here`.
+- Other clients: add to their MCP settings the command `node` and args `["<plugin or clone directory>/bin/devhub.mjs", "mcp"]`.
 - Without the plugin: after cloning, `npm link`, then use the command `devhub` and args `["mcp"]`.
 
 **Implementation trade-off**: the server implements MCP's stdio protocol itself (initialize, ping, tools/list, tools/call, about 200 lines) and doesn't take the official `@modelcontextprotocol/sdk` as a runtime dependency, since it pulls in dozens of packages such as express, hono and zod, and a plugin installed from git doesn't run `npm install`, so the CLI and plugin must stay zero-dependency and directly runnable. The official SDK is listed only as a devDependency, and `test/mcp.test.mjs` uses its client to call every grouped tool for real to confirm protocol compatibility.

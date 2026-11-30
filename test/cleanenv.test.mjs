@@ -11,7 +11,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { sanitizeEnv, isStripped, envPassthroughOf, readEnvPassthrough } from '../cleanenv.mjs';
 import { startServer, serverPaths } from '../serverctl.mjs';
-import { sessionHint } from '../scripts/session-hint.mjs';
+import { sessionHint, formatHint } from '../scripts/session-hint.mjs';
 import { waitFor } from './wait.mjs';
 import { writeFakeBin, dumpEnvThen } from './platform-helpers.mjs';
 
@@ -131,4 +131,9 @@ process.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { workt
     try { const s = JSON.parse(fs.readFileSync(path.join(tmp, 'state/state.json'), 'utf8')); for (const p of Object.values(s.procs || {})) { try { process.kill(-p.pid, 'SIGKILL'); } catch { /* 已結束 */ } } } catch { /* 無狀態檔 */ }
     devhub.kill('SIGKILL');
   }
+});
+
+test('formatHint：Claude Code 純文字；Antigravity（--agy）輸出 injectSteps JSON', () => {
+  assert.equal(formatHint('提示', false), '提示');
+  assert.deepEqual(JSON.parse(formatHint('提示 "引號"', true)), { injectSteps: [{ userMessage: '提示 "引號"' }] });
 });
