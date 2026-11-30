@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { X509Certificate } from 'node:crypto';
 import { plat } from './platform.mjs';
+import { tokenGuide } from './tokenguide.mjs';
 
 export const DIRECTORY = {
   production: 'https://acme-v02.api.letsencrypt.org/directory',
@@ -32,20 +33,20 @@ export function parseEnvFile(text, key) {
 }
 
 /** Cloudflare token：環境變數優先，其次 cf.env。找不到丟錯（訊息不含任何 token 內容）。 */
-export function loadCloudflareToken({ env = process.env, file, readFile = (f) => fs.readFileSync(f, 'utf8') } = {}) {
+export function loadCloudflareToken({ env = process.env, file, host, readFile = (f) => fs.readFileSync(f, 'utf8') } = {}) {
   if (env.CLOUDFLARE_API_TOKEN) return env.CLOUDFLARE_API_TOKEN;
   let text = '';
   try { text = readFile(file); } catch (e) { if (e.code !== 'ENOENT') throw new Error(`無法讀取 ${file}：${e.code || e.message}`); }
   const t = parseEnvFile(text, 'CLOUDFLARE_API_TOKEN');
-  if (!t) throw new Error(`找不到 CLOUDFLARE_API_TOKEN（環境變數或 ${file}）`);
+  if (!t) throw new Error(`找不到 CLOUDFLARE_API_TOKEN（環境變數或 ${file}）。${tokenGuide({ provider: 'cloudflare', host, env })}`);
   return t;
 }
 
 /** Cloudflare API 呼叫器。錯誤只帶 Cloudflare 回傳的訊息，絕不帶 Authorization。 */
-const cfCaller = (token, f) => async (p, init = {}) => {
+const cfCaller = (token, f, hint = '') => async (p, init = {}) => {
   const r = await f(CF_API + p, { ...init, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15_000) });
   const j = await r.json();
-  if (!j.success) throw new Error(`Cloudflare API 失敗（HTTP ${r.status}）：${(j.errors || []).map((e) => e.message).join('；') || '未知錯誤'}`);
+  if (!j.success) throw new Error(`Cloudflare API 失敗（HTTP ${r.status}）：${(j.errors || []).map((e) => e.message).join('；') || '未知錯誤'}${hint && [401, 403].includes(r.status) ? `。${hint}` : ''}`);
   return j.result;
 };
 
@@ -60,8 +61,8 @@ async function findZoneObj(call, domain) {
 }
 
 /** Cloudflare DNS：建立／刪除 TXT 紀錄（fetch 可注入）。 */
-export function cloudflareDns({ token, fetch: f = fetch }) {
-  const call = cfCaller(token, f);
+export function cloudflareDns({ token, fetch: f = fetch, hint }) {
+  const call = cfCaller(token, f, hint);
   const findZone = async (domain) => (await findZoneObj(call, domain)).id;
   return {
     async setTxt(name, content) {
@@ -78,8 +79,8 @@ export function cloudflareDns({ token, fetch: f = fetch }) {
  * canEdit：zone 回傳的 permissions 含 dns_records:edit 才為 true；沒有 permissions 欄位時為 null（無法唯讀確認）。
  * @returns {Promise<{zone:string, canEdit:boolean|null}>}
  */
-export async function cloudflareProbe({ token, host, fetch: f = fetch }) {
-  const call = cfCaller(token, f);
+export async function cloudflareProbe({ token, host, fetch: f = fetch, hint }) {
+  const call = cfCaller(token, f, hint);
   const zone = await findZoneObj(call, host);
   await call(`/zones/${zone.id}/dns_records?type=TXT&per_page=1`);
   return { zone: zone.name, canEdit: Array.isArray(zone.permissions) ? zone.permissions.some((p) => /dns_records:edit/.test(p)) : null };

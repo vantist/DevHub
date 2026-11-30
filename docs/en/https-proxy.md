@@ -53,6 +53,8 @@ For new members with no existing setup.
    - Zone → DNS → Edit
 
    Limit Zone Resources to the zone holding that domain. Copy the token after creating it (it is shown only once).
+
+   > The token is your own secret: enter it in the management UI's "Settings" (see the settings panel section below), or create the env file yourself in a terminal in the next step. Don't paste it to an agent; an agent won't ask you for it.
 4. **Create cf.env**:
 
    ```sh
@@ -184,7 +186,7 @@ There are two separate switches at the top of the panel; ticking one writes the 
 - **Rollback on failure**: if any step of certificate issuance or file writing fails, the env file is restored and the config isn't written; the old certificate and settings keep working and the panel shows the reason.
 - **Security**: the new API (`/api/tls*`) uses the same Host／Origin／`X-Devhub` checks. Path fields accept only paths under the home directory and reject `..`, relative paths and the home directory itself; the env file can't sit directly in the home directory (its directory is set to 700). Fields locked by environment variables (`DEVHUB_CF_ENV`, `DEVHUB_DUCKDNS_ENV`, `DEVHUB_CERT_ROOT`, `DEVHUB_DNS_PROVIDER`) can't be changed by the panel.
 
-TLS and certificate settings aren't exposed to the CLI; the token can only be entered in the UI.
+**The token is your own secret, entered here**: an agent doesn't ask for it or handle it, and won't ask you to paste it into the conversation; when it's missing or wrong, the messages an agent or the CLI sees point back to this panel (`https://<proxy host>/devhub/` or `http://127.0.0.1:4999` → "Settings" at the top right). `devhub tls apply` also has `--token-stdin`／`--token-file`, an alternative for you to run in your own terminal; an agent won't run them for you.
 
 ## Corporate proxy
 

@@ -2,6 +2,7 @@
 // Token 只在記憶體中使用；任何會輸出的字串（網址、錯誤）都先遮蔽 token。
 import fs from 'node:fs';
 import dnsPromises from 'node:dns/promises';
+import { tokenGuide } from './tokenguide.mjs';
 import { cloudflareDns, loadCloudflareToken, parseEnvFile } from './certs.mjs';
 
 export const PROVIDERS = ['cloudflare', 'duckdns'];
@@ -35,12 +36,12 @@ export function validateTls(tls, host, env = process.env) {
 export const maskSecret = (text, token) => (token ? String(text).split(token).join('***').split(encodeURIComponent(token)).join('***') : String(text));
 
 /** DuckDNS token：環境變數 DUCKDNS_TOKEN 優先，其次 env 檔。找不到丟錯（訊息不含 token）。 */
-export function loadDuckdnsToken({ env = process.env, file, readFile = (f) => fs.readFileSync(f, 'utf8') } = {}) {
+export function loadDuckdnsToken({ env = process.env, file, host, readFile = (f) => fs.readFileSync(f, 'utf8') } = {}) {
   if (env.DUCKDNS_TOKEN) return env.DUCKDNS_TOKEN;
   let text = '';
   try { text = readFile(file); } catch (e) { if (e.code !== 'ENOENT') throw new Error(`無法讀取 ${file}：${e.code || e.message}`); }
   const t = parseEnvFile(text, 'DUCKDNS_TOKEN');
-  if (!t) throw new Error(`找不到 DUCKDNS_TOKEN（環境變數或 ${file}）`);
+  if (!t) throw new Error(`找不到 DUCKDNS_TOKEN（環境變數或 ${file}）。${tokenGuide({ provider: 'duckdns', host, env })}`);
   return t;
 }
 
@@ -86,7 +87,7 @@ export async function resolveTxtPublic(name, resolvers = {}, { fetch: f = fetch,
  * 設定後輪詢公開 DNS，查得到才返回（逾時丟錯）。fetch、resolveTxt、sleep 皆可注入。
  * @param {{host:string, token:string, setIp?:boolean, fetch?:Function, resolveTxt?:Function, sleep?:Function, log?:Function, pollMs?:number, maxAttempts?:number}} o
  */
-export function duckdnsDns({ host, token, setIp = false, fetch: f = fetch, resolveTxt = (n) => resolveTxtPublic(n), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = () => {}, pollMs = 5000, maxAttempts = 36 }) {
+export function duckdnsDns({ host, token, setIp = false, hint = '', fetch: f = fetch, resolveTxt = (n) => resolveTxtPublic(n), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = () => {}, pollMs = 5000, maxAttempts = 36 }) {
   const sub = duckdnsSub(host);
   /** 組網址（含 token，只用於請求；輸出一律經 maskUrl）。 */
   const url = (params) => `${DUCKDNS_UPDATE}?${new URLSearchParams({ domains: sub, token, ...params, verbose: 'true' })}`;
@@ -100,7 +101,7 @@ export function duckdnsDns({ host, token, setIp = false, fetch: f = fetch, resol
       body = (await r.text()).trim();
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
     } catch (e) { throw new Error(`DuckDNS ${what}失敗：${maskSecret(e.cause?.code || e.message, token)}`); }
-    if (!body.startsWith('OK')) throw new Error(`DuckDNS ${what}被拒絕（回應 ${maskSecret(body.split('\n')[0], token) || '空白'}）：請檢查 token 與子網域 ${sub} 是否屬於同一個帳號`);
+    if (!body.startsWith('OK')) throw new Error(`DuckDNS ${what}被拒絕（回應 ${maskSecret(body.split('\n')[0], token) || '空白'}）：請檢查 token 與子網域 ${sub} 是否屬於同一個帳號${hint ? `。${hint}` : ''}`);
   };
   return {
     propagateMs: 0, // 傳播由 setTxt 內輪詢處理
@@ -124,6 +125,6 @@ export function duckdnsDns({ host, token, setIp = false, fetch: f = fetch, resol
  * @param {{tls?:object, host:string, files:{cloudflare:string, duckdns:string}, env?:object, log?:Function}} o
  */
 export function createDnsProvider({ tls = {}, host, files, env = process.env, log }) {
-  if (providerName(tls, env) === 'duckdns') return duckdnsDns({ host, token: loadDuckdnsToken({ env, file: files.duckdns }), setIp: !!tls.duckdnsSetIp, resolveTxt: (n) => resolveTxtPublic(n, tls.txtResolvers), log });
-  return cloudflareDns({ token: loadCloudflareToken({ env, file: files.cloudflare }) });
+  if (providerName(tls, env) === 'duckdns') return duckdnsDns({ host, token: loadDuckdnsToken({ env, file: files.duckdns, host }), hint: tokenGuide({ provider: 'duckdns', host, env }), setIp: !!tls.duckdnsSetIp, resolveTxt: (n) => resolveTxtPublic(n, tls.txtResolvers), log });
+  return cloudflareDns({ token: loadCloudflareToken({ env, file: files.cloudflare, host }), hint: tokenGuide({ provider: 'cloudflare', host, env }) });
 }

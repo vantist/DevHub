@@ -64,7 +64,7 @@ For command usage see [Using devhub with agents](agents.md) or `devhub <command>
 | Certificate renewal | Certificate → "Renew" | `POST /api/proxy/renew` | `devhub proxy renew --yes` | `devhub_proxy renew` (needs confirm) | Aligned |
 | View proxy and certificate settings | Settings panel | `GET /api/tls` | `devhub tls show` | `devhub_tls show` | Aligned |
 | Test the connection | "Test connection" in the Settings panel | `POST /api/tls/test` | `devhub tls test` | `devhub_tls test` | Aligned |
-| Apply settings, write or clear the token | "Apply" and "Clear token" in the Settings panel | `POST /api/tls/apply` | `devhub tls apply --yes` | `devhub_tls apply` (needs confirm; no token) | Aligned |
+| Apply settings, write or clear the token | "Apply" and "Clear token" in the Settings panel | `POST /api/tls/apply` | `devhub tls apply --yes` | `devhub_tls apply` (needs confirm; no token, the user enters it in the UI) | Aligned |
 | View the local root CA path and trust instructions | Settings panel (when the certificate mode is local CA) | `GET /api/ca` | `devhub ca path`, `devhub ca trust` | `devhub_ca path`<br>`devhub_ca trust` | Aligned |
 | Podman machine state | Header Machine pill | `GET /api/state` | `devhub machine status` | `devhub_machine status` | Aligned |
 | Start the Podman machine | Machine → "Start" | `POST /api/machine/start` | `devhub machine start` | `devhub_machine start` | Aligned |
@@ -83,10 +83,10 @@ For command usage see [Using devhub with agents](agents.md) or `devhub <command>
 ## Exclusions and deliberate differences
 
 - **Clear the log view** and **Continue after overriding a claim**: see the reasons in the table above.
-- A token can only be written from stdin or a file (`--token-stdin`, `--token-file`); it is never accepted as a command-line argument and is never printed. The UI can take a token as input, but the CLI can't take one as an argument, so that it stays out of shell history and process lists.
+- The DNS token is mainly entered by the user in the UI; the CLI's `--token-stdin` and `--token-file` are alternatives for the user to run in their own terminal (an agent doesn't run them for the user), never accepted as a command-line argument and never printed, so that it stays out of shell history and process lists.
 - Operations that need `--yes`: deleting services and stacks, certificate renewal, applying TLS settings, stopping the Podman machine, and overriding someone else's claim. In non-interactive mode they are always refused without `--yes` (exit 8); an interactive terminal asks.
 - **Deliberately not in MCP**:
-  - Writing tokens (`--token-stdin`, `--token-file` and `--clear-token` of `tls apply`, and all of `server token`): tokens and login URLs must stay out of the conversation transcript, so they remain CLI-only via stdin or a file.
+  - Writing tokens (`--token-stdin`, `--token-file` and `--clear-token` of `tls apply`, and all of `server token`): tokens and login URLs must stay out of the conversation transcript; the DNS token is entered by the user in the UI, and `server token` stays CLI-only.
   - `logs --follow` and `proxy logs --follow`: an MCP tool call can't stream; poll with the `since` parameter instead (note the time of the last line and query again).
   - `service show --reveal`: MCP always masks env and secret values (results go into the transcript); this keeps the current rule.
   - `--file` (reading a local file): pass a JSON object through the `json` parameter instead; `server restart --force-older` (downgrade) is CLI-only.

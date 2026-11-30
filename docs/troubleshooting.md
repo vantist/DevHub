@@ -11,7 +11,7 @@
 | 症狀 | 處理 |
 |---|---|
 | 443／80 綁定失敗，Proxy 膠囊顯示「Proxy 異常」，popover 內是「已被占用」 | 先確認占用者：`lsof -nP -iTCP:443 -sTCP:LISTEN`。常見是舊的反向代理（Caddy、nginx）或另一個 devhub。停掉後務必確認程序真的結束（例如 Caddy `stop` 後可能進入 graceful shutdown，仍占著 port 與瀏覽器連線：用 `pgrep -l caddy` 檢查，必要時 `kill` 該 pid），再按「重新綁定」。綁不到時 `http://127.0.0.1:4999` 仍可用 |
-| 憑證申請失敗 | 看 Proxy／憑證膠囊 popover 的錯誤與 Proxy Log。常見原因：找不到 `CLOUDFLARE_API_TOKEN`（檢查 cf.env 路徑與格式）、token 權限不足（需 Zone:Read 與 DNS:Edit，且涵蓋該網域的 zone）、網域不在該 Cloudflare 帳號、Let's Encrypt 速率限制。先用 `DEVHUB_ACME_ENV=staging` 驗證流程，確認可行再改回 production |
+| 憑證申請失敗 | 看 Proxy／憑證膠囊 popover 的錯誤與 Proxy Log。常見原因：找不到 `CLOUDFLARE_API_TOKEN`（請使用者在管理介面「設定」輸入，或檢查 cf.env 路徑與格式；agent 不索取 token）、token 權限不足（需 Zone:Read 與 DNS:Edit，且涵蓋該網域的 zone）、網域不在該 Cloudflare 帳號、Let's Encrypt 速率限制。先用 `DEVHUB_ACME_ENV=staging` 驗證流程，確認可行再改回 production |
 | 瀏覽器顯示憑證不受信任 | 確認不是在 `DEVHUB_ACME_ENV=staging` 下；staging 憑證瀏覽器本來就不信任。`tls.mode` 為 `local-ca` 時，要先安裝根 CA 的信任：`devhub ca trust` 印出指令，安裝後**重開瀏覽器**（Firefox 另有自己的憑證庫，見 `ca trust` 的 `certutil` 指令） |
 | `local-ca`：「本機 CA 檔案不完整」「已過期」「不成對」 | `~/.config/devhub/ca/` 內要同時有 `rootCA.pem` 與 `rootCA-key.pem` 且成對。devhub 不自動重建（會讓已安裝的信任失效）；確定要重建就刪掉兩個檔，重啟後重新 `devhub ca trust` |
 | `custom`：「憑證不涵蓋 …」「私鑰與憑證不成對」「已過期」 | 檢查 `tls.certFile`／`tls.keyFile`：SAN 要含 `proxy.host`、私鑰要與憑證成對且未加密；換檔後 12 小時內熱更新，或手動續期 |

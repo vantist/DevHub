@@ -53,6 +53,8 @@ DuckDNS 與 Cloudflare 的憑證是公開信任的，瀏覽器、Firefox、Node.
    - Zone → DNS → Edit
 
    Zone Resources 限定該網域所在的 zone。建立後複製 token（只會顯示一次）。
+
+   > token 是你自己的機密：直接填在管理介面的「設定」（見[設定面板](#設定面板)），或用下一步自己在終端機建立 env 檔。不要貼給 agent，agent 也不會向你索取。
 4. **建立 cf.env**：
 
    ```sh
@@ -184,7 +186,7 @@ DuckDNS 與 Cloudflare 的憑證是公開信任的，瀏覽器、Firefox、Node.
 - **失敗回滾**：憑證申請或寫檔任一步失敗，env 檔還原、不寫設定檔，舊憑證與舊設定繼續運作，面板顯示原因。
 - **安全**：新 API（`/api/tls*`）沿用 Host／Origin／`X-Devhub` 檢查。路徑欄位只接受家目錄底下的路徑，拒絕 `..`、相對路徑與家目錄本身；env 檔不可直接放在家目錄（所在目錄會被設為 700）。被環境變數（`DEVHUB_CF_ENV`、`DEVHUB_DUCKDNS_ENV`、`DEVHUB_CERT_ROOT`、`DEVHUB_DNS_PROVIDER`）鎖定的欄位，面板拒絕修改。
 
-TLS 與憑證設定不開放給 CLI，token 只能在介面輸入。
+**token 是使用者自己的機密，在這裡輸入**：agent 不索取、不經手，也不會請你把 token 貼進對話；缺少或錯誤時，agent 與 CLI 看到的訊息會指回這個面板（`https://<代理網域>/devhub/` 或 `http://127.0.0.1:4999` → 右上角「設定」）。CLI 的 `devhub tls apply` 另有 `--token-stdin`／`--token-file`，是給你自己在終端機使用的替代方式，agent 不會代為執行。
 
 ## 公司 proxy
 

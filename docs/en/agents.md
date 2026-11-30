@@ -251,7 +251,7 @@ devhub release <service> --override --yes            # manually release someone 
 ```sh
 devhub proxy status|rebind|logs [--tail N] [--follow]
 devhub proxy renew --yes         # requests a certificate from Let's Encrypt; rate-limited
-devhub tls show                  # settings and whether a token is "set／not set", without the token itself
+devhub tls show                  # settings and whether a token is "set／not set" (never its content; adds where to enter it when not set)
 devhub tls test [--set key=value ...]
 devhub tls apply --yes [--set host=... --set dnsProvider=...] [--token-stdin | --token-file <path> | --clear-token] [--reissue]
 devhub tls apply --yes --set mode=local-ca --set host=dev.localhost   # local self-signed CA, no domain or token needed
@@ -259,7 +259,7 @@ devhub ca path                   # root CA certificate path
 devhub ca trust                  # only prints each platform's trust-install commands, never elevates privileges
 ```
 
-Fields usable with `--set`: `host`, `mode` (`letsencrypt`｜`local-ca`｜`custom`), `certFile` and `keyFile` (for custom), `dnsProvider`, `cfEnvFile`, `duckdnsEnvFile`, `certDir`, `duckdnsSetIp` and `txtResolvers` (JSON). A token can be written only through `--token-stdin` (stdin) or `--token-file` (a file), **never as a command-line argument** (it would end up in shell history and process lists), and it is never printed; `--clear-token` clears the current provider's token. In Let's Encrypt mode, changing the host name or provider requests a new certificate and needs `--reissue` as well, otherwise exit 8; `local-ca` and `custom` request nothing externally and don't need it. The commands from `devhub ca trust` must be run by the user (some need sudo); an agent shouldn't install system trust for the user.
+Fields usable with `--set`: `host`, `mode` (`letsencrypt`｜`local-ca`｜`custom`), `certFile` and `keyFile` (for custom), `dnsProvider`, `cfEnvFile`, `duckdnsEnvFile`, `certDir`, `duckdnsSetIp` and `txtResolvers` (JSON). The DNS token is entered by the user in the management UI, see [DNS provider tokens (for agents)](#dns-provider-tokens-for-agents); `--token-stdin` (stdin) and `--token-file` (a file) are alternatives for the user to run in their own terminal, an agent must not run them for the user, and neither accepts a **command-line argument** (it would end up in shell history and process lists) or prints it; `--clear-token` clears the current provider's token. In Let's Encrypt mode, changing the host name or provider requests a new certificate and needs `--reissue` as well, otherwise exit 8; `local-ca` and `custom` request nothing externally and don't need it. The commands from `devhub ca trust` must be run by the user (some need sudo); an agent shouldn't install system trust for the user.
 
 **Container engine**
 
@@ -284,7 +284,7 @@ devhub mcp                      # stdio MCP server (see "MCP server" below; usua
 
 ### Operations that need the user's consent
 
-Without the user's explicit consent, don't run the following; the CLI always refuses without `--yes` and explains why (exit 8; an interactive terminal asks): `proxy renew`, `service delete`, `stack delete`, `machine stop`, `tls apply` (writing a token, requesting a certificate again) and `release --override`.
+Without the user's explicit consent, don't run the following; the CLI always refuses without `--yes` and explains why (exit 8; an interactive terminal asks): `proxy renew`, `service delete`, `stack delete`, `machine stop`, `tls apply` (requesting a certificate again) and `release --override`.
 
 `--here` maps the current directory (including subdirectories) to Orca's repo and worktree. `--wait` (on by default) waits until the port listens or it fails, `--no-wait` doesn't wait, and `--timeout <seconds>` sets the timeout (default 120). Only `--takeover` touches a port held by an external process. On failure the last 50 lines of that service's log are printed.
 
@@ -353,9 +353,18 @@ When several agents each work in their own worktree, a claim prevents them from 
 
 To manually release someone else's claim: click the 🔒 on the service row in the UI twice, and in the CLI use `devhub release <service> --override --yes` (written to the audit log, marking the holder that was released). Manual actions in the UI aren't restricted but first ask for confirmation in the page, "This service is claimed by agent: X until hh:mm; operate anyway?", and after you confirm the claim becomes invalid and is written to the audit log. The service row shows a lock icon with an expiry countdown, and clicking twice releases it manually.
 
+## DNS provider tokens (for agents)
+
+The Cloudflare and DuckDNS tokens, and any other setting that needs a user's secret, are **entered only by the user, in the management UI**: an agent doesn't ask for them, handle them or read them, and doesn't ask the user to paste a token into the conversation (it would stay in the transcript and the agent's environment).
+
+- **Where**: open `https://<proxy host>/devhub/` (or `http://127.0.0.1:4999` when there is no proxy or `proxy-admin` is off), then the "Settings" button at the top right → Certificate: "Let's Encrypt" → DNS provider → that provider's token field → "Apply". The field is labeled "Enter it only here; agents don't and shouldn't handle it", is write-only, and the screen shows only "set／not set".
+- **When it's missing or wrong**: `devhub tls show` (MCP `devhub_tls show`) adds this location note while a token is not set; `tls test`, `proxy status`／`proxy logs` and certificate-issuance failures (token not found, Cloudflare 401／403, DuckDNS rejection) carry the same guidance. Relay it to the user as is, wait until they say it's entered, then confirm with `tls test`.
+- **`--token-stdin`／`--token-file`／`--clear-token`**: kept as an alternative for the user to run in their own terminal (for example with no browser available). An agent **must not run them for the user or ask the user for a token**; MCP deliberately doesn't provide them.
+- **The admin API token (`devhub server token`) is a different thing**: it protects devhub's own management API and is CLI-only; the CLI and MCP read `admin.token` automatically, and an agent likewise never shows or relays its content. See the next section.
+
 ## Admin API token and proxy entry
 
-Both are off by default (behavior as before). On a shared host, or when you don't want other processes on the machine to call the management API directly:
+This section's token is the access token of devhub's **management API**, unrelated to the DNS provider token (see the previous section). Both are off by default (behavior as before). On a shared host, or when you don't want other processes on the machine to call the management API directly:
 
 ```sh
 devhub server token on           # creates a 0600 admin.token and enables server.requireToken
@@ -389,16 +398,16 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:name] [--service <key>] [--since 
 | `devhub_stack` | `list`, `show`, `create`, `update`, `rename`, `delete`, `start`, `restart`, `stop` | `stack …` | `members`, `fromRunning`, `json`; `delete` needs `confirm` |
 | `devhub_service` | `list`, `show`, `add`, `update`, `delete`, `select`, `restart-at`, `containers`, `import-container` | `service …` | `set`, `json`; `restart-at` takes `service`, `op` (`list`／`add`／`remove`／`set`／`clear`) and `times` (one or more HH:MM); `show` is always masked; `delete` needs `confirm` |
 | `devhub_proxy` | `status`, `rebind`, `renew`, `logs` | `proxy …` | `renew` needs `confirm` |
-| `devhub_tls` | `show`, `test`, `apply` | `tls …` | no token handling; `apply` needs `confirm` |
+| `devhub_tls` | `show`, `test`, `apply` | `tls …` | no DNS-token handling (the user enters it in the UI; `show` and error messages say where); `apply` needs `confirm` |
 | `devhub_ca` | `path`, `trust` | `ca …` | read-only, prints commands only |
 | `devhub_machine` | `status`, `start`, `stop` | `machine …` | `stop` needs `confirm` |
-| `devhub_server` | `status`, `start`, `stop`, `restart`, `autostart`, `proxy-admin` | `server …` | `restart` needs `confirm`; no `token` |
+| `devhub_server` | `status`, `start`, `stop`, `restart`, `autostart`, `proxy-admin` | `server …` | `restart` needs `confirm`; no management-API `token` (CLI-only, unrelated to the DNS token) |
 | `devhub_config` | `path`, `export` | `config …` | read-only |
 | `devhub_plugin` | `check`, `autoupdate` | `plugin …` | `autoupdate on／off` only when the user says so |
 
 - Parameters are in each tool's `inputSchema`, and the tool description lists the parameters and required ones of every action; a parameter that doesn't apply to the action is rejected. Services are written as in the CLI (key, port, proxy path, display name); `here` finds the worktree from the MCP server's cwd (or the `cwd` parameter). When Claude Code starts a stdio server its cwd is the project directory; if another client doesn't, pass `cwd`.
 - **Operations that need the user's consent** (deleting services and stacks, `proxy renew`, `tls apply`, `machine stop`, `override` on `release`, `switch`, `server restart`): the CLI's `--yes` becomes a required `confirm: true` in MCP. Without it the CLI isn't called and the result is `isError` (`needsConfirm: true`, `exitCode: 8`); **explain to the user and get explicit consent before passing it**, never add it yourself.
-- **Deliberately not provided**: writing tokens (the token of `tls apply`, `server token`; to keep them out of the conversation record they stay CLI-only via stdin／file), `logs --follow` (MCP can't stream; poll with `since`), `service show --reveal` (MCP always masks). Reasons in [cli-parity.md](cli-parity.md#exclusions-and-deliberate-differences).
+- **Deliberately not provided**: writing tokens (the token of `tls apply` is entered by the user in the UI and never goes through an agent; `server token` stays CLI-only to keep it out of the conversation record), `logs --follow` (MCP can't stream; poll with `since`), `service show --reveal` (MCP always masks). Reasons in [cli-parity.md](cli-parity.md#exclusions-and-deliberate-differences).
 - Annotations: `devhub_observe`, `devhub_ca` and `devhub_config` carry `readOnlyHint`; tools that contain stop, delete, override and similar operations carry `destructiveHint`.
 - Results: `structuredContent` is the CLI's `--json` output plus `exitCode`; when the CLI exits non-zero, `isError` is `true`, and the content still contains `error`, `conflicts`, `claims` (on exit 5 don't grab it, report to the user) and `logTail`. Invalid parameters also return `isError` rather than a protocol error.
 - The actor is `mcp:<client name>` (taken from `clientInfo.name` in initialize), shown as "mcp: name" in the audit log and the UI.
@@ -420,5 +429,5 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:name] [--service <key>] [--since 
 
 The skill plus the CLI works for every agent that can run a shell; MCP offers structured tool calls with a schema and now covers the same features as the CLI (exclusions above). Both go through the same CLI logic.
 
-- **Prefer MCP when the client has it** (parameters have a schema, and errors and consent-gated operations have structured responses); keep the CLI as a fallback: the client has no MCP, MCP isn't connected, or you need something MCP deliberately omits (writing tokens, `logs --follow`, `--reveal`).
+- **Prefer MCP when the client has it** (parameters have a schema, and errors and consent-gated operations have structured responses); keep the CLI as a fallback: the client has no MCP, MCP isn't connected, or you need something MCP deliberately omits (`logs --follow`, `--reveal`).
 - **Don't mix MCP and the CLI in the same agent**: their actors differ (MCP is `mcp:<client>`, the CLI is `agent`), and a claim's session is derived from the actor and worktree, so a service claimed through MCP is blocked (exit 5) when the same agent operates it through the CLI, and vice versa. If you must mix them, set the same `DEVHUB_SESSION` in the MCP server's environment and for the CLI.

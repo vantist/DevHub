@@ -34,6 +34,7 @@ import { autoStartOf, withAutoStart, readVersion } from './serverctl.mjs';
 import { requireTokenOf, adminViaProxyOf, withServerSetting, tokenFile, ensureToken, tokenAuth, authCookie, tokenHelp, stripTokenParam, sameToken } from './admintoken.mjs';
 import { normalizeWorktreeInit, normalizeServiceWorktreeInit, mergeInits, nearestDepDir, suggestService, suggestRepo, initWorktree, readIncludeFile } from './worktreeinit.mjs';
 import { editRestartAt, nextRestartAt, createScheduler, hhmmOf } from './schedule.mjs';
+import { tokenGuide } from './tokenguide.mjs';
 import { resolveRuntime, currentSettings, tokenStatus, testConnection, applyTlsChange, PanelError } from './tlspanel.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -1242,8 +1243,10 @@ function caStatus() {
 /** 面板讀取：目前設定與 token 狀態（只有「已設定／未設定」與路徑，絕不含 token 內容）。 */
 function tlsInfo() {
   const raw = readRawConfig();
+  const settings = currentSettings(raw);
   return {
-    settings: currentSettings(raw),
+    settings,
+    tokenGuide: tokenGuide({ provider: settings.dnsProvider, host: settings.host }),
     tokens: { cloudflare: tokenStatus('cloudflare', RT.cfEnvFile), duckdns: tokenStatus('duckdns', RT.duckdnsEnvFile) },
     envLocked: Object.fromEntries(Object.entries(LOCK_ENVS).filter(([, v]) => process.env[v]).map(([k, v]) => [k, v])),
     acmeEnv: ACME_ENV, ca: caStatus(), busy: tlsBusy || !!certBusy, autoStart: autoStartOf(raw), adminViaProxy: adminViaProxyOf(raw), requireToken: requireTokenOf(raw), tokenFile: requireTokenOf(raw) ? TOKEN_FILE : null,

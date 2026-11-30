@@ -251,7 +251,7 @@ devhub release <服務> --override --yes               # 人工解除他人的�
 ```sh
 devhub proxy status|rebind|logs [--tail N] [--follow]
 devhub proxy renew --yes         # 向 Let's Encrypt 申請憑證，有次數限制
-devhub tls show                  # 設定與 token「已設定／未設定」，不含 token 內容
+devhub tls show                  # 設定與 token「已設定／未設定」（不含內容；未設定時附輸入位置）
 devhub tls test [--set key=value ...]
 devhub tls apply --yes [--set host=... --set dnsProvider=...] [--token-stdin | --token-file <路徑> | --clear-token] [--reissue]
 devhub tls apply --yes --set mode=local-ca --set host=dev.localhost   # 本機自簽 CA，不需網域與 token
@@ -259,7 +259,7 @@ devhub ca path                   # 根 CA 憑證路徑
 devhub ca trust                  # 只印各平台的信任安裝指令，不自動提權
 ```
 
-可用 `--set` 的欄位：`host`、`mode`（`letsencrypt`｜`local-ca`｜`custom`）、`certFile`、`keyFile`（custom 用）、`dnsProvider`、`cfEnvFile`、`duckdnsEnvFile`、`certDir`、`duckdnsSetIp`、`txtResolvers`（JSON）。token 只能經 `--token-stdin`（stdin）或 `--token-file`（檔案）寫入，**不接受命令列參數**（會進 shell 歷史與程序清單），也不會輸出；`--clear-token` 清除目前供應商的 token。Let's Encrypt 模式下主機名稱或供應商變更會重新申請憑證，必須另加 `--reissue`，否則 exit 8；`local-ca`、`custom` 不對外申請，不需要。`devhub ca trust` 的指令需要使用者自行執行（部分要 sudo），agent 不要替使用者安裝系統信任。
+可用 `--set` 的欄位：`host`、`mode`（`letsencrypt`｜`local-ca`｜`custom`）、`certFile`、`keyFile`（custom 用）、`dnsProvider`、`cfEnvFile`、`duckdnsEnvFile`、`certDir`、`duckdnsSetIp`、`txtResolvers`（JSON）。DNS token 由使用者在管理介面輸入，見 [DNS 供應商 token（給 agent）](#dns-供應商-token給-agent)；`--token-stdin`（stdin）、`--token-file`（檔案）是使用者自己在終端機用的替代寫法，agent 不要代為執行，兩者都**不接受命令列參數**（會進 shell 歷史與程序清單）也不會輸出；`--clear-token` 清除目前供應商的 token。Let's Encrypt 模式下主機名稱或供應商變更會重新申請憑證，必須另加 `--reissue`，否則 exit 8；`local-ca`、`custom` 不對外申請，不需要。`devhub ca trust` 的指令需要使用者自行執行（部分要 sudo），agent 不要替使用者安裝系統信任。
 
 **容器引擎**
 
@@ -284,7 +284,7 @@ devhub mcp                      # stdio MCP server（見下方「MCP server」�
 
 ### 需要使用者同意的操作
 
-下列操作沒有使用者明確同意不執行；CLI 沒有 `--yes` 一律拒絕並說明原因（exit 8，互動終端機則詢問）：`proxy renew`、`service delete`、`stack delete`、`machine stop`、`tls apply`（寫入 token、重新申請憑證）、`release --override`。
+下列操作沒有使用者明確同意不執行；CLI 沒有 `--yes` 一律拒絕並說明原因（exit 8，互動終端機則詢問）：`proxy renew`、`service delete`、`stack delete`、`machine stop`、`tls apply`（重新申請憑證）、`release --override`。
 
 `--here` 以目前目錄（含子目錄）對應 Orca 的 repo 與 worktree。`--wait`（預設開啟）等到 port 監聽或失敗才回傳，`--no-wait` 不等，`--timeout <秒>` 設逾時（預設 120）。`--takeover` 才會動外部程序占用的 port。失敗時印出該服務 Log 最後 50 行。
 
@@ -353,9 +353,18 @@ MCP（`devhub_service`，`op` 與 `times` 只適用於 `restart-at`）：
 
 人工解除他人的保留：介面服務列的🔒點兩次，CLI 用 `devhub release <服務> --override --yes`（寫入稽核，標出被解除的持有者）。介面的人工操作不受限，但會先在頁面內確認「此服務被 agent：X 保留至 hh:mm，仍要操作？」，確認後該保留失效並寫入稽核。服務列顯示鎖頭圖示與到期倒數，點擊兩次可手動解除。
 
+## DNS 供應商 token（給 agent）
+
+Cloudflare、DuckDNS 的 token 與任何需要使用者機密的設定，**只由使用者本人在管理介面輸入**：agent 不索取、不經手、不讀取，也不要請使用者把 token 貼進對話（會留在對話紀錄與 agent 的環境裡）。
+
+- **位置**：開啟 `https://<代理網域>/devhub/`（沒有代理或已 `proxy-admin off` 時用 `http://127.0.0.1:4999`），頁首右上角「設定」→ 憑證選「Let's Encrypt」→ DNS 供應商 → 該供應商的 token 欄位 →「套用」。欄位旁標示「只在這裡輸入；agent 不會也不應經手」，輸入框只寫不讀，畫面只顯示「已設定／未設定」。
+- **缺少或錯誤時**：`devhub tls show`（MCP `devhub_tls show`）會在 token 未設定時附上這段位置說明；`tls test`、`proxy status`／`proxy logs` 與憑證申請失敗的訊息（找不到 token、Cloudflare 401／403、DuckDNS 拒絕）也帶同一段指引。看到時直接轉告使用者，等使用者說已填好，再 `tls test` 確認。
+- **`--token-stdin`／`--token-file`／`--clear-token`**：保留給使用者自己在終端機執行的替代方式（例如沒有瀏覽器的環境）。agent **不要代為執行，也不要向使用者要 token**；MCP 刻意不提供。
+- **管理 API token（`devhub server token`）是另一回事**：它保護 devhub 自己的管理 API，CLI 專屬；CLI、MCP 自動讀 `admin.token`，agent 同樣不顯示、不轉述其內容。見下節。
+
 ## 管理 API token 與代理入口
 
-預設都不啟用（行為與過去相同）。多人共用的主機，或不想讓同機其他程序直接呼叫管理 API 時：
+這一節的 token 是 devhub **管理 API** 的存取 token，與 DNS 供應商 token 無關（後者見上節）。預設都不啟用（行為與過去相同）。多人共用的主機，或不想讓同機其他程序直接呼叫管理 API 時：
 
 ```sh
 devhub server token on           # 產生 0600 的 admin.token 並啟用 server.requireToken
@@ -389,16 +398,16 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 | `devhub_stack` | `list`、`show`、`create`、`update`、`rename`、`delete`、`start`、`restart`、`stop` | `stack …` | `members`、`fromRunning`、`json`；`delete` 需 `confirm` |
 | `devhub_service` | `list`、`show`、`add`、`update`、`delete`、`select`、`restart-at`、`containers`、`import-container` | `service …` | `set`、`json`；`restart-at` 用 `service`、`op`（`list`／`add`／`remove`／`set`／`clear`）、`times`（可多個 HH:MM）；`show` 一律遮蔽；`delete` 需 `confirm` |
 | `devhub_proxy` | `status`、`rebind`、`renew`、`logs` | `proxy …` | `renew` 需 `confirm` |
-| `devhub_tls` | `show`、`test`、`apply` | `tls …` | 不處理 token；`apply` 需 `confirm` |
+| `devhub_tls` | `show`、`test`、`apply` | `tls …` | 不處理 DNS token（使用者在介面輸入；`show` 與錯誤訊息附輸入位置）；`apply` 需 `confirm` |
 | `devhub_ca` | `path`、`trust` | `ca …` | 唯讀，只印指令 |
 | `devhub_machine` | `status`、`start`、`stop` | `machine …` | `stop` 需 `confirm` |
-| `devhub_server` | `status`、`start`、`stop`、`restart`、`autostart`、`proxy-admin` | `server …` | `restart` 需 `confirm`；不含 `token` |
+| `devhub_server` | `status`、`start`、`stop`、`restart`、`autostart`、`proxy-admin` | `server …` | `restart` 需 `confirm`；不含管理 API `token`（CLI 專屬，與 DNS token 不同） |
 | `devhub_config` | `path`、`export` | `config …` | 唯讀 |
 | `devhub_plugin` | `check`、`autoupdate` | `plugin …` | `autoupdate on／off` 只在使用者明說時 |
 
 - 參數寫在各 tool 的 `inputSchema`，tool 說明逐一列出每個 action 的參數與必填；不適用於該 action 的參數會被拒絕。服務寫法與 CLI 相同（key、port、代理路徑、顯示名稱）；`here` 以 MCP server 的 cwd（或參數 `cwd`）找所屬 worktree。Claude Code 啟動 stdio server 時 cwd 是專案目錄；其他 client 若不是，請傳 `cwd`。
 - **需要使用者同意的操作**（刪除服務與組合、`proxy renew`、`tls apply`、`machine stop`、`release` 的 `override`、`switch`、`server restart`）：CLI 的 `--yes` 在 MCP 改為必填 `confirm: true`。沒給時不呼叫 CLI，回 `isError`（`needsConfirm: true`、`exitCode: 8`）；**先向使用者說明並取得明確同意再傳**，不要自行補上。
-- **刻意不提供**：寫入 token（`tls apply` 的 token、`server token`，避免進對話紀錄，維持 CLI 的 stdin／檔案）、`logs --follow`（MCP 不能串流，改用 `since` 輪詢）、`service show --reveal`（MCP 一律遮蔽）。理由見 [cli-parity.md](cli-parity.md#排除與刻意的差異)。
+- **刻意不提供**：寫入 token（`tls apply` 的 token 由使用者在介面輸入、不經 agent；`server token` 維持 CLI 專屬，避免進對話紀錄）、`logs --follow`（MCP 不能串流，改用 `since` 輪詢）、`service show --reveal`（MCP 一律遮蔽）。理由見 [cli-parity.md](cli-parity.md#排除與刻意的差異)。
 - 標註：`devhub_observe`、`devhub_ca`、`devhub_config` 標 `readOnlyHint`；含停止、刪除、覆寫等操作的 tool 標 `destructiveHint`。
 - 結果：`structuredContent` 是 CLI 的 `--json` 輸出加 `exitCode`；CLI 非 0 時 `isError` 為 `true`，內容仍含 `error`、`conflicts`、`claims`（exit 5 時不要搶，回報使用者）、`logTail`。參數不合法同樣回 `isError`，不是協定錯誤。
 - actor 是 `mcp:<client 名稱>`（取自 initialize 的 `clientInfo.name`），稽核與介面顯示為「mcp：名稱」。
@@ -420,5 +429,5 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 
 skill 加 CLI 對所有能執行 shell 的 agent 都有效；MCP 提供結構化的 tool 呼叫與 schema，現在涵蓋與 CLI 相同的功能（排除項目見上）。兩者走同一份 CLI 邏輯。
 
-- **有 MCP 的 client 優先用 MCP**（參數有 schema、錯誤與需同意的操作有結構化回應）；CLI 當備援：client 沒有 MCP、MCP 沒連上，或要做 MCP 刻意不提供的事（寫入 token、`logs --follow`、`--reveal`）。
+- **有 MCP 的 client 優先用 MCP**（參數有 schema、錯誤與需同意的操作有結構化回應）；CLI 當備援：client 沒有 MCP、MCP 沒連上，或要做 MCP 刻意不提供的事（`logs --follow`、`--reveal`）。
 - **同一個 agent 不要混用 MCP 與 CLI**：兩者的 actor 不同（MCP 是 `mcp:<client>`，CLI 是 `agent`），claim 的 session 由 actor 與 worktree 推導，所以 MCP 保留的服務，同一個 agent 改用 CLI 操作會被擋（exit 5），反之亦然。非得混用時，在 MCP server 的環境與 CLI 都設同一個 `DEVHUB_SESSION`。

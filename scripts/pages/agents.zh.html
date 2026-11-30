@@ -79,7 +79,7 @@ codex plugin add devhub@devhub</code></pre></div></div>
   <p class="sub">這些事 agent 不會替你做，或一定先問你。</p>
   <ul class="heads-up">
     <li><b>信任本機 CA</b><span>用本機 CA 當憑證時，<code>devhub ca trust</code> 只會印出各平台的安裝指令，需要你自己執行，agent 不會替你提權。</span></li>
-    <li><b>token 與 DNS 記錄</b><span>DuckDNS、Cloudflare 的 token 與網域的 A 記錄要你自己準備；token 填在管理介面，agent 不讀取也不會顯示。</span></li>
+    <li><b>token 與 DNS 記錄</b><span>DuckDNS、Cloudflare 的 token 與網域的 A 記錄要你自己準備；token 只在管理介面輸入（<code>http://127.0.0.1:4999</code> 或 <code>https://&lt;代理網域&gt;/devhub/</code> → 右上角「設定」），agent 不索取、不讀取也不會顯示，請勿貼進對話。</span></li>
     <li><b>Linux 綁 443／80</b><span>需要你用 sudo 做一次 <code>setcap</code> 或改用高號 port；macOS、Windows 不需要。</span></li>
     <li><b>先問你同意</b><span>刪除服務或組合、重新申請憑證、修改 TLS 設定、解除別人的保留、切換組合正在用的 worktree、重啟 devhub 伺服器，沒有你明確同意不會執行。</span></li>
     <li><b>工具與設定檔</b><span>缺 Node 等工具時只會回報，不會自動安裝或切換版本；也不會直接編輯 <code>~/.config/devhub/</code>，一律走 devhub 指令。</span></li>

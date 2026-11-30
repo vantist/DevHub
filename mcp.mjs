@@ -153,7 +153,7 @@ export const TOOLS = [
       renew: A('憑證續期', ['confirm'], { cmd: ['proxy', 'renew'], consent: yes('續期會向 Let\'s Encrypt 申請新憑證，有次數限制（每週 5 張重複憑證）') }),
       logs: A('代理 Log 的尾端', ['tail', 'since'], { cmd: ['proxy', 'logs'], lines: true }),
     } },
-  { name: 'devhub_tls', destructive: true, summary: '代理與憑證設定：查看、測試連線、套用。不處理 token（寫入與清除只能在 CLI，以 stdin 或檔案）。apply 改寫代理設定並可能重新申請憑證，需 confirm（先取得使用者同意）。',
+  { name: 'devhub_tls', destructive: true, summary: '代理與憑證設定：查看、測試連線、套用。不處理 DNS 供應商 token（Cloudflare、DuckDNS）：token 只能由使用者本人在管理介面輸入（https://<代理網域>/devhub/ 或 http://127.0.0.1:4999 → 右上角「設定」→ 憑證 Let\'s Encrypt → DNS 供應商 → token 欄位）；agent 不索取、不經手，也不要請使用者把 token 貼進對話。show 顯示 token「已設定／未設定」並附輸入位置，缺少或錯誤時（test、proxy status）的訊息也帶同一段指引，直接轉告使用者即可。apply 改寫代理設定並可能重新申請憑證，需 confirm（先取得使用者同意）。',
     actions: {
       show: A('設定與 token「已設定／未設定」（不含 token 內容）', [], { cmd: ['tls', 'show'] }),
       test: A('以 set 的設定測試連線（不寫入）', ['set'], { cmd: ['tls', 'test'] }),
@@ -170,7 +170,7 @@ export const TOOLS = [
       start: A('啟動 machine', [], { cmd: ['machine', 'start'] }),
       stop: A('停止 machine（停掉所有容器）', ['confirm'], { cmd: ['machine', 'stop'], consent: yes('停止 podman machine 會停掉 machine 內所有容器') }),
     } },
-  { name: 'devhub_server', destructive: true, summary: 'devhub 伺服器本身：狀態、啟動、停止、重啟、自動啟動、代理網域管理入口。不處理管理 API token。啟動與停止只在使用者要求時；restart 需 confirm（先取得使用者同意）；停止或重啟期間其他 tool 會連不到（exit 4）。',
+  { name: 'devhub_server', destructive: true, summary: 'devhub 伺服器本身：狀態、啟動、停止、重啟、自動啟動、代理網域管理入口。不處理管理 API token（`devhub server token`，CLI 專屬，與 DNS 供應商 token 是兩回事）。啟動與停止只在使用者要求時；restart 需 confirm（先取得使用者同意）；停止或重啟期間其他 tool 會連不到（exit 4）。',
     actions: {
       status: A('是否執行、pid、版本、核心版本與是否建議重啟', [], { cmd: ['server', 'status'] }),
       start: A('背景啟動 devhub 伺服器', ['timeout'], { cmd: ['server', 'start'] }),
