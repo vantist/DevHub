@@ -685,13 +685,15 @@ async function cmdWorktreeInit(ctx, [sub, repoArg]) {
       } else if (r.suggestError) L.push(`  ✘ ${r.suggestError}`);
       else if (r.suggest) {
         const s = r.suggest;
-        L.push(`  設定檔候選 ${s.total} 個${s.truncated ? '（只列出部分）' : ''}${s.existingInclude ? '；已有 .worktreeinclude' : ''}：`, ...bullet(s.copy, (c) => `    ${c.path}`));
-        L.push(`  相依性 ${s.deps.length} 個：`, ...bullet(s.deps, (d) => `    ${d.path || '.'}　${d.manager}（${d.lock}）${d.node ? (d.hasModules ? '　主 checkout 已安裝' : '　主 checkout 尚未安裝') : '　只提示'}`));
+        const dl = (d) => `    ${d.path || '.'}　${d.manager}（${d.lock}）${d.node ? (d.hasModules ? '　主 checkout 已安裝' : '　主 checkout 尚未安裝') : '　只提示'}`;
+        L.push(`  設定檔候選 ${s.total} 個${s.truncated ? '（只列出部分）' : ''}${s.existingInclude ? '；已有 .worktreeinclude' : ''}`);
+        L.push(`  專案層（跨多個服務共用，或在服務 cwd 之外）：copy ${s.copy.length} 個、deps ${s.deps.length} 個`, ...bullet(s.copy, (c) => `    ${c.path}`), ...bullet(s.deps, dl));
+        for (const sv of s.services.filter((x) => x.proposal?.copy || x.proposal?.deps)) L.push(`  服務層 ${sv.key}（cwd：${sv.cwd || '.'}）：devhub service update ${sv.key} --set 'worktreeInit=${JSON.stringify(sv.proposal)}'`);
         if (r.configured) L.push('  已有設定：不會自動覆蓋；要改請 set（--all 需加 --overwrite）');
       }
     }
     if (sub === 'suggest' && !L.length) L.push('沒有設定服務的專案可以推敲（先新增服務）');
-    if (sub === 'suggest') L.push('', '只列路徑，不讀檔案內容。確認後：devhub worktree-init set <專案> --file <json>，或 set --all --file <suggest --all --json 的輸出>');
+    if (sub === 'suggest') L.push('', '只列路徑，不讀檔案內容。專案層確認後：devhub worktree-init set <專案> --file <json>，或 set --all --file <suggest --all --json 的輸出>；服務層用上面的 service update');
     return { ok: true, json: { ok: true, repos }, text: L.join('\n') };
   }
   if (sub === 'set') {

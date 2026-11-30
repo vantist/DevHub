@@ -25,7 +25,7 @@
 - 服務原本選的 worktree 被刪除時，下拉選單會標示「（已不存在）」並維持選取，不會悄悄改選別的，執行中的服務不受影響；Orca 暫時失敗時沿用上次清單並在頁首提示。
 - 同專案有多個服務時，專案列的下拉一次套用到全部子服務，子服務也可各自覆寫。
 - worktree 清單來自 Orca CLI，沒有 Orca 時來自設定檔 `repos`，見 [getting-started.md](getting-started.md#沒有-orca-時使用-repos)；兩者都沒有就無法選擇 worktree、無法啟動服務。
-- **worktree 初始化的設定頁**：頁首的 worktree 初始化按鈕開啟專屬設定頁，每個專案一張卡片，可直接檢視與編輯**專案層**的複製清單（gitignore 樣式）與每個目錄的相依性策略（`auto`、`install`、`off`），並看到哪些服務有自己的設定（點「編輯」直接開該服務的編輯器）與兩層**合併後實際生效**的結果。「帶入建議」依各服務的 `cwd` 與 `envFile` 推敲（只列路徑、不讀檔案內容；沒有服務的專案收合在最下面、不推敲）並填進表單，確認後按「儲存」才寫入；「帶入全部建議」只填尚未設定的專案，「儲存 N 項變更」一次寫入所有有變更的專案。![worktree 初始化設定頁](worktree-init-panel.png)
+- **worktree 初始化的設定頁**：頁首的 worktree 初始化按鈕開啟專屬設定頁，每個專案一張卡片，可直接檢視與編輯**專案層**的複製清單（gitignore 樣式）與每個目錄的相依性策略（`auto`、`install`、`off`），並看到哪些服務有自己的設定（點「編輯」直接開該服務的編輯器）與兩層**合併後實際生效**的結果。「帶入建議」依各服務的 `cwd` 與 `envFile` 推敲（只列路徑、不讀檔案內容；沒有服務的專案收合在最下面、不推敲）並填進表單：只屬於單一服務的設定檔與相依性寫進該服務的服務層（服務列顯示「待儲存」），專案層只放跨服務共用或在服務 `cwd` 之外的項目；確認後按「儲存」才寫入；「帶入全部建議」只填尚未設定的專案，「儲存 N 項變更」一次寫入所有有變更的專案。![worktree 初始化設定頁](worktree-init-panel.png)
 - **單一服務的 worktree 初始化**：服務編輯器的「worktree 初始化」區塊設定該服務要複製的檔案（gitignore 樣式，相對該服務的工作目錄；`/` 開頭＝worktree 根目錄）與相依性策略（沿用專案層、`auto`、`install`、`none`），「帶入建議」用表單目前的專案、`cwd`、`envFile`（未儲存也可）推敲。與專案層合併，規則見 [configuration.md](configuration.md#worktree-初始化)。![服務編輯器的 worktree 初始化](service-editor-worktree-init.png)
 - 新 worktree 沒有被 git 忽略的設定檔與 `node_modules`：專案設定了 `worktreeInit` 時，第一次在該 worktree 啟動服務會自動從主 checkout 補齊（複製設定檔、`node_modules` 連結或安裝），見 [configuration.md](configuration.md#worktree-初始化)；Log 看得到做了什麼（只記路徑）。
 

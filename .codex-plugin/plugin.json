@@ -1,6 +1,6 @@
 {
   "name": "devhub",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "用 devhub CLI 重啟、查詢、保留本機 dev server",
   "homepage": "https://github.com/vantist/DevHub",
   "license": "MIT",

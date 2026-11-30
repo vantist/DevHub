@@ -221,7 +221,7 @@ devhub worktree-init show [<project>]                      # settings, main chec
 devhub worktree-init apply my-app --worktree <path>        # redo manually for an existing worktree; --force also redoes recorded copies and links
 ```
 
-It runs automatically only the first time a service starts in a new worktree (see [configuration.md](configuration.md#worktree-initialization)); `suggest` lets an agent set up every project in one pass: each project's `suggest.proposal` is a config ready for `set`, and `configured: true` means it already has settings.
+It runs automatically only the first time a service starts in a new worktree (see [configuration.md](configuration.md#worktree-initialization)); `suggest` lets an agent set up every project in one pass: each project's `suggest.proposal` is a project-level config ready for `set` (only items shared by several services or outside a service's `cwd`; it may be empty), suggestions that belong to a single service are in `suggest.serviceProposals` (key → `{ copy, deps }`, written with `service update`; the text output of `suggest` lists the ready-made commands), and `configured: true` means it already has settings.
 
 **Observing**
 

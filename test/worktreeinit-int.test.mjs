@@ -134,10 +134,19 @@ test('API：show（設定、主 checkout、各 worktree 紀錄）、suggest（�
   assert.ok(wt.init && wt.init.copied === 2, JSON.stringify(wt));
   assert.equal(s.worktrees.find((x) => x.isMain).init, null);
   const g = (await req('GET', '/api/worktree-init?suggest=1&repo=repo')).json.repos[0];
-  assert.deepEqual(g.suggest.copy.map((c) => c.path), ['.env', '.env.local']);
-  assert.deepEqual(g.suggest.proposal, { copy: ['/.env', '/.env.local'], deps: [{ path: '', mode: 'auto' }] });
+  assert.deepEqual(g.suggest.services[0].copy.map((c) => c.path), ['.env', '.env.local']);
+  assert.deepEqual(g.suggest.proposal, {}, '只有一個服務：專案層沒有建議');
+  assert.deepEqual(g.suggest.serviceProposals, { app: { copy: ['/.env', '/.env.local'], deps: 'auto' } }, '建議寫進服務層');
   assert.ok(!JSON.stringify(g).includes('hunter2'));
   assert.equal((await req('GET', '/api/worktree-init?repo=ghost')).status, 404);
+  // 管理介面「帶入建議」：服務層設定與專案層一起寫入；專案層可省略；未知服務、非法設定 400；null 移除
+  const sv = async () => (await req('GET', '/api/worktree-init')).json.repos[0].services[0].config;
+  assert.equal((await req('PUT', '/api/worktree-init', { services: { app: { copy: ['/.env'], deps: 'auto' } } })).status, 200);
+  assert.deepEqual(await sv(), { copy: ['/.env'], deps: 'auto' });
+  assert.deepEqual((await req('GET', '/api/worktree-init')).json.repos[0].config.copy, ['.env*'], '專案層沒被動到');
+  for (const bad of [{ services: { ghost: {} } }, { services: { app: { copy: ['../x'] } } }, { services: { app: { deps: 'fast' } } }, { services: [] }]) assert.equal((await req('PUT', '/api/worktree-init', bad)).status, 400, JSON.stringify(bad));
+  assert.equal((await req('PUT', '/api/worktree-init', { services: { app: null } })).status, 200);
+  assert.equal(await sv(), null);
   for (const bad of [{}, { repos: {} }, { repos: { ghost: {} } }, { repos: { repo: { copy: ['../x'] } } }, { repos: { repo: { deps: [{ path: 'a', mode: 'x' }] } } }]) assert.equal((await req('PUT', '/api/worktree-init', bad)).status, 400, JSON.stringify(bad));
   assert.equal((await req('POST', '/api/worktree-init/repo/apply', { worktree: MAIN })).status, 400, '主 checkout 不能 apply');
   assert.equal((await req('POST', '/api/worktree-init/repo/apply', { worktree: path.join(tmp, 'nope') })).status, 400);
@@ -149,16 +158,19 @@ test('CLI：suggest --all（標示已設定）、set --all 預設略過已設定
   assert.equal(sg.code, 0, sg.err);
   const j = JSON.parse(sg.out);
   assert.deepEqual(j.repos.map((r) => [r.repo, r.configured]), [['repo', true]]);
-  assert.ok(j.repos[0].suggest.proposal.copy.length === 2);
+  assert.ok(j.repos[0].suggest.serviceProposals.app.copy.length === 2);
   const text = await cli(['worktree-init', 'suggest', '--all']);
   assert.match(text.out, /repo（已設定）/); assert.match(text.out, /\.env\.local/); assert.match(text.out, /已有設定：不會自動覆蓋/);
   assert.ok(!text.out.includes('hunter2'));
   // 直接把 suggest 的輸出餵給 set --all：已設定的專案略過
-  const skip = await cli(['worktree-init', 'set', '--all', '--json'], sg.out);
+  assert.match(text.out, /服務層 app.*service update app --set 'worktreeInit=/);
+  assert.deepEqual(JSON.parse((await cli(['worktree-init', 'set', '--all', '--json'], sg.out)).out), { ok: true, repos: {}, skipped: [] }, '只有服務層建議：沒有專案層可寫');
+  const proj = JSON.stringify({ repos: [{ repo: 'repo', suggest: { proposal: { copy: ['/.env', '/.env.local'], deps: [{ path: '', mode: 'auto' }] } } }] }); // 專案層有建議時的輸出形狀
+  const skip = await cli(['worktree-init', 'set', '--all', '--json'], proj);
   assert.equal(skip.code, 0, skip.err);
   assert.deepEqual(JSON.parse(skip.out), { ok: true, repos: {}, skipped: ['repo'] });
   assert.deepEqual((await req('GET', '/api/worktree-init')).json.repos[0].config.copy, ['.env*'], '沒有被覆蓋');
-  const ow = await cli(['worktree-init', 'set', '--all', '--overwrite', '--json'], sg.out);
+  const ow = await cli(['worktree-init', 'set', '--all', '--overwrite', '--json'], proj);
   assert.equal(ow.code, 0, ow.err);
   assert.deepEqual((await req('GET', '/api/worktree-init')).json.repos[0].config, { copy: ['/.env', '/.env.local'], deps: [{ path: '', mode: 'auto' }] });
   // 單一專案：--set 以目前設定為底合併（只改 copy，deps 保留）

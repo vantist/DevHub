@@ -279,7 +279,10 @@ export async function suggestService({ git, root, svc, fsx = fs }) {
 }
 
 /**
- * 專案層推敲：把該專案各服務的推敲合併（設定檔、相依性目錄去重），沒有服務就是空的。
+ * 專案層推敲：把該專案各服務的推敲分層——
+ * - 專案層（`copy`、`deps`、`proposal`）：只放跨多個服務共用的設定檔／相依性目錄，以及位於服務 cwd 之外的 envFile 檔案（相對 worktree 根目錄）。
+ * - 服務層（`services[].proposal`）：其餘只屬於單一服務的，copy 樣式相對該服務 cwd、deps 為 auto；`serviceProposals` 是 key → proposal。
+ * 沒有服務就是空的。
  * @param {{key:string, cwd?:string, envFile?:string[]}[]} services
  */
 export async function suggestRepo({ git, root, services, fsx = fs }) {
@@ -290,7 +293,18 @@ export async function suggestRepo({ git, root, services, fsx = fs }) {
     for (const c of s.copy) { const e = copy.get(c.path) ?? { path: c.path, pattern: c.pattern, services: [] }; e.services.push(s.key); copy.set(c.path, e); }
     if (s.dep) { const e = deps.get(s.dep.path) ?? { ...s.dep, services: [] }; e.services.push(s.key); deps.set(s.dep.path, e); }
   }
-  return { services: per, copy: [...copy.values()], deps: [...deps.values()], total: copy.size, truncated: false, existingInclude: fsx.existsSync(path.join(root, '.worktreeinclude')) };
+  // 屬於專案層：多個服務共用，或是 cwd 之外的 envFile（不屬於任何單一服務的目錄）
+  const outside = new Set(per.flatMap((s) => s.copy.filter((c) => c.svcPattern.startsWith('/') && s.cwd).map((c) => c.path)));
+  const projCopy = [...copy.values()].filter((c) => c.services.length > 1 || outside.has(c.path)), projDeps = [...deps.values()].filter((d) => d.services.length > 1);
+  const cp = new Set(projCopy.map((c) => c.path)), dp = new Set(projDeps.map((d) => d.path));
+  const serviceProposals = {};
+  for (const s of per) {
+    const own = s.copy.filter((c) => !cp.has(c.path)).map((c) => c.svcPattern), dep = s.dep && !dp.has(s.dep.path);
+    s.proposal = { ...(own.length ? { copy: own } : {}), ...(dep ? { deps: 'auto' } : {}) };
+    if (s.proposal.copy || s.proposal.deps) serviceProposals[s.key] = s.proposal;
+  }
+  const proposal = { ...(projCopy.length ? { copy: projCopy.map((c) => c.pattern) } : {}), ...(projDeps.length ? { deps: projDeps.map((d) => ({ path: d.path, mode: d.mode })) } : {}) };
+  return { services: per, copy: projCopy, deps: projDeps, proposal, serviceProposals, total: copy.size, truncated: false, existingInclude: fsx.existsSync(path.join(root, '.worktreeinclude')) };
 }
 
 // ---------- 相依性 ----------
