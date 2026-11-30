@@ -86,7 +86,10 @@ th{font-size:12px;color:var(--ink-3);font-weight:600;background:var(--surface-2)
 tr:last-child td{box-shadow:none}
 td.n{font-weight:600}td.m{font:12.5px var(--font-mono);color:var(--ink-3)}
 td.act .ab{display:flex;gap:4px;align-items:center}
-tr.grp td{background:var(--surface-2)}tr.grp[data-g]{cursor:pointer}tr.grp[data-g]:hover td{background:color-mix(in srgb,var(--ink) 9%,var(--surface-2))}
+tr.grp td{background:var(--surface-2)}tr.grp[data-g]{cursor:pointer}/* 列高亮：滑鼠移入或列內按鈕取得鍵盤焦點；觸控裝置不黏住 */
+#rows tr[data-k]:not(.ex):focus-within td{background:color-mix(in srgb,var(--ink) 5%,var(--surface))}
+#rows tr.grp[data-g]:focus-within td{background:color-mix(in srgb,var(--ink) 9%,var(--surface-2))}
+@media (hover:hover){#rows tr[data-k]:not(.ex):hover td{background:color-mix(in srgb,var(--ink) 5%,var(--surface))}#rows tr.grp[data-g]:hover td{background:color-mix(in srgb,var(--ink) 9%,var(--surface-2))}}
 th:first-child,td:first-child{padding-left:var(--space-4)}th:last-child,td:last-child{padding-right:var(--space-4)}
 .wrap{--tg-w:1.25rem;--indent:var(--space-5)}
 td.ch{padding-left:calc(var(--space-4) + var(--tg-w) + var(--indent));font-weight:500}
