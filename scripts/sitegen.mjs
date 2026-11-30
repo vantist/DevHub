@@ -49,15 +49,41 @@ export function parseChangelog(md) {
   return sections;
 }
 
+/** 四個語系：首頁所在目錄、`<html lang>`、頁面文字。每個頁面（首頁、更新紀錄、入門指南）都有這四個版本。 */
+export const LANGS = {
+  zh: {
+    dir: '/', html: 'zh-Hant-TW', latest: '最新', changelogTitle: '更新紀錄', changelogMd: 'CHANGELOG.md',
+    changelogHeadTitle: '更新紀錄 — devhub', changelogDesc: 'devhub 各版本的更新內容。',
+    note: (v, md) => `<p class="note">目前版本 ${esc(v)}。各版本發佈檔在 <a href="${REPO_URL}/releases">GitHub Releases</a>；<a href="${REPO_URL}/blob/main/${md}">原始檔</a>。</p>`,
+    agentsTitle: '跟 agent 怎麼說 — devhub', agentsDesc: '給 Claude Code、Codex、Antigravity 的範例句：用說的就能設定與操作 devhub。',
+  },
+  en: {
+    dir: '/en/', html: 'en', latest: 'Latest', changelogTitle: 'Changelog', changelogMd: 'CHANGELOG.en.md',
+    changelogHeadTitle: 'Changelog — devhub', changelogDesc: 'Release notes for every devhub version.',
+    note: (v, md) => `<p class="note">Current version ${esc(v)}. Release builds are on <a href="${REPO_URL}/releases">GitHub Releases</a>; <a href="${REPO_URL}/blob/main/${md}">source file</a>.</p>`,
+    agentsTitle: 'What to tell your agent — devhub', agentsDesc: 'Copy-ready prompts for Claude Code, Codex and Antigravity: set up and run devhub by just asking.',
+  },
+  ja: {
+    dir: '/ja/', html: 'ja', latest: '最新', changelogTitle: '更新履歴', changelogMd: 'CHANGELOG.ja.md',
+    changelogHeadTitle: '更新履歴 — devhub', changelogDesc: 'devhub の各バージョンの更新内容。',
+    note: (v, md) => `<p class="note">現在のバージョンは ${esc(v)} です。各バージョンのリリースは <a href="${REPO_URL}/releases">GitHub Releases</a> にあります。<a href="${REPO_URL}/blob/main/${md}">元ファイル</a>。</p>`,
+    agentsTitle: 'エージェントへの頼み方 — devhub', agentsDesc: 'Claude Code・Codex・Antigravity 向けのコピーして使える依頼文：頼むだけで devhub を設定・操作できます。',
+  },
+  ko: {
+    dir: '/ko/', html: 'ko', latest: '최신', changelogTitle: '변경 기록', changelogMd: 'CHANGELOG.ko.md',
+    changelogHeadTitle: '변경 기록 — devhub', changelogDesc: 'devhub 버전별 변경 내용.',
+    note: (v, md) => `<p class="note">현재 버전은 ${esc(v)}입니다. 버전별 릴리스는 <a href="${REPO_URL}/releases">GitHub Releases</a>에 있습니다. <a href="${REPO_URL}/blob/main/${md}">원본 파일</a>.</p>`,
+    agentsTitle: '에이전트에게 부탁하기 — devhub', agentsDesc: 'Claude Code, Codex, Antigravity용 복사해서 쓰는 요청 문장: 말로 부탁하는 것만으로 devhub를 설정하고 조작할 수 있습니다.',
+  },
+};
+
 /**
- * 以首頁的 `<head>`、頁首與頁尾為底，產生子頁（更新紀錄、入門指南）：首頁在 `homeDir`（`/` 或 `/en/`），子頁在其下的 `slug/`。
- * 首頁裡的相對連結與錨點重新換算成從新頁面出發的路徑，語言切換改指向另一語系的同名子頁，頁首對應的選單項目標示為目前頁。
+ * 以首頁的 `<head>`、頁首與頁尾為底，產生子頁（更新紀錄、入門指南）：首頁在該語系的 `dir`，子頁在其下的 `slug/`。
+ * 首頁裡的相對連結與錨點重新換算成從新頁面出發的路徑，三個語言切換各自改指向該語系的同名子頁，頁首對應的選單項目標示為目前頁。
  */
 function subpage({ home, lang, slug, title, desc, main }) {
-  const en = lang === 'en';
-  const homeDir = en ? '/en/' : '/';
+  const homeDir = LANGS[lang].dir;
   const pageDir = `${homeDir}${slug}/`;
-  const other = en ? `/${slug}/` : `/en/${slug}/`;
   const rel = (to) => posix.relative(pageDir, to) || '.';
   const fix = (html) => html.replace(/\b(href|src)="([^"]*)"/g, (m, attr, url) => {
     if (/^(https?:|mailto:)/.test(url)) return m;
@@ -66,49 +92,40 @@ function subpage({ home, lang, slug, title, desc, main }) {
     return `${attr}="${r ? r + (u.pathname.endsWith('/') ? '/' : '') : './'}${u.hash}"`;
   });
   const pick = (re, what) => { const m = re.exec(home); if (!m) throw new Error(`首頁缺少 ${what}`); return m[0]; };
+  const alt = Object.entries(LANGS).map(([, L]) => `<link rel="alternate" hreflang="${L.html}" href="${SITE_URL}${L.dir}${slug}/">`);
   const head = fix(pick(/<head>[\s\S]*?<\/head>/, '<head>'))
     .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
     .replace(/(<meta name="description" content=")[^"]*"/, `$1${desc}"`)
     .replace(/<link rel="(?:canonical|alternate)"[^>]*>\n?/g, '')
-    .replace('</head>', [
-      `<link rel="canonical" href="${SITE_URL}${pageDir}">`,
-      `<link rel="alternate" hreflang="zh-Hant-TW" href="${SITE_URL}/${slug}/">`,
-      `<link rel="alternate" hreflang="en" href="${SITE_URL}/en/${slug}/">`,
-      `<link rel="alternate" hreflang="x-default" href="${SITE_URL}/${slug}/">`,
-      '</head>'].join('\n'));
+    .replace('</head>', [`<link rel="canonical" href="${SITE_URL}${pageDir}">`, ...alt, `<link rel="alternate" hreflang="x-default" href="${SITE_URL}/${slug}/">`, '</head>'].join('\n'));
   const header = fix(pick(/<a class="skip"[\s\S]*?<\/header>/, '頁首').replace(`<a href="${slug}/">`, `<a href="${slug}/" aria-current="page">`))
     .replace(/(<a class="skip" href=")[^"]*"/, '$1#main"')
-    .replace(/(<a class="lang" href=")[^"]*"/, `$1${rel(other)}/"`);
+    .replace(/(<a class="lang" href=")[^"]*"( hreflang="([^"]+)")/g, (m, a, b, c) => {
+      const L = Object.values(LANGS).find((x) => x.html === c);
+      if (!L) throw new Error(`首頁的語言切換有未知語系 ${c}`);
+      return `${a}${rel(`${L.dir}${slug}/`)}/"${b}`;
+    });
   const footer = fix(pick(/<footer>[\s\S]*?<\/footer>\r?\n<script src="[^"]*"><\/script>/, '頁尾'));
-  return `<!doctype html>\n<html lang="${en ? 'en' : 'zh-Hant-TW'}">\n${head}\n<body>\n${header}\n\n${main}\n\n${footer}\n</body>\n</html>\n`;
+  return `<!doctype html>\n<html lang="${LANGS[lang].html}">\n${head}\n<body>\n${header}\n\n${main}\n\n${footer}\n</body>\n</html>\n`;
 }
 
 /** 更新紀錄頁：內容取自 CHANGELOG*.md。 */
 export function renderChangelogPage({ home, lang, markdown, version }) {
-  const en = lang === 'en';
+  const L = LANGS[lang];
   const sections = parseChangelog(markdown);
   const body = sections.map((s, i) => {
     const id = `v${s.version.replace(/\./g, '-')}`;
-    const tag = i === 0 ? `<span class="tag-latest">${en ? 'Latest' : '最新'}</span>` : '';
+    const tag = i === 0 ? `<span class="tag-latest">${L.latest}</span>` : '';
     return `<section class="rel" id="${id}"><h2><a href="#${id}">${esc(s.version)}</a>${tag}</h2>\n${s.html.join('\n')}\n</section>`;
   }).join('\n');
-  const lead = en
-    ? `<p class="note">Current version ${esc(version)}. Release builds are on <a href="${REPO_URL}/releases">GitHub Releases</a>; <a href="${REPO_URL}/blob/main/CHANGELOG.en.md">source file</a>.</p>`
-    : `<p class="note">目前版本 ${esc(version)}。各版本發佈檔在 <a href="${REPO_URL}/releases">GitHub Releases</a>；<a href="${REPO_URL}/blob/main/CHANGELOG.md">原始檔</a>。</p>`;
   return subpage({
-    home, lang, slug: 'changelog',
-    title: en ? 'Changelog — devhub' : '更新紀錄 — devhub',
-    desc: en ? 'Release notes for every devhub version.' : 'devhub 各版本的更新內容。',
-    main: `<main id="main" class="wrap changelog">\n<h1>${en ? 'Changelog' : '更新紀錄'}</h1>\n${lead}\n${body}\n</main>`,
+    home, lang, slug: 'changelog', title: L.changelogHeadTitle, desc: L.changelogDesc,
+    main: `<main id="main" class="wrap changelog">\n<h1>${L.changelogTitle}</h1>\n${L.note(version, L.changelogMd)}\n${body}\n</main>`,
   });
 }
 
 /** 入門指南頁「跟 agent 怎麼說」：內容是 scripts/pages/agents.<lang>.html 的 `<main>` 片段，套上首頁的頁首與頁尾。 */
 export function renderAgentsPage({ home, lang, main }) {
-  const en = lang === 'en';
-  return subpage({
-    home, lang, slug: 'agents', main,
-    title: en ? 'What to tell your agent — devhub' : '跟 agent 怎麼說 — devhub',
-    desc: en ? 'Copy-ready prompts for Claude Code, Codex and Antigravity: set up and run devhub by just asking.' : '給 Claude Code、Codex、Antigravity 的範例句：用說的就能設定與操作 devhub。',
-  });
+  const L = LANGS[lang];
+  return subpage({ home, lang, slug: 'agents', main, title: L.agentsTitle, desc: L.agentsDesc });
 }

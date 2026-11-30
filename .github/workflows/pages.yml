@@ -8,6 +8,8 @@ on:
       - package.json
       - CHANGELOG.md
       - CHANGELOG.en.md
+      - CHANGELOG.ja.md
+      - CHANGELOG.ko.md
       - scripts/sitegen.mjs
       - scripts/pages/**
       - ui/**

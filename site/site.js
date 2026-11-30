@@ -4,6 +4,30 @@
   // 語言切換連結帶上目前的錨點，讓切換後停在對應章節
   document.querySelectorAll('[data-lang-switch]').forEach(function(sw){var base=sw.getAttribute('href');var sync=function(){sw.setAttribute('href',base+location.hash)};sync();addEventListener('hashchange',sync)});
   document.documentElement.classList.add('js');
+  // 語言選單：button 開關清單（aria-expanded），方向鍵／Home／End 在項目間移動，Esc 或點外面關閉並把焦點還給按鈕
+  document.querySelectorAll('[data-langmenu]').forEach(function(m){
+    var b=m.querySelector('.langbtn'),ul=m.querySelector('.langlist'),items=[].slice.call(ul.querySelectorAll('a'));
+    function open(i){
+      ul.hidden=false;b.setAttribute('aria-expanded','true');
+      ul.style.left=ul.style.right='';
+      var r=ul.getBoundingClientRect(); // 靠右對齊按鈕；按鈕在折行後的左側時，清單會超出視窗左緣，改靠左對齊
+      if(r.left<8){ul.style.left='0';ul.style.right='auto'}
+      if(i!=null)items[i].focus();
+    }
+    function close(back){ul.hidden=true;b.setAttribute('aria-expanded','false');if(back)b.focus()}
+    var cur=Math.max(0,items.findIndex(function(a){return a.hasAttribute('aria-current')}));
+    m.classList.add('on');close(false);
+    b.onclick=function(){ul.hidden?open(null):close(false)};
+    b.onkeydown=function(e){if(e.key==='Escape'&&!ul.hidden){e.preventDefault();close(true)}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();open(cur)}};
+    ul.onkeydown=function(e){
+      var i=items.indexOf(document.activeElement),n=items.length,k=e.key;
+      if(k==='Escape'){e.preventDefault();close(true);return}
+      if(k==='ArrowDown')i=(i+1)%n;else if(k==='ArrowUp')i=(i+n-1)%n;else if(k==='Home')i=0;else if(k==='End')i=n-1;else return;
+      e.preventDefault();items[i].focus();
+    };
+    document.addEventListener('click',function(e){if(!m.contains(e.target))close(false)});
+    m.addEventListener('focusout',function(e){if(e.relatedTarget&&!m.contains(e.relatedTarget))close(false)});
+  });
   var live=document.createElement('span');live.setAttribute('role','status');
   live.style.cssText='position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)';
   document.body.appendChild(live);

@@ -1,0 +1,104 @@
+<main id="main" class="wrap guide">
+<header>
+  <h1>에이전트에게 부탁하기</h1>
+  <p class="lead">devhub 플러그인을 설치하면 Claude Code, Codex, Antigravity 어디서든 말로 부탁하기만 해도 devhub를 설정하고 조작할 수 있습니다. 아래 문장은 한 번 클릭으로 복사되니, 그대로 채팅에 붙여 넣으세요.</p>
+  <ul class="toc" aria-label="이 페이지의 내용">
+    <li><a href="#install">시작하기 전에</a></li><li><a href="#setup">처음 설정</a></li><li><a href="#daily">일상적인 사용</a></li><li><a href="#limits">알아 둘 점</a></li><li><a href="#more">더 읽을거리</a></li>
+  </ul>
+</header>
+
+<section id="install" aria-labelledby="h-install">
+  <h2 id="h-install">시작하기 전에</h2>
+  <p class="sub">사용하는 에이전트에 플러그인을 한 번만 설치하세요. 그러면 에이전트가 devhub의 MCP 서버, CLI, skill을 쓸 수 있고, 따로 등록할 것은 없습니다.</p>
+  <div class="box">
+    <div data-tabs>
+      <div class="panel" data-tab="Claude Code"><h4>Claude Code</h4><div class="code"><pre><code>claude plugin marketplace add vantist/DevHub
+claude plugin install devhub@devhub</code></pre></div></div>
+      <div class="panel" data-tab="Codex"><h4>Codex</h4><div class="code"><pre><code>codex plugin marketplace add vantist/DevHub
+codex plugin add devhub@devhub</code></pre></div></div>
+      <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>agy plugin install https://github.com/vantist/DevHub</code></pre></div></div>
+    </div>
+    <p>Node.js 20 이상이 필요합니다. Claude Code에서는 <code>/devhub:status</code>, <code>/devhub:restart</code> 같은 명령도 쓸 수 있게 됩니다. devhub 서버는 기본적으로 수동으로 시작하므로 이렇게 부탁하세요.</p>
+    <div class="say flat"><div class="q"><span>devhub가 실행 중인지 확인하고, 아니면 시작해 줘.</span></div>
+      <p>먼저 상태를 확인하고, 시작하기 전에 물어봅니다(자동 시작을 켠 Claude Code와 Antigravity는 묻지 않습니다). 그런 다음 <code>http://127.0.0.1:4999</code>를 열면 관리 UI가 나옵니다.</p></div>
+  </div>
+</section>
+
+<section id="setup" aria-labelledby="h-setup">
+  <h2 id="h-setup">처음 설정</h2>
+  <p class="sub">서비스, 스택, URL, worktree 설정을 한 번에 에이전트에게 맡기세요. 모든 변경은 devhub 자체 명령을 거치므로 설정 파일을 직접 수정하는 일은 없습니다.</p>
+  <ul class="asks">
+    <li class="say"><h3>서비스 추가하기</h3>
+      <div class="q"><span>~/code/api를 devhub에 추가해 줘. 시작은 npm run dev, 포트는 4000, 경로는 /api.</span></div>
+      <p>기존 서비스를 확인해 중복을 피한 뒤 추가하고 내용을 검증합니다. 추가한 뒤에는 키(<code>api</code>), 포트, 경로 중 무엇으로든 지정할 수 있습니다.</p></li>
+    <li class="say"><h3>스택 만들기</h3>
+      <div class="q"><span>db, api, web을 dev라는 스택으로 저장해서 함께 시작할 수 있게 해 줘.</span></div>
+      <p>스택을 만들고 멤버를 순서대로 시작하며, 각각 준비될 때까지 기다립니다. "지금 실행 중인 것을 스택으로 저장해 줘"라고 해도 됩니다.</p></li>
+    <li class="say"><h3>HTTPS 설정하기</h3>
+      <div class="q"><span>HTTPS로 개발하고 싶은데 도메인이 없어. DuckDNS 설정 과정을 안내해 줘.</span></div>
+      <p>도메인이 없으면 DuckDNS, 내 도메인이 있으면 Cloudflare를 권하고, 준비할 것을 알려 준 뒤 설정을 테스트하고 인증서를 확인합니다. 토큰은 관리 UI의 설정에서 직접 입력하세요. 채팅에 붙여 넣지 마세요.</p></li>
+    <li class="say"><h3>새 worktree 자동으로 준비하기</h3>
+      <div class="q"><span>worktree 초기화를 설정해 줘.</span></div>
+      <p>서비스마다 작업 디렉터리와 envFile을 보고 git 추적 대상이 아닌 설정 파일 중 무엇을 복사할지, <code>node_modules</code>는 어떻게 처리할지 알아냅니다(경로만 보고 파일 내용은 읽지 않습니다). 결과를 보여 주고 확인한 뒤에만 기록하며, 이미 설정이 있는 프로젝트는 덮어쓰지 않습니다. 이후에는 새 worktree에서 서비스를 처음 시작할 때 모든 것이 채워집니다. 의존성을 설치한 뒤에 실행해야 하는 명령(예: 코드 생성)이 있다면 "새 worktree를 초기화한 뒤에 <code>npm run generate</code>를 실행해 줘"라고 말하면 <code>run</code>에 설정됩니다.</p></li>
+  </ul>
+</section>
+
+<section id="daily" aria-labelledby="h-daily">
+  <h2 id="h-daily">일상적인 사용</h2>
+  <p class="sub">대부분은 원하는 것을 말하기만 하면 됩니다. 명령을 외울 필요가 없습니다.</p>
+  <ul class="asks">
+    <li class="say"><h3>내 worktree의 서비스 재시작하기</h3>
+      <div class="q"><span>편집이 끝났으니 이 worktree의 서비스를 재시작하고 전부 떴는지 확인해 줘.</span></div>
+      <p>내 worktree의 서비스만 재시작하고 준비되면 알려 줍니다. 실패하면 로그 마지막 50줄을 함께 보여 줍니다. 서비스는 자동으로 예약되므로 다른 에이전트가 바꿔 놓을 수 없습니다.</p></li>
+    <li class="say"><h3>서비스 하나만 다루기</h3>
+      <div class="q"><span>api만 재시작해 줘. 빌드 단계를 바꿨으니 다시 빌드도 해 줘.</span></div>
+      <p>prestart 빌드를 다시 실행한 뒤 <code>api</code>를 재시작합니다. 서비스는 키, 포트, 경로 중 무엇으로든 지정할 수 있습니다.</p></li>
+    <li class="say"><h3>시작과 중지</h3>
+      <div class="q"><span>테스트가 끝났으니 web을 중지하고 예약도 풀어 줘.</span></div>
+      <p>서비스를 중지하고 내 예약을 풀어 줍니다. "dev 스택을 시작해 줘"라고 하면 멤버를 순서대로 시작합니다. 다른 프로그램이 쓰고 있는 포트는 마음대로 빼앗지 않고 먼저 알려 줍니다.</p></li>
+    <li class="say"><h3>상태와 로그</h3>
+      <div class="q"><span>지금 뭐가 실행 중이야? api가 시작되지 않으니 로그를 확인해 줘.</span></div>
+      <p>각 서비스의 상태, 포트, worktree를 나열한 뒤 <code>api</code>의 로그를 읽습니다. 필요하면 환경 스냅샷(비밀 정보는 가림)을 확인해 빠진 도구 버전이나 envFile을 찾습니다.</p></li>
+    <li class="say"><h3>worktree 바꾸기</h3>
+      <div class="q"><span>web을 feature-login worktree에서 실행하도록 하고 재시작해 줘.</span></div>
+      <p>worktree를 선택해 같은 포트에서 재시작합니다. 실행 중인 스택이 다른 worktree에서 그 서비스를 쓰고 있으면 멈추고, 바꿀지 그대로 둘지 묻습니다.</p></li>
+    <li class="say"><h3>예약과 해제(에이전트가 여러 개일 때)</h3>
+      <div class="q"><span>통합 테스트를 돌릴 거라 다른 에이전트가 바꾸지 못하게 api와 db를 예약해 줘.</span></div>
+      <p>예약이 만료될 때까지 다른 에이전트는 그 서비스를 재시작하거나 바꿀 수 없습니다. 끝나면 "해제해 줘"라고 말하세요. 다른 사람이 예약한 서비스는 빼앗지 않고 멈춰서 알려 주며, "최대 5분까지 기다려 줘"라고 할 수도 있습니다.</p></li>
+    <li class="say"><h3>정기 재시작</h3>
+      <div class="q"><span>api를 매일 04:00에 자동으로 재시작해 줘.</span></div>
+      <p><code>api</code>의 <code>restartAt</code>을 매일 04:00(devhub 서버의 로컬 시간)으로 설정합니다. 실행 중인 서비스만 재시작하고, 예약된 서비스는 건너뛰며, 컴퓨터가 잠든 사이나 devhub가 실행되지 않던 사이에 지나간 시각은 따로 보충하지 않습니다. 취소하려면 "api의 정기 재시작을 꺼 줘"라고 하세요.</p></li>
+    <li class="say"><h3>devhub 업데이트하기</h3>
+      <div class="q"><span>devhub 새 버전이 있는지 확인하고 업데이트 방법을 알려 줘.</span></div>
+      <p>원격 버전과 비교한 뒤 사용하는 에이전트의 업데이트 명령을 알려 줍니다(Claude Code에서는 <code>/devhub:update</code>로 자동 업데이트도 켤 수 있습니다). 대부분의 업데이트는 재시작이 필요 없고, 코어가 바뀐 경우에만 devhub 서버를 재시작해야 합니다.</p></li>
+    <li class="say"><h3>devhub 서버 재시작하기</h3>
+      <div class="q"><span>devhub가 서버를 재시작해야 한다고 하니 재시작해 줘.</span></div>
+      <p>업데이트가 정말 대기 중인지 확인하고, 동의를 받은 뒤에만 재시작합니다. 관리 중인 서비스는 계속 실행되고 프록시와 관리 UI만 몇 초 동안 끊깁니다.</p></li>
+  </ul>
+</section>
+
+<section id="limits" aria-labelledby="h-limits">
+  <h2 id="h-limits">알아 둘 점</h2>
+  <p class="sub">에이전트가 대신 하지 않는 일, 또는 항상 먼저 물어보는 일입니다.</p>
+  <ul class="heads-up">
+    <li><b>로컬 CA 신뢰하기</b><span>로컬 CA를 쓸 때 <code>devhub ca trust</code>는 플랫폼별 설치 명령을 출력하기만 합니다. 실행은 직접 해야 하며, 에이전트가 권한을 올리는 일은 없습니다.</span></li>
+    <li><b>토큰과 DNS 레코드</b><span>DuckDNS나 Cloudflare 토큰과 도메인의 A 레코드는 직접 준비합니다. 토큰은 관리 UI(<code>http://127.0.0.1:4999</code> 또는 <code>https://&lt;프록시 호스트&gt;/devhub/</code>의 오른쪽 위 설정)에만 입력하세요. 에이전트는 토큰을 묻지도, 읽지도, 표시하지도 않으니 채팅에 붙여 넣지 마세요.</span></li>
+    <li><b>Linux에서 443/80 바인딩</b><span>sudo로 <code>setcap</code>을 한 번 실행하거나, 대신 높은 포트를 써야 합니다. macOS와 Windows는 필요 없습니다.</span></li>
+    <li><b>먼저 동의를 구합니다</b><span>서비스나 스택 삭제, 인증서 갱신, TLS 설정 변경, 다른 사람의 예약 해제, 실행 중인 스택이 쓰는 worktree 전환, devhub 서버 재시작은 명확하게 동의하기 전에는 절대 일어나지 않습니다.</span></li>
+    <li><b>도구와 설정 파일</b><span>Node 같은 도구가 없으면 알려 주기만 하고 설치하거나 버전을 바꿔 주지 않습니다. <code>~/.config/devhub/</code>도 직접 수정하지 않고 devhub 명령으로만 바꿉니다.</span></li>
+    <li><b>Codex는 서버를 수동으로 시작합니다</b><span>Codex에는 세션 시작 힌트가 없고 devhub를 자동으로 시작하지 않으므로 "devhub를 시작해 줘"라고 말하세요.</span></li>
+  </ul>
+</section>
+
+<section id="more" aria-labelledby="h-more">
+  <h2 id="h-more">더 읽을거리</h2>
+  <ul class="reading">
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/en/agents.md">에이전트용(영어)<small>설치, 업데이트, 명령, 예약, MCP</small></a></li>
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/en/getting-started.md">설치와 첫 실행(영어)<small>요구 사항, 시작, 설정 위치</small></a></li>
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/en/usage.md">UI 사용법(영어)<small>서비스 매트릭스, worktree, 스택, 로그</small></a></li>
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/en/https-proxy.md">HTTPS 설정(영어)<small>DuckDNS, Cloudflare, 로컬 CA</small></a></li>
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/en/configuration.md#worktree-initialization">worktree 초기화(영어)<small>규칙과 설정</small></a></li>
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/en/cli-parity.md">CLI와 UI 대응(영어)<small>모든 기능에 명령과 MCP 도구가 있습니다</small></a></li>
+  </ul>
+</section>
+</main>
