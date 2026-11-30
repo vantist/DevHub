@@ -111,7 +111,8 @@ test('敘述文字用 Antigravity，agy 只出現在指令、程式碼或路徑'
 test('日文、韓文首頁的 HTML 標籤成對、屬性值使用雙引號且不含裸雙引號', () => {
   const VOID = new Set(['meta', 'link', 'img', 'br', 'hr', 'input', 'path', 'source']);
   for (const f of ['site/ja/index.html', 'site/ko/index.html']) {
-    const html = read(f).replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '<$1></$1>');
+    const html = read(f).replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '<$1></$1>');
+    assert.equal(html.includes('<!--'), false, `${f} 不使用 HTML 註解`);
     const stack = [];
     for (const m of html.matchAll(/<(\/?)([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g)) {
       const [, close, name, attrs] = m, tag = name.toLowerCase();
