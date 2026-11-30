@@ -384,7 +384,7 @@ async function ensureBuilt(key, svc, force) {
   buildCtl.set(key, ctl);
   building.set(key, { i: 0, n: 1 });
   let fd = null;
-  const log = (t) => { fd ??= openLogFd(key); fs.writeSync(fd, t); };
+  const log = (t) => { fd ??= fs.openSync(logFile(key), 'w', 0o600); fs.writeSync(fd, t); };
   try {
     const r = await ensureImage({
       imageInfo: ctr.imageInfo, hash, tag, force, log,
@@ -427,15 +427,6 @@ async function checkSvcRequires(svc, wtPath, cwd) {
   return { ...r, warnings: [...warnings, ...r.warnings] };
 }
 
-/**
- * 開啟服務 Log（清空後以附加模式開啟）。devhub 與子程序共用同一個 fd 寫入：Windows 上兩邊各自記著寫入位置，
- * 以一般寫入模式開啟會互相覆蓋（子程序的輸出被後面 devhub 寫的行蓋掉）；附加模式一律寫到檔尾。
- */
-function openLogFd(key) {
-  fs.writeFileSync(logFile(key), '', { mode: 0o600 });
-  return fs.openSync(logFile(key), 'a', 0o600);
-}
-
 /** 在 fd（Log）上執行一個 shell 指令並等它結束；逾時砍整個 process group（Windows 為程序樹）。回傳 exit code。 */
 function runLogged(cmd, { cwd, env, fd, timeoutMs = 30 * 60_000 }) {
   return new Promise((resolve, reject) => {
@@ -444,6 +435,22 @@ function runLogged(cmd, { cwd, env, fd, timeoutMs = 30 * 60_000 }) {
     child.once('error', (e) => { clearTimeout(timer); reject(e); });
     child.once('exit', (code, sig) => { clearTimeout(timer); resolve(code ?? (sig ? 128 : 1)); });
   });
+}
+
+/**
+ * 執行指令，輸出先寫到暫存檔，結束後再接到 Log（fd）。devhub 與子程序若同時寫同一個 fd，Windows 上兩邊各自記著寫入位置，
+ * devhub 後寫的行會蓋掉子程序的輸出；先收進暫存檔再由 devhub 一次寫入，就不會互相覆蓋。
+ */
+async function runCaptured(cmd, { cwd, env, fd, timeoutMs }) {
+  const tmp = path.join(LOG_DIR, `.run-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.tmp`);
+  const out = fs.openSync(tmp, 'w', 0o600);
+  try {
+    const code = await runLogged(cmd, { cwd, env, fd: out, timeoutMs });
+    fs.closeSync(out);
+    const text = fs.readFileSync(tmp);
+    if (text.length) fs.writeSync(fd, text.at(-1) === 10 ? text : Buffer.concat([text, Buffer.from('\n')]));
+    return code;
+  } finally { try { fs.closeSync(out); } catch { /* 已關閉 */ } fs.rmSync(tmp, { force: true }); }
 }
 
 const realFs = {
@@ -517,7 +524,7 @@ async function runWorktreeInit(repo, wt, { svc = null, fd, force = false }) {
         serviceCwds: sInits.map((s) => s.cwd), serviceInits: sInits,
         log: (l) => fs.writeSync(fd, `${l}\n`),
         install: (cmd, cwd) => runLogged(cmd, { cwd, env: env(), fd }),
-        exec: (cmd, cwd, extra) => runLogged(cmd, { cwd, env: { ...env(), ...extra }, fd, timeoutMs: WTI_RUN_TIMEOUT_MS }),
+        exec: (cmd, cwd, extra) => runCaptured(cmd, { cwd, env: { ...env(), ...extra }, fd, timeoutMs: WTI_RUN_TIMEOUT_MS }),
       });
     } finally { saveState(); }
   });
@@ -644,7 +651,7 @@ async function startService(key, wtPath, { skipPrestart = false } = {}) {
   if (!fs.existsSync(cwd)) throw new HttpError(400, `目錄不存在：${cwd}`);
   if (liveProc(key) || (await isListening(route.port))) throw new HttpError(409, `${key} 已在執行或 port ${route.port} 被占用`);
   await assertDepsReady(key, cfg);
-  const fd = openLogFd(key);
+  const fd = fs.openSync(logFile(key), 'w', 0o600);
   try {
     fs.writeSync(fd, `[devhub] ${new Date().toISOString()} 啟動 ${key}\n`);
     // worktree 初始化（複製設定檔、相依性）要在 envFile／requires 檢查之前：必填的 .env 可能就是靠複製補上的；主 checkout 與沒設定 worktreeInit 的 repo 不做任何事
