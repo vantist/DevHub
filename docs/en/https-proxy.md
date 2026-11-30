@@ -13,10 +13,32 @@ There are three certificate modes, chosen with `tls.mode` (unset = `letsencrypt`
 | `tls.mode` | Certificate source | Needs |
 |---|---|---|
 | `letsencrypt` (default) | Let's Encrypt, DNS-01 validation, issued and renewed automatically | A domain plus a DNS provider token: **Cloudflare** (the domain is hosted on Cloudflare) or **DuckDNS** (a free `<name>.duckdns.org`) |
-| `local-ca` | devhub generates its own root CA and issues the server certificate, re-signing automatically before expiry | No domain or token; you trust the root CA once on your machine |
+| `local-ca` | devhub generates its own root CA and issues the server certificate, re-signing automatically before expiry | No domain or token; you trust the root CA once on your machine (fallback, see the recommended order below) |
 | `custom` | Your own certificate and private key files | Two PEM files; devhub doesn't renew, just replace the files |
 
-If you don't want Let's Encrypt (no domain, offline, or your company doesn't allow external issuance), choose `local-ca`.
+### Recommended order
+
+| Order | Situation | Mode |
+|---|---|---|
+| 1 | You have no domain | [DuckDNS](#duckdns) (free; leave `tls.mode` as `letsencrypt`) |
+| 2 | You have your own domain | [Cloudflare](#cloudflare) (leave `tls.mode` as `letsencrypt`) |
+| 3 | Offline, or your company network blocks outbound access | [Local CA](#local-ca-without-lets-encrypt) (fallback) |
+
+DuckDNS and Cloudflare certificates are publicly trusted, so browsers, Firefox and Node.js need no extra trust setup, and macOS and Windows never need sudo. `local-ca` needs you to install the root CA trust once per machine (some platforms need sudo, and Firefox needs a separate import), so it comes last.
+
+| | DuckDNS | Cloudflare | `local-ca` |
+|---|---|---|---|
+| Needs sudo | No | No | Depends on the platform: macOS system keychain and Linux do; Windows (current user) doesn't |
+| Needs outbound network | For issuance and renewal | For issuance and renewal | No |
+| Needs a token | Yes (DuckDNS) | Yes (Cloudflare API token) | No |
+| Needs your own domain | No | Yes | No |
+| May need `/etc/hosts` | Possibly: a public domain resolving to `127.0.0.1` may be blocked by DNS rebinding protection, see [troubleshooting.md](troubleshooting.md) | Same | No: with `dev.localhost` browsers always resolve to the local machine |
+| Certificate in public CT logs | Yes (the host name becomes publicly searchable) | Yes | No |
+| Needs root CA trust installed | No | No | Yes (Firefox imports it separately) |
+
+**sudo for 443／80 is unrelated to the certificate mode**: this table is only about certificates. On Linux an ordinary user can't bind ports below 1024, whichever mode you use: either run `setcap` once (grants only that node), or set `DEVHUB_HTTPS_PORT` to a high port (the URL then needs the port, for example `https://dev.example.com:8443/<path>`). macOS and Windows need no sudo. See [getting-started.md](getting-started.md#binding-443-and-80).
+
+Without `proxy.host` the proxy is off and everything else works as usual; the management UI stays available at `http://127.0.0.1:4999`.
 
 At boot the proxy starts before the management API, so a proxy failure doesn't affect `127.0.0.1:4999`.
 
@@ -77,7 +99,7 @@ Without a domain of your own, you can use a free [DuckDNS](https://www.duckdns.o
 
 ## Local CA (without Let's Encrypt)
 
-With `tls.mode` set to `local-ca`, devhub generates its own root CA on first start and uses it to issue the server certificate for `proxy.host`. **No domain, no DNS token and no outbound connection are needed**; the approach is the same as [mkcert](https://github.com/FiloSottile/mkcert) and Caddy's internal issuer.
+The fallback when you are offline or your company network blocks outbound access. With `tls.mode` set to `local-ca`, devhub generates its own root CA on first start and uses it to issue the server certificate for `proxy.host`. **No domain, no DNS token and no outbound connection are needed**; the approach is the same as [mkcert](https://github.com/FiloSottile/mkcert) and Caddy's internal issuer.
 
 ```json
 "proxy": { "host": "dev.localhost" },

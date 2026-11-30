@@ -12,7 +12,7 @@ Contents: [Requirements](#requirements)・[Install and start](#install-and-start
 | Operating system | macOS, Linux (needs `lsof`, `ps`, `sh`); Windows 10／11 natively (no WSL needed, see [windows.md](windows.md)). On Windows devhub uses the built-in `netstat`, `tasklist`, `taskkill` and `icacls` |
 | Orca CLI | devhub prefers `orca worktree list` and `orca repo list` to get each project's worktrees; it must be on `PATH`, or set via `ORCA_CLI_COMMAND`. **Optional**: without Orca, devhub uses `git worktree list` for the config's `repos` (see below). With neither, the admin UI still opens and lets you edit the config, the header explains that there is no worktree source, and services cannot start |
 | glab | Optional. Used to look up project display names from GitLab; if it is missing or the lookup fails, devhub falls back to the origin path name |
-| Domain and DNS provider | Needed only for the HTTPS proxy: a domain you host on Cloudflare, or the free DuckDNS if you have no domain, see [https-proxy.md](https-proxy.md). Without `proxy.host` the proxy is off and everything else works as usual |
+| Domain and DNS provider | Needed only for the HTTPS proxy: the free DuckDNS if you have no domain, or Cloudflare if you have one hosted there; use the local CA only when you're offline or your company network blocks outbound access. For the order and a comparison see [https-proxy.md](https-proxy.md#recommended-order). Without `proxy.host` the proxy is off, everything else works as usual, and `http://127.0.0.1:4999` stays available |
 
 There is a single runtime dependency, `acme-client`; everything else is built into Node.
 
@@ -109,8 +109,10 @@ The name is the service's `repo` field. When Orca is present it takes precedence
 
 ## Binding 443 and 80
 
+Whether you need sudo depends only on the operating system, not on the certificate mode (DuckDNS, Cloudflare, local CA): macOS and Windows don't, and Linux needs one of the settings below once. To compare certificate modes see [https-proxy.md](https-proxy.md#recommended-order).
+
 **macOS**: ordinary users may bind low ports on "all interfaces", but not on 127.0.0.1 only. devhub therefore listens on all interfaces and rejects non-local sources at the connection layer; no sudo is needed.
 
-**Linux**: ordinary users usually can't bind ports below 1024. Pick one fix: `sudo setcap cap_net_bind_service=+ep $(which node)` (grants only this node), or `sudo sysctl net.ipv4.ip_unprivileged_port_start=80` (relaxes it system-wide, lost on reboot; to make it permanent put it in `/etc/sysctl.d/`); or use `DEVHUB_HTTPS_PORT`／`DEVHUB_HTTP_PORT` instead. When binding fails, both the UI's Proxy pill and `devhub proxy status` show these two approaches.
+**Linux**: ordinary users usually can't bind ports below 1024. Pick one fix: `sudo setcap cap_net_bind_service=+ep $(which node)` (grants only this node), or `sudo sysctl net.ipv4.ip_unprivileged_port_start=80` (relaxes it system-wide, lost on reboot; to make it permanent put it in `/etc/sysctl.d/`); or use high ports via `DEVHUB_HTTPS_PORT`／`DEVHUB_HTTP_PORT`, which needs no sudo but puts the port in the URL (for example `https://<your-domain>:8443/`). When binding fails, both the UI's Proxy pill and `devhub proxy status` show these two approaches.
 
 **Windows**: see [windows.md](windows.md).

@@ -13,10 +13,32 @@
 | `tls.mode` | 憑證來源 | 需要 |
 |---|---|---|
 | `letsencrypt`（預設） | Let's Encrypt，DNS-01 驗證，自動申請與續期 | 網域加 DNS 供應商 token：**Cloudflare**（網域託管在 Cloudflare）或 **DuckDNS**（免費的 `<name>.duckdns.org`） |
-| `local-ca` | devhub 自己產生根 CA 並簽發伺服器憑證，到期前自動重簽 | 不需要網域或 token；根 CA 要在你的機器上安裝信任一次 |
+| `local-ca` | devhub 自己產生根 CA 並簽發伺服器憑證，到期前自動重簽 | 不需要網域或 token；根 CA 要在你的機器上安裝信任一次（備案，見下方建議順序） |
 | `custom` | 你自備的憑證與私鑰檔 | 兩個 PEM 檔；devhub 不續期，換檔即可 |
 
-不想用 Let's Encrypt（沒有網域、離線、公司不允許對外申請）就選 `local-ca`。
+### 建議順序
+
+| 順序 | 情況 | 模式 |
+|---|---|---|
+| 1 | 沒有網域 | [DuckDNS](#duckdns)（免費，`tls.mode` 維持 `letsencrypt`） |
+| 2 | 有自己的網域 | [Cloudflare](#cloudflare)（`tls.mode` 維持 `letsencrypt`） |
+| 3 | 離線，或公司網路擋外連 | [本機 CA](#本機-ca不用-lets-encrypt)（備案） |
+
+DuckDNS 與 Cloudflare 的憑證是公開信任的，瀏覽器、Firefox、Node.js 都不必另外安裝信任，macOS 與 Windows 全程不需要 sudo。`local-ca` 要在每台機器安裝一次根 CA 信任（部分平台需要 sudo，Firefox 另外匯入），所以放在最後。
+
+| | DuckDNS | Cloudflare | `local-ca` |
+|---|---|---|---|
+| 需要 sudo | 否 | 否 | 視平台：macOS 系統鑰匙圈與 Linux 需要，Windows 目前使用者不需要 |
+| 需要對外網路 | 申請與續期時 | 申請與續期時 | 否 |
+| 需要 token | 是（DuckDNS） | 是（Cloudflare API token） | 否 |
+| 需要自己的網域 | 否 | 是 | 否 |
+| 可能要改 `/etc/hosts` | 可能：公開網域解析到 `127.0.0.1` 可能被 DNS rebinding 防護擋下，見 [troubleshooting.md](troubleshooting.md) | 同左 | 否：搭配 `dev.localhost` 時瀏覽器一律解析到本機 |
+| 憑證進 CT 公開紀錄 | 是（主機名稱會公開可查） | 是 | 否 |
+| 需要安裝根 CA 信任 | 否 | 否 | 是（Firefox 另外匯入） |
+
+**與 443／80 無關的 sudo**：這張表只談憑證。Linux 一般使用者不能綁 1024 以下的 port，無論哪種憑證模式都一樣：擇一做一次 `setcap`（只授權該 node），或用 `DEVHUB_HTTPS_PORT` 改用高號 port（網址要帶 port，例如 `https://dev.example.com:8443/<path>`）；macOS、Windows 不需 sudo。細節見 [getting-started.md](getting-started.md#綁定-443-與-80)。
+
+不設 `proxy.host` 就不啟用代理，其餘功能照常，管理介面仍可用 `http://127.0.0.1:4999`。
 
 開機順序是先起代理再起管理 API，所以代理失敗不影響 `127.0.0.1:4999`。
 
@@ -77,7 +99,7 @@
 
 ## 本機 CA（不用 Let's Encrypt）
 
-`tls.mode` 設為 `local-ca`，devhub 首次啟動時自己產生一個根 CA，並用它簽發 `proxy.host` 的伺服器憑證。**不需要網域、DNS token，也不需要連外**，做法與 [mkcert](https://github.com/FiloSottile/mkcert)、Caddy 的 internal issuer 相同。
+備案：離線或公司網路擋外連時使用。`tls.mode` 設為 `local-ca`，devhub 首次啟動時自己產生一個根 CA，並用它簽發 `proxy.host` 的伺服器憑證。**不需要網域、DNS token，也不需要連外**，做法與 [mkcert](https://github.com/FiloSottile/mkcert)、Caddy 的 internal issuer 相同。
 
 ```json
 "proxy": { "host": "dev.localhost" },
