@@ -3,18 +3,21 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createPlatform } from '../platform.mjs';
 import { configPath, ensureConfig, expandHome } from '../config.mjs';
 import { writeJsonAtomic } from '../lib.mjs';
+import { assertMode } from './platform-helpers.mjs';
+import { fileURLToPath } from 'node:url';
 
-const example = new URL('../services.example.json', import.meta.url).pathname;
+const example = fileURLToPath(new URL('../services.example.json', import.meta.url));
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-cfg-'));
 
 test('configPath：預設 ~/.config/devhub/services.json；DEVHUB_CONFIG 覆寫（含 ~ 與相對路徑）', () => {
-  assert.equal(configPath({}, '/home/u'), '/home/u/.config/devhub/services.json');
-  assert.equal(configPath({ DEVHUB_CONFIG: '/etc/x/s.json' }, '/home/u'), '/etc/x/s.json');
-  assert.equal(configPath({ DEVHUB_CONFIG: '~/my/s.json' }, '/home/u'), '/home/u/my/s.json');
+  assert.equal(configPath({}, '/home/u', createPlatform({ platform: 'linux' })), '/home/u/.config/devhub/services.json');
+  assert.equal(configPath({ DEVHUB_CONFIG: '/etc/x/s.json' }, '/home/u'), path.resolve('/etc/x/s.json'));
+  assert.equal(configPath({ DEVHUB_CONFIG: '~/my/s.json' }, '/home/u'), path.resolve(path.join('/home/u', 'my/s.json')));
   assert.equal(configPath({ DEVHUB_CONFIG: 'rel/s.json' }, '/home/u'), path.resolve('rel/s.json'));
-  assert.equal(expandHome('~', '/h'), '/h'); assert.equal(expandHome('/abs', '/h'), '/abs'); assert.equal(expandHome('~x/y', '/h'), '~x/y');
+  assert.equal(path.normalize(expandHome('~', '/h')), path.normalize('/h')); assert.equal(expandHome('/abs', '/h'), '/abs'); assert.equal(expandHome('~x/y', '/h'), '~x/y');
 });
 
 test('ensureConfig：找不到設定時從範例建立（目錄 700、檔案 600）；已存在則完全不動', () => {
@@ -22,8 +25,8 @@ test('ensureConfig：找不到設定時從範例建立（目錄 700、檔案 600
   const file = path.join(dir, 'sub', 'services.json');
   assert.deepEqual(ensureConfig({ file, example }), { created: true });
   assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), JSON.parse(fs.readFileSync(example, 'utf8')));
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
-  assert.equal(fs.statSync(path.dirname(file)).mode & 0o777, 0o700);
+  assertMode(fs.statSync(file).mode & 0o777, 0o600);
+  assertMode(fs.statSync(path.dirname(file)).mode & 0o777, 0o700);
   fs.writeFileSync(file, '{"mine":true}');
   assert.deepEqual(ensureConfig({ file, example }), { created: false });
   assert.equal(fs.readFileSync(file, 'utf8'), '{"mine":true}'); // 使用者內容不被覆蓋
@@ -54,7 +57,7 @@ test('寫入設定走原子寫入並維持 600（服務／組合編輯都用這�
   raw.stacks['新組合'] = ['myApi'];
   writeJsonAtomic(file, raw, { mode: 0o600 });
   assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).stacks['新組合'], ['myApi']);
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assertMode(fs.statSync(file).mode & 0o777, 0o600);
   assert.deepEqual(fs.readdirSync(dir), ['services.json']); // 沒有殘留暫存檔
   fs.rmSync(dir, { recursive: true });
 });

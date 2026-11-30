@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createAudit, describeOp } from '../audit.mjs';
 import { parseActor } from '../security.mjs';
 import { selectLogLines } from '../lib.mjs';
+import { assertMode } from './platform-helpers.mjs';
 
 const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-audit-')), 'audit.jsonl');
 const NOW = () => Date.UTC(2026, 0, 2); // 固定「現在」，避免測試資料的時間因真實日期而被當成過期
@@ -50,7 +51,7 @@ test('createAudit：append 與查詢（新到舊）；篩選 actor／target／si
   assert.deepEqual(a.query({ target: 'api' }).map((e) => e.target), ['group']); // 命中組合影響到的服務
   assert.equal(a.query({ since: entry(3).ts }).length, 1);
   assert.equal(a.query({ limit: 2 }).length, 2);
-  assert.equal(fs.statSync(a.file).mode & 0o777, 0o600);
+  assertMode(fs.statSync(a.file).mode & 0o777, 0o600);
 });
 
 test('createAudit：超過筆數輪替成 audit.1.jsonl，查詢仍跨兩份，且只保留一份備份', () => {

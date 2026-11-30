@@ -13,6 +13,9 @@ import { applySets } from '../cliutil.mjs';
 import { redactConfig } from '../config.mjs';
 import { COMMAND_DOCS } from '../clihelp.mjs';
 import { waitFor, hasWorktrees } from './wait.mjs';
+import { writeFakeBin, assertMode } from './platform-helpers.mjs';
+// 這幾個測試需要 fake podman；它是 shebang 腳本，Windows 的 execFile 只認 .exe，沒有可替代的假 podman
+const NO_PODMAN = { skip: process.platform === 'win32' && '需要可被 execFile 直接執行的 podman（Windows 為 .exe）' };
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BIN = path.join(ROOT, 'bin/devhub.mjs');
@@ -95,13 +98,13 @@ before(async () => {
       { repoId: 'b', path: wt.other, branch: 'refs/heads/dev', isMainWorktree: true },
     ],
   };
-  const orca = path.join(tmp, 'fake-orca');
-  fs.writeFileSync(orca, `#!/usr/bin/env node\nconst d = ${JSON.stringify(data)};\nconst a = process.argv.slice(2).join(' ');\nprocess.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { worktrees: d.worktrees } : { repos: d.repos } }));\n`, { mode: 0o755 });
+  let orca = path.join(tmp, 'fake-orca');
+  orca = writeFakeBin(orca, `#!/usr/bin/env node\nconst d = ${JSON.stringify(data)};\nconst a = process.argv.slice(2).join(' ');\nprocess.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { worktrees: d.worktrees } : { repos: d.repos } }));\n`, { mode: 0o755 });
   fs.mkdirSync(path.join(tmp, 'bin'));
   fs.symlinkSync(path.join(ROOT, 'testdata/fakepodman.mjs'), path.join(tmp, 'bin/podman'));
   podState = path.join(tmp, 'fake-podman.json');
   fs.writeFileSync(podState, JSON.stringify({ machine: true, containers: { 'ext-db': { state: 'running', startedAt: Date.now(), image: 'postgres:16' }, 'ext-cache': { state: 'exited', startedAt: 0, image: 'redis:7' } }, calls: [] }));
-  env = { ...process.env, HOME: home, PATH: `${path.join(tmp, 'bin')}:${process.env.PATH}`, FAKE_PODMAN_STATE: podState, DEVHUB_URL: `http://127.0.0.1:${port}`, DEVHUB_ACTOR: 'tester', DEVHUB_SESSION: 'sess-main', DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), ORCA_CLI_COMMAND: orca };
+  env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: path.join(home, '.config'), PATH: `${path.join(tmp, 'bin')}${path.delimiter}${process.env.PATH}`, FAKE_PODMAN_STATE: podState, DEVHUB_URL: `http://127.0.0.1:${port}`, DEVHUB_ACTOR: 'tester', DEVHUB_SESSION: 'sess-main', DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), ORCA_CLI_COMMAND: orca };
   devhub = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
   await waitFor(async () => hasWorktrees(await state()), { what: 'devhub 啟動並取得 worktree 清單' });
 });
@@ -128,7 +131,7 @@ test('說明：--help 依類別分組；每個指令都有子說明；未知指�
   assert.equal((await cli(['help', 'zzz'])).code, 2);
 });
 
-test('需要 --yes 的操作：非互動沒有 --yes 一律 exit 8，說明原因，且什麼都不會發生', async () => {
+test('需要 --yes 的操作：非互動沒有 --yes 一律 exit 8，說明原因，且什麼都不會發生', NO_PODMAN, async () => {
   for (const args of [['service', 'delete', 'other'], ['stack', 'delete', 'S'], ['proxy', 'renew'], ['machine', 'stop'], ['release', 'api', '--override'], ['tls', 'apply']]) {
     const r = await cj(args);
     assert.equal(r.code, 8, args.join(' '));
@@ -179,7 +182,7 @@ test('service add／update --set：新增、以目前設定為底合併（不丟
   assert.ok((await audit()).some((e) => e.action === 'service.update' && e.target === 'extra'));
 });
 
-test('service containers／import-container：列出引擎上的容器、匯入為服務；找不到 exit 1', async () => {
+test('service containers／import-container：列出引擎上的容器、匯入為服務；找不到 exit 1', NO_PODMAN, async () => {
   const list = await cj(['service', 'containers']);
   assert.deepEqual(list.json.containers.map((c) => c.name).sort(), ['ext-cache', 'ext-db']);
   const imp = await cj(['service', 'import-container', 'ext-cache', '--key', 'cache', '--set', 'port=6380']);
@@ -339,7 +342,7 @@ test('tls：show 只顯示已設定／未設定；token 只能經 stdin／檔案
   assert.ok(!(w.stdout + w.stderr).includes(SECRET));
   const envFile = path.join(home, '.config/devhub/cf.env');
   assert.match(fs.readFileSync(envFile, 'utf8'), new RegExp(`CLOUDFLARE_API_TOKEN=${SECRET}`));
-  assert.equal(fs.statSync(envFile).mode & 0o777, 0o600);
+  assertMode(fs.statSync(envFile).mode & 0o777, 0o600);
   const after = await cli(['tls', 'show', '--json']);
   assert.equal(JSON.parse(after.stdout).tokens.cloudflare.set, true);
   assert.ok(!after.stdout.includes(SECRET));
@@ -365,7 +368,7 @@ test('tls：show 只顯示已設定／未設定；token 只能經 stdin／檔案
   assert.equal((await cli(['tls', 'test', '--clear-token'])).code, 2);
 });
 
-test('machine status／start／stop：stop 先列出受影響的容器、要 --yes', async () => {
+test('machine status／start／stop：stop 先列出受影響的容器、要 --yes', NO_PODMAN, async () => {
   const st = await cj(['machine', 'status']);
   assert.equal(st.code, 0);
   assert.equal(st.json.machine.running, true);

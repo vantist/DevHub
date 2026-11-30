@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { checkAdminRequest, ADMIN_SECURITY_HEADERS } from '../security.mjs';
 import { isSafeRelPath, validateService } from '../svc.mjs';
 import { waitFor } from './wait.mjs';
+import { assertMode } from './platform-helpers.mjs';
 
 const base = { method: 'POST', headers: { host: '127.0.0.1:4999', 'content-type': 'application/json', 'x-devhub': '1' }, remoteAddr: '127.0.0.1', viaProxy: false, port: 4999, httpsPort: 443, publicHost: 'devhub.example.com' };
 const chk = (hdr = {}, over = {}) => checkAdminRequest({ ...base, ...over, headers: { ...base.headers, ...hdr } });
@@ -81,10 +82,10 @@ test('API 路徑：壞的百分比編碼回 400；服務 key 取自原型鏈回 
 
 test('狀態與 Log 目錄只有擁有者可存取（0700），state.json 為 0600', { skip: process.platform === 'win32' }, async () => {
   const mode = (p) => fs.statSync(p).mode & 0o777;
-  assert.equal(mode(path.join(tmp, 'state')), 0o700);
-  assert.equal(mode(path.join(tmp, 'state/logs')), 0o700);
+  assertMode(mode(path.join(tmp, 'state')), 0o700);
+  assertMode(mode(path.join(tmp, 'state/logs')), 0o700);
   await waitFor(() => fs.existsSync(path.join(tmp, 'state/state.json')) || true);
-  if (fs.existsSync(path.join(tmp, 'state/state.json'))) assert.equal(mode(path.join(tmp, 'state/state.json')), 0o600);
+  if (fs.existsSync(path.join(tmp, 'state/state.json'))) assertMode(mode(path.join(tmp, 'state/state.json')), 0o600);
 });
 
 test('maskEnv／redactConfig：名稱像秘密整個遮掉；其餘值只遮網址內的帳密', async () => {

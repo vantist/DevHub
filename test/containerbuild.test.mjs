@@ -113,14 +113,14 @@ test('autoImageTag：devhub/<repo>-<key>:<worktree 資料夾>，一律小寫並�
 
 test('buildArgv：參數陣列、context 與建置檔為絕對路徑、標籤帶雜湊', () => {
   assert.deepEqual(buildArgv({ tag: 't:1', hash: 'H', contextDir: '/w/api', file: 'Containerfile', args: { A: '1 2' }, target: 'dev' }),
-    ['build', '-t', 't:1', '-f', '/w/api/Containerfile', '--label', `${L_BUILD}=H`, '--build-arg', 'A=1 2', '--target', 'dev', '/w/api']);
+    ['build', '-t', 't:1', '-f', path.join('/w/api', 'Containerfile'), '--label', `${L_BUILD}=H`, '--build-arg', 'A=1 2', '--target', 'dev', '/w/api']);
   assert.deepEqual(buildArgv({ tag: 't', hash: 'H', contextDir: '/c', file: 'F' }).slice(-1), ['/c']);
 });
 
 test('managedRun：標籤、預設 ports、相對 volume 解析到 worktree；映像 id 或任一參數改變雜湊就變', () => {
   const svc = { port: 8080, environment: { A: '1' }, volumes: ['./seed:/seed', 'data:/d'], createArgs: ['--memory', '64m'] };
   const r = managedRun({ key: 'api', svc, root: '/w/wt', imageId: 'img1' });
-  assert.deepEqual(r.runArgs, ['--label', 'devhub.managed=1', '--label', 'devhub.service=api', '--label', `devhub.hash=${r.hash}`, '-p', '8080:8080', '-e', 'A=1', '-v', '/w/wt/seed:/seed', '-v', 'data:/d', '--memory', '64m']);
+  assert.deepEqual(r.runArgs, ['--label', 'devhub.managed=1', '--label', 'devhub.service=api', '--label', `devhub.hash=${r.hash}`, '-p', '8080:8080', '-e', 'A=1', '-v', path.join('/w/wt', './seed:/seed'), '-v', 'data:/d', '--memory', '64m']);
   assert.equal(managedRun({ key: 'api', svc, root: '/w/wt', imageId: 'img1' }).hash, r.hash);
   assert.notEqual(managedRun({ key: 'api', svc, root: '/w/wt', imageId: 'img2' }).hash, r.hash);
   assert.notEqual(managedRun({ key: 'api', svc: { ...svc, ports: ['9:9'] }, root: '/w/wt', imageId: 'img1' }).hash, r.hash);

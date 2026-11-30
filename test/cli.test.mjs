@@ -11,6 +11,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { findWorktree, actorHeader, conflictLines, defaultSession, parseTtl, parseWaitClaim, resolveService } from '../cli.mjs';
 import { waitFor, hasWorktrees } from './wait.mjs';
+import { writeFakeBin, assertMode } from './platform-helpers.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BIN = path.join(ROOT, 'bin/devhub.mjs');
@@ -110,8 +111,8 @@ before(async () => {
       { repoId: 'b', path: wt.other, branch: 'refs/heads/dev', isMainWorktree: true },
     ],
   };
-  const orca = path.join(tmp, 'fake-orca');
-  fs.writeFileSync(orca, `#!/usr/bin/env node\nconst d = ${JSON.stringify(data)};\nconst a = process.argv.slice(2).join(' ');\nprocess.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { worktrees: d.worktrees } : { repos: d.repos } }));\n`, { mode: 0o755 });
+  let orca = path.join(tmp, 'fake-orca');
+  orca = writeFakeBin(orca, `#!/usr/bin/env node\nconst d = ${JSON.stringify(data)};\nconst a = process.argv.slice(2).join(' ');\nprocess.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { worktrees: d.worktrees } : { repos: d.repos } }));\n`, { mode: 0o755 });
   url = `http://127.0.0.1:${port}`;
   env = { ...process.env, DEVHUB_URL: url, DEVHUB_ACTOR: 'tester', DEVHUB_SESSION: 'sess-main', DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), ORCA_CLI_COMMAND: orca };
   devhub = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
@@ -485,7 +486,7 @@ test('restart --here 預設自動 claim（結果附 claim 資訊，操作後仍�
   assert.deepEqual(r.json.claim.services.sort(), ['api', 'web']);
   assert.ok(r.json.claim.expiresAt > Date.now() + 25 * 60_000); // 預設 30 分鐘
   assert.equal((await cj(['claims'], A)).json.claims.length, 2);
-  assert.equal(fs.statSync(path.join(tmp, 'claims.json')).mode & 0o777, 0o600);
+  assertMode(fs.statSync(path.join(tmp, 'claims.json')).mode & 0o777, 0o600);
   await cj(['release', '--here'], { ...A, cwd: wt.main });
   const n = await cj(['restart', '--here', '--no-claim'], { ...B, cwd: wt.main });
   assert.equal(n.code, 0, n.stdout);
@@ -526,7 +527,7 @@ test('稽核：寫入 actor／來源／動作／對象／worktree／結果／耗
   assert.ok(!fileText.includes('s3cr3t-value'));
   const added = all.find((e) => e.action === 'service.add');
   assert.deepEqual(added.params.fields, ['cmd', 'cwd', 'env', 'key', 'path', 'port', 'repo', 'role']);
-  assert.equal(fs.statSync(path.join(tmp, 'audit.jsonl')).mode & 0o777, 0o600);
+  assertMode(fs.statSync(path.join(tmp, 'audit.jsonl')).mode & 0o777, 0o600);
 });
 
 test('/api/audit：沿用 X-Devhub 之外的檢查（Host），參數不合法回 400', async () => {

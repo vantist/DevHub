@@ -8,6 +8,7 @@ import { X509Certificate, createPrivateKey } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { tlsMode, createRootCa, issueLeaf, sanList, ensureLocalCa, leafMatchesCa, caInfo, trustGuide, loadCustomCert } from '../localca.mjs';
 import { ensureCert, certDir } from '../certs.mjs';
+import { assertMode } from './platform-helpers.mjs';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-ca-'));
 const DAY = 86_400_000;
@@ -74,8 +75,8 @@ test('ensureLocalCa：首次建立（私鑰 0600）、再次載入同一把、�
   const a = ensureLocalCa(dir);
   assert.equal(a.created, true);
   if (process.platform !== 'win32') {
-    assert.equal(fs.statSync(path.join(dir, 'rootCA-key.pem')).mode & 0o777, 0o600);
-    assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+    assertMode(fs.statSync(path.join(dir, 'rootCA-key.pem')).mode & 0o777, 0o600);
+    assertMode(fs.statSync(dir).mode & 0o777, 0o700);
   }
   const b = ensureLocalCa(dir);
   assert.deepEqual([b.created, b.cert, b.key], [false, a.cert, a.key]);

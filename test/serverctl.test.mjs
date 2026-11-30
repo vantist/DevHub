@@ -52,7 +52,7 @@ test('server.json：寫入後讀回一致，檔案 600；缺欄位、壞 JSON、
 
 test('serverPaths 跟著 DEVHUB_CONFIG 的目錄；managementPort 取自 DEVHUB_URL 且只接受本機', () => {
   const p = serverPaths({ DEVHUB_CONFIG: '/x/cfg/services.json' });
-  assert.deepEqual([p.file, p.log], [path.join('/x/cfg', 'server.json'), path.join('/x/cfg', 'server.log')]);
+  assert.deepEqual([p.file, p.log], [path.join(path.resolve('/x/cfg'), 'server.json'), path.join(path.resolve('/x/cfg'), 'server.log')]);
   assert.equal(managementPort({}), 4999);
   assert.equal(managementPort({ DEVHUB_URL: 'http://localhost:5100' }), 5100);
   assert.throws(() => managementPort({ DEVHUB_URL: 'http://example.com:4999' }), ServerError);

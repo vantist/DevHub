@@ -10,6 +10,8 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './wait.mjs';
+// fake podman 是 shebang 腳本，Windows 的 execFile 只認 .exe，沒有可替代的假 podman；Windows 的 podman 指令組裝由 platform.test／container.test 涵蓋
+const NO_PODMAN = { skip: process.platform === 'win32' && '需要可被 execFile 直接執行的 podman（Windows 為 .exe）' };
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -42,6 +44,7 @@ function cli(args) {
 }
 
 before(async () => {
+  if (NO_PODMAN.skip) return;
   tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-podman-')));
   port = await freePort();
   stateFile = path.join(tmp, 'fake-podman.json');
@@ -63,13 +66,13 @@ before(async () => {
 });
 after(() => { devhub?.kill('SIGKILL'); dbListener?.close(); });
 
-test('狀態：已停止的既有容器顯示 stopped，不存在的也是 stopped；頁首帶 machine 資訊', async () => {
+test('狀態：已停止的既有容器顯示 stopped，不存在的也是 stopped；頁首帶 machine 資訊', NO_PODMAN, async () => {
   const s = (await raw('GET', '/api/state')).body;
   assert.deepEqual(s.services.map((x) => [x.key, x.kind, x.status]), [['cache', 'container', 'stopped'], ['db', 'container', 'stopped']]);
   assert.deepEqual([s.machine.managed, s.machine.running, s.machine.engine], [true, true, 'podman']);
 });
 
-test('啟動：既有容器用 start（port 沒通前是 starting）、不存在的用 image 建立（run -d）；重複啟動 409', async () => {
+test('啟動：既有容器用 start（port 沒通前是 starting）、不存在的用 image 建立（run -d）；重複啟動 409', NO_PODMAN, async () => {
   assert.equal((await raw('POST', '/api/services/cache/start', {})).status, 200);
   assert.deepEqual(fake().calls.filter((c) => c[0] === 'run'), [['run', '-d', '--name', 'ext-cache', '-p', '6379:6379', 'redis:7']]);
   assert.equal((await raw('POST', '/api/services/db/start', {})).status, 200);
@@ -81,7 +84,7 @@ test('啟動：既有容器用 start（port 沒通前是 starting）、不存在
   assert.equal((await raw('POST', '/api/services/cache/start', {})).status, 409);
 });
 
-test('停止與重啟：stop -t <stopTimeoutSec>；強制停止走 kill；重啟＝停＋起', async () => {
+test('停止與重啟：stop -t <stopTimeoutSec>；強制停止走 kill；重啟＝停＋起', NO_PODMAN, async () => {
   assert.equal((await raw('POST', '/api/services/db/stop', {})).status, 200);
   assert.deepEqual(fake().calls.filter((c) => c[0] === 'stop').at(-1), ['stop', '-t', '3', 'ext-db']);
   assert.equal((await svc('db')).status, 'stopped');
@@ -93,7 +96,7 @@ test('停止與重啟：stop -t <stopTimeoutSec>；強制停止走 kill；重啟
   assert.equal((await raw('POST', '/api/services/cache/forcestop', {})).status, 409); // 不在停止中
 });
 
-test('組合含容器：依序啟動，全部重啟與停止（反序）', async () => {
+test('組合含容器：依序啟動，全部重啟與停止（反序）', NO_PODMAN, async () => {
   await raw('POST', '/api/services/cache/stop', {});
   const r = await raw('POST', '/api/stacks/Data/start', {});
   assert.equal(r.status, 202);
@@ -104,7 +107,7 @@ test('組合含容器：依序啟動，全部重啟與停止（反序）', async
   assert.deepEqual(stop.body.stopped, ['cache', 'db']);
 });
 
-test('CLI：status 含 kind、不顯示 worktree／pid；start／stop／logs；稽核記錄容器操作', async () => {
+test('CLI：status 含 kind、不顯示 worktree／pid；start／stop／logs；稽核記錄容器操作', NO_PODMAN, async () => {
   const st = await cli(['status', 'cache']);
   assert.equal(st.json.services[0].kind, 'container');
   assert.equal(st.json.services[0].worktree, null);
@@ -119,7 +122,7 @@ test('CLI：status 含 kind、不顯示 worktree／pid；start／stop／logs；�
   assert.ok(audit.some((e) => e.action === 'stop'));
 });
 
-test('machine 未執行：啟動容器前自動 machine start；停止 machine 需要 confirm 並記稽核', async () => {
+test('machine 未執行：啟動容器前自動 machine start；停止 machine 需要 confirm 並記稽核', NO_PODMAN, async () => {
   setFake((s) => { s.machine = false; });
   assert.equal((await svc('cache')).status, 'stopped'); // machine 沒開時不呼叫引擎，容器視為停止
   assert.equal((await raw('POST', '/api/services/cache/start', {})).status, 200);
@@ -134,7 +137,7 @@ test('machine 未執行：啟動容器前自動 machine start；停止 machine �
   assert.ok(audit.some((e) => e.action === 'machine.stop' && e.result === 'fail'));
 });
 
-test('machine 啟動失敗：回報原因、容器不會被啟動', async () => {
+test('machine 啟動失敗：回報原因、容器不會被啟動', NO_PODMAN, async () => {
   setFake((s) => { s.machine = false; s.failMachineStart = true; s.containers['ext-cache'].state = 'exited'; });
   await waitFor(async () => (await svc('cache')).status === 'stopped', { what: '容器快照反映 machine 已停（避免吃到前一個測試的快取）' });
   const startsBefore = fake().calls.filter((c) => c[0] === 'start' && c[1] === 'ext-cache').length;

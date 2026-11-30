@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { parseEnvFile, normalizeEnvFile, envFileForStore, loadEnvFiles, mergeServiceEnv, maskEnv, parseRange, satisfies, extractVersion, normalizeRequires, detectRequires, checkRequires, readToolVersion, suggestFix } from '../repro.mjs';
 
 const enoent = () => Object.assign(new Error('no such file'), { code: 'ENOENT' });
-const memfs = (files) => ({ read: (p) => { if (!(p in files)) throw enoent(); return files[p]; } });
+const memfs = (files) => ({ read: (p) => { p = p.replace(/\\/g, '/'); if (!(p in files)) throw enoent(); return files[p]; } });
 const V = (s) => s.split('.').map(Number);
 
 // ---------- .env ----------
