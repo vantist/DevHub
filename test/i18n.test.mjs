@@ -59,7 +59,7 @@ test('繁體中文文件與介紹首頁沒有大陸用語與簡體字', () => {
 });
 
 test('敘述文字用 Antigravity，agy 只出現在指令、程式碼或路徑', () => {
-  const files = ['README.md', 'README.en.md', 'CHANGELOG.md', ...['docs', 'docs/en'].flatMap((d) => mdNames(d).map((n) => `${d}/${n}`))];
+  const files = ['README.md', 'README.en.md', 'CHANGELOG.md', 'CHANGELOG.en.md', ...['docs', 'docs/en'].flatMap((d) => mdNames(d).map((n) => `${d}/${n}`))];
   const hits = files.filter((f) => /\bagy\b/.test(stripCode(read(f))));
   assert.deepEqual(hits, []);
   for (const f of ['site/index.html', 'site/en/index.html']) {

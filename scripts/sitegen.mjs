@@ -16,7 +16,7 @@ export function renderInline(text) {
   const codes = [];
   const masked = text.replace(/`([^`]*)`/g, (_, c) => `\u0000${codes.push(`<code>${esc(c)}</code>`) - 1}\u0000`);
   return esc(masked)
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t, h) => `<a href="${repoLink(h.replace(/&amp;/g, '&'))}">${t}</a>`)
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t, h) => `<a href="${repoLink(h)}">${t}</a>`)
     .replace(/&lt;(https?:\/\/[^\s&]+)&gt;/g, '<a href="$1">$1</a>')
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
     .replace(/\u0000(\d+)\u0000/g, (_, i) => codes[i]);
@@ -30,7 +30,7 @@ export function parseChangelog(md) {
   const sections = [];
   let cur = null, list = null, fence = null;
   const closeList = () => { if (list) { cur.html.push('</ul>'); list = null; } };
-  for (const line of md.replace(/\r\n?/g, '\n').split('\n')) {
+  for (const line of md.split(/\r?\n/)) {
     if (fence) {
       if (line.startsWith('```')) { cur.html.push(`<div class="code"><pre><code>${esc(fence.join('\n'))}</code></pre></div>`); fence = null; } else fence.push(line);
       continue;
@@ -81,7 +81,7 @@ export function renderChangelogPage({ home, lang, markdown, version }) {
   const header = fix(pick(/<a class="skip"[\s\S]*?<\/header>/, '頁首').replace('<a href="changelog/">', '<a href="changelog/" aria-current="page">'))
     .replace(/(<a class="skip" href=")[^"]*"/, '$1#main"')
     .replace(/(<a class="lang" href=")[^"]*"/, `$1${rel(other)}/"`);
-  const footer = fix(pick(/<footer>[\s\S]*?<\/footer>\n<script src="[^"]*"><\/script>/, '頁尾'));
+  const footer = fix(pick(/<footer>[\s\S]*?<\/footer>\r?\n<script src="[^"]*"><\/script>/, '頁尾'));
   const sections = parseChangelog(markdown);
   const body = sections.map((s, i) => {
     const id = `v${s.version.replace(/\./g, '-')}`;

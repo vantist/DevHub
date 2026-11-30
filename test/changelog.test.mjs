@@ -25,6 +25,14 @@ test('renderInline 跳脫 HTML、粗體可包住行內程式碼、站內連結�
   assert.equal(renderInline('<https://example.com/a>'), '<a href="https://example.com/a">https://example.com/a</a>');
 });
 
+test('renderInline 連結 href 內的 & 保持跳脫，CRLF 輸入可解析', () => {
+  assert.equal(renderInline('[x](https://e.com/a?b=1&c=2)'), '<a href="https://e.com/a?b=1&amp;c=2">x</a>');
+  const r = parseChangelog('## 1.0.0\r\n\r\n- **新增 a**：x\r\n- b\r\n');
+  assert.equal(r.length, 1);
+  assert.equal(r[0].version, '1.0.0');
+  assert.equal(r[0].items, 2);
+});
+
 test('build:site 注入版本並產生兩語系的更新紀錄頁，連結與語言切換可解析', () => {
   const out = fs.mkdtempSync(path.join(ROOT, '.tmp-site-'));
   try {
