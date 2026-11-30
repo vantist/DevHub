@@ -99,11 +99,29 @@ test('繁體中文文件與介紹首頁沒有大陸用語與簡體字', () => {
 });
 
 test('敘述文字用 Antigravity，agy 只出現在指令、程式碼或路徑', () => {
-  const files = ['README.md', 'README.en.md', 'CHANGELOG.md', 'CHANGELOG.en.md', ...['docs', 'docs/en'].flatMap((d) => mdNames(d).map((n) => `${d}/${n}`))];
+  const files = ['README.md', 'README.en.md', 'README.ja.md', 'README.ko.md', 'CHANGELOG.md', 'CHANGELOG.en.md', ...['docs', 'docs/en'].flatMap((d) => mdNames(d).map((n) => `${d}/${n}`))];
   const hits = files.filter((f) => /\bagy\b/.test(stripCode(read(f))));
   assert.deepEqual(hits, []);
-  for (const f of ['site/index.html', 'site/en/index.html']) {
+  for (const f of ['site/index.html', 'site/en/index.html', 'site/ja/index.html', 'site/ko/index.html']) {
     const prose = read(f).replace(/<pre>[\s\S]*?<\/pre>/g, '').replace(/<code>[^<]*<\/code>/g, '');
     assert.equal(/\bagy\b/.test(prose), false, f);
+  }
+});
+
+test('日文、韓文首頁的 HTML 標籤成對、屬性值使用雙引號且不含裸雙引號', () => {
+  const VOID = new Set(['meta', 'link', 'img', 'br', 'hr', 'input', 'path', 'source']);
+  for (const f of ['site/ja/index.html', 'site/ko/index.html']) {
+    const html = read(f).replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '<$1></$1>');
+    const stack = [];
+    for (const m of html.matchAll(/<(\/?)([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g)) {
+      const [, close, name, attrs] = m, tag = name.toLowerCase();
+      // 屬性值必須以成對雙引號包住（未跳脫的 " 會讓值提早結束，留下裸字詞）
+      assert.equal(/["=']/.test(attrs.replace(/\s[\w:-]+="[^"]*"/g, '')), false, `${f} 屬性引號：${m[0].slice(0, 80)}`);
+      if (VOID.has(tag) || attrs.trimEnd().endsWith('/')) continue;
+      if (!close) { stack.push(tag); continue; }
+      assert.equal(stack.pop(), tag, `${f} 標籤未成對：</${tag}>`);
+    }
+    assert.deepEqual(stack, [], f);
+    assert.equal(/>\s*[a-z]+>\s*</.test(html), false, `${f} 疑似殘缺的結尾標籤`);
   }
 });

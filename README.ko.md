@@ -8,7 +8,7 @@ AI 에이전트가 이끄는 개발을 위한 로컬 개발 도구입니다. Cla
 
 홈페이지: <https://devhub.vantist.dev/ko/> (영어: <https://devhub.vantist.dev/en/>)
 
-> 한국어 문서는 README뿐입니다. 링크된 `docs/`는 영어판(`docs/en/`)이며, 관리 화면은 한국어로 쓸 수 있습니다.
+> 한국어 문서는 README뿐입니다. 링크된 `docs/`는 영어판(`docs/en/`)이며, 관리 화면은 현재 번체 중국어뿐이고 영어판 문서가 버튼 이름을 번역해 둡니다.
 
 - 서비스 매트릭스와 스택: 원클릭 시작과 중지, 순서 있는 시작, 서비스마다 고르는 worktree, Podman／Docker 컨테이너 지원(컨테이너는 Containerfile／Dockerfile로 빌드할 수 있습니다).
 - 서비스 의존성과 상태 점검: `dependsOn`(`service_started`／`service_healthy`)이 시작 순서를 정하고, `healthcheck`(http／tcp／exec. 컨테이너에도 사용 가능)가 healthy／unhealthy를 계속 보여 줍니다. 프로세스와 컨테이너는 하나의 준비 상태 모델을 공유합니다.
@@ -118,7 +118,7 @@ agy plugin install https://github.com/vantist/DevHub
 
 ## 문서
 
-문서는 영어판(번체 중국어판도 있습니다)입니다. 관리 화면은 한국어로 쓸 수 있습니다.
+문서는 영어판(번체 중국어판도 있습니다)입니다. 관리 화면은 현재 번체 중국어뿐이고 영어판 문서가 버튼 이름을 번역해 둡니다.
 
 | 문서 | 읽을 때 |
 |---|---|

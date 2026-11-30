@@ -8,7 +8,7 @@ AI エージェント駆動開発のためのローカル開発ツールです�
 
 ホームページ：<https://devhub.vantist.dev/ja/>（英語：<https://devhub.vantist.dev/en/>）
 
-> 日本語版のドキュメントは README だけです。リンク先の `docs/` は英語版（`docs/en/`）で、管理画面は日本語で使えます。
+> 日本語版のドキュメントは README だけです。リンク先の `docs/` は英語版（`docs/en/`）です。管理画面は現在、繁体字中国語のみで、英語版ドキュメントがボタン名を訳しています。
 
 - サービスマトリクスとスタック：ワンクリックで起動・停止、順序付き起動、サービスごとに選べる worktree、Podman／Docker コンテナへの対応（コンテナは Containerfile／Dockerfile からビルドできます）。
 - サービスの依存関係とヘルスチェック：`dependsOn`（`service_started`／`service_healthy`）が起動順を決め、`healthcheck`（http／tcp／exec。コンテナでも使えます）が healthy／unhealthy を表示し続けます。プロセスとコンテナは 1 つの準備完了モデルを共有します。
@@ -118,7 +118,7 @@ agy plugin install https://github.com/vantist/DevHub
 
 ## ドキュメント
 
-ドキュメントは英語版（繁体字中国語版もあります）です。管理画面は日本語で使えます。
+ドキュメントは英語版（繁体字中国語版もあります）です。管理画面は現在、繁体字中国語のみで、英語版ドキュメントがボタン名を訳しています。
 
 | ドキュメント | 読むタイミング |
 |---|---|
