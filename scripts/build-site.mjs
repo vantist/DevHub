@@ -21,9 +21,10 @@ const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).ver
 if (!/^\d+\.\d+\.\d+/.test(version)) fail(`package.json 的 version 格式不正確：${version}`);
 const homes = { zh: ['index.html', 'CHANGELOG.md', 'changelog'], en: [join('en', 'index.html'), 'CHANGELOG.en.md', join('en', 'changelog')] };
 for (const [lang, [homeFile, mdFile, dir]] of Object.entries(homes)) {
-  const home = readFileSync(join(out, homeFile), 'utf8').replaceAll(VERSION_PLACEHOLDER, version);
-  // 只檢查要注入的首頁範本；更新紀錄內容可以合法寫到字面的 __VERSION__
-  if (home.includes(VERSION_PLACEHOLDER)) fail(`${homeFile} 仍有未取代的 ${VERSION_PLACEHOLDER}`);
+  const raw = readFileSync(join(out, homeFile), 'utf8');
+  // 首頁範本必須有版本佔位（否則版本標籤沒了卻沒人發現）；更新紀錄內容可以合法寫到字面的 __VERSION__，所以不掃全站
+  if (!raw.includes(VERSION_PLACEHOLDER)) fail(`${homeFile} 缺少版本佔位 ${VERSION_PLACEHOLDER}`);
+  const home = raw.replaceAll(VERSION_PLACEHOLDER, version);
   writeFileSync(join(out, homeFile), home);
   mkdirSync(join(out, dir), { recursive: true });
   writeFileSync(join(out, dir, 'index.html'), renderChangelogPage({ home, lang, markdown: readFileSync(join(root, mdFile), 'utf8'), version }));
