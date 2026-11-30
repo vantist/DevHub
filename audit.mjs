@@ -48,6 +48,11 @@ export function describeOp(method, [a, b, c], body = {}) {
     if (c === 'release') return { action: 'claim.release', target: b };
     return null;
   }
+  if (a === 'worktree-init') {
+    if (method === 'PUT' && !b) return { action: 'worktreeinit.set', params: { repos: Object.keys(body.repos || {}) } };
+    if (method === 'POST' && b && c === 'apply') return { action: 'worktreeinit.apply', target: b, worktree: wt, params: { force: body.force === true } };
+    return null;
+  }
   if (a === 'proxy' && method === 'POST' && ['renew', 'rebind'].includes(b)) return { action: `proxy.${b}` };
   if (a === 'machine' && method === 'POST' && ['start', 'stop'].includes(b)) return { action: `machine.${b}` }; // 容器引擎的 podman machine 啟停
   if (a === 'server' && method === 'POST' && b === 'settings') return { action: 'server.settings', params: { adminViaProxy: body.adminViaProxy === true } };

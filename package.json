@@ -2,7 +2,7 @@
   "name": "devhub",
   "private": true,
   "license": "MIT",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "type": "module",
   "description": "本機 Dev Server 啟動器與內建反向代理",
   "scripts": {
@@ -20,9 +20,9 @@
     "@modelcontextprotocol/sdk": "1.32.2"
   },
   "devhub": {
-    "coreVersion": 3,
-    "coreHash": "4c963561",
-    "configSchema": 1,
-    "stateSchema": 1
+    "coreVersion": 4,
+    "coreHash": "83009774",
+    "configSchema": 2,
+    "stateSchema": 2
   }
 }

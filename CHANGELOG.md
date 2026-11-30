@@ -1,5 +1,12 @@
 # 變更紀錄
 
+## 0.9.0
+
+**升級須知**：從 0.8.0 更新後**需要重啟 devhub 伺服器**（核心變更，`coreVersion` 4；受管服務不受影響、pid 不變）。設定檔與狀態檔的 `schemaVersion` 升為 2，**啟動時自動轉換**（先備份為 `.bak-<時間>`；只是新增選填欄位，資料不變），轉換後更舊的 devhub 會拒絕開啟這兩個檔案。已開啟的 agent session 重開後才會看到新的 MCP tool 與 CLI 指令。
+
+- **新 worktree 自動初始化**：新增選填的頂層 `worktreeInit`（專案名稱 → `{ copy, deps }`）。第一次在某個 worktree 啟動該專案的服務時（接在 prestart 之前）自動做兩件事，冪等；主 checkout 不處理，沒設定的專案行為與過去完全相同。(1) **複製設定檔**：從主 checkout 複製「git 忽略且符合 gitignore 樣式」的檔案（`copy`，並一併讀取專案根目錄的 `.worktreeinclude`），目的地已存在不覆蓋、路徑不可逃出 worktree、Log 只記路徑不記內容；(2) **相依性**：npm、pnpm、yarn 的 `node_modules` 在 lockfile 與主 checkout 相同時連結過去（Windows 用 junction，不需開發者模式），不同時先移除連結再實際安裝（`npm ci --prefer-offline`、`pnpm install --frozen-lockfile`、`yarn install --frozen-lockfile`／`--immutable`）；每次啟動前都檢查，切換分支後自動轉換，絕不在連結狀態下安裝。每個目錄可設 `auto`、`install`（例如 Next.js／Turbopack 不接受 worktree 外的連結）或 `off`；dotnet、uv、go 預設只提示建議指令。見 [worktree 初始化](docs/configuration.md#worktree-初始化)。
+- **`devhub worktree-init`（show、suggest、set、apply）與 MCP `devhub_worktree_init`**：`suggest --all` 對所有專案的主 checkout 一次產生建議（只列路徑，不讀檔案內容，有數量上限；挑出 `.env*`、`appsettings*.json`、`*.local` 等設定檔樣式，並依 lockfile 判斷相依性），已有設定的專案標示且不自動覆蓋；`set --all --file` 可直接接 `suggest --all --json` 的輸出，一次寫入多個專案；`apply` 對現有 worktree 手動重做。對應管理 API：`GET`／`PUT /api/worktree-init`、`POST /api/worktree-init/:repo/apply`（管理介面稍後提供）。
+
 ## 0.8.0
 
 **升級須知**：從 0.7.0 更新後**需要重啟 devhub 伺服器**（核心變更，`coreVersion` 3；受管服務不受影響、pid 不變），**不會轉換設定檔與狀態檔**。已開啟的 agent session 重開後才會載入新的 MCP 與 hook。Codex、Antigravity 要重新安裝（見 `docs/agents.md`）才會看到新增的自動註冊。

@@ -32,6 +32,7 @@ import { migrate, migrateFile, readVersioned, writeVersioned, SchemaTooNewError,
 import { readRelease, coreHash, API_VERSION, MIN_CLI_API, apiGate } from './release.mjs';
 import { autoStartOf, withAutoStart, readVersion } from './serverctl.mjs';
 import { requireTokenOf, adminViaProxyOf, withServerSetting, tokenFile, ensureToken, tokenAuth, authCookie, tokenHelp, stripTokenParam, sameToken } from './admintoken.mjs';
+import { normalizeWorktreeInit, normalizeWorktreeInitMap, initWorktree, suggest as suggestWorktreeInit, readIncludeFile } from './worktreeinit.mjs';
 import { resolveRuntime, currentSettings, tokenStatus, testConnection, applyTlsChange, PanelError } from './tlspanel.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -128,7 +129,7 @@ function loadConfig() {
   return { stackTimeoutSec: 120, services: {}, stacks: {}, ...cfg };
 }
 
-let state = { selected: {}, procs: {}, activeStacks: {}, prestart: {}, lastOp: {} };
+let state = { selected: {}, procs: {}, activeStacks: {}, prestart: {}, lastOp: {}, worktreeInit: {} };
 migrateOnDisk('state', STATE_FILE, '狀態檔');
 try { state = { ...state, ...readVersioned('state', STATE_FILE)?.data }; }
 catch (e) { if (e.code !== 'ENOENT') throw e; }
@@ -469,6 +470,112 @@ async function runServicePrestart(key, svc, wt, fd, force) {
   } finally { building.delete(key); }
 }
 
+// ---------- worktree 初始化（見 worktreeinit.mjs） ----------
+const wtInitLocks = new Map(); // worktree 路徑 → 進行中的 Promise：同一個 worktree 同時只跑一個初始化（兩個服務同時啟動不會互相搶著安裝）
+const gitOut = (args, cwd) => run('git', ['-C', cwd, ...args], { timeout: 60_000 }).then((r) => r.stdout);
+const WTI_LOG = () => path.join(LOG_DIR, 'worktree-init.log');
+
+/** repo 的 worktreeInit 設定（標準化）；沒設定回傳 null；手寫設定有誤丟 400（比照 envFile：說明哪裡錯，不默默略過）。 */
+function worktreeInitOf(cfg, repo) {
+  try { return normalizeWorktreeInit(cfg.worktreeInit?.[repo], `worktreeInit.${repo}`); } catch (e) { throw new HttpError(400, e.message); }
+}
+
+/**
+ * 初始化一個 worktree：複製設定檔（沒有紀錄或樣式變了才做）＋同步相依性（每次檢查）。輸出寫進 fd；主 checkout 與未設定的 repo 回傳 null。
+ * 複製失敗只記警告（不擋啟動）；相依性安裝失敗由呼叫端決定。
+ */
+async function runWorktreeInit(repo, wt, { svc = null, fd, force = false }) {
+  const cfg = loadConfig(), wi = worktreeInitOf(cfg, repo);
+  if (!wi) return null;
+  const main = (await loadWorktrees())[repo]?.find((w) => w.isMain);
+  const prev = wtInitLocks.get(wt.path) ?? Promise.resolve();
+  const job = prev.catch(() => {}).then(async () => {
+    state.worktreeInit ??= {};
+    const env = () => { try { return svc ? svcEnv(svc, wt.path) : plat.svcEnv(cleanEnv(), {}); } catch { return plat.svcEnv(cleanEnv(), svc?.env ?? {}); } }; // envFile 尚未補齊（要靠複製）時不擋安裝
+    try {
+      return await initWorktree({
+        cfg: wi, wt, main: main?.path, store: state.worktreeInit, git: gitOut, force,
+        serviceCwds: Object.values(cfg.services).filter((s) => s.repo === repo && typeof s.cwd === 'string').map((s) => s.cwd),
+        log: (l) => fs.writeSync(fd, `${l}\n`),
+        install: (cmd, cwd) => runLogged(cmd, { cwd, env: env(), fd }),
+      });
+    } finally { saveState(); }
+  });
+  wtInitLocks.set(wt.path, job);
+  try { return await job; } finally { if (wtInitLocks.get(wt.path) === job) wtInitLocks.delete(wt.path); }
+}
+
+/** 相依性安裝失敗的訊息；沒有失敗回傳 null。 */
+const wtInitFailure = (r) => { const f = r?.deps?.filter((d) => d.action === 'failed') ?? []; return f.length ? f.map((d) => `${d.path || '.'}：${d.detail}`).join('；') : null; };
+
+/** 管理 API：各 repo 的設定、主 checkout、`.worktreeinclude`、各 worktree 的初始化紀錄；suggest=1 另附自動推敲（每個 repo 只讀主 checkout 的路徑，不讀內容）。 */
+async function worktreeInitOverview(q) {
+  const groups = await loadWorktrees(), cfg = loadConfig(), only = q.get('repo');
+  if (only && !groups[only]) throw new HttpError(404, `找不到專案：${only}`);
+  const names = Object.keys(groups).filter((n) => !only || n === only).sort();
+  const wantSuggest = q.get('suggest') === '1';
+  const one = async (repo) => {
+    const main = groups[repo].find((w) => w.isMain);
+    const raw = cfg.worktreeInit?.[repo] ?? null;
+    let config = null, configError;
+    try { config = normalizeWorktreeInit(raw, `worktreeInit.${repo}`); } catch (e) { configError = e.message; }
+    const e = {
+      repo, main: main?.path ?? null, configured: raw !== null, config, ...(configError ? { configError } : {}),
+      include: main ? readIncludeFile(main.path) : [],
+      worktrees: groups[repo].map((w) => { const r = state.worktreeInit?.[w.path]; return { path: w.path, branch: w.branch, isMain: w.isMain, init: r ? { copiedAt: r.copy?.at ?? null, copied: r.copy?.copied ?? 0, deps: Object.fromEntries(Object.entries(r.deps ?? {}).map(([d, v]) => [d, v.kind ?? 'hint'])) } : null }; }),
+    };
+    if (wantSuggest) {
+      if (!main) e.suggestError = '找不到主 checkout';
+      else {
+        try {
+          const s = await suggestWorktreeInit({ git: gitOut, root: main.path });
+          e.suggest = { ...s, proposal: { ...(s.copy.length ? { copy: s.copy.map((c) => c.pattern) } : {}), ...(s.deps.length ? { deps: s.deps.map((d) => ({ path: d.path, mode: d.mode })) } : {}) } };
+        } catch (err) { e.suggestError = err.message; }
+      }
+    }
+    return e;
+  };
+  const repos = [];
+  for (let i = 0; i < names.length; i += 3) repos.push(...await Promise.all(names.slice(i, i + 3).map(one))); // 同時最多 3 個 repo 在跑 git
+  return { repos };
+}
+
+/** 寫入各 repo 的 worktreeInit（null＝移除）；全部驗證過才寫入一次。 */
+async function setWorktreeInit(body) {
+  if (!body || typeof body.repos !== 'object' || body.repos === null || Array.isArray(body.repos) || !Object.keys(body.repos).length) throw new HttpError(400, 'repos 必須是 { 專案名稱: 設定或 null } 的物件');
+  const groups = await loadWorktrees(), next = {};
+  for (const [repo, v] of Object.entries(body.repos)) {
+    if (!groups[repo]) throw new HttpError(400, `找不到專案：${repo}`);
+    try { next[repo] = v === null ? null : (normalizeWorktreeInit(v, `worktreeInit.${repo}`) ?? {}); } catch (e) { throw new HttpError(400, e.message); }
+  }
+  updateConfig((r) => {
+    const cur = { ...(r.worktreeInit && typeof r.worktreeInit === 'object' ? r.worktreeInit : {}) };
+    for (const [repo, v] of Object.entries(next)) { if (v === null) delete cur[repo]; else cur[repo] = v; }
+    if (Object.keys(cur).length) r.worktreeInit = cur; else delete r.worktreeInit;
+  });
+  return { ok: true, repos: next };
+}
+
+/** 手動初始化（`worktree-init apply`）：對指定 worktree 重做；force 連已記錄的複製與相依性連結一併重做。輸出寫進 worktree-init.log。 */
+async function applyWorktreeInit(repo, wtPath, force) {
+  if (typeof wtPath !== 'string' || !wtPath.trim()) throw new HttpError(400, 'worktree 必須是路徑');
+  const groups = await loadWorktrees();
+  if (!groups[repo]) throw new HttpError(404, `找不到專案：${repo}`);
+  if (!worktreeInitOf(loadConfig(), repo)) throw new HttpError(400, `${repo} 尚未設定 worktreeInit（先用 devhub worktree-init set）`);
+  const wt = await resolveWorktree(repo, wtPath);
+  if (wt.isMain) throw new HttpError(400, '主 checkout 不做初始化（它是複製與相依性的來源）');
+  const fd = fs.openSync(WTI_LOG(), 'a', 0o600);
+  try {
+    fs.writeSync(fd, `\n[devhub] ${new Date().toISOString()} worktree 初始化 ${repo} ${wt.path}${force ? '（force）' : ''}\n`);
+    const result = await runWorktreeInit(repo, wt, { fd, force });
+    const failure = wtInitFailure(result);
+    if (failure) fs.writeSync(fd, `[devhub] 失敗：${failure}\n`);
+    const out = { ok: !failure, repo, worktree: wt.path, result, log: WTI_LOG() };
+    if (failure) throw new HttpError(500, `worktree 初始化失敗：${failure}（Log：${WTI_LOG()}）`, { result, log: WTI_LOG() });
+    return out;
+  } finally { fs.closeSync(fd); }
+}
+
 async function startService(key, wtPath, { skipPrestart = false } = {}) {
   const cfg = loadConfig();
   const route = loadRoutes(cfg).find((r) => r.key === key);
@@ -481,13 +588,19 @@ async function startService(key, wtPath, { skipPrestart = false } = {}) {
   if (!fs.existsSync(cwd)) throw new HttpError(400, `目錄不存在：${cwd}`);
   if (liveProc(key) || (await isListening(route.port))) throw new HttpError(409, `${key} 已在執行或 port ${route.port} 被占用`);
   await assertDepsReady(key, cfg);
-  let req;
-  try { declaredEnv(svc, wt.path); req = await checkSvcRequires(svc, wt.path, cwd); } catch (e) { throw new HttpError(400, `${key} 未啟動：${e.message}`, { envFailed: true, key }); }
-  if (req.errors.length) throw new HttpError(400, `${key} 未啟動：${req.errors.join('；')}`, { requiresFailed: true, key });
-
   const fd = fs.openSync(logFile(key), 'w', 0o600);
   try {
-    fs.writeSync(fd, `[devhub] ${new Date().toISOString()} 啟動 ${key}\n[devhub] cwd=${cwd}\n[devhub] cmd=${svc.cmd}\n`);
+    fs.writeSync(fd, `[devhub] ${new Date().toISOString()} 啟動 ${key}\n`);
+    // worktree 初始化（複製設定檔、相依性）要在 envFile／requires 檢查之前：必填的 .env 可能就是靠複製補上的；主 checkout 與沒設定 worktreeInit 的 repo 不做任何事
+    building.set(key, { i: 0, n: 1 });
+    try {
+      const failure = wtInitFailure(await runWorktreeInit(svc.repo, wt, { svc, fd }));
+      if (failure) { fs.writeSync(fd, `[devhub] worktree 初始化失敗：${failure}\n`); throw new HttpError(500, `${key} 未啟動：worktree 初始化失敗：${failure}`, { prestartFailed: true, key }); }
+    } finally { building.delete(key); }
+    let req;
+    try { declaredEnv(svc, wt.path); req = await checkSvcRequires(svc, wt.path, cwd); } catch (e) { throw new HttpError(400, `${key} 未啟動：${e.message}`, { envFailed: true, key }); }
+    if (req.errors.length) throw new HttpError(400, `${key} 未啟動：${req.errors.join('；')}`, { requiresFailed: true, key });
+    fs.writeSync(fd, `[devhub] cwd=${cwd}\n[devhub] cmd=${svc.cmd}\n`);
     for (const w of req.warnings) fs.writeSync(fd, `[devhub] 警告：${w}\n`);
     if (!skipPrestart) await runServicePrestart(key, svc, wt, fd, false); // 失敗即中止啟動，Log 保留
     // POSIX 以 detached 讓子孫程序同屬一個 process group；Windows 記錄根 pid，停止時以 taskkill /T 處理程序樹
@@ -1302,6 +1415,9 @@ async function apiRoutes(req, res, url, op) {
   }
   if (req.method === 'GET' && a === 'proxy' && b === 'logs' && c === 'text') return json({ lines: tailLines(PROXY_LOG, url.searchParams) });
   if (req.method === 'GET' && a === 'proxy' && b === 'logs') return sseTail(req, res, PROXY_LOG, url.searchParams.get('initial') !== '0');
+  if (req.method === 'GET' && a === 'worktree-init' && !b) return json(await worktreeInitOverview(url.searchParams));
+  if (req.method === 'PUT' && a === 'worktree-init' && !b) return json(await setWorktreeInit(await readJson(req)));
+  if (post && a === 'worktree-init' && b && c === 'apply') { const body = await readJson(req); op.worktree = body.worktree; return json(await applyWorktreeInit(b, body.worktree, body.force === true)); }
   if (req.method === 'GET' && a === 'config') return json({ file: SERVICES_FILE, config: redactConfig(readRawConfig()) }); // 匯出：不含秘密
   if (post && a === 'proxy' && b === 'renew') { const r = await renewCert(true).catch((e) => { throw new HttpError(502, e.message); }); return json({ ok: true, notAfter: r.notAfter }); }
   if (req.method === 'GET' && a === 'tls' && !b) return json(tlsInfo());

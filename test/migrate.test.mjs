@@ -44,7 +44,7 @@ for (const v of ['0.3.2', '0.4.0']) {
   test(`${v} 狀態檔：補齊欄位、保留程序記錄`, () => {
     const raw = fx(`${v}.state.json`), r = migrate('state', raw);
     assert.deepEqual([r.from, r.to], [0, STATE_SCHEMA]);
-    assert.deepEqual(Object.keys(r.data).sort(), ['activeStacks', 'lastOp', 'prestart', 'procs', 'schemaVersion', 'selected']);
+    assert.deepEqual(Object.keys(r.data).sort(), ['activeStacks', 'lastOp', 'prestart', 'procs', 'schemaVersion', 'selected', 'worktreeInit']);
     assert.deepEqual(r.data.procs, raw.procs, '受管程序記錄原樣保留（接管用）');
     assert.equal(migrate('state', r.data).changed, false);
   });
@@ -112,4 +112,19 @@ test('壞掉的 schemaVersion 當作 0；內容不是 JSON 或不是物件時丟
   assert.throws(() => readVersioned('config', f), /不是有效的 JSON/);
   assert.throws(() => migrate('state', []), /必須是物件/);
   assert.equal(fs.readFileSync(f, 'utf8'), '{ not json');
+});
+
+test('0.8.0（schemaVersion 1）→ 2：只新增選填欄位 worktreeInit，其餘資料不變、冪等、設定檔備份後才寫回', () => {
+  const rawC = fx('0.8.0.services.json'), rawS = fx('0.8.0.state.json');
+  assert.equal(schemaOf(rawC), 1);
+  const c = migrate('config', rawC), s = migrate('state', rawS);
+  assert.deepEqual([c.from, c.to, c.changed, s.from, s.to, s.changed], [1, 2, true, 1, 2, true]);
+  assert.deepEqual({ ...c.data, schemaVersion: 1 }, rawC, '設定檔除了版本號沒有任何改變（沒有 worktreeInit 欄位＝行為不變）');
+  assert.deepEqual(s.data.worktreeInit, {});
+  assert.deepEqual({ ...s.data, worktreeInit: undefined, schemaVersion: 1 }, { ...rawS, worktreeInit: undefined }, '狀態檔其餘欄位（受管程序記錄）原樣保留');
+  assert.equal(migrate('config', c.data).changed, false); assert.equal(migrate('state', s.data).changed, false);
+  const f = put('v1.services.json', rawC);
+  const r = migrateFile('config', f);
+  assert.equal(r.migrated, true); assert.equal(baks(f).length, 1);
+  assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).schemaVersion, 2);
 });

@@ -78,6 +78,8 @@ Windows 沒有 SIGTERM。devhub 停止服務時先對根程序執行 `taskkill /
 
 ## 已知差異
 
+- **worktree 初始化的 `node_modules` 連結**用 junction（不需要開發者模式或系統管理員權限）；建立失敗時退回實際安裝。見 [configuration.md](configuration.md#worktree-初始化)。
+
 服務程序沒有獨立的程序群組，devhub 記錄根程序 pid 並以程序樹處理；若服務自行脫離程序樹（例如 `start` 另開視窗），停止時只能靠 port 監聽者補殺。`stopTimeoutSec` 在 Windows 只對「優雅停止成功送達」的情況有意義。
 
 驗收清單見 [windows-acceptance.md](windows-acceptance.md)。

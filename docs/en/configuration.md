@@ -4,7 +4,7 @@
 
 For the config file location and first-time creation see [getting-started.md](getting-started.md#config-file-location). For a full example see `services.example.json` in the repo root.
 
-Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#prestart)・[Stacks](#stacks)・[Dependencies and health checks](#dependencies-and-health-checks)・[Container services](#container-services)・[proxy.rules](#proxyrules)・[Environment variables](#environment-variables)・[Config format version](#config-format-version)
+Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#prestart)・[worktree initialization](#worktree-initialization)・[Stacks](#stacks)・[Dependencies and health checks](#dependencies-and-health-checks)・[Container services](#container-services)・[proxy.rules](#proxyrules)・[Environment variables](#environment-variables)・[Config format version](#config-format-version)
 
 ## Format
 
@@ -70,6 +70,7 @@ Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#
 | `role` / `label` | `role` is a display suffix (such as `my-project · backend`); `label` overrides the whole display name |
 | `remote` | Optional. When the project isn't in Orca, the source used to look up the GitLab name, such as `git.example.com/group/project` |
 | `prestart` | Steps before startup, see below |
+| `worktreeInit` | Optional, top level (not inside a service). Project name → `{ copy, deps }`: the first time a service starts in a new worktree, copies git-ignored config files and handles dependencies such as `node_modules`, see [worktree initialization](#worktree-initialization) |
 | `dependsOn` | Optional. Services this one depends on, whose condition must be met before startup, see [Dependencies and health checks](#dependencies-and-health-checks) |
 | `healthcheck` | Optional (process and container services). Readiness and continuous health checks; without it only the port is checked (for containers also the image's health), see [Readiness model](#readiness-model) |
 | `kind` | `process` (default), `container`, `compose`, see below |
@@ -96,6 +97,48 @@ A service can define a pre-start step `{ "cmd", "cwd", "when", "watch" }` (`cwd`
 - Steps run in order, and if any fails the start aborts and shows the reason. For example `npm ci` with `watch: ["web/package-lock.json"]`.
 
 "Rebuild" forces every prestart step to run, see [usage.md](usage.md#prestart-and-rebuild).
+
+## worktree initialization
+
+A new worktree has none of the git-ignored config files (`.env`, `appsettings.Development.json`, …) and no `node_modules`. With `worktreeInit` configured, devhub fills them in **the first time a service of that project is started in a worktree** (right before prestart), records that in `state.json`, and is idempotent. Everything is optional: projects without it behave exactly as before; the main checkout itself is never touched; devhub doesn't detect worktree creation or poll for it.
+
+```jsonc
+"worktreeInit": {                       // top level; keys are project (repo) names
+  "my-app": {
+    "copy": [".env*", "appsettings.*.json", "config/*.local"],   // gitignore patterns
+    "deps": [                                                    // omitted = auto-detect the root and each service's cwd
+      { "path": "", "mode": "auto" },                            // path is relative to the worktree, empty string = the root
+      { "path": "web", "mode": "install" }
+    ]
+  }
+}
+```
+
+**Copying config files** (`copy`):
+
+- Copied from the project's **main checkout** into the worktree. Only files that are **git-ignored and match a pattern** are copied: tracked files and files not yet added to git are not; build output and caches such as `node_modules`, `bin`, `obj`, `dist`, `build`, `.next` and `.venv` are always excluded. Patterns use the same syntax as `.gitignore` (git does the matching itself), and a `.worktreeinclude` in the project root (a Claude Code and Codex convention, also gitignore syntax) is read as well and merged with `copy`.
+- An existing destination is **never overwritten**; paths can't escape the worktree (`..` and absolute paths are rejected, and nothing is written if a symlink along the destination points outside the worktree); sources that are symlinks or larger than 10 MB are skipped; at most 1000 files per run. File permissions are preserved.
+- The log (`[devhub] worktree 初始化：複製 <path>`) records paths only, never contents.
+- Runs only when there is no record, the patterns (including `.worktreeinclude`) changed, or on a manual `apply`; later edits to config files in the main checkout are not synced automatically.
+
+**Dependencies** (`deps`): one entry per directory, `mode` is `auto` (default), `install` or `off`. Without `deps`, the worktree root and the `cwd` of each of the project's services are auto-detected, all as `auto`.
+
+| Manager | Detected by | Install command |
+|---|---|---|
+| npm | `package.json` + `package-lock.json` | `npm ci --prefer-offline` |
+| pnpm | `package.json` + `pnpm-lock.yaml` | `pnpm install --frozen-lockfile` |
+| yarn | `package.json` + `yarn.lock` | `yarn install --frozen-lockfile` (`--immutable` for yarn 2+) |
+| dotnet, uv, go | `*.sln`/`*.csproj`, `uv.lock`, `go.sum` | `dotnet restore`, `uv sync --frozen`, `go mod download` |
+
+- **`auto` for node (npm, pnpm, yarn)**: if the worktree's lockfile equals the main checkout's and the main checkout is installed (has a `node_modules`) → `node_modules` is linked to the main checkout's directory (instant, no disk use); if they differ → the link is **removed first**, then a real install runs. **It is checked before every start**, so when switching branches changes the lockfile it converts to an install automatically, and back to a link when it matches again. It never installs while a link is in place (that would modify the main checkout's `node_modules`): the link is always removed before installing and checked once more.
+- A `node_modules` that devhub didn't create is left alone: a real directory already in the worktree is kept as is (reported as `kept` in the log and result); only one devhub installed itself is swapped for a link when the lockfile becomes the same.
+- `install`: always a real install, never a link. Some tools reject paths outside the worktree (for example Next.js/Turbopack); set `install` for that directory. `off`: do nothing. `cmd` overrides the install command (for example `{ "path": "web", "mode": "install", "cmd": "npm ci" }`).
+- For the other ecosystems (dotnet, uv, go) `auto` only prints the suggested command in the log (once per lockfile), runs nothing and links nothing; `mode: "install"` runs it (once per lockfile).
+- A failed install (with its exit code) aborts that start and keeps the log; fix it and start again to retry. A hand-written `worktreeInit` with errors stops that project's services from starting (400, the message names the field) rather than being skipped silently.
+- Limitation: the link only compares lockfiles and doesn't check that the main checkout's `node_modules` is actually in sync with its own lockfile (if the main checkout forgot to `npm ci`, the worktree links to stale contents).
+- **Windows**: directory links are junctions, which **need neither Developer Mode nor administrator rights**; if creating one fails it falls back to a real install and says so in the log.
+
+**Letting an agent help set it up**: `devhub worktree-init suggest --all` produces candidates for the main checkout of every project (`git ls-files --others --ignored --exclude-standard`, with a cap on the count; it picks config-file patterns such as `.env*`, `appsettings*.json`, `*.local` and `*.local.*`, and detects dependencies from lockfiles), listing paths only and never reading file contents; projects that already have settings are marked and never overwritten automatically. After reviewing, write them all at once with `devhub worktree-init set --all --file <the suggested JSON>`, or one by one with `set <project>`; for existing worktrees use `devhub worktree-init apply <project> --worktree <path>` (`--force` redoes copying and links, and reinstalls dependencies that devhub itself installed earlier). See [agents.md](agents.md#common-commands).
 
 ## Stacks
 
@@ -319,6 +362,6 @@ These take precedence over the config file.
 
 `services.json` and `state.json` each carry an integer `schemaVersion` at the top level (missing means 0, the format before 0.4.0); you don't write it by hand, devhub maintains it.
 
-- **Old formats are converted automatically**: when the server starts and finds an old format, it first backs it up as `services.json.bak-<time>` (the same for `state.json`), then converts and writes it back, and the start-up message and `server.log` record what was converted; conversion is idempotent. The current conversions: the old response-header field `rewriteHeaders` (including the one inside `proxy.rules[].proxy`) is merged into `responseHeaders`, with `responseHeaders` winning when a header appears in both; the old container field `readyCmd` is rewritten as `healthcheck: { "exec": "…", "timeoutSec": 15 }` (when `healthcheck` already exists, `readyCmd` is simply dropped). Behavior is the same as before the conversion.
+- **Old formats are converted automatically**: when the server starts and finds an old format, it first backs it up as `services.json.bak-<time>` (the same for `state.json`), then converts and writes it back, and the start-up message and `server.log` record what was converted; conversion is idempotent. The current conversions: the old response-header field `rewriteHeaders` (including the one inside `proxy.rules[].proxy`) is merged into `responseHeaders`, with `responseHeaders` winning when a header appears in both; the old container field `readyCmd` is rewritten as `healthcheck: { "exec": "…", "timeoutSec": 15 }` (when `healthcheck` already exists, `readyCmd` is simply dropped). Behavior is the same as before the conversion. `schemaVersion` 2 adds the optional top-level `worktreeInit` (and a `worktreeInit` record in the state file) and needs no data conversion; the bump makes older devhub versions refuse to write, so they don't silently drop the field.
 - **A newer format is refused**: when a file written by a newer devhub is opened with an older one (for example after a downgrade), the server refuses to start, writes nothing and makes no backup, and the message says to update devhub first; commands that edit the config such as `devhub server autostart` and `server token` refuse too. To downgrade, restore the matching `.bak-*` backup.
 - **Saving from the UI or API** stamps the current `schemaVersion`; if the file on disk is an old format (written back by an older version, or restored by hand) it is backed up first.

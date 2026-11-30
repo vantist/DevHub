@@ -75,11 +75,11 @@ let pidOfSvc = null, pageHash = null, serverPid = null;
 const svcState = async () => (await get('/api/state?refresh=1')).json?.services?.find((s) => s.key === 'svc');
 
 test('舊格式設定：伺服器啟動時備份並自動轉換，服務可以啟動', async () => {
-  const a = makePlugin('0.9.0', { version: '0.9.0', core: 5, ui: 'UI-A' });
+  const a = makePlugin('9.0.0', { version: '9.0.0', core: 5, ui: 'UI-A' });
   const r = await startServer({ port, paths, root: a, env, install: installStub });
   serverPid = r.pid;
   const cfg = JSON.parse(fs.readFileSync(paths.config, 'utf8'));
-  assert.equal(cfg.schemaVersion, 1);
+  assert.equal(cfg.schemaVersion, 2);
   assert.ok(!('rewriteHeaders' in cfg.services.svc));
   assert.deepEqual(cfg.services.svc.responseHeaders, { 'X-Frame-Options': [{ from: 'DENY', to: 'SAMEORIGIN' }] });
   const baks = fs.readdirSync(paths.dir).filter((n) => n.startsWith('services.json.bak-'));
@@ -96,34 +96,34 @@ test('舊格式設定：伺服器啟動時備份並自動轉換，服務可以�
   assert.ok(pageHash, '頁面帶有介面雜湊');
   assert.equal((await get('/api/state')).json.assets, pageHash);
   const info = (await get('/api/server')).json;
-  assert.deepEqual([info.coreVersion, info.apiVersion, info.configSchema, info.stateSchema], [5, 1, 1, 1]);
+  assert.deepEqual([info.coreVersion, info.apiVersion, info.configSchema, info.stateSchema], [5, 1, 2, 2]);
 });
 
 test('(a) 只改介面：不重啟，頁面偵測到雜湊變化，重新整理後是新介面；不提示重啟', async () => {
   const before = (await get('/api/server')).json;
-  makePlugin('0.9.1', { version: '0.9.1', core: 5, ui: 'UI-B' }); // 與 0.9.0 同核心（只有 index.html 不同；migrate.mjs 的核心附註也相同）
-  fs.writeFileSync(path.join(cache, '0.9.1', 'migrate.mjs'), fs.readFileSync(path.join(cache, '0.9.0', 'migrate.mjs')));
+  makePlugin('9.0.1', { version: '9.0.1', core: 5, ui: 'UI-B' }); // 與 9.0.0 同核心（只有 index.html 不同；migrate.mjs 的核心附註也相同）
+  fs.writeFileSync(path.join(cache, '9.0.1', 'migrate.mjs'), fs.readFileSync(path.join(cache, '9.0.0', 'migrate.mjs')));
   await waitFor(async () => /UI-B/.test((await get('/')).body), { timeout: 15_000, what: '新介面生效（資產來源每 3 秒重掃）' });
   const stateAssets = (await get('/api/state')).json.assets;
   assert.notEqual(stateAssets, pageHash, '舊頁面比對到不同雜湊 → 提示重新整理');
   assert.equal(/name="devhub-assets" content="([0-9a-f]{8})"/.exec((await get('/')).body)[1], stateAssets, '重新整理後的頁面帶新雜湊');
   const after = (await get('/api/server')).json;
-  assert.deepEqual([after.pid, after.startedAt, after.version, after.assetVersion], [before.pid, before.startedAt, '0.9.0', '0.9.1'], '伺服器沒有重啟');
+  assert.deepEqual([after.pid, after.startedAt, after.version, after.assetVersion], [before.pid, before.startedAt, '9.0.0', '9.0.1'], '伺服器沒有重啟');
   const upd = (await get('/api/update')).json;
-  assert.deepEqual([upd.restartNeeded, upd.updateAvailable, upd.ui], [false, false, '0.9.1']);
+  assert.deepEqual([upd.restartNeeded, upd.updateAvailable, upd.ui], [false, false, '9.0.1']);
   assert.equal((await svcState()).pid, pidOfSvc);
 });
 
 test('(b) 核心有變：提示需重啟、介面不換；重啟後受管程序 pid 不變、服務持續可連', async () => {
-  makePlugin('0.9.2', { version: '0.9.2', core: 6, ui: 'UI-C' });
+  makePlugin('9.0.2', { version: '9.0.2', core: 6, ui: 'UI-C' });
   await waitFor(async () => (await get('/api/update')).json.restartNeeded, { timeout: 15_000, what: '偵測到核心不同的新版' });
   const upd = (await get('/api/update')).json;
-  assert.deepEqual([upd.installed, upd.ui], ['0.9.2', '0.9.1']);
+  assert.deepEqual([upd.installed, upd.ui], ['9.0.2', '9.0.1']);
   assert.match((await get('/')).body, /UI-B/, '核心不同：介面維持舊版，不會新介面配舊 API');
 
   let failures = 0, probes = 0, run = true;
   const poll = (async () => { while (run) { probes++; if (!(await canConnect(svcPort))) failures++; await sleep(30); } })();
-  const c = path.join(cache, '0.9.2');
+  const c = path.join(cache, '9.0.2');
   const stopped = await stopServer({ port, paths });
   assert.equal(stopped.stopped, true);
   const restarted = await startServer({ port, paths, root: c, env, install: installStub });
@@ -133,7 +133,7 @@ test('(b) 核心有變：提示需重啟、介面不換；重啟後受管程序 
   const s = await svcState();
   assert.deepEqual([s.pid, s.status], [pidOfSvc, 'running'], '受管程序 pid 不變，伺服器接管而不是重啟它');
   const info = (await get('/api/server')).json;
-  assert.deepEqual([info.version, info.coreVersion], ['0.9.2', 6]);
+  assert.deepEqual([info.version, info.coreVersion], ['9.0.2', 6]);
   assert.match((await get('/')).body, /UI-C/);
   assert.equal(JSON.parse(fs.readFileSync(path.join(paths.state, 'state.json'), 'utf8')).procs.svc.pid, pidOfSvc);
   assert.equal((await get('/api/update')).json.restartNeeded, false);
@@ -149,14 +149,14 @@ test('(c) 舊 CLI → 新伺服器：沒有協定標頭的請求照常運作；�
   await assert.rejects(client.request('GET', '/api/some-new-endpoint'), (e) => /版本較舊，不支援這個操作.*devhub server restart.*服務不受影響/.test(e.message));
   old.close();
   const st = await inspect({ port, file: paths.file, runtimeDir: paths.runtime, roots: [ROOT] });
-  assert.deepEqual([st.coreVersion, st.apiVersion, st.configSchema, st.stateSchema], [6, 1, 1, 1], '新 CLI 讀得到伺服器的核心與協定版本');
+  assert.deepEqual([st.coreVersion, st.apiVersion, st.configSchema, st.stateSchema], [6, 1, 2, 2], '新 CLI 讀得到伺服器的核心與協定版本');
 });
 
 test('比伺服器支援的更新的設定檔：拒絕啟動、說明原因、檔案原封不動', async () => {
   await stopServer({ port, paths });
   const text = JSON.stringify({ schemaVersion: 99, services: {} });
   fs.writeFileSync(paths.config, text);
-  await assert.rejects(startServer({ port, paths, root: path.join(cache, '0.9.2'), env, install: installStub, timeoutMs: 8000 }), (e) => /schemaVersion 99 比這版 devhub 支援的 1 新/.test(e.message));
+  await assert.rejects(startServer({ port, paths, root: path.join(cache, '9.0.2'), env, install: installStub, timeoutMs: 8000 }), (e) => /schemaVersion 99 比這版 devhub 支援的 2 新/.test(e.message));
   assert.equal(fs.readFileSync(paths.config, 'utf8'), text);
   assert.equal(fs.readdirSync(paths.dir).filter((n) => n.startsWith('services.json.bak-')).length, 1, '沒有為較新格式多做備份');
 });

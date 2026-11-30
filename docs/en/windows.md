@@ -78,6 +78,8 @@ Windows has no SIGTERM. To stop a service, devhub first runs `taskkill /PID <pid
 
 ## Known differences
 
+- **The `node_modules` link in worktree initialization** is a junction (it needs neither Developer Mode nor administrator rights); if creating it fails it falls back to a real install. See [configuration.md](configuration.md#worktree-initialization).
+
 Service processes have no separate process group; devhub records the root process pid and handles the process tree. If a service detaches from the process tree itself (for example `start` opening another window), stopping can only rely on killing the port listener afterwards. `stopTimeoutSec` is meaningful on Windows only when a graceful stop was delivered.
 
 For the acceptance checklist see [windows-acceptance.md](windows-acceptance.md).
