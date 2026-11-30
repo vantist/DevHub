@@ -2,6 +2,13 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it.
 
+## 0.10.0
+
+**Upgrade notes**: updating from 0.9.3 **requires restarting the devhub server** (a core change, `coreVersion` 7; managed services are unaffected and keep their pids). The config `schemaVersion` goes to 4 and is **converted automatically at startup** (backed up first as `.bak-<time>`; it only adds an optional field and no data changes), after which older devhub versions refuse to open the file. Agent sessions that are already open see the new MCP and CLI parameters only after they are reopened.
+
+- **Scheduled restart for services**: services get an optional `restartAt` field (a list of HH:MM times such as `["04:00", "13:30"]`, server local time, repeating daily), handy for example for a development server whose license expires daily. Only running services are restarted (a stopped one is not started), using the same flow as a manual restart (prestart rules, `dependsOn`, container pre-build, busy lock); a service held by an agent claim is skipped and recorded, with no catch-up; times missed while devhub wasn't running or the computer slept are not made up (2 minutes of delay is tolerated). Every automatic restart and skip is written to the activity log (actor "System", action `schedule.restart`／`schedule.skip`) and to a process service's log; the service row shows "Next restart", and `/api/state` and `devhub status` carry `nextRestartAt`. The rules are in [Scheduled restart](docs/en/configuration.md#scheduled-restart).
+- **Settable from the UI, CLI and MCP**: the service editor has a new "Scheduled restart" section; `devhub service restart-at <service> [list|add|remove|set|clear] [HH:MM ...]` and MCP `devhub_service` `restart-at` (`op`, `times`) add or remove several times at once, take effect immediately and change only this field. The management API is `PUT /api/services/:key/restart-at`. `skills/devhub/SKILL.md` and [For agents](docs/en/agents.md#scheduled-restart-for-agents) include agent usage examples.
+
 ## 0.9.3
 
 **Upgrade notes**: admin UI only, **no devhub server restart needed**; just reload the page.

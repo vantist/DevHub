@@ -4,7 +4,7 @@
 
 When an agent such as Claude Code or Codex needs to restart servers to test during implementation, it calls the `devhub` CLI directly instead of asking someone to operate the UI. The CLI is only a thin client of the management API (zero dependencies, local connections only); all validation and conflict protection lives in the server.
 
-Contents: [Install as an agent plugin](#install-as-an-agent-plugin)・[Migrating from the old source](#migrating-from-the-old-source)・[Automatic updates](#automatic-updates)・[Starting the server and autostart](#starting-the-server-and-autostart)・[Install the CLI and skill (without the plugin)](#install-the-cli-and-skill-without-the-plugin)・[Common commands](#common-commands)・[Operations that need the user's consent](#operations-that-need-the-users-consent)・[Specifying a service](#specifying-a-service)・[Exit codes](#exit-codes)・[Claims](#claims)・[Admin API token and proxy entry](#admin-api-token-and-proxy-entry)・[Audit](#audit)・[MCP server](#mcp-server)
+Contents: [Install as an agent plugin](#install-as-an-agent-plugin)・[Migrating from the old source](#migrating-from-the-old-source)・[Automatic updates](#automatic-updates)・[Starting the server and autostart](#starting-the-server-and-autostart)・[Install the CLI and skill (without the plugin)](#install-the-cli-and-skill-without-the-plugin)・[Common commands](#common-commands)・[Operations that need the user's consent](#operations-that-need-the-users-consent)・[Specifying a service](#specifying-a-service)・[Exit codes](#exit-codes)・[Scheduled restart (for agents)](#scheduled-restart-for-agents)・[Claims](#claims)・[Admin API token and proxy entry](#admin-api-token-and-proxy-entry)・[Audit](#audit)・[MCP server](#mcp-server)
 
 ## Install as an agent plugin
 
@@ -202,6 +202,7 @@ devhub service add --set key=foo --set path=/foo --set port=3000 --set cwd=. --s
 devhub service update <service> --set env.PORT=3000   # with --set only: merges onto the current config; with --file／JSON on stdin: replaces the whole config
 devhub service delete <service> --yes
 devhub service select <service> --worktree <path>     # changes only the selection, no start／stop
+devhub service restart-at <service> [list|add|remove|set|clear] [HH:MM ...]   # scheduled restart times (see the next section)
 devhub service containers                            # all containers on the engine
 devhub service import-container <container name> [--key <key>] [--set key=value ...]
 ```
@@ -315,6 +316,29 @@ Every command that takes a service (status, start, stop, restart, logs, rebuild,
 
 A restart on the same worktree proceeds directly even when the service belongs to a running stack; only switching to a different worktree counts as a conflict.
 
+## Scheduled restart (for agents)
+
+A service can be given times to restart automatically every day (for example a development server whose license expires daily). Agents can add, remove, list, replace or clear them through the CLI or MCP, with several times at once; a time is `HH:MM` (24-hour, **local time of the devhub server**). It takes effect immediately, with no need to restart the service or devhub.
+
+```sh
+devhub service restart-at api                   # list (operation omitted): the times and the next restart
+devhub service restart-at api add 04:00 13:30   # add several; existing ones are ignored (idempotent), the result lists added／ignored
+devhub service restart-at api remove 13:30      # remove; ones that were not there are ignored
+devhub service restart-at api set 04:00 16:00   # replace the whole list
+devhub service restart-at api clear             # clear everything (turns scheduled restart off)
+```
+
+MCP (`devhub_service`; `op` and `times` apply only to `restart-at`):
+
+```json
+{"action": "restart-at", "service": "api", "op": "add", "times": ["04:00", "13:30"]}
+{"action": "restart-at", "service": "api", "op": "list"}
+```
+
+- `--json`／MCP result: `restartAt` (the current list), `added`, `removed`, `ignored`, `nextRestartAt` (millisecond timestamp; `null` while the service isn't running). A bad format (`25:00`, `7pm`) returns exit 1 with an explanation and changes nothing.
+- Rules: **only running services are restarted** (a stopped one is never started); a service **held by a claim is skipped** and recorded, with no catch-up; **missed times (devhub not running, computer asleep) are not made up**. Every automatic restart and skip is in the audit log (actor `system`, action `schedule.restart`／`schedule.skip`) and in a process service's log. Changing the setting is audited too (`service.restart-at`). The full rules are in [configuration.md](configuration.md#scheduled-restart).
+- No need to go through `service update`: `restart-at` changes only this field, needs no `--reveal`, and never touches env secrets.
+
 ## Claims
 
 When several agents each work in their own worktree, a claim prevents them from switching the same service away from each other: `devhub restart --here` first claims that repo's services by default (`--no-claim` turns it off), held until the TTL (default 30 minutes, set with `--ttl`, up to 4 hours) or `devhub release`; the holder can extend it with `devhub claim renew`. For a claimed service, other sessions can't stop, restart or switch its worktree (a 409 is returned, CLI exit 5, naming the holder and expiry); a start on the same worktree is unaffected. The session is derived from the actor and worktree by default, and can be set with `--session` or `DEVHUB_SESSION`. The data is stored in `claims.json` next to the config file and expires automatically.
@@ -360,7 +384,7 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:name] [--service <key>] [--since 
 | `devhub_worktree_init` | `show`, `suggest`, `set`, `apply` | `worktree-init …` | `repo`, `service`, `all`, `here`/`worktree`, `set`, `json`, `remove`, `overwrite`, `initForce`; `suggest` with `all` looks at every project at once and with `service` suggests for one service only, `set` with `all` writes several projects at once (project level; use `devhub_service update` for the service level) |
 | `devhub_project` | `list`, `start`, `restart`, `stop` | `project …` | `name` is a project or repo |
 | `devhub_stack` | `list`, `show`, `create`, `update`, `rename`, `delete`, `start`, `restart`, `stop` | `stack …` | `members`, `fromRunning`, `json`; `delete` needs `confirm` |
-| `devhub_service` | `list`, `show`, `add`, `update`, `delete`, `select`, `containers`, `import-container` | `service …` | `set`, `json`; `show` is always masked; `delete` needs `confirm` |
+| `devhub_service` | `list`, `show`, `add`, `update`, `delete`, `select`, `restart-at`, `containers`, `import-container` | `service …` | `set`, `json`; `restart-at` takes `service`, `op` (`list`／`add`／`remove`／`set`／`clear`) and `times` (one or more HH:MM); `show` is always masked; `delete` needs `confirm` |
 | `devhub_proxy` | `status`, `rebind`, `renew`, `logs` | `proxy …` | `renew` needs `confirm` |
 | `devhub_tls` | `show`, `test`, `apply` | `tls …` | no token handling; `apply` needs `confirm` |
 | `devhub_ca` | `path`, `trust` | `ca …` | read-only, prints commands only |

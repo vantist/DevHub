@@ -449,3 +449,14 @@ test('devhub 未啟動：tool 回 isError、exitCode 4，server 不會當掉', a
     assert.equal((await c.callTool({ name: 'devhub_claims', arguments: {} })).structuredContent.exitCode, 4);
   } finally { await c.close(); }
 });
+
+test('devhub_service restart-at：op 與 times 組成 CLI 參數（多個時間）；op 必填；說明讓 agent 看得到用法', () => {
+  assert.deepEqual(buildArgv('devhub_service', { action: 'restart-at', service: 'api', op: 'add', times: ['04:00', '13:30'] }), ['service', 'restart-at', '--json', '--', 'api', 'add', '04:00', '13:30']);
+  assert.deepEqual(buildArgv('devhub_service', { action: 'restart-at', service: 'api', op: 'list' }), ['service', 'restart-at', '--json', '--', 'api', 'list']);
+  assert.deepEqual(buildArgv('devhub_service', { action: 'restart-at', service: 'api', op: 'add', times: [' 04:00 '] }).slice(-3), ['api', 'add', ' 04:00 '], '帶空白的時間交給伺服器標準化');
+  assert.throws(() => buildArgv('devhub_service', { action: 'restart-at', service: 'api' }), /op/);
+  assert.throws(() => buildArgv('devhub_service', { action: 'restart-at', service: 'api', op: 'zap' }), /op/);
+  assert.throws(() => buildArgv('devhub_service', { action: 'list', op: 'add' }), /不適用/);
+  const t = toolList().find((x) => x.name === 'devhub_service');
+  assert.match(t.description, /restart-at.*op:"add".*times/s);
+});

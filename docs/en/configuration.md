@@ -4,7 +4,7 @@
 
 For the config file location and first-time creation see [getting-started.md](getting-started.md#config-file-location). For a full example see `services.example.json` in the repo root.
 
-Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#prestart)・[worktree initialization](#worktree-initialization)・[Stacks](#stacks)・[Dependencies and health checks](#dependencies-and-health-checks)・[Container services](#container-services)・[proxy.rules](#proxyrules)・[Environment variables](#environment-variables)・[Config format version](#config-format-version)
+Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#prestart)・[Scheduled restart](#scheduled-restart)・[worktree initialization](#worktree-initialization)・[Stacks](#stacks)・[Dependencies and health checks](#dependencies-and-health-checks)・[Container services](#container-services)・[proxy.rules](#proxyrules)・[Environment variables](#environment-variables)・[Config format version](#config-format-version)
 
 ## Format
 
@@ -70,6 +70,7 @@ Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#
 | `role` / `label` | `role` is a display suffix (such as `my-project · backend`); `label` overrides the whole display name |
 | `remote` | Optional. When the project isn't in Orca, the source used to look up the GitLab name, such as `git.example.com/group/project` |
 | `prestart` | Steps before startup, see below |
+| `restartAt` | Optional (process, container, compose). A list of times to restart the service every day, such as `["04:00", "13:30"]` (server local time, 24-hour), see [Scheduled restart](#scheduled-restart) |
 | `worktreeInit` | Optional. Top level: project name → `{ copy, deps }` (project level); inside a service: `{ copy, deps }` (service level, process services only). The first time a service starts in a new worktree, copies git-ignored config files and handles dependencies such as `node_modules`; the two levels are merged, see [worktree initialization](#worktree-initialization) |
 | `dependsOn` | Optional. Services this one depends on, whose condition must be met before startup, see [Dependencies and health checks](#dependencies-and-health-checks) |
 | `healthcheck` | Optional (process and container services). Readiness and continuous health checks; without it only the port is checked (for containers also the image's health), see [Readiness model](#readiness-model) |
@@ -97,6 +98,26 @@ A service can define a pre-start step `{ "cmd", "cwd", "when", "watch" }` (`cwd`
 - Steps run in order, and if any fails the start aborts and shows the reason. For example `npm ci` with `watch: ["web/package-lock.json"]`.
 
 "Rebuild" forces every prestart step to run, see [usage.md](usage.md#prestart-and-rebuild).
+
+## Scheduled restart
+
+Some development servers hold a license that lasts only one day in development mode (for example, a license that expires daily), so they must be restarted every day. Set `restartAt` on a service (an optional list of HH:MM times) and devhub restarts it automatically every day at those times:
+
+```jsonc
+"services": { "api": { "restartAt": ["04:00", "13:30"], … } }
+```
+
+- **Times**: `HH:MM`, 24-hour, in the **local time of the machine running devhub**; `4:00` is padded to `04:00`, duplicates are merged and the list is sorted; at most 24 entries. They repeat daily; weekdays and cron are not supported.
+- **Only running services are restarted**: if the service is stopped (or stopping) at that moment nothing happens, it is **not started**, and nothing is logged; a port held by an outside process that devhub did not start ("occupied") is left alone too.
+- **Same flow as a manual "Restart"**: stop the old one and start a new one, same worktree, prestart rules (`when: changed` steps that are unchanged don't rerun), `dependsOn`, container pre-build, and the service's busy lock (if it is busy, the restart fails and is recorded). It does not wait for readiness; health state is shown by the health check as usual.
+- **Services claimed by an agent: skipped**. A claim is an agreement to leave the service alone, so the scheduled restart is skipped and recorded (holder and time), **with no catch-up and no retry**; the next time slot is checked normally. Claims last at most 4 hours, so they usually expire before the next slot.
+- **Missed times are not made up**: if the devhub server wasn't running, or the computer was asleep or hibernating, no missed restart is run after it comes back (and none is recorded); the server starts counting from the moment it starts. The tolerated delay is 2 minutes: a slot noticed within 2 minutes (for example right after waking) still runs, anything older counts as missed. It is checked every 30 seconds, so the actual restart can be up to about 30 seconds later than configured.
+- **Records**: every automatic restart (success or failure) and every skip because of a claim is written to the [activity log](usage.md#activity-log) (actor "System", action "Scheduled restart" or "Scheduled restart skipped", failures with the reason and duration), and process services also get a line in the service's log (`[devhub] … scheduled restart (04:00) done`; a container's log comes from the engine, so containers only have the activity log).
+- **Next time shown**: while the service is running, its row shows "Next restart 04:00" under the state ("tomorrow" or a date when it isn't today); `devhub status`, `devhub service restart-at <service>` and `nextRestartAt` (a millisecond timestamp) in `/api/state` provide it too, `null` while stopped.
+- **Where to set it**: the "Scheduled restart" section of the service editor (times separated by commas or spaces); CLI／MCP use `devhub service restart-at <service> add|remove|set|clear|list <HH:MM ...>` (several at once, see [agents.md](agents.md#scheduled-restart-for-agents)); `service update <service> --set 'restartAt=["04:00"]'` works too. `restart-at` changes only this one field without validating the whole service and takes effect immediately, with no need to restart the service or devhub; ordinary service edits (including `restartAt`) also take effect immediately for this field, while the other fields still apply on the next start.
+- **Backward compatible**: the field is optional and services without it behave exactly as before; the config format version goes to 4 (only an optional field is added, converted automatically at startup with a backup).
+
+![The "Scheduled restart" section of the service editor](../restart-at-editor.png)
 
 ## worktree initialization
 

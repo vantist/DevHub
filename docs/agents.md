@@ -4,7 +4,7 @@
 
 Claude Code、Codex 等 agent 在實作階段要重啟伺服器測試時，直接呼叫 `devhub` CLI，不必請人去介面操作。CLI 只是管理 API 的薄 client（零依賴，只連本機），所有驗證與衝突保護都在伺服器。
 
-目錄：[安裝成 agent plugin](#安裝成-agent-plugin)・[從舊來源遷移](#從舊來源遷移)・[自動更新](#自動更新)・[更新要不要重啟](#更新要不要重啟)・[啟動伺服器與自動啟動](#啟動伺服器與自動啟動)・[安裝 CLI 與 skill（不用 plugin）](#安裝-cli-與-skill不用-plugin)・[常用指令](#常用指令)・[需要使用者同意的操作](#需要使用者同意的操作)・[指定服務](#指定服務)・[exit code](#exit-code)・[保留 claim](#保留-claim)・[管理 API token 與代理入口](#管理-api-token-與代理入口)・[稽核](#稽核)・[MCP server](#mcp-server)
+目錄：[安裝成 agent plugin](#安裝成-agent-plugin)・[從舊來源遷移](#從舊來源遷移)・[自動更新](#自動更新)・[更新要不要重啟](#更新要不要重啟)・[啟動伺服器與自動啟動](#啟動伺服器與自動啟動)・[安裝 CLI 與 skill（不用 plugin）](#安裝-cli-與-skill不用-plugin)・[常用指令](#常用指令)・[需要使用者同意的操作](#需要使用者同意的操作)・[指定服務](#指定服務)・[exit code](#exit-code)・[定時重啟（給 agent）](#定時重啟給-agent)・[保留 claim](#保留-claim)・[管理 API token 與代理入口](#管理-api-token-與代理入口)・[稽核](#稽核)・[MCP server](#mcp-server)
 
 ## 安裝成 agent plugin
 
@@ -202,6 +202,7 @@ devhub service add --set key=foo --set path=/foo --set port=3000 --set cwd=. --s
 devhub service update <服務> --set env.PORT=3000      # 只給 --set：以目前設定為底合併；給 --file／stdin 的 JSON：整份取代
 devhub service delete <服務> --yes
 devhub service select <服務> --worktree <路徑>        # 只改選擇，不啟停
+devhub service restart-at <服務> [list|add|remove|set|clear] [HH:MM ...]   # 定時重啟時間（見下節）
 devhub service containers                            # 引擎上的全部容器
 devhub service import-container <容器名稱> [--key <key>] [--set key=value ...]
 ```
@@ -315,6 +316,29 @@ $ devhub status shopApi --json
 
 同 worktree 的重啟即使服務屬於執行中的組合也會直接進行；只有要換成不同 worktree 才算衝突。
 
+## 定時重啟（給 agent）
+
+服務可設每天自動重啟的時間（例如授權每日到期的開發伺服器）。agent 可用 CLI 或 MCP 新增、移除、查看、整份取代、清空，一次可給多個時間；時間是 `HH:MM`（24 小時制、**devhub 伺服器的本機時間**）。立即生效，不必重啟服務或 devhub。
+
+```sh
+devhub service restart-at api                   # list（省略操作）：時間清單與下一次重啟時間
+devhub service restart-at api add 04:00 13:30   # 加入多個；已存在的忽略（冪等），結果列出 added／ignored
+devhub service restart-at api remove 13:30      # 移除；本來就沒有的忽略
+devhub service restart-at api set 04:00 16:00   # 整份取代
+devhub service restart-at api clear             # 全部清空（停用定時重啟）
+```
+
+MCP（`devhub_service`，`op` 與 `times` 只適用於 `restart-at`）：
+
+```json
+{"action": "restart-at", "service": "api", "op": "add", "times": ["04:00", "13:30"]}
+{"action": "restart-at", "service": "api", "op": "list"}
+```
+
+- `--json`／MCP 結果：`restartAt`（目前清單）、`added`、`removed`、`ignored`、`nextRestartAt`（毫秒時間戳；服務沒在執行為 `null`）。格式錯誤（`25:00`、`7pm`）回 exit 1 並說明，設定不變。
+- 規則：**只重啟執行中的服務**（停止中的不會被啟動）；服務**被保留（claim）時略過**並記錄，不補跑；**錯過的時間（devhub 沒在跑、電腦睡眠）不補跑**。每次自動重啟與略過都在稽核（actor `system`，動作 `schedule.restart`／`schedule.skip`）與程序服務的 Log。改設定本身也稽核（`service.restart-at`）。完整規則見 [configuration.md](configuration.md#定時重啟)。
+- 不必經 `service update`：`restart-at` 只改這個欄位，不需要 `--reveal`，也不會碰到 env 秘密。
+
 ## 保留 claim
 
 多個 agent 各在自己的 worktree 工作時，用 claim 避免互相切走同一服務：`devhub restart --here` 預設先保留該 repo 的服務（`--no-claim` 關閉），保留到 TTL（預設 30 分鐘，`--ttl` 可指定，上限 4 小時）或 `devhub release`；持有者可 `devhub claim renew` 延長。被保留的服務，其他 session 不能停止、重啟或切換 worktree（回傳 409，CLI exit 5，說明持有者與到期時間）；同 worktree 的 start 不受影響。session 預設由 actor 與 worktree 推導，可用 `--session` 或 `DEVHUB_SESSION` 指定。資料存在設定檔旁的 `claims.json`，到期自動失效。
@@ -360,7 +384,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 | `devhub_worktree_init` | `show`、`suggest`、`set`、`apply` | `worktree-init …` | `repo`、`service`、`all`、`here`／`worktree`、`set`、`json`、`remove`、`overwrite`、`initForce`；`suggest` 加 `all` 一次看所有專案、加 `service` 只推敲單一服務、`set` 加 `all` 一次寫入多個專案（專案層；服務層用 `devhub_service update`） |
 | `devhub_project` | `list`、`start`、`restart`、`stop` | `project …` | `name` 為專案或 repo |
 | `devhub_stack` | `list`、`show`、`create`、`update`、`rename`、`delete`、`start`、`restart`、`stop` | `stack …` | `members`、`fromRunning`、`json`；`delete` 需 `confirm` |
-| `devhub_service` | `list`、`show`、`add`、`update`、`delete`、`select`、`containers`、`import-container` | `service …` | `set`、`json`；`show` 一律遮蔽；`delete` 需 `confirm` |
+| `devhub_service` | `list`、`show`、`add`、`update`、`delete`、`select`、`restart-at`、`containers`、`import-container` | `service …` | `set`、`json`；`restart-at` 用 `service`、`op`（`list`／`add`／`remove`／`set`／`clear`）、`times`（可多個 HH:MM）；`show` 一律遮蔽；`delete` 需 `confirm` |
 | `devhub_proxy` | `status`、`rebind`、`renew`、`logs` | `proxy …` | `renew` 需 `confirm` |
 | `devhub_tls` | `show`、`test`、`apply` | `tls …` | 不處理 token；`apply` 需 `confirm` |
 | `devhub_ca` | `path`、`trust` | `ca …` | 唯讀，只印指令 |

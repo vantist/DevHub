@@ -186,6 +186,8 @@ async function call(method, url, body) {
 const isAgentActor = (a) => /^(agent|mcp)(:|$)/.test(a || ''); // CLI（agent）與 MCP server（mcp）都算 agent 操作
 const actorLabel = (a) => (a === 'ui' ? '介面' : a === 'system' ? '系統' : String(a).replace(':', '：'));
 const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
+/** 下次定時重啟的顯示：同一天只顯示時間，否則加「明天」或日期。 */
+const nextAtText = (ms) => { const d = new Date(ms), t = new Date(), days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 86400000); return `${days === 0 ? '' : days === 1 ? '明天 ' : `${d.getMonth() + 1}/${d.getDate()} `}${hhmm(ms)}`; };
 let claimAsk = null;
 function confirmClaim(claims) {
   const nameOf = (k) => S?.services.find((x) => x.key === k)?.label || k;
@@ -380,13 +382,14 @@ function svcRow(s, child) {
   ].join('');
   const bdis = s.busy || s.status === 'building' ? 'disabled' : '';
   const extra = [s.prestart && !off ? `<button data-a="rebuild" ${bdis}>重新建置</button>` : '', `<button data-sv="edit">編輯</button>`, `<button class="d" data-sv="del" ${bdis}>刪除</button>`].join('');
+  const nextRestart = s.nextRestartAt ? `<div class="op" title="服務執行中才會重啟；被 agent 保留時略過">下次重啟 ${nextAtText(s.nextRestartAt)}</div>` : '';
   const sd = ui.sdel[s.key], rb = ui.rb[s.key];
   const panel = sd ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf">${sd.referrers ? `<b>無法刪除：被組合引用</b> ${sd.referrers.map(esc).join('、')} <button data-sv="delcancel">關閉</button>` : `<b>確定刪除服務「${esc(s.label)}」？</b> ${ct ? '只會移除設定，不會停止或刪除容器與 volume。' : '只會移除設定，不會動程式碼。'} <button class="d" data-sv="delok">確定刪除</button> <button data-sv="delcancel">取消</button>`}</div></td></tr>`
     : rb ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf"><b>${s.status === 'occupied' ? '服務由 devhub 以外啟動。' : '服務執行中。'}</b>建置完成後要${s.status === 'occupied' ? '接管並' : ''}重啟嗎？ <button class="p" data-a="rebuild-restart">${s.status === 'occupied' ? '建置並接管重啟' : '建置並重啟'}</button> <button data-a="rebuild-only">${s.status === 'occupied' ? '只建置' : '只建置不重啟'}</button> <button data-a="rebuild-cancel">取消</button></div></td></tr>` : '';
   return `<tr data-k="${esc(s.key)}" class="${child ? 'child' : ''}">
     <td class="n ${child ? 'ch' : ''}">${child ? '' : '<span class="tg-sp"></span>'}${esc(child ? (s.role || s.label) : s.label)}</td><td class="m">${esc(s.path || '—')}</td><td class="m">${s.port ?? '—'}</td>
     <td>${off || (ct && !s.repo) ? '<span class="na">—</span>' : `<select data-sel>${wtOptions(s.repo, wt)}</select>${stale}`}</td>
-    <td>${kindMark}<span class="dot ${s.status}"></span>${st}${health}${(s.status === 'running' || s.status === 'partial') && s.startedAt ? ` · <span data-since="${s.startedAt}">${formatElapsed(Date.now() - s.startedAt)}</span>` : ''}${opLines(s)}</td>
+    <td>${kindMark}<span class="dot ${s.status}"></span>${st}${health}${(s.status === 'running' || s.status === 'partial') && s.startedAt ? ` · <span data-since="${s.startedAt}">${formatElapsed(Date.now() - s.startedAt)}</span>` : ''}${opLines(s)}${nextRestart}</td>
     <td class="act"><div class="ab">${acts}<button data-a="log">Log</button>${extra}</div></td></tr>${panel}`;
 }
 
@@ -755,7 +758,7 @@ async function openServiceEditor(key) {
   }
   sv = {
     isNew: !key, key: key || '', remote: c.remote, status: cur?.status || 'stopped', error: '', imp: null,
-    f: { kind: c.kind || 'process', repo: c.repo || '', role: c.role || '', label: c.label || '', cwd: c.cwd ?? '', cmd: c.cmd || '', path: c.path || (c.kind && c.kind !== 'process' ? '' : '/'), port: c.port ?? '', stripPrefix: !!c.stripPrefix, stopTimeoutSec: c.stopTimeoutSec ?? '', dependsOn: depLines(c.dependsOn), ...hcFields(c.healthcheck), envFile: envFileLines(c.envFile), wCopy: (c.worktreeInit?.copy ?? []).join('\n'), wDeps: c.worktreeInit?.deps ?? '', requires: Object.entries(c.requires || {}).map(([t, v]) => `${t} ${v}`).join('\n'),
+    f: { kind: c.kind || 'process', repo: c.repo || '', role: c.role || '', label: c.label || '', cwd: c.cwd ?? '', cmd: c.cmd || '', path: c.path || (c.kind && c.kind !== 'process' ? '' : '/'), port: c.port ?? '', stripPrefix: !!c.stripPrefix, stopTimeoutSec: c.stopTimeoutSec ?? '', restartAt: (c.restartAt ?? []).join(', '), dependsOn: depLines(c.dependsOn), ...hcFields(c.healthcheck), envFile: envFileLines(c.envFile), wCopy: (c.worktreeInit?.copy ?? []).join('\n'), wDeps: c.worktreeInit?.deps ?? '', requires: Object.entries(c.requires || {}).map(([t, v]) => `${t} ${v}`).join('\n'),
       host: c.host || '', rewritePrefix: c.rewritePrefix || '', timeout: c.timeout ?? '', changeOrigin: !!c.changeOrigin, noForwarded: c.xForwarded === false,
       reqH: c.requestHeaders ? JSON.stringify(c.requestHeaders) : '', resH: (() => { const m = { ...(c.rewriteHeaders || {}), ...(c.responseHeaders || {}) }; return Object.keys(m).length ? JSON.stringify(m) : ''; })(), // 舊 rewriteHeaders 併入，存檔後只留 responseHeaders
       container: c.container || '', image: c.image || '', createArgs: (c.createArgs || []).join('\n'), readyCmd: c.readyCmd || '', project: c.project || '', composeFile: c.composeFile || '',
@@ -781,6 +784,7 @@ function svCounts() {
     cargs: ln(f.createArgs) + ln(f.ports) + ln(f.volumes) + ln(f.environment),
     pre: sv.steps.length,
     wti: ln(f.wCopy) + on(f.wDeps),
+    sched: String(f.restartAt ?? '').split(/[\s,，、]+/).filter(Boolean).length,
   };
 }
 
@@ -819,6 +823,8 @@ function renderServiceEditor() {
       <div class="g2">${area('sf-envs', 'environment', f.environment, 'KEY=VALUE')}${area('sf-cargs', 'createArgs', f.createArgs, '-p\n5432:5432')}</div>`) : ''}
     ${grp('ready', '就緒與依賴', `${hc}${isK ? `<label class="l" for="sf-ready">readyCmd</label>${inp('sf-ready', f.readyCmd, 'pg_isready -h 127.0.0.1 -p 5432', 'title="舊寫法，等同 healthcheck exec；兩者擇一"')}` : ''}
       <div class="g2">${area('sf-deps', 'dependsOn', f.dependsOn, 'db service_healthy')}${fld('sf-stopt', '停止逾時（秒）', f.stopTimeoutSec, '10')}</div>`)}
+    ${grp('sched', '定時重啟', `<div class="note" style="color:var(--ink-3)">每天在這些時間重啟（伺服器本機時間，24 小時制，可設多個，以逗號或空白分隔）。只有服務執行中才會重啟，停止中的不會被啟動；被 agent 保留時略過並記錄。</div>
+      ${fld('sf-rst', 'restartAt', f.restartAt, '04:00, 13:30', 'title="HH:MM 清單；設定欄位 restartAt"')}`)}
     ${grp('route', '進階路由', `<div class="g3">${fld('sf-host', 'host', f.host, 'api', 'title="子網域"')}${fld('sf-rwp', 'rewritePrefix', f.rewritePrefix, '/v2')}${fld('sf-tmo', 'timeout（秒）', f.timeout, '30')}</div>
       <div class="g2"><label><input type="checkbox" id="sf-chg" ${f.changeOrigin ? 'checked' : ''}> Host 改為 127.0.0.1:port</label><label><input type="checkbox" id="sf-nofwd" ${f.noForwarded ? 'checked' : ''}> 不加 X-Forwarded-*</label></div>
       <label class="l" for="sf-reqh">requestHeaders</label>${inp('sf-reqh', f.reqH, '{"X-Env":"dev","Cookie":null}', 'title="JSON；值 null＝移除"')}
@@ -842,7 +848,7 @@ function renderServiceEditor() {
 }
 
 /** 錯誤訊息提到的欄位名稱 → 輸入框；用於展開收合區塊並聚焦。 */
-const ERR_FIELDS = [[/worktreeInit\.copy|worktreeInit.*copy/, '#sf-wcopy'], [/worktreeInit\.deps|worktreeInit.*deps/, '#sf-wdeps'], [/requestHeaders/, '#sf-reqh'], [/responseHeaders|rewriteHeaders/, '#sf-resh'], [/rewritePrefix/, '#sf-rwp'], [/dependsOn/, '#sf-deps'], [/stopTimeoutSec|停止逾時/, '#sf-stopt'], [/envFile/, '#sf-envf'], [/requires/, '#sf-req'], [/prestart/, '[data-sc]'], [/createArgs/, '#sf-cargs'], [/readyCmd/, '#sf-ready'], [/healthcheck|retries|intervalSec|startPeriodSec/, '#sf-hcv'], [/build|context/, '#sf-bctx'], [/volumes/, '#sf-vols'], [/ports/, '#sf-ports'], [/environment/, '#sf-envs'], [/\bhost\b|子網域/, '#sf-host'], [/timeout/, '#sf-tmo']];
+const ERR_FIELDS = [[/worktreeInit\.copy|worktreeInit.*copy/, '#sf-wcopy'], [/worktreeInit\.deps|worktreeInit.*deps/, '#sf-wdeps'], [/requestHeaders/, '#sf-reqh'], [/responseHeaders|rewriteHeaders/, '#sf-resh'], [/rewritePrefix/, '#sf-rwp'], [/dependsOn/, '#sf-deps'], [/stopTimeoutSec|停止逾時/, '#sf-stopt'], [/restartAt/, '#sf-rst'], [/envFile/, '#sf-envf'], [/requires/, '#sf-req'], [/prestart/, '[data-sc]'], [/createArgs/, '#sf-cargs'], [/readyCmd/, '#sf-ready'], [/healthcheck|retries|intervalSec|startPeriodSec/, '#sf-hcv'], [/build|context/, '#sf-bctx'], [/volumes/, '#sf-vols'], [/ports/, '#sf-ports'], [/environment/, '#sf-envs'], [/\bhost\b|子網域/, '#sf-host'], [/timeout/, '#sf-tmo']];
 function revealError() {
   const sel = ERR_FIELDS.find(([re]) => re.test(sv.error || ''))?.[1], el = sel && document.querySelector(`#seBody ${sel}`);
   if (!el) return;
@@ -863,7 +869,7 @@ function collectService() {
   const set = (name, id, fb) => { const x = v(id); sv.f[name] = x === undefined ? fb : x; };
   sv.key = (v('#sf-key') ?? sv.key).trim();
   sv.f.kind = v('#sf-kind') ?? sv.f.kind;
-  for (const [n, id] of [['repo', '#sf-repo'], ['role', '#sf-role'], ['label', '#sf-label'], ['cwd', '#sf-cwd'], ['cmd', '#sf-cmd'], ['path', '#sf-path'], ['port', '#sf-port'], ['stopTimeoutSec', '#sf-stopt'], ['dependsOn', '#sf-deps'], ['hcType', '#sf-hct'], ['hcValue', '#sf-hcv'], ['hcStatus', '#sf-hcs'], ['hcInterval', '#sf-hci'], ['hcTimeout', '#sf-hcto'], ['hcRetries', '#sf-hcr'], ['hcStart', '#sf-hcsp'], ['envFile', '#sf-envf'], ['wCopy', '#sf-wcopy'], ['wDeps', '#sf-wdeps'], ['requires', '#sf-req'], ['host', '#sf-host'], ['rewritePrefix', '#sf-rwp'], ['timeout', '#sf-tmo'], ['reqH', '#sf-reqh'], ['resH', '#sf-resh'], ['container', '#sf-container'], ['image', '#sf-image'], ['createArgs', '#sf-cargs'], ['readyCmd', '#sf-ready'], ['project', '#sf-project'], ['composeFile', '#sf-cfile'], ['bContext', '#sf-bctx'], ['bFile', '#sf-bfile'], ['bArgs', '#sf-bargs'], ['bTarget', '#sf-btarget'], ['ports', '#sf-ports'], ['volumes', '#sf-vols'], ['environment', '#sf-envs']]) set(n, id, sv.f[n]);
+  for (const [n, id] of [['repo', '#sf-repo'], ['role', '#sf-role'], ['label', '#sf-label'], ['cwd', '#sf-cwd'], ['cmd', '#sf-cmd'], ['path', '#sf-path'], ['port', '#sf-port'], ['stopTimeoutSec', '#sf-stopt'], ['restartAt', '#sf-rst'], ['dependsOn', '#sf-deps'], ['hcType', '#sf-hct'], ['hcValue', '#sf-hcv'], ['hcStatus', '#sf-hcs'], ['hcInterval', '#sf-hci'], ['hcTimeout', '#sf-hcto'], ['hcRetries', '#sf-hcr'], ['hcStart', '#sf-hcsp'], ['envFile', '#sf-envf'], ['wCopy', '#sf-wcopy'], ['wDeps', '#sf-wdeps'], ['requires', '#sf-req'], ['host', '#sf-host'], ['rewritePrefix', '#sf-rwp'], ['timeout', '#sf-tmo'], ['reqH', '#sf-reqh'], ['resH', '#sf-resh'], ['container', '#sf-container'], ['image', '#sf-image'], ['createArgs', '#sf-cargs'], ['readyCmd', '#sf-ready'], ['project', '#sf-project'], ['composeFile', '#sf-cfile'], ['bContext', '#sf-bctx'], ['bFile', '#sf-bfile'], ['bArgs', '#sf-bargs'], ['bTarget', '#sf-btarget'], ['ports', '#sf-ports'], ['volumes', '#sf-vols'], ['environment', '#sf-envs']]) set(n, id, sv.f[n]);
   if ($('#sf-strip')) sv.f.stripPrefix = $('#sf-strip').checked;
   if ($('#sf-chg')) { sv.f.changeOrigin = $('#sf-chg').checked; sv.f.noForwarded = $('#sf-nofwd').checked; }
   if (document.querySelector('[data-ek]') || sv.f.kind === 'process') sv.env = [...document.querySelectorAll('[data-ek]')].map((el) => [el.value, document.querySelector(`[data-ev="${el.dataset.ek}"]`).value]);
@@ -949,7 +955,7 @@ function saveServiceEditor() {
   Object.assign(adv, { host: sv.f.host.trim(), rewritePrefix: sv.f.rewritePrefix.trim(), timeout: sv.f.timeout === '' ? undefined : Number(sv.f.timeout), changeOrigin: sv.f.changeOrigin, xForwarded: sv.f.noForwarded ? false : undefined });
   const env = {}; for (const [k, val] of sv.env) if (k.trim()) env[k.trim()] = val;
   const f = sv.f, kind = f.kind, isP = kind === 'process';
-  const body = { key: sv.key, kind, repo: f.repo, role: f.role, label: f.label, path: f.path, port: f.port === '' ? (isP ? NaN : undefined) : Number(f.port), stripPrefix: f.stripPrefix, stopTimeoutSec: f.stopTimeoutSec === '' ? undefined : Number(f.stopTimeoutSec), remote: sv.remote, ...adv };
+  const body = { key: sv.key, kind, repo: f.repo, role: f.role, label: f.label, path: f.path, port: f.port === '' ? (isP ? NaN : undefined) : Number(f.port), stripPrefix: f.stripPrefix, stopTimeoutSec: f.stopTimeoutSec === '' ? undefined : Number(f.stopTimeoutSec), restartAt: f.restartAt.split(/[\s,，、]+/).filter(Boolean), remote: sv.remote, ...adv };
   const deps = {};
   for (const ln of f.dependsOn.split('\n').map((x) => x.trim()).filter(Boolean)) { const [dk, cnd = 'service_started', ...rest] = ln.split(/\s+/); if (rest.length) { sv.error = `dependsOn 格式是「key」或「key condition」：${ln}`; sv.reveal = true; return renderServiceEditor(); } deps[dk] = cnd; }
   body.dependsOn = deps;
@@ -1261,7 +1267,7 @@ function closeLog() {
   logOpener = null; o?.focus({ preventScroll: true });
 }
 // ---------- 活動紀錄（沿用 Log 停靠版型） ----------
-const ACTION_TEXT = { ...OP_TEXT, 'group.start': '專案啟動', 'group.restart': '專案重啟', 'group.stop': '專案停止', 'stack.start': '組合啟動', 'stack.restart': '組合重啟', 'stack.stop': '組合停止', 'stack.create': '新增組合', 'stack.update': '修改組合', 'stack.delete': '刪除組合', 'service.add': '新增服務', 'service.update': '修改服務', 'service.delete': '刪除服務', 'proxy.renew': '憑證續期', 'proxy.rebind': '重新綁定', 'tls.apply': '套用代理設定', 'server.autostart': '自動啟動設定', 'server.settings': '管理入口設定', claim: '保留', 'claim.renew': '延長保留', 'claim.release': '解除保留', 'claim.override': '覆寫保留', 'claim.expire': '保留到期' };
+const ACTION_TEXT = { ...OP_TEXT, 'group.start': '專案啟動', 'group.restart': '專案重啟', 'group.stop': '專案停止', 'stack.start': '組合啟動', 'stack.restart': '組合重啟', 'stack.stop': '組合停止', 'stack.create': '新增組合', 'stack.update': '修改組合', 'stack.delete': '刪除組合', 'service.add': '新增服務', 'service.update': '修改服務', 'service.delete': '刪除服務', 'service.restart-at': '修改定時重啟', 'schedule.restart': '定時重啟', 'schedule.skip': '定時重啟略過（被保留）', 'proxy.renew': '憑證續期', 'proxy.rebind': '重新綁定', 'tls.apply': '套用代理設定', 'server.autostart': '自動啟動設定', 'server.settings': '管理入口設定', claim: '保留', 'claim.renew': '延長保留', 'claim.release': '解除保留', 'claim.override': '覆寫保留', 'claim.expire': '保留到期' };
 let auditTimer = null, auditOn = false;
 function leaveAudit() {
   clearInterval(auditTimer); auditTimer = null; auditOn = false;

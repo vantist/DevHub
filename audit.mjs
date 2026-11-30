@@ -24,6 +24,7 @@ export function describeOp(method, [a, b, c], body = {}) {
     if (method === 'POST' && !b) return { action: 'service.add', target: body.key, params: { fields: names(body) } };
     if (method === 'PUT' && b && !c) return { action: 'service.update', target: b, params: { fields: names(body) } };
     if (method === 'DELETE' && b && !c) return { action: 'service.delete', target: b };
+    if (method === 'PUT' && b && c === 'restart-at') return { action: 'service.restart-at', target: b, params: { mode: body.mode, times: Array.isArray(body.times) ? body.times.filter((t) => typeof t === 'string').slice(0, 24) : undefined } };
     if (method === 'POST' && b && c === 'rebuild') return { action: 'rebuild', target: b, worktree: wt, params: { restart: !!body.restart } };
     if (method === 'POST' && b && SERVICE_ACTIONS.includes(c)) return { action: c, target: b, worktree: wt, params: body.guardStack ? { guardStack: true } : undefined };
     return null;

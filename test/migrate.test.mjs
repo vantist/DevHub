@@ -118,7 +118,7 @@ test('0.8.0（schemaVersion 1）→ 目前格式：只新增選填欄位 worktre
   const rawC = fx('0.8.0.services.json'), rawS = fx('0.8.0.state.json');
   assert.equal(schemaOf(rawC), 1);
   const c = migrate('config', rawC), s = migrate('state', rawS);
-  assert.deepEqual([c.from, c.to, c.changed, s.from, s.to, s.changed], [1, 3, true, 1, 2, true]);
+  assert.deepEqual([c.from, c.to, c.changed, s.from, s.to, s.changed], [1, 4, true, 1, 2, true]);
   assert.deepEqual({ ...c.data, schemaVersion: 1 }, rawC, '設定檔除了版本號沒有任何改變（沒有 worktreeInit 欄位＝行為不變）');
   assert.deepEqual(s.data.worktreeInit, {});
   assert.deepEqual({ ...s.data, worktreeInit: undefined, schemaVersion: 1 }, { ...rawS, worktreeInit: undefined }, '狀態檔其餘欄位（受管程序記錄）原樣保留');
@@ -126,14 +126,24 @@ test('0.8.0（schemaVersion 1）→ 目前格式：只新增選填欄位 worktre
   const f = put('v1.services.json', rawC);
   const r = migrateFile('config', f);
   assert.equal(r.migrated, true); assert.equal(baks(f).length, 1);
-  assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).schemaVersion, 3);
+  assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).schemaVersion, 4);
 });
 
-test('0.9.0（schemaVersion 2）→ 3：服務新增選填 worktreeInit，既有的專案層設定與其餘資料原樣保留、冪等', () => {
+test('0.9.0（schemaVersion 2）→ 目前格式：服務新增選填 worktreeInit，既有的專案層設定與其餘資料原樣保留、冪等', () => {
   const raw = fx('0.9.0.services.json');
   assert.equal(schemaOf(raw), 2);
   const c = migrate('config', raw);
-  assert.deepEqual([c.from, c.to, c.changed], [2, 3, true]);
+  assert.deepEqual([c.from, c.to, c.changed], [2, 4, true]);
   assert.deepEqual({ ...c.data, schemaVersion: 2 }, raw, '除了版本號沒有任何改變（專案層 worktreeInit 原樣，服務沒有服務層欄位＝行為不變）');
+  assert.equal(migrate('config', c.data).changed, false);
+});
+
+test('0.9.1（schemaVersion 3）→ 4：服務新增選填 restartAt，既有的服務層 worktreeInit 與其餘資料原樣保留、冪等', () => {
+  const raw = fx('0.9.1.services.json');
+  assert.equal(schemaOf(raw), 3);
+  const c = migrate('config', raw);
+  assert.deepEqual([c.from, c.to, c.changed], [3, 4, true]);
+  assert.deepEqual({ ...c.data, schemaVersion: 3 }, raw, '除了版本號沒有任何改變（沒有 restartAt＝不會定時重啟，行為不變）');
+  assert.ok(Object.values(c.data.services).every((s) => !('restartAt' in s)));
   assert.equal(migrate('config', c.data).changed, false);
 });

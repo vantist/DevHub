@@ -58,6 +58,8 @@ const P = {
   value: { type: 'string', enum: ['on', 'off'], description: 'on／off；省略＝只查詢目前狀態' },
   dryRun: bool('只預覽，不寫入'),
   confirm: bool('使用者已明確同意此操作時才傳 true；沒取得同意前不要傳，缺少時回錯誤'),
+  op: { type: 'string', enum: ['list', 'add', 'remove', 'set', 'clear'], description: '定時重啟時間的操作：list 查看、add 加入、remove 移除、set 整份取代、clear 清空（clear 與 list 不需要 times）' },
+  times: strs('重啟時間 HH:MM（24 小時制、伺服器本機時間），可一次多個，例：["04:00", "13:30"]；已存在的 add、不存在的 remove 會被忽略（冪等）', 20),
   cwd: str('呼叫端的工作目錄；省略時用 MCP server 的 cwd（here 以它找 worktree）'),
 };
 
@@ -125,7 +127,7 @@ export const TOOLS = [
       restart: launch(['stack', 'restart'], '重啟組合'),
       stop: A('停止組合', ['name', 'waitClaim'], { cmd: ['stack', 'stop'], pos: ['name'], required: ['name'] }),
     } },
-  { name: 'devhub_service', destructive: true, summary: '服務設定：查看、新增、修改、刪除、選擇 worktree、匯入容器。show 一律遮蔽 env 與秘密值（沒有 reveal）；delete 需 confirm（先取得使用者同意）。修改在下次啟動才生效。',
+  { name: 'devhub_service', destructive: true, summary: '服務設定：查看、新增、修改、刪除、選擇 worktree、定時重啟時間、匯入容器。定時重啟：每天在指定時間自動重啟執行中的服務（例如授權每日到期的開發伺服器），用 restart-at 增刪查，例：{action:"restart-at", service:"api", op:"add", times:["04:00","13:30"]}。show 一律遮蔽 env 與秘密值（沒有 reveal）；delete 需 confirm（先取得使用者同意）。修改在下次啟動才生效。',
     actions: {
       list: A('服務清單', [], { cmd: ['service', 'list'] }),
       show: A('狀態與完整設定（env、environment、build.args 的值遮成 ***）', ['service'], { cmd: ['service', 'show'], pos: ['service'], required: ['service'] }),
@@ -133,6 +135,7 @@ export const TOOLS = [
       update: A('修改服務：只給 set＝以目前設定合併；給 json＝整份取代再套 set', ['service', 'set', 'json'], { cmd: ['service', 'update'], pos: ['service'], required: ['service'] }),
       delete: A('刪除服務（無法還原；被組合引用或執行中時拒絕）', ['service', 'confirm'], { cmd: ['service', 'delete'], pos: ['service'], required: ['service'], consent: (a) => `刪除服務 ${a.service}（從設定檔移除，無法還原）` }),
       select: A('只改選擇的 worktree，不啟停（here 或 worktree 必填其一）', ['service', ...TGT], { cmd: ['service', 'select'], pos: ['service'], required: ['service'] }),
+      'restart-at': A('定時重啟時間（每天、伺服器本機時間；只有服務執行中才重啟，被他人保留時略過並記錄）：op=add 加入、remove 移除、set 整份取代、clear 清空、list 查看，times 可一次給多個；立即生效，不必重啟服務', ['service', 'op', 'times'], { cmd: ['service', 'restart-at'], pos: ['service', 'op'], names: 'times', required: ['service', 'op'] }),
       containers: A('引擎上的全部容器', [], { cmd: ['service', 'containers'] }),
       'import-container': A('把現有容器匯入為服務', ['container', 'key', 'set'], { cmd: ['service', 'import-container'], pos: ['container'], required: ['container'] }),
     } },

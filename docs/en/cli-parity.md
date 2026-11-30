@@ -17,6 +17,7 @@ For command usage see [Using devhub with agents](agents.md) or `devhub <command>
 | Take over an occupied port | "Take over" on the service row | `POST /api/services/:key/takeover` | `devhub start <service> --takeover` | `devhub_ops start` | Aligned |
 | Rebuild (prestart; for containers, rebuild the image) | "Rebuild" on the service row | `POST /api/services/:key/rebuild` | `devhub rebuild <service>` | `devhub_ops rebuild` | Aligned |
 | Choose a worktree (without start／stop) | worktree dropdown on service and project rows | `POST /api/services/:key/select` | `devhub service select <service> --worktree <path>` | `devhub_service select` | Aligned |
+| Scheduled restart times (add, remove, replace, clear; to read use `service list`／`status` or `service restart-at <service>`) | "Scheduled restart" section of the service editor | `PUT /api/services/:key/restart-at` | `devhub service restart-at <service> [list\|add\|remove\|set\|clear] [HH:MM ...]` | `devhub_service restart-at` | Aligned |
 | Service list | Service matrix | `GET /api/state` | `devhub service list` | `devhub_service list` | Aligned |
 | View a service's full config | Service editor | `GET /api/state` | `devhub service show <service>` | `devhub_service show` (always masked; no `--reveal`) | Aligned |
 | Environment snapshot (cwd, environment variables, envFile, tool versions, readiness probe) | "Environment snapshot" in the service editor | `GET /api/services/:key/env` | `devhub env <service>` | `devhub_observe env` | Aligned |

@@ -583,3 +583,51 @@ test('CLI：以 port、:port、路徑指定服務；與 --here 合併；找不�
   assert.match(miss.json.error, /port 9 不屬於任何已設定服務/);
   assert.equal((await cj(['logs', '/nope'])).code, 1);
 });
+
+test('service restart-at：add／remove／set／clear／list，一次多個；非法時間 exit 1；冪等；不碰 env 秘密；稽核有紀錄；執行中才有下一次時間', async () => {
+  const body = { key: 'sched', path: '/sched', port: ports[4], role: '後端', repo: 'repoB', cwd: '.', cmd: `node ${FAKE} slow ${ports[4]} 0`, env: { SECRET: 's3cr3t-value' } };
+  assert.equal((await cj(['service', 'add'], { input: JSON.stringify(body) })).code, 0);
+  const list = async () => (await cj(['service', 'restart-at', 'sched'])).json;
+
+  assert.deepEqual((await list()).restartAt, [], '預設 list；沒設＝空');
+  const add = await cj(['service', 'restart-at', 'sched', 'add', '13:30', '4:00']);
+  assert.equal(add.code, 0, add.stdout);
+  assert.deepEqual([add.json.restartAt, add.json.added], [['04:00', '13:30'], ['04:00', '13:30']]);
+  assert.deepEqual((await list()).restartAt, ['04:00', '13:30']);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, 'services.json'), 'utf8')).services.sched.env.SECRET, 's3cr3t-value', '只改 restartAt，env 秘密原樣');
+
+  const again = await cj(['service', 'restart-at', 'sched', 'add', '04:00', '22:00']);
+  assert.deepEqual([again.json.restartAt, again.json.added, again.json.ignored], [['04:00', '13:30', '22:00'], ['22:00'], ['04:00']]);
+  const rm = await cj(['service', 'restart-at', 'sched', 'remove', '13:30', '09:00']);
+  assert.deepEqual([rm.json.restartAt, rm.json.removed, rm.json.ignored], [['04:00', '22:00'], ['13:30'], ['09:00']]);
+  assert.deepEqual((await cj(['service', 'restart-at', 'sched', 'set', '05:00'])).json.restartAt, ['05:00']);
+
+  for (const bad of [['add', '25:00'], ['add'], ['set', 'noon'], ['remove']]) {
+    const r = await cj(['service', 'restart-at', 'sched', ...bad]);
+    assert.equal(r.code, 1, bad.join(' '));
+    assert.equal(r.json.ok, false);
+  }
+  assert.equal((await cj(['service', 'restart-at', 'sched', 'zap', '05:00'])).code, 2);
+  assert.equal((await cj(['service', 'restart-at', 'sched', 'clear', '05:00'])).code, 2);
+  assert.equal((await cj(['service', 'restart-at', 'nope', 'add', '05:00'])).code, 1);
+  assert.deepEqual((await list()).restartAt, ['05:00'], '失敗的操作不改動設定');
+  assert.equal((await cj(['service', 'restart-at', 'sched', 'add', '06:00'])).json.nextRestartAt, null, '服務沒在執行：add 回傳的下一次也是 null');
+  assert.equal((await cj(['service', 'restart-at', 'sched', 'set', '05:00'])).json.nextRestartAt, null, 'set 同樣');
+
+  assert.equal((await list()).nextRestartAt, null, '服務沒在執行：沒有下一次');
+  assert.equal((await cj(['start', 'sched', '--worktree', wt.other])).code, 0);
+  const up = await list();
+  assert.ok(up.nextRestartAt > Date.now() && up.nextRestartAt - Date.now() <= 24 * 3600_000 + 3600_000, '執行中：下一次在 24 小時內');
+  assert.equal((await svc('sched')).nextRestartAt, up.nextRestartAt, '介面讀的 /api/state 也有');
+  assert.equal((await cj(['service', 'restart-at', 'sched', 'add', '06:00'])).json.nextRestartAt > Date.now(), true, '執行中：add 回傳下一次');
+  assert.equal((await cj(['service', 'restart-at', 'sched', 'remove', '06:00'])).code, 0);
+  assert.equal((await cj(['status', 'sched'])).json.services[0].nextRestartAt, up.nextRestartAt);
+
+  assert.deepEqual((await cj(['service', 'restart-at', 'sched', 'clear'])).json.restartAt, []);
+  assert.ok(!('restartAt' in (await cj(['service', 'show', 'sched'])).json.conf), '清空＝欄位不留在設定檔');
+  const audit = (await cj(['audit', '--service', 'sched'])).json.entries.filter((e) => e.action === 'service.restart-at');
+  assert.ok(audit.length >= 6);
+  assert.deepEqual(audit.map((e) => e.params.mode).reverse().slice(0, 3), ['add', 'add', 'remove'], '稽核記下操作與時間（新到舊 reverse 後依序）');
+  assert.equal((await cj(['stop', 'sched'])).code, 0);
+  assert.equal((await cj(['service', 'delete', 'sched', '--yes'])).code, 0);
+});
