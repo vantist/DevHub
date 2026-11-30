@@ -2,10 +2,11 @@
 // 把 site/ 展開成可發佈的靜態目錄並檢查（GitHub Pages workflow 與本機預覽共用）：site/ui 是指向 ../ui 的 symlink，
 // 展開成實體檔案後確認沒有 symlink、不該發佈的檔案與敏感資訊，且兩個語系頁面都在。
 // 用法：npm run build:site [-- <輸出目錄>]（預設 public/，已列在 .gitignore）；輸出目錄會先被清空。
-import { cpSync, readdirSync, readFileSync, lstatSync, rmSync } from 'node:fs';
+import { cpSync, readdirSync, readFileSync, lstatSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { VERSION_PLACEHOLDER, renderChangelogPage } from './sitegen.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(process.argv[2] ?? join(root, 'public'));
@@ -14,6 +15,17 @@ if (out === root || out === join(root, 'site') || !relative(root, out) || relati
 
 rmSync(out, { recursive: true, force: true });
 cpSync(join(root, 'site'), out, { recursive: true, dereference: true });
+
+// 版本號取自 package.json、更新紀錄頁取自 CHANGELOG*.md：發版時跟著更新，不必手改 site/
+const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
+if (!/^\d+\.\d+\.\d+/.test(version)) fail(`package.json 的 version 格式不正確：${version}`);
+const homes = { zh: ['index.html', 'CHANGELOG.md', 'changelog'], en: [join('en', 'index.html'), 'CHANGELOG.en.md', join('en', 'changelog')] };
+for (const [lang, [homeFile, mdFile, dir]] of Object.entries(homes)) {
+  const home = readFileSync(join(out, homeFile), 'utf8').replaceAll(VERSION_PLACEHOLDER, version);
+  writeFileSync(join(out, homeFile), home);
+  mkdirSync(join(out, dir), { recursive: true });
+  writeFileSync(join(out, dir, 'index.html'), renderChangelogPage({ home, lang, markdown: readFileSync(join(root, mdFile), 'utf8'), version }));
+}
 
 // 敏感資訊樣式：家目錄路徑、常見 token 格式、私鑰
 const home = homedir();
@@ -39,13 +51,14 @@ const files = [];
 for (const f of files) {
   if (!/\.(html|css|js|mjs|svg|json|txt|md|webmanifest)$/i.test(f)) continue;
   const text = readFileSync(f, 'utf8');
+  if (text.includes(VERSION_PLACEHOLDER)) fail(`${relative(out, f)} 仍有未取代的 ${VERSION_PLACEHOLDER}`);
   for (const [pat, label] of secretPatterns) {
     if (typeof pat === 'string' ? text.includes(pat) : pat.test(text)) fail(`${relative(out, f)} 含${label}`);
   }
 }
 if (!files.some((f) => f.endsWith(join('ui', 'tokens.css')))) fail('缺少 ui/tokens.css');
-// 兩個語系頁面與共用資源都要在：/（zh-TW）、/en/（英文）、site.css、site.js
-for (const need of ['index.html', join('en', 'index.html'), 'site.css', 'site.js']) {
+// 兩個語系的首頁、更新紀錄頁與共用資源都要在：/（zh-TW）、/en/（英文）、/changelog/、/en/changelog/、site.css、site.js
+for (const need of ['index.html', join('en', 'index.html'), join('changelog', 'index.html'), join('en', 'changelog', 'index.html'), 'site.css', 'site.js']) {
   if (!files.some((f) => relative(out, f) === need)) fail(`缺少 ${need}`);
 }
 console.log(`✓ 檢查通過：${files.length} 個檔案（${out}）`);

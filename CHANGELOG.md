@@ -59,7 +59,7 @@ agy plugin install https://github.com/vantist/DevHub
 - **管理 API 協定版本**：`/api/server` 回報 `coreVersion`、`apiVersion`、設定與狀態格式版本；CLI 送 `X-Devhub-Api`。新 CLI 遇到沒有某支 API 的舊伺服器會說明要 `devhub server restart`；舊 CLI（0.3.x、0.4.0）對新伺服器照常運作，之後若停止支援舊 CLI 會得到 426 與更新指引。
 - **發版檢查清單與測試**：`docs/development.md` 新增「發布前相容與 migration 檢查清單」；新增舊版（0.3.2、0.4.0）設定與狀態 fixture 的載入測試，以及模擬兩個 plugin 版本目錄的端到端測試（只改介面不重啟、核心有變才提示重啟且受管程序 pid 不變、較新格式拒絕）。
 
-- **介紹首頁與文件支援繁體中文與英文**：介紹首頁新增英文版 `/en/`（中英各自完整的靜態頁，頁首可切換語言），README 與 `docs/` 新增英文版（`README.en.md`、`docs/en/`），新增[術語表](docs/glossary.md)固定譯法；新增 `test/i18n.test.mjs` 檢查英文檔齊全、兩語系結構一致與用語殘留。變更紀錄只維護繁體中文。
+- **介紹首頁與文件支援繁體中文與英文**：介紹首頁新增英文版 `/en/`（中英各自完整的靜態頁，頁首可切換語言），README 與 `docs/` 新增英文版（`README.en.md`、`docs/en/`），新增[術語表](docs/glossary.md)固定譯法；新增 `test/i18n.test.mjs` 檢查英文檔齊全、兩語系結構一致與用語殘留。變更紀錄當時只維護繁體中文（之後新增 `CHANGELOG.en.md`）。
 - **管理 API token（選用）**：`devhub server token on|off|regenerate|url`（或設定 `server.requireToken: true`）。預設關閉，行為與過去相同；啟用後產生 0600 的 `admin.token`，CLI、MCP、plugin 自動讀檔帶 `X-Devhub-Token`，網頁用 `?token=` 首次登入換成 `HttpOnly; SameSite=Strict` cookie（經代理加 `Secure`、路徑限 `/devhub`）；可重新產生；缺 token 的錯誤訊息說明取得方式。
 - **`server.adminViaProxy`**：預設 `true`；設 `false`（`devhub server proxy-admin off` 或設定面板勾選）時代理網域的 `/devhub/` 回 404，管理介面只能用 `http://127.0.0.1:4999`。
 - **env 值預設遮蔽**：`GET /api/state` 與 `devhub service show` 的 `env`、`environment`、`build.args` 預設遮成 `***`，`--reveal`（API `?reveal=1`）顯示原值；存檔拒絕值為 `***` 的欄位並說明；介面編輯表單自動取原值；`service update --set` 自動以原值為底。
@@ -79,3 +79,21 @@ agy plugin install https://github.com/vantist/DevHub
 - **plugin 自動更新**：`devhub plugin autoupdate`／`check` 與 `/devhub:update`，SessionStart hook 提示新版。
 - **修正：切換 worktree 後「全部重啟」**：組合卡片先選了新 worktree 再按「全部重啟」或「啟動其餘」，遇到成員正被其他組合使用時，衝突面板預設改為「切換到新 worktree 並重啟」，「保留目前 worktree」為次要選項，兩者差異寫在選項文字；按鈕依動作顯示「確定並重啟」。專案列的衝突面板同。
 - **合併回應標頭欄位**：舊的 `rewriteHeaders`（子字串替換）併入 `responseHeaders`，值可為字串（設定）、`null`（移除）或 `[{from,to}]`（子字串替換）；舊設定檔不用改仍可運作，介面存檔後只留新欄位，介面只剩一處。
+
+## 0.3.3
+
+- **MCP server、plugin 自動更新、新版檢查**：`devhub mcp` 提供狀態與管理工具；plugin 自動更新與新版提示；管理介面檢查新版。（細節見 0.4.0 的同名項目，兩版合併發佈說明。）
+- **服務依賴與健康檢查**：新增 `dependsOn` 與 `healthcheck`。
+- **本機自簽 CA**：`tls.mode` 新增 `local-ca` 與 `custom`（自備憑證）。
+
+## 0.3.2
+
+此版是第一個有版號的版本，涵蓋先前未標版本的所有功能。
+
+- **本機 dev server 啟動器**：服務矩陣、組合（stack）啟停、多 worktree 切換、管理介面與 Log 視窗。
+- **內建 HTTPS 反向代理**：搭配 Let's Encrypt（Cloudflare、DuckDNS 的 DNS-01），取代 Caddy。
+- **Podman／Docker 容器服務**：與程序服務共用啟停、狀態與組合流程。
+- **`devhub` CLI 與 skill**：agent 可重啟與管理服務；加入 actor 標示、稽核紀錄與保留（claim）機制。
+- **agent plugin**：Claude Code、Codex、Antigravity 以 repo 安裝 skill、CLI 與指令；新增 `devhub server` 指令，從 plugin 目錄啟動、停止與重啟伺服器；CLI 與介面功能對齊，並限制外部指令呼叫以免拖慢伺服器。
+- **Windows 原生執行**：平台層集中處理作業系統差異，附 Windows 驗收清單。
+- **共用設計系統與介紹首頁**：管理介面與首頁套用同一套設計 token。

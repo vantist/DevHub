@@ -124,9 +124,9 @@ The design tokens shared by the UI and the intro page are in [`ui/tokens.css`](.
 
 The intro page is [`site/index.html`](../../site/index.html) (Traditional Chinese) and [`site/en/index.html`](../../site/en/index.html) (English): two complete static pages that share `site/site.css`, `site/site.js` and `site/img/`, with no external resources and no runtime translation. The language switch is in the header navigation and links to the same anchor in the other language; `<html lang>`, `canonical` and `hreflang` are set, and **there is no automatic redirect by browser language** (to avoid confusing search engines and shared links; users click the switch themselves).
 
-- **Local preview**: open `site/index.html` directly in a browser, or run `python3 -m http.server -d site 8000` and open <http://127.0.0.1:8000> (English at <http://127.0.0.1:8000/en/>).
+- **Local preview**: run `npm run build:site` first (the version label and changelog pages are generated at build time), then `python3 -m http.server -d public 8000` and open <http://127.0.0.1:8000> (English at <http://127.0.0.1:8000/en/>). Opening `site/index.html` directly shows `__VERSION__` in the version label and has no changelog page.
 - **Live page**: <https://devhub.vantist.dev>, published with GitHub Pages (Settings → Pages with the source set to GitHub Actions and the custom domain `devhub.vantist.dev`).
-- **Updating the page**: pushing to `main` with changes under `site/` or `ui/` triggers `.github/workflows/pages.yml` (or run it by hand with `workflow_dispatch`). The workflow first runs `npm run build:site`, which expands `site/` (including the symlinked `ui/`) into `public/` and checks that there is no symlink, `preview/`, `package.json`, `*.mjs`, `design-system`, `test` or sensitive information, and that `en/index.html` exists, before uploading. You can run the same command locally; the `public/` output is in `.gitignore`. With Actions deployment GitHub neither needs nor reads a `CNAME` file; the domain is set in the repo settings.
+- **Updating the page**: pushing to `main` with changes under `site/`, `ui/`, `package.json`, `CHANGELOG*.md` or the build scripts triggers `.github/workflows/pages.yml` (or run it by hand with `workflow_dispatch`). The workflow first runs `npm run build:site`, which expands `site/` (including the symlinked `ui/`) into `public/` and checks that there is no symlink, `preview/`, `package.json`, `*.mjs`, `design-system`, `test` or sensitive information, and that both language home pages and changelog pages exist, before uploading. The version label at the top right (`v0.8.0`) comes from `package.json`, and the changelog pages (`/changelog/`, `/en/changelog/`) are generated from `CHANGELOG.md` and `CHANGELOG.en.md` (`scripts/sitegen.mjs`), so a release only needs the version bump and changelog entry from the process below; the page follows automatically and `site/` needs no edit. You can run the same command locally; the `public/` output is in `.gitignore`. With Actions deployment GitHub neither needs nor reads a `CNAME` file; the domain is set in the repo settings.
 
 ## Documentation i18n
 
@@ -137,7 +137,7 @@ The intro page and the docs support Traditional Chinese (zh-TW, the default and 
 | Intro page | `site/index.html` | `site/en/index.html` |
 | README | `README.md` | `README.en.md` |
 | Docs | `docs/*.md` | `docs/en/*.md` (same file name) |
-| Changelog | `CHANGELOG.md` | No English version is maintained (the Traditional Chinese one is authoritative) |
+| Changelog | `CHANGELOG.md` | `CHANGELOG.en.md` (same version headings and item counts; the Traditional Chinese one is authoritative) |
 
 **When you change the Chinese, update the English too.** When you add, rename or delete `docs/*.md`, handle the same-named file in `docs/en/` as well; when you add or adjust a section (`id`) on the intro page, change both languages. English should read naturally and be technically precise, not word-for-word; code, commands, config fields and file names aren't translated, and the admin UI's button names are translated into English in the English docs.
 

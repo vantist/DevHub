@@ -124,9 +124,9 @@ devhub server token off          # 關閉並刪除 token 檔
 
 介紹首頁是 [`site/index.html`](../site/index.html)（繁體中文）與 [`site/en/index.html`](../site/en/index.html)（英文）：兩份各自完整的靜態頁，共用 `site/site.css`、`site/site.js` 與 `site/img/`，無外部資源、無執行期翻譯。語言切換在頁首導覽列，連到另一語系同一個錨點；`<html lang>`、`canonical` 與 `hreflang` 已設好，**不依瀏覽器語言自動導向**（避免搜尋引擎與分享連結混亂，使用者自己點切換）。
 
-- **本機預覽**：直接用瀏覽器開啟 `site/index.html`，或 `python3 -m http.server -d site 8000` 後開 <http://127.0.0.1:8000>。
+- **本機預覽**：先 `npm run build:site`（版本號與更新紀錄頁是建置時產生的），再 `python3 -m http.server -d public 8000` 開 <http://127.0.0.1:8000>。直接開 `site/index.html` 版本標籤會顯示 `__VERSION__`，也沒有更新紀錄頁。
 - **線上首頁**：<https://devhub.vantist.dev>，由 GitHub Pages 發佈（Settings → Pages 來源選 GitHub Actions，自訂網域 `devhub.vantist.dev`）。
-- **更新首頁**：推到 `main` 且 `site/` 或 `ui/` 有變更時，`.github/workflows/pages.yml` 自動部署（也可手動 `workflow_dispatch`）。workflow 先跑 `npm run build:site`：把 `site/`（含 symlink 的 `ui/`）展開到 `public/`，確認無 symlink、`preview/`、`package.json`、`*.mjs`、`design-system`、`test`、敏感資訊，且 `en/index.html` 存在，再上傳。本機可執行同一個指令檢查，輸出的 `public/` 已列入 `.gitignore`。Actions 部署時 GitHub 不需要也不讀 `CNAME` 檔，網域設在 repo 設定。
+- **更新首頁**：推到 `main` 且 `site/`、`ui/`、`package.json`、`CHANGELOG*.md` 或建置腳本有變更時，`.github/workflows/pages.yml` 自動部署（也可手動 `workflow_dispatch`）。workflow 先跑 `npm run build:site`：把 `site/`（含 symlink 的 `ui/`）展開到 `public/`，確認無 symlink、`preview/`、`package.json`、`*.mjs`、`design-system`、`test`、敏感資訊，且兩語系首頁與更新紀錄頁都在，再上傳。首頁右上的版本標籤（`v0.8.0`）取自 `package.json`，更新紀錄頁（`/changelog/`、`/en/changelog/`）由 `CHANGELOG.md`、`CHANGELOG.en.md` 轉出（`scripts/sitegen.mjs`），所以發版時只要照下面流程升版並補變更紀錄，首頁會自動跟上，不必改 `site/`。本機可執行同一個指令檢查，輸出的 `public/` 已列入 `.gitignore`。Actions 部署時 GitHub 不需要也不讀 `CNAME` 檔，網域設在 repo 設定。
 
 ## 文件多語系（i18n）
 
@@ -137,7 +137,7 @@ devhub server token off          # 關閉並刪除 token 檔
 | 介紹首頁 | `site/index.html` | `site/en/index.html` |
 | README | `README.md` | `README.en.md` |
 | 文件 | `docs/*.md` | `docs/en/*.md`（同檔名） |
-| 變更紀錄 | `CHANGELOG.md` | 不維護英文版（以繁體中文為準） |
+| 變更紀錄 | `CHANGELOG.md` | `CHANGELOG.en.md`（版本標題與條目數要一致，以繁體中文為準） |
 
 **改中文時要同步英文。** 新增、改名或刪除 `docs/*.md` 時，`docs/en/` 同名檔一併處理；新增或調整介紹首頁的區塊（`id`）時，兩個語系都改。英文要自然、技術用語準確，不逐字直譯；程式碼、指令、設定欄位、檔名不翻，管理介面的按鈕名稱在英文文件中翻成英文。
 
