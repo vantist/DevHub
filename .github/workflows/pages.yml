@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - site/**
+      - package.json
+      - CHANGELOG.md
+      - CHANGELOG.en.md
+      - scripts/sitegen.mjs
       - ui/**
       - scripts/build-site.mjs
       - .github/workflows/pages.yml
