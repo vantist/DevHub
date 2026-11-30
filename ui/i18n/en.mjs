@@ -177,6 +177,17 @@ export default {
   'act.proxy.renew': 'Certificate renewal', 'act.proxy.rebind': 'Rebind', 'act.tls.apply': 'Proxy settings applied',
   'act.server.restart': 'devhub server restart', 'act.server.autostart': 'Auto-start setting', 'act.server.settings': 'Admin access setting',
   'act.claim': 'Claim', 'act.claim.renew': 'Claim extended', 'act.claim.release': 'Claim released', 'act.claim.override': 'Claim overridden', 'act.claim.expire': 'Claim expired',
+  // 版本標籤與更新內容
+  'pop.version': "Version",
+  'chg.title': "What's new ({n} versions)",
+  'chg.title.one': "What's new ({n} version)",
+  'chg.needRestart': "Restart needed",
+  'chg.full': "Full text",
+  'chg.fullLog': "Full changelog",
+  'ver.installedNote': "{v} (restart the devhub server)",
+  'ver.core': "Core",
+  'ver.changelog': "Changelog",
+  'ver.aria': "devhub {v}, version info",
   // 伺服器錯誤（帶 code 的由前端翻譯；其餘原樣顯示）
   'err.portHeld': "Port {port} is held by a system process ({holder}); refusing to take it over",
   'err.svcUnknown': "Unknown service: {key}",

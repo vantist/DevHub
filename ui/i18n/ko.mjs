@@ -177,6 +177,16 @@ export default {
   'act.proxy.renew': '인증서 갱신', 'act.proxy.rebind': '다시 바인딩', 'act.tls.apply': '프록시 설정 적용',
   'act.server.restart': 'devhub 서버 재시작', 'act.server.autostart': '자동 시작 설정', 'act.server.settings': '관리 화면 공개 설정',
   'act.claim': '예약', 'act.claim.renew': '예약 연장', 'act.claim.release': '예약 해제', 'act.claim.override': '예약 덮어쓰기', 'act.claim.expire': '예약 만료',
+  // 版本標籤與更新內容
+  'pop.version': "버전",
+  'chg.title': "업데이트 내용({n}개 버전)",
+  'chg.needRestart': "재시작 필요",
+  'chg.full': "전문",
+  'chg.fullLog': "전체 변경 기록(영어)",
+  'ver.installedNote': "{v}(devhub 서버 재시작 필요)",
+  'ver.core': "코어",
+  'ver.changelog': "변경 기록(영어)",
+  'ver.aria': "devhub {v}, 버전 정보",
   // 伺服器錯誤（帶 code 的由前端翻譯；其餘原樣顯示）
   'err.portHeld': "port {port}을(를) 시스템 프로세스({holder})가 사용 중이라 인수를 거부했습니다",
   'err.svcUnknown': "알 수 없는 서비스: {key}",

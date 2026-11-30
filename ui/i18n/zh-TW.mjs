@@ -189,6 +189,16 @@ export default {
   'act.proxy.renew': '憑證續期', 'act.proxy.rebind': '重新綁定', 'act.tls.apply': '套用代理設定',
   'act.server.restart': '重啟 devhub 伺服器', 'act.server.autostart': '自動啟動設定', 'act.server.settings': '管理入口設定',
   'act.claim': '保留', 'act.claim.renew': '延長保留', 'act.claim.release': '解除保留', 'act.claim.override': '覆寫保留', 'act.claim.expire': '保留到期',
+  // 版本標籤與更新內容
+  'pop.version': "版本",
+  'chg.title': "更新內容（{n} 版）",
+  'chg.needRestart': "需重啟",
+  'chg.full': "完整內文",
+  'chg.fullLog': "完整更新紀錄",
+  'ver.installedNote': "{v}（需重啟 devhub 伺服器）",
+  'ver.core': "核心",
+  'ver.changelog': "更新紀錄",
+  'ver.aria': "devhub {v}，版本資訊",
   // 伺服器錯誤（帶 code 的由前端翻譯；其餘原樣顯示）
   'err.portHeld': "port {port} 被系統程序占用（{holder}），拒絕接管",
   'err.svcUnknown': "未知服務：{key}",

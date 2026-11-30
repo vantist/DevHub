@@ -177,6 +177,16 @@ export default {
   'act.proxy.renew': '証明書の更新', 'act.proxy.rebind': '再バインド', 'act.tls.apply': 'プロキシ設定を適用',
   'act.server.restart': 'devhub サーバーの再起動', 'act.server.autostart': '自動起動の設定', 'act.server.settings': '管理画面の公開設定',
   'act.claim': '予約', 'act.claim.renew': '予約を延長', 'act.claim.release': '予約を解除', 'act.claim.override': '予約を上書き', 'act.claim.expire': '予約の期限切れ',
+  // 版本標籤與更新內容
+  'pop.version': "バージョン",
+  'chg.title': "更新内容（{n} バージョン）",
+  'chg.needRestart': "要再起動",
+  'chg.full': "全文",
+  'chg.fullLog': "完全な更新履歴（英語）",
+  'ver.installedNote': "{v}（devhub サーバーの再起動が必要）",
+  'ver.core': "コア",
+  'ver.changelog': "更新履歴（英語）",
+  'ver.aria': "devhub {v}、バージョン情報",
   // 伺服器錯誤（帶 code 的由前端翻譯；其餘原樣顯示）
   'err.portHeld': "port {port} はシステムのプロセス（{holder}）が使用中のため、引き継ぎを拒否しました",
   'err.svcUnknown': "不明なサービス：{key}",

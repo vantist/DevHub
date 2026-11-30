@@ -306,7 +306,8 @@ let U = null;
 // 伺服器的介面資產與這個頁面載入時不同（plugin 更新後即時換上，不需重啟）：提示重新整理
 const PAGE_ASSETS = document.querySelector('meta[name="devhub-assets"]')?.content || null;
 let uiStale = false;
-const UI_LANG = document.documentElement.lang.startsWith('en') ? 'en' : 'zh'; // 更新內容依介面語系取中文或英文
+// 更新內容與更新紀錄連結：繁體中文用中文，其餘語言用英文（日文、韓文沒有翻譯 CHANGELOG）
+const uiLang = () => (getLang() === 'zh-TW' ? 'zh' : 'en');
 function updatePop(u) {
   const note = updateNote(u, uiStale), reload = note?.reload ? `<button data-reload>${t('btn.reload')}</button>` : '';
   if (!u?.enabled) return note ? `<h3>${esc(note.title)}</h3><p class="nt">${esc(note.note)}</p><div class="acts">${reload}</div>` : '';
@@ -319,25 +320,25 @@ function updatePop(u) {
   const when = u.checkedAt ? `<dt>${t('upd.lastCheck')}</dt><dd>${esc(new Date(u.checkedAt).toLocaleString(locale(), { hour12: false }))}</dd>` : '';
   const err = u.error ? `<dt>${t('mc.error')}</dt><dd><span class="stale" style="margin:0">${esc(u.error)}${u.failures > 1 ? t('upd.failures', { n: u.failures }) : ''}</span></dd>` : '';
   const ver = u.restartNeeded && u.installed ? `<dt>${t('upd.running')}</dt><dd>${esc(u.local)}</dd><dt>${t('upd.installed')}</dt><dd>${esc(u.installed)}</dd>` : u.updateAvailable ? `<dt>${t('upd.current')}</dt><dd>${esc(u.local)}</dd><dt>${t('upd.latest')}</dt><dd>${esc(u.remote)}</dd>` : `<dt>${t('upd.current')}</dt><dd>${esc(u.local)}</dd>`;
-  const chg = u.changes?.length ? `<div class="chg"><h4>更新內容（${u.changes.length} 版）</h4><div class="chgs">${u.changes.map((c, i) => `<details class="v"${i === 0 ? ' open' : ''}><summary><span class="vn">${esc(c.version)}</span>${c.restart ? '<span class="badge">需重啟</span>' : ''}</summary><ul class="sum">${c.titles.map((t) => `<li>${esc(t)}</li>`).join('')}</ul><details class="full"><summary>完整內文</summary>${changeHtml(c.body)}</details></details>`).join('')}</div><a href="${changelogUrl(UI_LANG)}" target="_blank" rel="noopener">完整更新紀錄</a></div>` : '';
+  const chg = u.changes?.length ? `<div class="chg"><h4>${t('chg.title', { n: u.changes.length })}</h4><div class="chgs">${u.changes.map((c, i) => `<details class="v"${i === 0 ? ' open' : ''}><summary><span class="vn">${esc(c.version)}</span>${c.restart ? `<span class="badge">${t('chg.needRestart')}</span>` : ''}</summary><ul class="sum">${c.titles.map((t) => `<li>${esc(t)}</li>`).join('')}</ul><details class="full"><summary>${t('chg.full')}</summary>${changeHtml(c.body)}</details></details>`).join('')}</div><a href="${changelogUrl(uiLang())}" target="_blank" rel="noopener">${t('chg.fullLog')}</a></div>` : '';
   return `${head}<dl>${ver}${when}${err}</dl>${u.updateAvailable || u.restartNeeded ? chg + how : ''}<div class="acts">${reload}${canRestartServer(u) ? `<button class="d" data-srv>${t('upd.restartNow')}</button>` : ''}<button data-upd ${u.checking ? 'disabled' : ''}>${u.checking ? t('upd.checking') : t('upd.checkNow')}</button></div>`;
 }
 async function loadUpdate() {
-  try { U = await call('GET', `/api/update?lang=${UI_LANG}`); } catch { return; } // 暫時連不上 server：保留上次結果
+  try { U = await call('GET', `/api/update?lang=${uiLang()}`); } catch { return; } // 暫時連不上 server：保留上次結果
   $('#chkUpdate').hidden = !U.enabled; renderUpdate(); notifyTick();
 }
 // 執行中的版本永遠看得到：頁首標題旁的小標籤，點開看執行中／已安裝／核心版本與 Release、更新紀錄連結
 function versionPop(u) {
-  const inst = u.installed && u.installed !== u.local ? `<dt>已安裝</dt><dd>${esc(u.installed)}（需重啟 devhub 伺服器）</dd>` : '';
-  return `<h3>devhub</h3><dl><dt>執行中</dt><dd>${esc(u.local)}</dd>${inst}${u.core != null ? `<dt>核心</dt><dd>${esc(u.core)}</dd>` : ''}</dl><p class="nt"><a href="${releaseUrl(u.local)}" target="_blank" rel="noopener">Release</a> · <a href="${changelogUrl(UI_LANG, u.local)}" target="_blank" rel="noopener">更新紀錄</a></p>`;
+  const inst = u.installed && u.installed !== u.local ? `<dt>${t('upd.installed')}</dt><dd>${esc(t('ver.installedNote', { v: u.installed }))}</dd>` : '';
+  return `<h3>devhub</h3><dl><dt>${t('upd.running')}</dt><dd>${esc(u.local)}</dd>${inst}${u.core != null ? `<dt>${t('ver.core')}</dt><dd>${esc(u.core)}</dd>` : ''}</dl><p class="nt"><a href="${releaseUrl(u.local)}" target="_blank" rel="noopener">Release</a> · <a href="${changelogUrl(uiLang(), u.local)}" target="_blank" rel="noopener">${t('ver.changelog')}</a></p>`;
 }
 function renderUpdate() {
   setPill('Update', updatePill(U, uiStale)); setPopHtml('Update', updatePop(U));
   $('#paVer').hidden = !U?.local;
-  if (U?.local) { $('#pillVer').textContent = `v${U.local}`; $('#pillVer').setAttribute('aria-label', `devhub ${U.local}，版本資訊`); setPopHtml('Ver', versionPop(U)); } else if (popOpen === 'Ver') setPop(null);
+  if (U?.local) { $('#pillVer').textContent = `v${U.local}`; $('#pillVer').setAttribute('aria-label', t('ver.aria', { v: U.local })); setPopHtml('Ver', versionPop(U)); } else if (popOpen === 'Ver') setPop(null);
 }
 async function checkUpdate() {
-  try { U = await call('POST', `/api/update/check?lang=${UI_LANG}`); } catch (e) { return toast(e.message); }
+  try { U = await call('POST', `/api/update/check?lang=${uiLang()}`); } catch (e) { return toast(e.message); }
   $('#chkUpdate').hidden = !U.enabled; renderUpdate();
   toast(U.updateAvailable ? t('upd.newVersion', { v: U.remote }) : U.error ? t('upd.checkFailed', { err: U.error }) : t('upd.upToDate', { v: U.local }), !U.error);
 }
@@ -1396,7 +1397,7 @@ function applyLang(code) {
   for (const el of document.querySelectorAll('[data-i18n-attr]')) for (const p of el.dataset.i18nAttr.split(',')) { const [a, k] = p.split(':'); el.setAttribute(a, t(k)); }
   if (!S) return;
   for (const k of Object.keys(popHtml)) delete popHtml[k];
-  ntfHtml = ''; render.force = true; render(); renderUpdate();
+  ntfHtml = ''; render.force = true; render(); renderUpdate(); loadUpdate(); // 更新內容的語言由伺服器決定，切換後重取
   if (ed) { ed.name = $('#edName')?.value ?? ed.name; setEdTitle(); renderEditor(); }
   if (sv) { collectService(); setSeTitle(); renderServiceEditor(); }
   if (tl) renderTls();
