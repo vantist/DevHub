@@ -2,9 +2,9 @@
 
 # Using the UI
 
-![devhub](../screenshot.png)
+![devhub](../images/en/screenshot.png)
 
-> The admin UI is currently in Traditional Chinese only. Button and label names in this page are translated into English.
+> The admin UI is available in Traditional Chinese, English, Japanese and Korean (see the language menu in the header). Button and label names in this page use the English UI.
 
 Contents: [Service matrix](#service-matrix)・[Stop deadline and force stop](#stop-deadline-and-force-stop)・[worktree](#worktree)・[Stacks](#stacks)・[Managing stacks and services](#managing-stacks-and-services)・[prestart and rebuild](#prestart-and-rebuild)・[Logs](#logs)・[Header](#header)・[Activity log](#activity-log)・[Refreshing after an update](#refreshing-after-an-update)
 
@@ -94,7 +94,7 @@ Child process output is written to `.devhub/logs/<key>.log` (overwritten on each
 
 ## Header
 
-The header is always a single row: the brand on the left, status pills in the middle and icon buttons on the right. On a narrow screen (≤ 640px) the pills shrink to icons, and opening one still gives the full information.
+The header is always a single row: the brand on the left, status pills in the middle, and the language menu and icon buttons on the right. On a narrow screen (≤ 640px) the pills shrink to icons, and opening one still gives the full information.
 
 | Item | Content |
 |---|---|
@@ -103,6 +103,7 @@ The header is always a single row: the brand on the left, status pills in the mi
 | Version tag | Always shown next to the devhub title in the header (`v0.12.1`), also when the version check is disabled. Its popover shows the running version, the installed version (marked as needing a devhub server restart when it differs), the core version, and links to that version's GitHub Release and changelog |
 | New version pill | Appears only when a new version exists (shows "New version x.y.z") or the version check has failed 3 times in a row (shows "Version check failed" with the reason), and takes no space otherwise. The popover first lists "What's new": one row for each version between the running one and the new one (the newest is expanded and shows the version, a "Restart" mark for versions whose upgrade notes require a restart, and the title of each change, with a "Full notes" expander; long content scrolls inside the block, plus a "Full changelog" link; an installed version is read from `CHANGELOG.md` in its local version directory, while a remote-only version is fetched by the server's background check and cached, the browser never connects out, and the section is simply hidden when it can't be fetched), then explains the update steps for your install method and has "Check now". The devhub server checks in the background once an hour; the browser doesn't contact the remote. It only notifies and never updates or restarts automatically. The text comes in three kinds: "New version x.y.z" (the popover says whether no restart is needed or the devhub server needs one), "Restart server" (a new version is installed but its core changed; the popover has "Restart devhub server now", and after you confirm, the server spawns an independent process that runs the same flow as `devhub server restart`: only the devhub server restarts, managed services are unaffected, the page shows that it is restarting and reloads by itself once the new server is ready; an instance not started by the `devhub server` command can't be restarted from the UI) and "UI updated" (already swapped in; reload to apply, and the button reloads right away). "More → Check for updates" checks manually at any time. `DEVHUB_NO_UPDATE_CHECK=1` turns it off |
 | Podman／Docker pill | Machine state and start／stop (affected containers are listed before stopping); hidden when there are no container services |
+| Language menu | 繁體中文, English, 日本語, 한국어, each shown in its own name; switching takes effect immediately without a reload. The default follows the browser language (any Chinese maps to Traditional Chinese, anything unrecognized falls back to English), and the choice is kept in the browser (`devhub.lang` in `localStorage`). Error messages from the server are still Traditional Chinese; common errors are translated by language and the rest are shown as they are (see [development.md](development.md#admin-ui-i18n)) |
 | Activity log, worktree initialization, Settings | Icon buttons on the right (with a tooltip and `aria-label`); for worktree initialization see [worktree](#worktree); for the Settings panel see [https-proxy.md](https-proxy.md#settings-panel) |
 | "More" menu | Browser notifications (next section); check for updates; refresh worktrees (the list already refreshes automatically every 30 seconds, so this is just a manual immediate refresh) |
 

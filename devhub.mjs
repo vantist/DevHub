@@ -172,7 +172,7 @@ const hasContainers = (cfg) => Object.values(cfg.services).some(isContainerKind)
 async function composeFileOf(key, svc) {
   if (!svc.repo) return { file: svc.composeFile, cwd: path.dirname(svc.composeFile) };
   const wtPath = state.selected[key] || (await loadWorktrees())[svc.repo]?.find((w) => w.isMain)?.path;
-  if (!wtPath) throw new HttpError(400, `找不到 ${svc.repo} 的 worktree`);
+  if (!wtPath) throw new HttpError(400, `找不到 ${svc.repo} 的 worktree`, { code: 'wtNotFound', params: { repo: svc.repo } });
   const file = path.join((await resolveWorktree(svc.repo, wtPath)).path, svc.composeFile);
   if (!fs.existsSync(file)) throw new HttpError(400, `compose 檔不存在：${file}`);
   return { file, cwd: path.dirname(file) };
@@ -268,7 +268,7 @@ async function resolveWorktree(repo, wtPath) {
     const found = (await loadWorktrees(force))[repo]?.find((w) => plat.samePath(w.path, wtPath)); // Windows 路徑不分大小寫
     if (found) return found;
   }
-  throw new HttpError(400, `不是 ${repo} 的有效 worktree：${wtPath}`);
+  throw new HttpError(400, `不是 ${repo} 的有效 worktree：${wtPath}`, { code: 'wtInvalid', params: { repo, path: wtPath } });
 }
 
 // ---------- 程序管理 ----------
@@ -308,7 +308,7 @@ async function portProtectedHolder(port, cached = false) {
 /** 砍監聽者前的保護：port 被系統程序占用時拒絕接管。 */
 async function guardProtected(port) {
   const holder = await portProtectedHolder(port);
-  if (holder) throw new HttpError(409, `port ${port} 被系統程序占用（${holder}），拒絕接管`);
+  if (holder) throw new HttpError(409, `port ${port} 被系統程序占用（${holder}），拒絕接管`, { code: 'portHeld', params: { port: String(port), holder } });
 }
 
 const stopping = new Map(); // 服務 key → { since, timeoutSec, ctl }：正在停止中
@@ -317,7 +317,7 @@ const stopping = new Map(); // 服務 key → { since, timeoutSec, ctl }：正�
 async function stopService(key) {
   const cfg = loadConfig();
   const route = loadRoutes(cfg).find((r) => r.key === key);
-  if (!route) throw new HttpError(404, `未知服務：${key}`);
+  if (!route) throw new HttpError(404, `未知服務：${key}`, { code: 'svcUnknown', params: { key } });
   if (isContainerKind(cfg.services[key])) return stopContainerService(key, cfg.services[key]);
   const p = liveProc(key);
   if (!p && !(await isListening(route.port))) return;
@@ -350,7 +350,7 @@ async function startContainerService(key, svc, wtPath, { force = false } = {}) {
   if (wtPath && svc.repo) { await resolveWorktree(svc.repo, wtPath); state.selected[key] = wtPath; saveState(); }
   const cf = svc.kind === 'compose' ? await composeFileOf(key, svc) : {};
   ctr.invalidate();
-  if (svc.kind === 'container' && ['running', 'starting'].includes((await ctr.statusOf(svc)).status)) throw new HttpError(409, `${key} 已在執行`);
+  if (svc.kind === 'container' && ['running', 'starting'].includes((await ctr.statusOf(svc)).status)) throw new HttpError(409, `${key} 已在執行`, { code: 'svcRunning', params: { key } });
   const managed = svc.build ? await ensureBuilt(key, svc, force) : null;
   await ctr.start(svc, { composeFile: cf.file, cwd: cf.cwd, managed });
 }
@@ -368,7 +368,7 @@ const buildCtl = new Map(); // 服務 key → AbortController：進行中的映�
 async function worktreeRootOf(key, svc) {
   if (!svc.repo) return null;
   const p = state.selected[key] || (await loadWorktrees())[svc.repo]?.find((w) => w.isMain)?.path;
-  if (!p) throw new HttpError(400, `找不到 ${svc.repo} 的 worktree`);
+  if (!p) throw new HttpError(400, `找不到 ${svc.repo} 的 worktree`, { code: 'wtNotFound', params: { repo: svc.repo } });
   return (await resolveWorktree(svc.repo, p)).path;
 }
 
@@ -534,7 +534,7 @@ const wtInitFailure = (r) => {
  */
 async function worktreeInitOverview(q) {
   const groups = await loadWorktrees(), cfg = loadConfig(), only = q.get('repo');
-  if (only && !groups[only]) throw new HttpError(404, `找不到專案：${only}`);
+  if (only && !groups[only]) throw new HttpError(404, `找不到專案：${only}`, { code: 'repoNotFound', params: { repo: only } });
   const names = Object.keys(groups).filter((n) => !only || n === only).sort();
   const wantSuggest = q.get('suggest') === '1';
   const one = async (repo) => {
@@ -572,7 +572,7 @@ async function serviceWorktreeSuggest(q) {
   let repo = q.get('repo'), cwd = q.get('cwd') ?? '', envFile = q.getAll('envFile').map((f) => f.replace(/\?$/, '').trim()).filter(Boolean), current = null;
   if (key) {
     const svc = cfg.services[key];
-    if (!svc) throw new HttpError(404, `找不到服務：${key}`);
+    if (!svc) throw new HttpError(404, `找不到服務：${key}`, { code: 'svcNotFound', params: { key } });
     if (!svc.cmd || typeof svc.cwd !== 'string') throw new HttpError(400, `${key} 不是程序服務（容器沒有 worktree）`);
     ({ repo, cwd } = svc);
     try { envFile = normalizeEnvFile(svc.envFile)?.map((f) => f.path) ?? []; current = normalizeServiceWorktreeInit(svc.worktreeInit, `services.${key}.worktreeInit`); } catch (e) { throw new HttpError(400, e.message); }
@@ -590,12 +590,12 @@ async function setWorktreeInit(body) {
   if (!isMap(body) || !isMap(repoMap) || !isMap(svcMap) || !(Object.keys(repoMap).length + Object.keys(svcMap).length)) throw new HttpError(400, 'repos 必須是 { 專案名稱: 設定或 null } 的物件（services 可選：{ 服務 key: 服務層設定或 null }）');
   const groups = await loadWorktrees(), next = {}, nextSvc = {}, cur0 = loadConfig();
   for (const [repo, v] of Object.entries(repoMap)) {
-    if (!groups[repo]) throw new HttpError(400, `找不到專案：${repo}`);
+    if (!groups[repo]) throw new HttpError(400, `找不到專案：${repo}`, { code: 'repoNotFound', params: { repo } });
     try { next[repo] = v === null ? null : (normalizeWorktreeInit(v, `worktreeInit.${repo}`) ?? {}); } catch (e) { throw new HttpError(400, e.message); }
   }
   for (const [key, v] of Object.entries(svcMap)) { // 服務層：與專案層一起一次寫入（管理介面的「帶入建議」把單一服務的設定放在服務層）
     const svc = cur0.services?.[key];
-    if (!svc) throw new HttpError(400, `找不到服務：${key}`);
+    if (!svc) throw new HttpError(400, `找不到服務：${key}`, { code: 'svcNotFound', params: { key } });
     if (!svc.cmd || typeof svc.cwd !== 'string') throw new HttpError(400, `${key} 不是程序服務（容器沒有 worktree）`);
     try { nextSvc[key] = v === null ? null : normalizeServiceWorktreeInit(v, `services.${key}.worktreeInit`); } catch (e) { throw new HttpError(400, e.message); }
   }
@@ -612,7 +612,7 @@ async function setWorktreeInit(body) {
 async function applyWorktreeInit(repo, wtPath, force) {
   if (typeof wtPath !== 'string' || !wtPath.trim()) throw new HttpError(400, 'worktree 必須是路徑');
   const groups = await loadWorktrees();
-  if (!groups[repo]) throw new HttpError(404, `找不到專案：${repo}`);
+  if (!groups[repo]) throw new HttpError(404, `找不到專案：${repo}`, { code: 'repoNotFound', params: { repo } });
   { const c = loadConfig(); if (!worktreeInitOf(c, repo) && !repoServiceInits(c, repo).some((x) => x.init)) throw new HttpError(400, `${repo} 尚未設定 worktreeInit（專案層用 devhub worktree-init set，服務層用 devhub service update）`); }
   const wt = await resolveWorktree(repo, wtPath);
   if (wt.isMain) throw new HttpError(400, '主 checkout 不做初始化（它是複製與相依性的來源）');
@@ -632,7 +632,7 @@ async function startService(key, wtPath, { skipPrestart = false } = {}) {
   const cfg = loadConfig();
   const route = loadRoutes(cfg).find((r) => r.key === key);
   const svc = cfg.services[key];
-  if (!route) throw new HttpError(404, `未知服務：${key}`);
+  if (!route) throw new HttpError(404, `未知服務：${key}`, { code: 'svcUnknown', params: { key } });
   if (isContainerKind(svc)) { await assertDepsReady(key, cfg); return startContainerService(key, svc, wtPath); }
   if (!svc?.cmd || !svc.repo || svc.cwd === undefined) throw new HttpError(400, `${key} 未設定啟動方式（services.json）`);
   const wt = await resolveWorktree(svc.repo, wtPath);
@@ -893,7 +893,7 @@ async function wantMap(cfg, keys, body) {
     if (!container && (!svc?.cmd || !svc.repo)) throw new HttpError(400, `組合成員 ${key} 未設定啟動方式`);
     const wtPath = body.overrides?.[key] ?? body.repoWorktrees?.[svc.repo] ?? state.selected[key]
       ?? (await loadWorktrees())[svc.repo]?.find((w) => w.isMain)?.path;
-    if (!wtPath) throw new HttpError(400, `找不到 ${svc.repo} 的 worktree`);
+    if (!wtPath) throw new HttpError(400, `找不到 ${svc.repo} 的 worktree`, { code: 'wtNotFound', params: { repo: svc.repo } });
     const resolved = (await resolveWorktree(svc.repo, wtPath)).path;
     if (container) { want[key] = CONTAINER_WT; paths[key] = resolved; } else want[key] = resolved;
   }
@@ -1043,7 +1043,7 @@ async function saveService(key, body, isNew) {
 /** 刪除服務：被組合引用或仍在執行時阻擋。 */
 async function removeService(key) {
   const raw = readRawConfig();
-  if (!Object.hasOwn(raw.services, key)) throw new HttpError(404, `找不到服務：${key}`);
+  if (!Object.hasOwn(raw.services, key)) throw new HttpError(404, `找不到服務：${key}`, { code: 'svcNotFound', params: { key } });
   const refs = serviceReferrers(raw.stacks || {}, key);
   if (refs.length) throw new HttpError(409, `服務 ${key} 被組合引用：${refs.join('、')}`, { referrers: refs });
   const dependents = Object.keys(raw.services).filter((k) => k !== key && depsOf(raw.services, k).some((d) => d.service === key));
@@ -1404,8 +1404,8 @@ async function apiRoutes(req, res, url, op) {
   const [, , a, b, c] = url.pathname.split('/').map(decodeURIComponent); // /api/<a>/<b>/<c>（api() 已確認編碼有效）
   const json = (obj, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
   const post = req.method === 'POST';
-  const knownKey = (k) => { if (!Object.hasOwn(loadConfig().services, k)) throw new HttpError(404, `找不到服務：${k}`); return k; };
-  const knownService = (k) => { if (!loadRoutes(loadConfig()).some((r) => r.key === k)) throw new HttpError(404, `未知服務：${k}`); return k; };
+  const knownKey = (k) => { if (!Object.hasOwn(loadConfig().services, k)) throw new HttpError(404, `找不到服務：${k}`, { code: 'svcNotFound', params: { key: k } }); return k; };
+  const knownService = (k) => { if (!loadRoutes(loadConfig()).some((r) => r.key === k)) throw new HttpError(404, `未知服務：${k}`, { code: 'svcUnknown', params: { key: k } }); return k; };
 
   if (req.method === 'GET' && a === 'audit') {
     const q = url.searchParams, limit = Number(q.get('limit') ?? 100);

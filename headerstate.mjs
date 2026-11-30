@@ -2,6 +2,7 @@
  * 頁首狀態膠囊與 popover 的純邏輯（不碰 DOM，方便測試）。
  * level：ok＝正常、warn＝需注意、bad＝異常、off＝未啟用／未執行。
  */
+import { t } from './ui/i18n.mjs';
 
 /** 憑證剩餘天數 ≤ 此值顯示警告色；≤ CERT_BAD_DAYS 顯示異常色。 */
 export const CERT_WARN_DAYS = 14;
@@ -9,31 +10,31 @@ export const CERT_BAD_DAYS = 3;
 
 /** @param {{enabled:boolean, phase?:string, https:{listening:boolean,error?:string}, http:{listening:boolean,error?:string}}} p */
 export function proxyPill(p) {
-  if (!p.enabled) return { text: 'Proxy 停用', level: 'off' };
-  if (p.https.error || p.http.error || p.phase === 'error') return { text: 'Proxy 異常', level: 'bad' };
-  if (p.phase === 'starting') return { text: 'Proxy 啟動中', level: 'warn' };
-  if (!p.https.listening && !p.http.listening) return { text: 'Proxy 未監聽', level: 'warn' };
+  if (!p.enabled) return { text: t('pillt.proxyOff'), level: 'off' };
+  if (p.https.error || p.http.error || p.phase === 'error') return { text: t('pillt.proxyBad'), level: 'bad' };
+  if (p.phase === 'starting') return { text: t('pillt.proxyStarting'), level: 'warn' };
+  if (!p.https.listening && !p.http.listening) return { text: t('pillt.proxyIdle'), level: 'warn' };
   return { text: 'Proxy', level: 'ok' };
 }
 
 /** 沒有憑證資訊（代理停用或尚未申請）回傳 null，頁首不顯示這顆膠囊。 */
 export function certPill(p) {
   if (!p.enabled) return null;
-  if (p.certError) return { text: '憑證異常', level: 'bad' };
+  if (p.certError) return { text: t('pillt.certBad'), level: 'bad' };
   if (!p.cert) return null;
   const d = p.cert.daysLeft;
-  if (d < 0) return { text: '憑證已過期', level: 'bad' };
+  if (d < 0) return { text: t('pillt.certExpired'), level: 'bad' };
   const level = d <= CERT_BAD_DAYS ? 'bad' : d <= CERT_WARN_DAYS || p.acmeEnv === 'staging' ? 'warn' : 'ok';
-  return { text: `憑證 ${d} 天`, level };
+  return { text: t('pillt.certDays', { n: d }), level };
 }
 
 /** 沒有容器服務（machine 為 null）時回傳 null。 */
 export function machinePill(m) {
   if (!m) return null;
   const name = m.engine === 'docker' ? 'Docker' : 'Podman';
-  if (m.busy) return { text: `${name} ${m.busy === 'starting' ? '啟動中' : '停止中'}`, level: 'warn' };
-  if (m.error) return { text: `${name} 異常`, level: 'bad' };
-  return m.running ? { text: name, level: 'ok' } : { text: `${name} 未執行`, level: 'off' };
+  if (m.busy) return { text: `${name} ${m.busy === 'starting' ? t('pillt.starting') : t('pillt.stopping')}`, level: 'warn' };
+  if (m.error) return { text: t('pillt.machineBad', { name }), level: 'bad' };
+  return m.running ? { text: name, level: 'ok' } : { text: t('pillt.machineOff', { name }), level: 'off' };
 }
 
 /**
@@ -41,10 +42,10 @@ export function machinePill(m) {
  * uiStale：頁面載入後伺服器的介面資產已換新（不需重啟，重新整理即可）；這項與版本檢查是否停用無關。
  */
 export function updatePill(u, uiStale = false) {
-  if (u?.enabled && u.restartNeeded) return { text: '需重啟伺服器', level: 'warn' };
-  if (u?.enabled && u.updateAvailable) return { text: `新版 ${u.remote}`, level: 'warn' };
-  if (uiStale) return { text: '介面已更新', level: 'ok' };
-  if (u?.enabled && u.showError) return { text: '版本檢查失敗', level: 'off' };
+  if (u?.enabled && u.restartNeeded) return { text: t('pillt.needRestart'), level: 'warn' };
+  if (u?.enabled && u.updateAvailable) return { text: t('pillt.newVersion', { v: u.remote }), level: 'warn' };
+  if (uiStale) return { text: t('pillt.uiUpdated'), level: 'ok' };
+  if (u?.enabled && u.showError) return { text: t('pillt.checkFailed'), level: 'off' };
   return null;
 }
 
@@ -54,9 +55,9 @@ export function updatePill(u, uiStale = false) {
  * @returns {{title:string, note:string, reload:boolean}|null}
  */
 export function updateNote(u, uiStale = false) {
-  if (u?.enabled && u.restartNeeded) return { title: '需要重啟 devhub 伺服器', note: '已安裝的新版含核心變更。重啟只會換掉 devhub 伺服器；它管理的服務與容器維持原狀，代理會短暫中斷數秒。', reload: false };
-  if (u?.enabled && u.updateAvailable) return { title: `新版 ${u.remote}`, note: u.restart === 'none' ? '不需重啟：更新 plugin 後，重新整理本頁即可套用。' : '更新後需要重啟 devhub 伺服器（服務不受影響）。', reload: false };
-  if (uiStale) return { title: '介面已更新', note: '伺服器已換上新版介面，不需重啟；重新整理本頁即可套用。', reload: true };
+  if (u?.enabled && u.restartNeeded) return { title: t('note.restartTitle'), note: t('note.restartBody'), reload: false };
+  if (u?.enabled && u.updateAvailable) return { title: t('pillt.newVersion', { v: u.remote }), note: u.restart === 'none' ? t('note.noRestart') : t('note.needsRestart'), reload: false };
+  if (uiStale) return { title: t('pillt.uiUpdated'), note: t('note.uiUpdated'), reload: true };
   return null;
 }
 

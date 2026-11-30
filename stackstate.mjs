@@ -1,4 +1,5 @@
-// 組合卡片狀態推導（純函式，無相依；瀏覽器與測試共用）。
+// 組合卡片狀態推導（純函式，只相依 ui/i18n.mjs；瀏覽器與測試共用）。
+import { t } from './ui/i18n.mjs';
 
 /**
  * 依成員的實際狀態推導組合狀態，不看「是不是由組合啟動」。
@@ -26,9 +27,9 @@ export function stackStatus(members, want = {}) {
  * @returns {{label:string, disabled:boolean, restart:boolean}} restart=true 表示要顯示「全部重啟」
  */
 export function startButton(ss) {
-  if (ss.state === 'all') return { label: '已全部執行', disabled: true, restart: true };
-  if (ss.state === 'partial') return { label: `啟動其餘（${ss.missing}）`, disabled: ss.missing === 0, restart: false };
-  return { label: '啟動', disabled: false, restart: false };
+  if (ss.state === 'all') return { label: t('stack.allRunning'), disabled: true, restart: true };
+  if (ss.state === 'partial') return { label: t('stack.startRest', { n: ss.missing }), disabled: ss.missing === 0, restart: false };
+  return { label: t('btn.start'), disabled: false, restart: false };
 }
 
 /**
@@ -38,21 +39,16 @@ export function startButton(ss) {
  * @returns {{kind:'started'|'skipped'|'failed'|'notrun'|'pending', text:string}}
  */
 export function stepOutcome(step, { jobState = 'done', wtLabel = (p) => p } = {}) {
-  if (step.status === 'failed') return { kind: 'failed', text: `失敗：${step.error || '未知原因'}` };
-  if (step.status === 'blocked') return { kind: 'notrun', text: `未執行：${step.error || '依賴失敗'}` };
-  if (step.status === 'pending' && jobState !== 'running') return { kind: 'notrun', text: '未執行（前一項失敗）' };
-  if (jobState === 'running' && !['up', 'skipped'].includes(step.status)) return { kind: 'pending', text: { pending: '等待', starting: '啟動中', stopping: '停止舊的', waiting: '等待 port' }[step.status] || step.status };
+  if (step.status === 'failed') return { kind: 'failed', text: t('step.failed', { err: step.error || t('step.unknown') }) };
+  if (step.status === 'blocked') return { kind: 'notrun', text: t('step.blocked', { err: step.error || t('step.depFailed') }) };
+  if (step.status === 'pending' && jobState !== 'running') return { kind: 'notrun', text: t('step.notRun') };
+  if (jobState === 'running' && !['up', 'skipped'].includes(step.status)) return { kind: 'pending', text: ['pending', 'starting', 'stopping', 'waiting'].includes(step.status) ? t(`step.${step.status}`) : step.status };
   if (step.action === 'skip') {
-    const text = {
-      'same-worktree': '已在執行（同 worktree），略過',
-      occupied: '已在執行（外部啟動），略過',
-      protected: '系統程序占用，不處理，略過',
-      'keep-existing': `沿用現有（使用中的 worktree 為 ${step.current ? wtLabel(step.current) : '—'}）`,
-    }[step.reason] || '略過';
+    const text = ['same-worktree', 'occupied', 'protected', 'keep-existing'].includes(step.reason) ? t(`step.skip.${step.reason}`, { wt: step.current ? wtLabel(step.current) : '—' }) : t('step.skip');
     return { kind: 'skipped', text };
   }
-  if (step.action === 'restart') return { kind: 'started', text: step.takeover ? '已接管並重啟（原為外部啟動）' : '已重啟' };
-  return { kind: 'started', text: '已啟動' };
+  if (step.action === 'restart') return { kind: 'started', text: step.takeover ? t('step.takeover') : t('step.restarted') };
+  return { kind: 'started', text: t('step.started') };
 }
 
 /**
@@ -67,7 +63,7 @@ export function jobSummary(title, steps, { jobState = 'done', labelOf = (k) => k
   const n = (k) => lines.filter((l) => l.kind === k).length;
   const counts = { started: n('started'), skipped: n('skipped'), failed: n('failed'), notrun: n('notrun') };
   const failed = counts.failed + (error && !counts.failed ? 1 : 0);
-  const text = `${title}：啟動 ${counts.started}、略過 ${counts.skipped}、失敗 ${failed}${counts.notrun ? `、未執行 ${counts.notrun}` : ''}`;
+  const text = t('job.summary', { title, started: counts.started, skipped: counts.skipped, failed }) + (counts.notrun ? t('job.summaryNotRun', { n: counts.notrun }) : '');
   return { text, ok: jobState === 'done' && !failed, counts: { ...counts, failed }, lines };
 }
 
@@ -81,7 +77,7 @@ export function groupButtons(members, { locked = false } = {}) {
   const conf = members.filter((m) => m.configured);
   const ss = stackStatus(conf);
   const sb = startButton(ss);
-  return { state: ss.state, running: ss.running, label: sb.label === '啟動' ? '全部啟動' : sb.label, startDisabled: sb.disabled || locked || !conf.length, restart: sb.restart };
+  return { state: ss.state, running: ss.running, label: ss.state === 'none' ? t('btn.startAll') : sb.label, startDisabled: sb.disabled || locked || !conf.length, restart: sb.restart };
 }
 
 /**
@@ -91,8 +87,8 @@ export function groupButtons(members, { locked = false } = {}) {
  * @returns {{path:string, label:string, missing:boolean}[]}
  */
 export function wtOptionList(list, cur) {
-  const opts = list.map((w) => ({ path: w.path, label: w.branch + (w.isMain ? '（主）' : ''), missing: false }));
-  if (cur && !list.some((w) => w.path === cur)) opts.push({ path: cur, label: `${cur.split('/').pop()}（已不存在）`, missing: true });
+  const opts = list.map((w) => ({ path: w.path, label: w.branch + (w.isMain ? t('wt.mainSuffix') : ''), missing: false }));
+  if (cur && !list.some((w) => w.path === cur)) opts.push({ path: cur, label: t('wt.gone', { name: cur.split('/').pop() }), missing: true });
   return opts;
 }
 
@@ -113,13 +109,13 @@ export function shouldToggleRow(target, selection = '') {
  * @returns {{value:'switch'|'keep', label:string, checked:boolean}[]}
  */
 export function conflictOptions(c, wtLabel = (p) => p) {
-  const by = c.usedBy.join('、');
+  const by = c.usedBy.join(t('sep'));
   if (c.current === c.wanted) return [
-    { value: 'switch', label: `重啟（影響 ${by}）`, checked: true },
-    { value: 'keep', label: '不重啟，沿用現有', checked: false },
+    { value: 'switch', label: t('opt.restartAffects', { by }), checked: true },
+    { value: 'keep', label: t('opt.keepCurrent'), checked: false },
   ];
   return [
-    { value: 'switch', label: `切換到 ${wtLabel(c.wanted)} 並重啟（影響 ${by}）`, checked: true },
-    { value: 'keep', label: `保留 ${wtLabel(c.current)}，不切換`, checked: false },
+    { value: 'switch', label: t('opt.switchRestart', { wt: wtLabel(c.wanted), by }), checked: true },
+    { value: 'keep', label: t('opt.keepWt', { wt: wtLabel(c.current) }), checked: false },
   ];
 }

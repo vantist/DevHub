@@ -14,7 +14,8 @@ const fail = (msg) => { console.error(`✗ ${msg}`); process.exit(1); };
 if (out === root || out === join(root, 'site') || !relative(root, out) || relative(root, out).startsWith('..')) fail(`輸出目錄必須是 repo 內的子目錄（且不是 site/）：${out}`);
 
 rmSync(out, { recursive: true, force: true });
-cpSync(join(root, 'site'), out, { recursive: true, dereference: true });
+// ui/i18n*（管理介面的語系檔與模組）只給管理介面用，介紹站不需要，不發佈
+cpSync(join(root, 'site'), out, { recursive: true, dereference: true, filter: (src) => !/[\\/]ui[\\/]i18n/.test(src) });
 
 // 日文、韓文首頁沒有自己的更新紀錄頁與入門指南頁（導向英文頁）；這裡只注入版本號
 for (const f of [join('ja', 'index.html'), join('ko', 'index.html')]) {
