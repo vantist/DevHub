@@ -59,7 +59,7 @@ const P = {
   dryRun: bool('只預覽，不寫入'),
   confirm: bool('使用者已明確同意此操作時才傳 true；沒取得同意前不要傳，缺少時回錯誤'),
   op: { type: 'string', enum: ['list', 'add', 'remove', 'set', 'clear'], description: '定時重啟時間的操作：list 查看、add 加入、remove 移除、set 整份取代、clear 清空（clear 與 list 不需要 times）' },
-  times: strs('重啟時間 HH:MM（24 小時制、伺服器本機時間），可一次多個，例：["04:00", "13:30"]；已存在的 add、不存在的 remove 會被忽略（冪等）', 5),
+  times: strs('重啟時間 HH:MM（24 小時制、伺服器本機時間），可一次多個，例：["04:00", "13:30"]；已存在的 add、不存在的 remove 會被忽略（冪等）', 20),
   cwd: str('呼叫端的工作目錄；省略時用 MCP server 的 cwd（here 以它找 worktree）'),
 };
 

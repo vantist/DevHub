@@ -1046,7 +1046,20 @@ async function removeService(key) {
 async function editServiceRestartAt(key, mode, times) {
   const r = validated(() => editRestartAt(readRawConfig().services[key].restartAt, mode, times));
   updateConfig((raw) => { if (r.restartAt) raw.services[key].restartAt = r.restartAt; else delete raw.services[key].restartAt; });
-  return { key, restartAt: r.restartAt ?? [], added: r.added, removed: r.removed, ignored: r.ignored, nextRestartAt: r.restartAt ? nextRestartAt(r.restartAt, Date.now()) : null };
+  // 與 /api/state 一致：服務沒在執行就沒有下一次
+  const next = r.restartAt && (await runningTarget(key, loadConfig().services[key])) ? nextRestartAt(r.restartAt, Date.now()) : null;
+  return { key, restartAt: r.restartAt ?? [], added: r.added, removed: r.removed, ignored: r.ignored, nextRestartAt: next };
+}
+
+/**
+ * 定時重啟的目標：服務正在執行回傳 { worktree }，否則 null。停止中與建置中（busy 鎖會讓重啟失敗）也視為沒在執行，不觸發、不記失敗。
+ * @returns {Promise<{worktree?:string}|null>}
+ */
+async function runningTarget(key, svc) {
+  if (stopping.has(key) || building.has(key)) return null;
+  if (isContainerKind(svc)) return (await ctr.statusOf(svc)).status === 'stopped' ? null : { worktree: state.selected[key] };
+  const p = liveProc(key);
+  return p ? { worktree: p.worktree } : null;
 }
 
 /** 以 applyStackEdit 的驗證錯誤轉成 400。 */
@@ -1596,7 +1609,10 @@ async function admin(req, res, viaProxy = false) {
 
 // ---------- 定時重啟（restartAt） ----------
 /** 在服務 Log 補一行（容器的 Log 來自引擎，沒有 devhub 的 Log 檔，略過）。 */
-const appendSvcLog = (key, text) => { try { fs.appendFileSync(logFile(key), `[devhub] ${new Date().toISOString()} ${text}\n`); } catch { /* Log 不存在或寫不了不影響重啟本身 */ } };
+const appendSvcLog = (key, svc, text) => {
+  if (isContainerKind(svc)) return; // 容器的 Log 來自引擎；不替它建立 devhub 的 Log 檔
+  try { fs.appendFileSync(logFile(key), `[devhub] ${new Date().toISOString()} ${text}\n`, { mode: 0o600 }); } catch { /* 寫不了不影響重啟本身 */ }
+};
 
 /**
  * 定時重啟沿用手動重啟的流程（prestart 規則、依賴、容器預建置，同一把 busy 鎖）；結果寫稽核（actor system）與服務 Log。
@@ -1604,20 +1620,16 @@ const appendSvcLog = (key, text) => { try { fs.appendFileSync(logFile(key), `[de
  */
 const SCHEDULER = createScheduler({
   services: () => loadConfig().services,
-  running: async (key, svc) => {
-    if (isContainerKind(svc)) return ['stopped', 'stopping'].includes((await ctr.statusOf(svc)).status) ? null : { worktree: state.selected[key] };
-    const p = liveProc(key);
-    return p ? { worktree: p.worktree } : null;
-  },
+  running: runningTarget,
   claimOf: (key) => { sweepClaims(); return CLAIMS.get(key); },
   restart: (key, svc, { worktree }) => exclusive(key, async () => {
     if (svc.build) await prebuildContainer(key, svc, worktree); // 先建置：失敗時舊容器維持執行
     await stopService(key);
     await startService(key, worktree);
   }),
-  record: ({ key, at, action, ok, error, claim, worktree, ms }) => {
+  record: ({ key, svc, at, action, ok, error, claim, worktree, ms }) => {
     const label = hhmmOf(at);
-    appendSvcLog(key, action === 'skip' ? `定時重啟（${label}）略過：${describeClaim(claim)}` : ok ? `定時重啟（${label}）完成` : `定時重啟（${label}）失敗：${error}`);
+    appendSvcLog(key, svc, action === 'skip' ? `定時重啟（${label}）略過：${describeClaim(claim)}` : ok ? `定時重啟（${label}）完成` : `定時重啟（${label}）失敗：${error}`);
     AUDIT.append({ ts: new Date().toISOString(), actor: 'system', source: 'server', action: action === 'skip' ? 'schedule.skip' : 'schedule.restart', target: key, worktree, params: { at: label, ...(claim ? { reason: 'claimed', heldBy: claim.actor } : {}) }, result: ok ? 'ok' : 'fail', error, ms });
     LISTENERS.invalidate(); SNAP.invalidate();
   },

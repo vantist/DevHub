@@ -91,7 +91,7 @@ export function editRestartAt(current, mode, times) {
  * @param {(key:string, svc:object)=>Promise<{worktree?:string}|null>} o.running 服務執行中回傳要重啟的目標（worktree），否則 null
  * @param {(key:string)=>object|null} o.claimOf 目前有效的保留
  * @param {(key:string, svc:object, target:{worktree?:string})=>Promise<void>} o.restart 沿用手動重啟的流程；失敗丟錯
- * @param {(r:{key:string, at:number, action:'restart'|'skip', ok:boolean, error?:string, claim?:object, worktree?:string, ms:number})=>void} o.record
+ * @param {(r:{key:string, svc:object, at:number, action:'restart'|'skip', ok:boolean, error?:string, claim?:object, worktree?:string, ms:number})=>void} o.record
  * @param {number} [o.graceMs]
  */
 export function createScheduler({ now = Date.now, services, running, claimOf, restart, record, graceMs = RESTART_GRACE_MS }) {
@@ -101,9 +101,9 @@ export function createScheduler({ now = Date.now, services, running, claimOf, re
     const target = await running(key, svc);
     if (!target) return;
     const claim = claimOf(key);
-    if (claim) return record({ key, at, action: 'skip', ok: true, claim, worktree: target.worktree, ms: now() - t0 });
-    try { await restart(key, svc, target); record({ key, at, action: 'restart', ok: true, worktree: target.worktree, ms: now() - t0 }); }
-    catch (e) { record({ key, at, action: 'restart', ok: false, error: String(e?.message ?? e).slice(0, 300), worktree: target.worktree, ms: now() - t0 }); }
+    if (claim) return record({ key, svc, at, action: 'skip', ok: true, claim, worktree: target.worktree, ms: now() - t0 });
+    try { await restart(key, svc, target); record({ key, svc, at, action: 'restart', ok: true, worktree: target.worktree, ms: now() - t0 }); }
+    catch (e) { record({ key, svc, at, action: 'restart', ok: false, error: String(e?.message ?? e).slice(0, 300), worktree: target.worktree, ms: now() - t0 }); }
   };
   return {
     /** 先推進起點再執行：重啟可能很久，期間的下一輪各自處理自己的時間窗，不會重複也不會漏。 */

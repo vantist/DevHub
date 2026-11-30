@@ -611,12 +611,16 @@ test('service restart-at：add／remove／set／clear／list，一次多個；�
   assert.equal((await cj(['service', 'restart-at', 'sched', 'clear', '05:00'])).code, 2);
   assert.equal((await cj(['service', 'restart-at', 'nope', 'add', '05:00'])).code, 1);
   assert.deepEqual((await list()).restartAt, ['05:00'], '失敗的操作不改動設定');
+  assert.equal((await cj(['service', 'restart-at', 'sched', 'add', '06:00'])).json.nextRestartAt, null, '服務沒在執行：add 回傳的下一次也是 null');
+  assert.equal((await cj(['service', 'restart-at', 'sched', 'set', '05:00'])).json.nextRestartAt, null, 'set 同樣');
 
   assert.equal((await list()).nextRestartAt, null, '服務沒在執行：沒有下一次');
   assert.equal((await cj(['start', 'sched', '--worktree', wt.other])).code, 0);
   const up = await list();
   assert.ok(up.nextRestartAt > Date.now() && up.nextRestartAt - Date.now() <= 24 * 3600_000 + 3600_000, '執行中：下一次在 24 小時內');
   assert.equal((await svc('sched')).nextRestartAt, up.nextRestartAt, '介面讀的 /api/state 也有');
+  assert.equal((await cj(['service', 'restart-at', 'sched', 'add', '06:00'])).json.nextRestartAt > Date.now(), true, '執行中：add 回傳下一次');
+  assert.equal((await cj(['service', 'restart-at', 'sched', 'remove', '06:00'])).code, 0);
   assert.equal((await cj(['status', 'sched'])).json.services[0].nextRestartAt, up.nextRestartAt);
 
   assert.deepEqual((await cj(['service', 'restart-at', 'sched', 'clear'])).json.restartAt, []);
