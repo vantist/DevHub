@@ -4,7 +4,7 @@
 
 AI エージェント駆動開発のためのローカル開発ツールです。Claude Code、Codex、Antigravity が MCP、CLI、skill を通じて、サービスの起動・再起動・停止、git worktree の切り替え、ほかのエージェントに切り替えられないようにするサービスの予約（claim）を直接行い、人は頼むだけです。すべてのサービスは内蔵の HTTPS リバースプロキシで 1 つの開発ドメインにまとまり、Web UI ではエージェントが何をしたかを確認でき、自分で操作することもできます。
 
-![devhub](docs/screenshot.png)
+![devhub](docs/images/en/screenshot.png)
 
 ホームページ：<https://devhub.vantist.dev/ja/>（英語：<https://devhub.vantist.dev/en/>）
 

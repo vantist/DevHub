@@ -124,11 +124,11 @@ devhub server token off          # 關閉並刪除 token 檔
 
 ## 部署首頁
 
-介紹首頁是 [`site/index.html`](../site/index.html)（繁體中文）與 [`site/en/index.html`](../site/en/index.html)（英文）：兩份各自完整的靜態頁，共用 `site/site.css`、`site/site.js` 與 `site/img/`，無外部資源、無執行期翻譯。語言切換在頁首導覽列，連到另一語系同一個錨點；`<html lang>`、`canonical` 與 `hreflang` 已設好，**不依瀏覽器語言自動導向**（避免搜尋引擎與分享連結混亂，使用者自己點切換）。
+介紹首頁是 [`site/index.html`](../site/index.html)（繁體中文）與 [`site/en/index.html`](../site/en/index.html)（英文）：兩份各自完整的靜態頁，共用 `site/site.css`、`site/site.js` 與 `site/img/`，無外部資源、無執行期翻譯。語言切換是頁首導覽列的單一下拉選單（地球圖示＋目前語系縮寫，列出繁體中文、English、日本語、한국어，各以自己的語言顯示），連到該語系的同一頁與同一個錨點；日文、韓文首頁（`site/ja/`、`site/ko/`）同樣是完整的頁面，更新紀錄頁與入門指南頁四個語系都會產出；`<html lang>`、`canonical` 與 `hreflang` 已設好，**不依瀏覽器語言自動導向**（避免搜尋引擎與分享連結混亂，使用者自己點切換）。
 
 - **本機預覽**：先 `npm run build:site`（版本號與更新紀錄頁是建置時產生的），再 `python3 -m http.server -d public 8000` 開 <http://127.0.0.1:8000>。直接開 `site/index.html` 版本標籤會顯示 `__VERSION__`，也沒有更新紀錄頁。
 - **線上首頁**：<https://devhub.vantist.dev>，由 GitHub Pages 發佈（Settings → Pages 來源選 GitHub Actions，自訂網域 `devhub.vantist.dev`）。
-- **更新首頁**：推到 `main` 且 `site/`、`ui/`、`package.json`、`CHANGELOG*.md` 或建置腳本有變更時，`.github/workflows/pages.yml` 自動部署（也可手動 `workflow_dispatch`）。workflow 先跑 `npm run build:site`：把 `site/`（含 symlink 的 `ui/`）展開到 `public/`，確認無 symlink、`preview/`、`package.json`、`*.mjs`、`design-system`、`test`、敏感資訊，且兩語系首頁與更新紀錄頁都在，再上傳。頁首左上 `devhub` 品牌旁的版本標籤（`v0.8.0`）取自 `package.json`，更新紀錄頁（`/changelog/`、`/en/changelog/`）由 `CHANGELOG.md`、`CHANGELOG.en.md` 轉出（`scripts/sitegen.mjs`），所以發版時只要照下面流程升版並補變更紀錄，首頁會自動跟上，不必改 `site/`。本機可執行同一個指令檢查，輸出的 `public/` 已列入 `.gitignore`。Actions 部署時 GitHub 不需要也不讀 `CNAME` 檔，網域設在 repo 設定。
+- **更新首頁**：推到 `main` 且 `site/`、`ui/`、`package.json`、`CHANGELOG*.md` 或建置腳本有變更時，`.github/workflows/pages.yml` 自動部署（也可手動 `workflow_dispatch`）。workflow 先跑 `npm run build:site`：把 `site/`（含 symlink 的 `ui/`）展開到 `public/`，確認無 symlink、`preview/`、`package.json`、`*.mjs`、`design-system`、`test`、敏感資訊，且四個語系的首頁、更新紀錄頁與入門指南頁都在，再上傳。頁首左上 `devhub` 品牌旁的版本標籤（`v0.8.0`）取自 `package.json`，更新紀錄頁（`/changelog/`、`/en/changelog/`、`/ja/changelog/`、`/ko/changelog/`）由 `CHANGELOG.md`、`CHANGELOG.en.md`、`CHANGELOG.ja.md`、`CHANGELOG.ko.md` 轉出（`scripts/sitegen.mjs`），所以發版時只要照下面流程升版並補變更紀錄，首頁會自動跟上，不必改 `site/`。本機可執行同一個指令檢查，輸出的 `public/` 已列入 `.gitignore`。Actions 部署時 GitHub 不需要也不讀 `CNAME` 檔，網域設在 repo 設定。
 
 ## 文件多語系（i18n）
 
@@ -138,16 +138,17 @@ devhub server token off          # 關閉並刪除 token 檔
 |---|---|---|
 | 介紹首頁 | `site/index.html` | `site/en/index.html` |
 | README | `README.md` | `README.en.md` |
-| 日文、韓文 | `site/ja/index.html`、`site/ko/index.html`、`README.ja.md`、`README.ko.md`（只有這幾份；`docs/` 連到 `docs/en/`，更新紀錄與入門指南頁連到英文頁） | 同左，以英文版為翻譯來源 |
+| 日文、韓文 | `site/ja/index.html`、`site/ko/index.html`、`scripts/pages/agents.ja.html`、`scripts/pages/agents.ko.html`、`CHANGELOG.ja.md`、`CHANGELOG.ko.md`、`README.ja.md`、`README.ko.md`（`docs/` 連到 `docs/en/`；更新紀錄頁與入門指南頁各語系都有自己的版本） | 同左，以英文版為翻譯來源 |
+| 入門指南頁 | `scripts/pages/agents.zh.html` | `scripts/pages/agents.en.html` |
 | 文件 | `docs/*.md` | `docs/en/*.md`（同檔名） |
-| 變更紀錄 | `CHANGELOG.md` | `CHANGELOG.en.md`（版本標題與條目數要一致，以繁體中文為準） |
+| 變更紀錄 | `CHANGELOG.md` | `CHANGELOG.en.md`（版本標題與條目數要一致，以繁體中文為準；日、韓文版的 `CHANGELOG.ja.md`、`CHANGELOG.ko.md` 同樣要與之一致） |
 
 **改中文時要同步英文。** 新增、改名或刪除 `docs/*.md` 時，`docs/en/` 同名檔一併處理；新增或調整介紹首頁的區塊（`id`）時，兩個語系都改。英文要自然、技術用語準確，不逐字直譯；程式碼、指令、設定欄位、檔名不翻，管理介面的按鈕名稱在英文文件中翻成英文。
 
 - **用語**：繁體中文用台灣用語，固定譯法見[術語表](glossary.md)，新增詞彙先補術語表再寫文件。
 - **語言切換**：每份文件第一行最後一個連結指向另一語系的對應頁；英文文件第一行是 `[← Back to README](../../README.en.md)｜[Docs index](README.md)｜[繁體中文](../<檔名>)`。
 - **錨點**：英文標題不同，所以英文文件內的連結要指向英文文件的錨點，不可沿用中文錨點。
-- **檢查**：`test/i18n.test.mjs` 確認每份 `docs/*.md` 都有 `docs/en/` 對應檔（反之亦然）、兩語系的導覽表列數與順序一致、介紹首頁兩語系的區塊 `id` 與連結數量一致、語言切換連結存在；`test/docs-links.test.mjs` 同樣檢查英文文件的連結與錨點。漏翻時測試會失敗。
+- **檢查**：`test/i18n.test.mjs` 確認每份 `docs/*.md` 都有 `docs/en/` 對應檔（反之亦然）、兩語系的導覽表列數與順序一致、介紹首頁兩語系的區塊 `id` 與連結數量一致、語言切換連結存在；`test/changelog.test.mjs` 會建置網站，確認四個語系的每個頁面都在、每頁的語言選單都指向其他三個語系的同一頁、建置結果沒有壞連結也沒有掉到別的語系；`test/docs-links.test.mjs` 同樣檢查英文文件的連結與錨點。漏翻時測試會失敗。
 
 ## 介面多語系
 
@@ -179,4 +180,4 @@ plugin 使用者的自動更新與手動更新都以 **plugin 的 `version` 字�
 3. **舊版相容**：伺服器載入舊格式時自動轉換並先備份成 `<檔名>.bak-<時間>`；遇到比自己新的格式拒絕啟動、不寫入、提示升級。不要在 migration 之外另寫臨時的舊欄位相容（`readyCmd`、`rewriteHeaders` 已收進 migration）。
 4. **管理 API**：新增欄位與新 API 不必升協定版本，但新 CLI 呼叫新 API 遇到舊伺服器要得到清楚訊息（已統一處理：404「找不到 API」→ 請 `devhub server restart`）；移除或改變既有 API 語意才升 `API_VERSION`（`release.mjs`），並用 `MIN_CLI_API` 決定舊 CLI 是否還被接受（舊 CLI 得到 426 與更新指引）。
 5. **驗證**：`node --test test/`（含 `test/update-flow.test.mjs`：模擬兩個 plugin 版本目錄，驗證只改介面不重啟、核心有變才提示重啟且受管程序 pid 不變、舊格式自動轉換、較新格式拒絕）。有 Windows 行為改動時另依 [windows-acceptance.md](windows-acceptance.md) 實機驗收。
-6. 升版與 `CHANGELOG.md`、`CHANGELOG.en.md` 照上面的流程；變更紀錄註明這次更新「需不需要重啟」與「會不會轉換設定」。
+6. 升版與 `CHANGELOG.md`、`CHANGELOG.en.md`、`CHANGELOG.ja.md`、`CHANGELOG.ko.md` 四個語系的變更紀錄照上面的流程（版本標題與條目數必須一致，`test/changelog.test.mjs` 會檢查）；變更紀錄註明這次更新「需不需要重啟」與「會不會轉換設定」。

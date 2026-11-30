@@ -1,0 +1,104 @@
+<main id="main" class="wrap guide">
+<header>
+  <h1>エージェントへの頼み方</h1>
+  <p class="lead">devhub プラグインを入れれば、Claude Code・Codex・Antigravity のどれでも、頼むだけで devhub の設定と操作ができます。下の文はワンクリックでコピーできるので、そのままチャットに貼り付けてください。</p>
+  <ul class="toc" aria-label="このページの内容">
+    <li><a href="#install">はじめる前に</a></li><li><a href="#setup">初回セットアップ</a></li><li><a href="#daily">日常の操作</a></li><li><a href="#limits">知っておくこと</a></li><li><a href="#more">関連ドキュメント</a></li>
+  </ul>
+</header>
+
+<section id="install" aria-labelledby="h-install">
+  <h2 id="h-install">はじめる前に</h2>
+  <p class="sub">使うエージェントにプラグインを 1 回だけ入れます。以後、エージェントは devhub の MCP サーバー、CLI、skill を使えます。追加の登録は不要です。</p>
+  <div class="box">
+    <div data-tabs>
+      <div class="panel" data-tab="Claude Code"><h4>Claude Code</h4><div class="code"><pre><code>claude plugin marketplace add vantist/DevHub
+claude plugin install devhub@devhub</code></pre></div></div>
+      <div class="panel" data-tab="Codex"><h4>Codex</h4><div class="code"><pre><code>codex plugin marketplace add vantist/DevHub
+codex plugin add devhub@devhub</code></pre></div></div>
+      <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>agy plugin install https://github.com/vantist/DevHub</code></pre></div></div>
+    </div>
+    <p>Node.js 20 以上が必要です。Claude Code では <code>/devhub:status</code> や <code>/devhub:restart</code> などのコマンドも使えるようになります。devhub サーバーは既定では手動で起動するので、こう頼みます。</p>
+    <div class="say flat"><div class="q"><span>devhub が動いているか確認して、動いていなければ起動して。</span></div>
+      <p>まず状態を確認し、起動する前に確認を求めます（自動起動をオンにした Claude Code と Antigravity では確認なしです）。そのあと <code>http://127.0.0.1:4999</code> を開くと管理 UI が表示されます。</p></div>
+  </div>
+</section>
+
+<section id="setup" aria-labelledby="h-setup">
+  <h2 id="h-setup">初回セットアップ</h2>
+  <p class="sub">サービス、スタック、URL、worktree の設定をまとめてエージェントに任せられます。変更はすべて devhub 自身のコマンド経由で行われ、設定ファイルを直接書き換えることはありません。</p>
+  <ul class="asks">
+    <li class="say"><h3>サービスを追加する</h3>
+      <div class="q"><span>~/code/api を devhub に追加して。起動は npm run dev、ポートは 4000、パスは /api。</span></div>
+      <p>既存のサービスを調べて重複を避けたうえで追加し、内容を検証します。追加後は、キー（<code>api</code>）、ポート、パスのどれでも指定できます。</p></li>
+    <li class="say"><h3>スタックを作る</h3>
+      <div class="q"><span>db、api、web を dev というスタックにまとめて、一緒に起動できるようにして。</span></div>
+      <p>スタックを作り、メンバーを順に起動して、それぞれの準備ができるのを待ちます。「いま動いているものをスタックとして保存して」と頼むこともできます。</p></li>
+    <li class="say"><h3>HTTPS を設定する</h3>
+      <div class="q"><span>HTTPS で開発したいけどドメインがない。DuckDNS の手順を案内して。</span></div>
+      <p>ドメインがなければ DuckDNS、自分のドメインがあれば Cloudflare を勧め、準備するものを挙げてから、設定をテストして証明書を確認します。トークンは管理 UI の設定画面で自分で入力してください。チャットには貼らないでください。</p></li>
+    <li class="say"><h3>新しい worktree を自動で準備する</h3>
+      <div class="q"><span>worktree の初期化を設定して。</span></div>
+      <p>サービスごとに、作業ディレクトリと envFile から、git 管理外のどの設定ファイルをコピーし、<code>node_modules</code> をどう扱うかを割り出します（パスだけを見て、ファイルの中身は読みません）。結果を見せ、確認したあとにだけ書き込みます。すでに設定があるプロジェクトは上書きされません。以後は、新しい worktree で最初にサービスを起動したときにすべて整います。依存関係のインストール後に実行したいコマンド（コード生成など）があるなら、「新しい worktree の初期化のあとに <code>npm run generate</code> を実行して」と伝えると、<code>run</code> に設定されます。</p></li>
+  </ul>
+</section>
+
+<section id="daily" aria-labelledby="h-daily">
+  <h2 id="h-daily">日常の操作</h2>
+  <p class="sub">ほとんどの場合、してほしいことを言うだけです。コマンドを覚える必要はありません。</p>
+  <ul class="asks">
+    <li class="say"><h3>自分の worktree のサービスを再起動する</h3>
+      <div class="q"><span>編集が終わったので、この worktree のサービスを再起動して、全部起動したか確認して。</span></div>
+      <p>自分の worktree のサービスだけを再起動し、準備ができたら報告します。失敗したときは、ログの末尾 50 行を添えます。サービスは自動で予約されるので、ほかのエージェントに切り替えられることはありません。</p></li>
+    <li class="say"><h3>1 つのサービスだけ操作する</h3>
+      <div class="q"><span>api だけ再起動して。ビルド手順を変えたから、ビルドもやり直して。</span></div>
+      <p>prestart のビルドをやり直してから <code>api</code> を再起動します。サービスはキー、ポート、パスのどれでも指定できます。</p></li>
+    <li class="say"><h3>起動と停止</h3>
+      <div class="q"><span>テストが終わったので、web を停止して予約も解除して。</span></div>
+      <p>サービスを停止し、自分の予約を解除します。「dev スタックを起動して」と言えば、メンバーを順に起動します。別のプログラムが使っているポートを勝手に奪うことはなく、先に報告します。</p></li>
+    <li class="say"><h3>状態とログ</h3>
+      <div class="q"><span>いま何が動いている？ api が起動しないからログを見て。</span></div>
+      <p>各サービスの状態、ポート、worktree を一覧にし、<code>api</code> のログを読みます。必要なら環境スナップショット（秘密情報はマスク）を見て、ツールのバージョンや envFile の不足を調べます。</p></li>
+    <li class="say"><h3>worktree を切り替える</h3>
+      <div class="q"><span>web を feature-login の worktree から動かして、再起動して。</span></div>
+      <p>worktree を選び、同じポートで再起動します。動いているスタックが別の worktree からそのサービスを使っているときは、いったん止まり、切り替えるか維持するかを尋ねます。</p></li>
+    <li class="say"><h3>予約と解除（複数のエージェント）</h3>
+      <div class="q"><span>結合テストを回すので、ほかのエージェントに切り替えられないよう api と db を予約して。</span></div>
+      <p>予約が切れるまで、ほかのエージェントはそれらを再起動も切り替えもできません。終わったら「解除して」と言ってください。ほかの人が予約しているサービスは、奪わずに止まって知らせます。「最大 5 分待って」と頼むこともできます。</p></li>
+    <li class="say"><h3>定期再起動</h3>
+      <div class="q"><span>api を毎日 04:00 に自動で再起動して。</span></div>
+      <p><code>api</code> の <code>restartAt</code> を毎日 04:00（devhub サーバーのローカル時刻）に設定します。再起動されるのは動いているサービスだけで、予約中のサービスは飛ばされ、コンピューターがスリープしていた間や devhub が動いていなかった間に過ぎた時刻の分は実行されません。取り消すには「api の定期再起動をオフにして」と言います。</p></li>
+    <li class="say"><h3>devhub を更新する</h3>
+      <div class="q"><span>devhub の新しいバージョンがあるか確認して、更新のしかたを教えて。</span></div>
+      <p>リモートのバージョンと比べ、使っているエージェント向けの更新コマンドを案内します（Claude Code では <code>/devhub:update</code> で自動更新もオンにできます）。ほとんどの更新は再起動が不要で、コアが変わったときだけ devhub サーバーの再起動が必要です。</p></li>
+    <li class="say"><h3>devhub サーバーを再起動する</h3>
+      <div class="q"><span>devhub がサーバーの再起動が必要だと言っているので、再起動して。</span></div>
+      <p>本当に更新が保留中か確かめ、あなたの同意を得てから再起動します。管理下のサービスは動き続け、プロキシと管理 UI だけが数秒間止まります。</p></li>
+  </ul>
+</section>
+
+<section id="limits" aria-labelledby="h-limits">
+  <h2 id="h-limits">知っておくこと</h2>
+  <p class="sub">エージェントが代わりにはやらないこと、必ず先に確認することです。</p>
+  <ul class="heads-up">
+    <li><b>ローカル CA を信頼する</b><span>ローカル CA を使うとき、<code>devhub ca trust</code> はプラットフォームごとのインストールコマンドを表示するだけです。実行はあなた自身で行い、エージェントが権限を昇格することはありません。</span></li>
+    <li><b>トークンと DNS レコード</b><span>DuckDNS や Cloudflare のトークンと、ドメインの A レコードはあなたが用意します。トークンは管理 UI（<code>http://127.0.0.1:4999</code> または <code>https://&lt;プロキシのホスト&gt;/devhub/</code> の右上の設定）にだけ入力してください。エージェントがトークンを尋ねたり、読んだり、表示したりすることはないので、チャットには貼らないでください。</span></li>
+    <li><b>Linux での 443/80 のバインド</b><span>sudo で一度だけ <code>setcap</code> を実行するか、代わりに高いポートを使う必要があります。macOS と Windows では不要です。</span></li>
+    <li><b>先にあなたの同意を求める</b><span>サービスやスタックの削除、証明書の更新、TLS 設定の変更、ほかの人の予約の解除、動いているスタックが使っている worktree の切り替え、devhub サーバーの再起動は、あなたが明確に承諾するまで行われません。</span></li>
+    <li><b>ツールと設定ファイル</b><span>Node などのツールが足りなくても報告するだけで、インストールやバージョン切り替えはしません。<code>~/.config/devhub/</code> を直接編集することもなく、devhub のコマンド経由でだけ変更します。</span></li>
+    <li><b>Codex はサーバーを手動で起動する</b><span>Codex にはセッション開始時のヒントがなく、devhub を自動起動しないので、「devhub を起動して」と頼んでください。</span></li>
+  </ul>
+</section>
+
+<section id="more" aria-labelledby="h-more">
+  <h2 id="h-more">関連ドキュメント</h2>
+  <ul class="reading">
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/en/agents.md">エージェント向け（英語）<small>インストール、更新、コマンド、予約、MCP</small></a></li>
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/en/getting-started.md">インストールと初回起動（英語）<small>必要環境、起動、設定の場所</small></a></li>
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/en/usage.md">UI の使い方（英語）<small>サービスマトリクス、worktree、スタック、ログ</small></a></li>
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/en/https-proxy.md">HTTPS の設定（英語）<small>DuckDNS、Cloudflare、ローカル CA</small></a></li>
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/en/configuration.md#worktree-initialization">worktree の初期化（英語）<small>ルールと設定</small></a></li>
+    <li><a href="https://github.com/vantist/DevHub/blob/main/docs/en/cli-parity.md">CLI と UI の対応（英語）<small>すべての機能にコマンドと MCP ツールがあります</small></a></li>
+  </ul>
+</section>
+</main>

@@ -59,30 +59,66 @@ test('四份 README 頂端都列出四種語言，日韓 README 的 docs 連結�
   }
 });
 
-test('日文、韓文首頁與英文首頁的區塊 id、連結、語言切換、hreflang 一致，更新紀錄與入門指南導向英文頁', () => {
-  const en = read('site/en/index.html'), zh = read('site/index.html');
+const HOMES = { zh: 'site/index.html', en: 'site/en/index.html', ja: 'site/ja/index.html', ko: 'site/ko/index.html' };
+const DIRS = { zh: '', en: 'en/', ja: 'ja/', ko: 'ko/' };
+const HTML_LANG = { zh: 'zh-Hant-TW', en: 'en', ja: 'ja', ko: 'ko' };
+const NATIVE = { zh: '繁體中文', en: 'English', ja: '日本語', ko: '한국어' };
+
+test('四語系首頁的區塊 id、連結、hreflang 一致，頁首是單一語言選單、指向各語系同一頁，更新紀錄與入門指南連到同語系頁', () => {
+  const en = read(HOMES.en);
   const ids = (h) => [...h.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
   const ext = (h) => [...h.matchAll(/\shref="(https?:\/\/[^"#]+)/g)].map((m) => m[1]).filter((u) => !u.includes('devhub.vantist.dev')).sort();
-  const langs = ['zh-Hant-TW', 'en', 'ja', 'ko'];
-  for (const [code, html] of [['ja', 'ja'], ['ko', 'ko']]) {
-    const h = read(`site/${code}/index.html`);
-    assert.deepEqual(ids(h), ids(en), code);
-    assert.deepEqual(ext(h), ext(en), code);
-    assert.match(h, new RegExp(`<html lang="${html}">`));
-    assert.ok(h.includes(`<link rel="canonical" href="https://devhub.vantist.dev/${code}/">`), code);
-    for (const hl of [...langs, 'x-default']) assert.match(h, new RegExp(`rel="alternate" hreflang="${hl}"`), `${code} ${hl}`);
-    // 語言切換列出其餘三種語言；更新紀錄、入門指南連到英文頁並標示
-    assert.equal([...h.matchAll(/<a class="lang"[^>]*data-lang-switch>/g)].length, 3, code);
-    assert.match(h, /href="\.\.\/en\/changelog\/"/);
-    assert.match(h, /href="\.\.\/en\/agents\/"/);
-    assert.equal(h.includes('href="changelog/"') || h.includes('href="agents/"'), false, code);
+  for (const [code, file] of Object.entries(HOMES)) {
+    const h = read(file);
+    if (code !== 'zh') { assert.deepEqual(ids(h).filter((id) => !/^(tab|panel)-/.test(id)), ids(en).filter((id) => !/^(tab|panel)-/.test(id)), code); }
+    if (code === 'ja' || code === 'ko') assert.deepEqual(ext(h), ext(en), code);
+    assert.match(h, new RegExp(`<html lang="${HTML_LANG[code]}">`));
+    assert.ok(h.includes(`<link rel="canonical" href="https://devhub.vantist.dev/${DIRS[code]}">`), code);
+    for (const hl of [...Object.values(HTML_LANG), 'x-default']) assert.match(h, new RegExp(`rel="alternate" hreflang="${hl}"`), `${code} ${hl}`);
+    // 語言切換是單一選單：一顆按鈕＋四個連結（各以自己的語言顯示），目前語系標 aria-current
+    assert.equal([...h.matchAll(/<button[^>]*class="langbtn"[^>]*aria-expanded="false"/g)].length, 1, code);
+    const links = [...h.matchAll(/<a class="lang" href="([^"]*)" hreflang="([^"]+)" lang="[^"]+" data-lang-switch( aria-current="true")?>([^<]+)<\/a>/g)];
+    assert.deepEqual(links.map((m) => m[2]), Object.values(HTML_LANG), code);
+    assert.deepEqual(links.map((m) => m[4]), Object.values(NATIVE), code);
+    assert.deepEqual(links.filter((m) => m[3]).map((m) => m[2]), [HTML_LANG[code]], code);
+    // 連到各語系首頁（從目前首頁出發的相對路徑）
+    const base = path.posix.join('/', DIRS[code]);
+    assert.deepEqual(links.map((m) => path.posix.resolve(base, m[1])), Object.values(DIRS).map((d) => `/${d}`.replace(/(.)\/$/, '$1')), code);
+    // 更新紀錄、入門指南、版本標籤都在同語系目錄下，不跳到別的語系
+    for (const slug of ['changelog/', 'agents/']) assert.ok(h.includes(`href="${slug}"`), `${code} ${slug}`);
+    assert.equal(/href="\.\.\/(en|ja|ko)\/(changelog|agents)\//.test(h), false, `${code} 不應連到別的語系的更新紀錄或入門指南`);
+    assert.match(h, /<a class="ver" href="changelog\/"/, code);
     assert.match(h, /__VERSION__/);
   }
-  for (const [name, h] of [['zh', zh], ['en', en]]) {
-    for (const hl of ['ja', 'ko']) assert.match(h, new RegExp(`rel="alternate" hreflang="${hl}"`), `${name} ${hl}`);
-    assert.match(h, /data-lang-switch>日本語<\/a>/, name);
-    assert.match(h, /data-lang-switch>한국어<\/a>/, name);
+});
+
+test('四語系入門指南頁的區塊 id、範例句數、連結數一致，且各語系文字沒有混雜', () => {
+  const pages = Object.fromEntries(Object.keys(HOMES).map((l) => [l, read(`scripts/pages/agents.${l}.html`)]));
+  const ids = (h) => [...h.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  const n = (h, re) => (h.match(re) || []).length;
+  for (const l of ['zh', 'ja', 'ko']) {
+    assert.deepEqual(ids(pages[l]), ids(pages.en), l);
+    assert.equal(n(pages[l], /class="q"/g), n(pages.en, /class="q"/g), l);
+    assert.equal(n(pages[l], /<li class="say">/g), n(pages.en, /<li class="say">/g), l);
+    assert.deepEqual([...pages[l].matchAll(/<pre><code>([\s\S]*?)<\/code><\/pre>/g)].map((m) => m[1]), [...pages.en.matchAll(/<pre><code>([\s\S]*?)<\/code><\/pre>/g)].map((m) => m[1]), `${l} 指令保持原文`);
+    assert.equal(n(pages[l], /<a href="https?:/g), n(pages.en, /<a href="https?:/g), `${l} 連結數`);
+    assert.match(pages[l], /<h1>[^<]+<\/h1>/, l);
   }
+  assert.equal(/[　-鿿]/.test(pages.en), false, '英文入門指南不應殘留中日韓文字');
+  for (const l of ['ja', 'ko']) {
+    // 日韓版的文件連結指向英文文件（沒有 docs/ja、docs/ko）
+    assert.equal(/\/docs\/(?!en\/)/.test(pages[l]), false, `${l} 文件連結應指向 docs/en/`);
+  }
+  assert.equal(/[\u3040-\u30ff]/.test(pages.ko), false, '韓文版不應殘留日文假名');
+  assert.equal(/[\uac00-\ud7af]/.test(pages.ja), false, '日文版不應殘留韓文');
+  assert.ok(pages.ja.match(/[\u3040-\u30ff]/g).length > 100);
+  assert.ok(pages.ko.match(/[\uac00-\ud7af]/g).length > 100);
+});
+
+test('四語系的變更紀錄檔都存在，韓文版沒有殘留漢字或日文假名', () => {
+  for (const f of ['CHANGELOG.md', 'CHANGELOG.en.md', 'CHANGELOG.ja.md', 'CHANGELOG.ko.md']) assert.ok(fs.existsSync(path.join(ROOT, f)), f);
+  assert.equal(/[\u3040-\u30ff\u4e00-\u9fff]/.test(read('CHANGELOG.ko.md')), false);
+  assert.equal(/[\uac00-\ud7af]/.test(read('CHANGELOG.ja.md')), false);
 });
 
 test('繁體中文文件與介紹首頁沒有大陸用語與簡體字', () => {
@@ -99,10 +135,10 @@ test('繁體中文文件與介紹首頁沒有大陸用語與簡體字', () => {
 });
 
 test('敘述文字用 Antigravity，agy 只出現在指令、程式碼或路徑', () => {
-  const files = ['README.md', 'README.en.md', 'README.ja.md', 'README.ko.md', 'CHANGELOG.md', 'CHANGELOG.en.md', ...['docs', 'docs/en'].flatMap((d) => mdNames(d).map((n) => `${d}/${n}`))];
+  const files = ['README.md', 'README.en.md', 'README.ja.md', 'README.ko.md', 'CHANGELOG.md', 'CHANGELOG.en.md', 'CHANGELOG.ja.md', 'CHANGELOG.ko.md', ...['docs', 'docs/en'].flatMap((d) => mdNames(d).map((n) => `${d}/${n}`))];
   const hits = files.filter((f) => /\bagy\b/.test(stripCode(read(f))));
   assert.deepEqual(hits, []);
-  for (const f of ['site/index.html', 'site/en/index.html', 'site/ja/index.html', 'site/ko/index.html']) {
+  for (const f of [...Object.values(HOMES), ...Object.keys(HOMES).map((l) => `scripts/pages/agents.${l}.html`)]) {
     const prose = read(f).replace(/<pre>[\s\S]*?<\/pre>/g, '').replace(/<code>[^<]*<\/code>/g, '');
     assert.equal(/\bagy\b/.test(prose), false, f);
   }

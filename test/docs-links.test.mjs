@@ -79,8 +79,8 @@ for (const page of ['site/index.html', 'site/en/index.html', 'site/ja/index.html
     const html = fs.readFileSync(f, 'utf8');
     const errors = [];
     for (const m of html.matchAll(/\s(?:href|src)="([^"]+)"/g)) {
-      // 更新紀錄與入門指南頁由 build:site 產生（test/changelog.test.mjs 檢查），原始碼裡沒有對應檔案
-      if (['changelog/', 'agents/', '../en/changelog/', '../en/agents/'].includes(m[1])) continue; // 日文、韓文首頁連到英文的這兩頁
+      // 更新紀錄與入門指南頁由 build:site 產生（test/changelog.test.mjs 檢查建置結果的連結），原始碼裡沒有對應檔案
+      if (['changelog/', 'agents/'].includes(m[1])) continue;
       const e = check(f, m[1]);
       if (e) errors.push(e);
     }
