@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ADMIN_ASSETS, staticResponse, parseCaddyfile, dedupeRoutes, expandStack, planStart, runStart, planStop, runStop, protectedHolder, projectNameFromRemote, serviceLabel, parseRemote, parseGitlabName, fetchGitlabName, resolveProjectName, compareServices, decideRebuildRestart, groupServices, applyStackEdit, deleteStack, writeJsonAtomic } from '../lib.mjs';
+import { fileURLToPath } from 'node:url';
 
 const CADDY = `
 devhub.example.com {
@@ -406,7 +407,7 @@ test('createSwr：重抓失敗沿用舊值，之後可再重抓', async () => {
 
 test('ADMIN_ASSETS：每個對應檔案都存在，tokens.css 以 text/css 提供且走 no-cache + ETag（兩個入口共用同一張表）', async () => {
   const fs = await import('node:fs'), path = await import('node:path');
-  const root = path.dirname(new URL('../lib.mjs', import.meta.url).pathname);
+  const root = path.dirname(fileURLToPath(new URL('../lib.mjs', import.meta.url)));
   for (const [url, [file]] of Object.entries(ADMIN_ASSETS)) assert.ok(fs.existsSync(path.join(root, file)), `${url} → ${file}`);
   const [file, type] = ADMIN_ASSETS['/ui/tokens.css'];
   const body = fs.readFileSync(path.join(root, file));

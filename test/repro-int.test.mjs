@@ -10,6 +10,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { waitFor, hasWorktrees } from './wait.mjs';
+import { writeFakeBin, dumpEnvThen } from './platform-helpers.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FAKE = path.join(ROOT, 'testdata/fakesvc.mjs');
@@ -40,7 +41,7 @@ before(async () => {
   const mk = (pt, extra) => ({ path: `/s${pt}`, port: pt, repo: 'repo', cwd: '.', ...extra });
   fs.writeFileSync(path.join(tmp, 'services.json'), JSON.stringify({
     services: {
-      api: mk(p.api, { cmd: `env > ${OUT}; exec ${slow(p.api)}`, envFile: ['.env', '.env.local', { path: '.env.none', required: false }], env: { B: 'from-config', API_TOKEN: 'tok-123' }, requires: { node: '>=1' } }),
+      api: mk(p.api, { cmd: dumpEnvThen(OUT, slow(p.api)), envFile: ['.env', '.env.local', { path: '.env.none', required: false }], env: { B: 'from-config', API_TOKEN: 'tok-123' }, requires: { node: '>=1' } }),
       need: mk(p.need, { cmd: slow(p.need), requires: { node: '>=999', dotnet: '10' } }),
       miss: mk(p.miss, { cmd: slow(p.miss), envFile: '.env.prod' }),
       legacy: mk(p.legacy, { cmd: slow(p.legacy) }), // 舊設定：沒有 envFile／requires
@@ -49,8 +50,8 @@ before(async () => {
   }));
   fs.writeFileSync(path.join(WT, '.env.broken'), 'this is not valid\n');
   const data = { repos: [{ id: 'r', displayName: 'repo' }], worktrees: [{ repoId: 'r', path: WT, branch: 'refs/heads/main', isMainWorktree: true }] };
-  const orca = path.join(tmp, 'fake-orca');
-  fs.writeFileSync(orca, `#!/usr/bin/env node\nconst d = ${JSON.stringify(data)};\nconst a = process.argv.slice(2).join(' ');\nprocess.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { worktrees: d.worktrees } : { repos: d.repos } }));\n`, { mode: 0o755 });
+  let orca = path.join(tmp, 'fake-orca');
+  orca = writeFakeBin(orca, `#!/usr/bin/env node\nconst d = ${JSON.stringify(data)};\nconst a = process.argv.slice(2).join(' ');\nprocess.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { worktrees: d.worktrees } : { repos: d.repos } }));\n`, { mode: 0o755 });
   env = { ...process.env, DEVHUB_URL: `http://127.0.0.1:${port}`, DEVHUB_ACTOR: 'tester', DEVHUB_SESSION: 's1', DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), ORCA_CLI_COMMAND: orca };
   devhub = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
   await waitFor(async () => hasWorktrees(await state()), { what: 'devhub 啟動並取得 worktree 清單' });

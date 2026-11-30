@@ -5,8 +5,11 @@ import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { terminate, groupAlive } from '../stop.mjs';
 import { waitFor } from './wait.mjs';
+import { fileURLToPath } from 'node:url';
 
-const FAKE = new URL('../testdata/fakesvc.mjs', import.meta.url).pathname;
+// 程序群組（pgid、SIGTERM／SIGKILL 的優雅結束、lsof）是 POSIX 語意；Windows 的停止走 taskkill，由 platform.test 涵蓋
+const POSIX_ONLY = { skip: process.platform === 'win32' && 'POSIX 程序群組語意（Windows 走 taskkill）' };
+const FAKE = fileURLToPath(new URL('../testdata/fakesvc.mjs', import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const isListening = (port) => new Promise((res) => { const s = net.connect({ port, host: '127.0.0.1' }); s.once('connect', () => { s.destroy(); res(true); }); s.once('error', () => res(false)); });
 const freePort = () => new Promise((res) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
@@ -33,7 +36,7 @@ async function stopAndMeasure(pgid, port, graceMs, ctl) {
 // leader（sh）收到 SIGTERM 先結束，子程序 node 還在：舊流程只等 leader，會提早結束並拖到 5s+10s+3s
 const leaderExitsEarly = (mode, port, delay) => `node ${FAKE} ${mode} ${port} ${delay} & wait`;
 
-test('子程序忽略 SIGTERM、leader 先結束：總時間不超過期限 + 2 秒，並被 SIGKILL', async () => {
+test('子程序忽略 SIGTERM、leader 先結束：總時間不超過期限 + 2 秒，並被 SIGKILL', POSIX_ONLY, async () => {
   const port = await freePort();
   const pgid = await launch(leaderExitsEarly('ignore', port, 0), port);
   const r = await stopAndMeasure(pgid, port, 2000);
@@ -41,7 +44,7 @@ test('子程序忽略 SIGTERM、leader 先結束：總時間不超過期限 + 2 
   assert.ok(r.ms >= 1900 && r.ms < 4000, `耗時 ${r.ms}ms`);
 });
 
-test('直接忽略 SIGTERM 的 leader：期限到即 SIGKILL', async () => {
+test('直接忽略 SIGTERM 的 leader：期限到即 SIGKILL', POSIX_ONLY, async () => {
   const port = await freePort();
   const pgid = await launch(`exec node ${FAKE} ignore ${port}`, port);
   const r = await stopAndMeasure(pgid, port, 1500);
@@ -49,7 +52,7 @@ test('直接忽略 SIGTERM 的 leader：期限到即 SIGKILL', async () => {
   assert.ok(r.ms < 3500, `耗時 ${r.ms}ms`);
 });
 
-test('leader 先結束、子程序延後 1 秒才優雅結束：不強殺，且等到子程序結束才回傳', async () => {
+test('leader 先結束、子程序延後 1 秒才優雅結束：不強殺，且等到子程序結束才回傳', POSIX_ONLY, async () => {
   const port = await freePort();
   const pgid = await launch(leaderExitsEarly('slow', port, 1), port);
   const r = await stopAndMeasure(pgid, port, 5000);
@@ -57,7 +60,7 @@ test('leader 先結束、子程序延後 1 秒才優雅結束：不強殺，且�
   assert.ok(r.ms >= 900 && r.ms < 2500, `耗時 ${r.ms}ms`);
 });
 
-test('ctl.force：立即 SIGKILL，不等期限', async () => {
+test('ctl.force：立即 SIGKILL，不等期限', POSIX_ONLY, async () => {
   const port = await freePort();
   const pgid = await launch(leaderExitsEarly('ignore', port, 0), port);
   const ctl = { force: false };
@@ -67,7 +70,7 @@ test('ctl.force：立即 SIGKILL，不等期限', async () => {
   assert.ok(r.ms < 2500, `耗時 ${r.ms}ms`);
 });
 
-test('外部占用者（無 pgid）：套用同一個期限', async () => {
+test('外部占用者（無 pgid）：套用同一個期限', POSIX_ONLY, async () => {
   const port = await freePort();
   const pgid = await launch(`exec node ${FAKE} ignore ${port}`, port);
   const t0 = Date.now();
