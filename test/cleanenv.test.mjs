@@ -11,8 +11,9 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { sanitizeEnv, isStripped, envPassthroughOf, readEnvPassthrough } from '../cleanenv.mjs';
 import { startServer, serverPaths } from '../serverctl.mjs';
-import { sessionHint } from '../scripts/session-hint.mjs';
+import { sessionHint, formatHint } from '../scripts/session-hint.mjs';
 import { waitFor } from './wait.mjs';
+import { writeFakeBin, dumpEnvThen } from './platform-helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -79,17 +80,17 @@ test('devhub.mjs：orca 與服務子程序看不到 session 變數；orca 失敗
   const wt = path.join(tmp, 'wt'); fs.mkdirSync(wt);
   const calls = path.join(tmp, 'calls.log'), seen = path.join(tmp, 'orca-env.txt'), fail = path.join(tmp, 'FAIL'), svcEnvFile = path.join(tmp, 'svc-env.txt');
   const data = { repos: [{ id: 'a', displayName: 'repoA' }], worktrees: [{ repoId: 'a', path: wt, branch: 'refs/heads/main', isMainWorktree: true }] };
-  const orca = path.join(tmp, 'fake-orca');
-  fs.writeFileSync(orca, `#!/usr/bin/env node
+  let orca = path.join(tmp, 'fake-orca');
+  orca = writeFakeBin(orca, `#!/usr/bin/env node
 const fs = require('fs'); const d = ${JSON.stringify(data)};
 fs.appendFileSync(${JSON.stringify(calls)}, 'x\\n');
 fs.writeFileSync(${JSON.stringify(seen)}, Object.keys(process.env).join('\\n'));
 if (fs.existsSync(${JSON.stringify(fail)})) { process.stderr.write('session expired'); process.exit(1); }
 const a = process.argv.slice(2).join(' ');
 process.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { worktrees: d.worktrees } : { repos: d.repos } }));
-`, { mode: 0o755 });
+`);
   const port = await freePort(), svcPort = await freePort();
-  fs.writeFileSync(path.join(tmp, 'services.json'), JSON.stringify({ services: { api: { path: '/api', port: svcPort, repo: 'repoA', cwd: '.', cmd: `env > ${svcEnvFile}; exec node ${path.join(ROOT, 'testdata/fakesvc.mjs')} ignore ${svcPort}`, env: { MY_OWN: 'yes' } } }, stacks: {} }));
+  fs.writeFileSync(path.join(tmp, 'services.json'), JSON.stringify({ services: { api: { path: '/api', port: svcPort, repo: 'repoA', cwd: '.', cmd: dumpEnvThen(svcEnvFile, `node ${path.join(ROOT, 'testdata/fakesvc.mjs')} ignore ${svcPort}`), env: { MY_OWN: 'yes' } } }, stacks: {} }));
   const env = { ...process.env, ...POLLUTED, DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), ORCA_CLI_COMMAND: orca };
   const devhub = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
   const req = (method, p, body) => new Promise((resolve, reject) => {
@@ -104,11 +105,11 @@ process.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { workt
     assert.deepEqual(st.worktrees.repoA.map((w) => w.path), [wt]);
     const orcaNames = fs.readFileSync(seen, 'utf8').split('\n');
     for (const k of Object.keys(POLLUTED)) assert.equal(orcaNames.includes(k), false, `orca 看到 ${k}`);
-    assert.ok(orcaNames.includes('PATH'));
+    assert.ok(orcaNames.some((n) => n.toUpperCase() === 'PATH')); // Windows 的變數名是 Path
     // 服務子程序：沒有 session 變數，服務自己設定的 env 照常注入
     const r = await req('POST', '/api/services/api/start', { worktree: wt });
     assert.ok(!r.error, r.error);
-    await waitFor(() => fs.existsSync(svcEnvFile) && /^PATH=/m.test(fs.readFileSync(svcEnvFile, 'utf8')), { what: '服務寫完環境檔（env > 檔案會先建立空檔）' });
+    await waitFor(() => fs.existsSync(svcEnvFile) && /^PATH=/mi.test(fs.readFileSync(svcEnvFile, 'utf8')), { what: '服務寫完環境檔（env > 檔案會先建立空檔）' });
     const svcNames = fs.readFileSync(svcEnvFile, 'utf8').split('\n').map((l) => l.split('=')[0]);
     for (const k of Object.keys(POLLUTED)) assert.equal(svcNames.includes(k), false, `服務看到 ${k}`);
     assert.ok(svcNames.includes('MY_OWN'));
@@ -130,4 +131,9 @@ process.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { workt
     try { const s = JSON.parse(fs.readFileSync(path.join(tmp, 'state/state.json'), 'utf8')); for (const p of Object.values(s.procs || {})) { try { process.kill(-p.pid, 'SIGKILL'); } catch { /* 已結束 */ } } } catch { /* 無狀態檔 */ }
     devhub.kill('SIGKILL');
   }
+});
+
+test('formatHint：Claude Code 純文字；Antigravity（--agy）輸出 injectSteps JSON', () => {
+  assert.equal(formatHint('提示', false), '提示');
+  assert.deepEqual(JSON.parse(formatHint('提示 "引號"', true)), { injectSteps: [{ userMessage: '提示 "引號"' }] });
 });

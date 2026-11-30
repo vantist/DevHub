@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createClaims, ClaimError, CLAIM_MAX_TTL_MS } from '../claims.mjs';
+import { assertMode } from './platform-helpers.mjs';
 
 const file = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-claims-')), 'claims.json');
 const mk = (f = file(), t = { now: 1_000_000 }) => ({ f, t, c: createClaims({ file: f, now: () => t.now }) });
@@ -50,7 +51,7 @@ test('renew 只有持有者；release 只有持有者（force 例外）；ttl �
 test('持久化：重新載入仍在；檔案 600；損毀的檔案視為空而不崩潰', () => {
   const { c, f, t } = mk();
   c.claim({ ...base, ttlMs: 60_000 });
-  assert.equal(fs.statSync(f).mode & 0o777, 0o600);
+  assertMode(fs.statSync(f).mode & 0o777, 0o600);
   assert.equal(createClaims({ file: f, now: () => t.now }).get('api').actor, 'agent:a');
   fs.writeFileSync(f, '{broken');
   assert.deepEqual(createClaims({ file: f, now: () => t.now }).list(), []);

@@ -8,10 +8,12 @@ import net from 'node:net';
 import os from 'node:os';
 import http from 'node:http';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { startServer, stopServer, serverPaths, inspect } from '../serverctl.mjs';
 import { createClient } from '../cli.mjs';
 import { waitFor } from './wait.mjs';
+import { writeFakeBin } from './platform-helpers.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FAKE = path.join(ROOT, 'testdata/fakesvc.mjs');
@@ -51,9 +53,9 @@ before(async () => {
   cache = path.join(tmp, 'plugin-cache'); fs.mkdirSync(cache);
   port = await freePort(); svcPort = await freePort();
   WT = path.join(tmp, 'repo'); fs.mkdirSync(WT);
-  const orca = path.join(tmp, 'fake-orca');
+  let orca = path.join(tmp, 'fake-orca');
   const data = { repos: [{ id: 'r', displayName: 'repo' }], worktrees: [{ repoId: 'r', path: WT, branch: 'refs/heads/main', isMainWorktree: true }] };
-  fs.writeFileSync(orca, `#!/usr/bin/env node\nconst d = ${JSON.stringify(data)};\nconst a = process.argv.slice(2).join(' ');\nprocess.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { worktrees: d.worktrees } : { repos: d.repos } }));\n`, { mode: 0o755 });
+  orca = writeFakeBin(orca, `#!/usr/bin/env node\nconst d = ${JSON.stringify(data)};\nconst a = process.argv.slice(2).join(' ');\nprocess.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { worktrees: d.worktrees } : { repos: d.repos } }));\n`);
   env = { ...process.env, DEVHUB_URL: `http://127.0.0.1:${port}`, DEVHUB_CONFIG: path.join(tmp, 'cfg', 'services.json'), DEVHUB_PROXY: 'off', ORCA_CLI_COMMAND: orca, DEVHUB_ACTOR: 'tester' };
   delete env.DEVHUB_STATE_DIR; delete env.DEVHUB_NO_UPDATE_CHECK;
   paths = serverPaths(env);
@@ -65,8 +67,8 @@ before(async () => {
 after(async () => {
   try { await stopServer({ port, paths }); } catch { /* 已停止 */ }
   try { const s = (await get('/api/state')).json; void s; } catch { /* server 已停 */ }
-  for (const pid of [pidOfSvc]) if (pid) try { process.kill(-pid, 'SIGKILL'); } catch { try { process.kill(pid, 'SIGKILL'); } catch { /* 已結束 */ } }
-  fs.rmSync(tmp, { recursive: true, force: true });
+  for (const pid of [pidOfSvc]) if (pid) try { if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' }); else process.kill(-pid, 'SIGKILL'); } catch { try { process.kill(pid, 'SIGKILL'); } catch { /* 已結束 */ } }
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); // Windows 上剛結束的程序可能還短暫占著 cwd
 });
 
 let pidOfSvc = null, pageHash = null, serverPid = null;

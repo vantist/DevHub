@@ -17,7 +17,7 @@ let tmp, port, devhub, main, feat;
 const getState = () => new Promise((resolve, reject) => http.get(`http://127.0.0.1:${port}/api/state`, { headers: { Host: `127.0.0.1:${port}`, Origin: `http://127.0.0.1:${port}` } }, (res) => { let b = ''; res.on('data', (c) => (b += c)); res.on('end', () => resolve(JSON.parse(b))); }).on('error', reject));
 
 before(async () => {
-  tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-git-')));
+  tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-git-')));
   main = path.join(tmp, 'app'); feat = path.join(tmp, 'app-feat');
   const git = (...a) => execFileSync('git', ['-C', main, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { stdio: 'ignore' });
   fs.mkdirSync(main);

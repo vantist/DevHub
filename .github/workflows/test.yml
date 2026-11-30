@@ -13,8 +13,6 @@ jobs:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
-    # Windows 實機驗收尚未完成，GitHub 的 Windows runner 上整合測試目前起不了伺服器：只顯示結果、不擋（見 docs/development.md「CI」）
-    continue-on-error: ${{ matrix.os == 'windows-latest' }}
     strategy:
       fail-fast: false
       matrix:

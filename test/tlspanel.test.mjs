@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { checkHomePath, parseSettings, currentSettings, mergeSettings, reissuePlan, resolveRuntime, updateEnvVar, tokenStatus, testConnection, checkHostResolves, applyTlsChange, PanelError } from '../tlspanel.mjs';
+import { assertMode } from './platform-helpers.mjs';
 
 const TOKEN = 'test-token-b';
 const mkHome = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-panel-')));
@@ -13,6 +14,7 @@ function setup(over = {}) {
   const home = mkHome();
   const cf = path.join(home, '.config/devhub/cf.env');
   const raw = { proxy: { host: 'dev.example.com', cfEnvFile: '~/.config/devhub/cf.env', certDir: '~/.config/devhub/certs', rules: [{ path: '/x' }] }, tls: { dnsProvider: 'cloudflare' }, services: { a: { port: 1 } }, ...over };
+  raw.tls = { duckdnsEnvFile: '~/.config/devhub/duckdns.env', ...raw.tls }; // Windows 的預設 env 檔在 %APPDATA%，不在測試用的家目錄底下；明確指定讓兩邊行為一致
   const rt = resolveRuntime(raw, {}, home);
   const calls = { issue: [], commit: [] };
   const deps = { issue: async (r, force) => { calls.issue.push({ host: r.host, force }); return { key: 'K', cert: 'C', notAfter: new Date() }; }, commit: (n) => calls.commit.push(n) };
@@ -21,7 +23,8 @@ function setup(over = {}) {
 }
 const apply = (c, input, deps = c.deps) => applyTlsChange({ rt: c.rt, raw: c.raw, input, env: {}, home: c.home, deps });
 
-test('路徑驗證：只接受家目錄底下，拒絕 ..、相對路徑、家目錄本身與家目錄外', () => {
+// 以 POSIX 路徑（/home/u）驗證；Windows 的預設目錄與路徑比對由 platform.test 的 userPath／isUnder 涵蓋
+test('路徑驗證：只接受家目錄底下，拒絕 ..、相對路徑、家目錄本身與家目錄外', { skip: process.platform === 'win32' && 'POSIX 路徑語意' }, () => {
   const home = '/home/u';
   assert.equal(checkHomePath('~/.config/devhub/cf.env', home), '/home/u/.config/devhub/cf.env');
   assert.equal(checkHomePath('/home/u/a/b', home), '/home/u/a/b');
@@ -61,7 +64,7 @@ test('env 檔：權限 600、目錄 700、保留其他變數、可更新與移�
   fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, '# comment\nFOO=bar\nexport CLOUDFLARE_API_TOKEN=old\nBAZ="q q"\n', { mode: 0o644 });
   updateEnvVar(f, 'CLOUDFLARE_API_TOKEN', TOKEN);
   assert.equal(fs.readFileSync(f, 'utf8'), `# comment\nFOO=bar\nCLOUDFLARE_API_TOKEN=${TOKEN}\nBAZ="q q"\n`);
-  assert.equal(fs.statSync(f).mode & 0o777, 0o600); assert.equal(fs.statSync(path.dirname(f)).mode & 0o777, 0o700);
+  assertMode(fs.statSync(f).mode & 0o777, 0o600); assertMode(fs.statSync(path.dirname(f)).mode & 0o777, 0o700);
   updateEnvVar(f, 'DUCKDNS_TOKEN', 'd1');
   assert.match(fs.readFileSync(f, 'utf8'), /FOO=bar[\s\S]*DUCKDNS_TOKEN=d1\n$/);
   updateEnvVar(f, 'CLOUDFLARE_API_TOKEN', null);
@@ -83,7 +86,7 @@ test('apply：只改非 TLS 欄位時不申請憑證；寫 token 後狀態可見
   assert.equal(r.reissued, false); assert.equal(c.calls.issue.length, 0); assert.equal(c.calls.commit.length, 1);
   assert.equal(parseTok(c.cf), TOKEN);
   assert.ok(!JSON.stringify(r).includes(TOKEN)); assert.ok(!JSON.stringify(c.calls.commit).includes(TOKEN)); // 設定檔也不存 token
-  assert.equal(fs.statSync(c.cf).mode & 0o777, 0o600);
+  assertMode(fs.statSync(c.cf).mode & 0o777, 0o600);
 });
 const parseTok = (f) => fs.readFileSync(f, 'utf8').match(/CLOUDFLARE_API_TOKEN=(.*)/)?.[1];
 

@@ -13,6 +13,7 @@ import { tokenAuth, cookieValue, authCookie, generateToken, readToken, ensureTok
 import { maskServiceConf, isMaskedValue } from '../repro.mjs';
 import { validateService } from '../svc.mjs';
 import { waitFor } from './wait.mjs';
+import { assertMode } from './platform-helpers.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const BIN = path.join(ROOT, 'bin/devhub.mjs');
@@ -34,12 +35,12 @@ test('token 檔：產生 64 字元、0600、再產生會換新；格式壞掉視
   assert.equal(readToken(f), null);
   const t1 = ensureToken(f);
   assert.match(t1, /^[0-9a-f]{64}$/);
-  assert.equal(fs.statSync(f).mode & 0o777, 0o600);
+  assertMode(fs.statSync(f).mode & 0o777, 0o600);
   assert.equal(ensureToken(f), t1);
   const t2 = generateToken(f);
   assert.notEqual(t2, t1);
   fs.chmodSync(f, 0o644); generateToken(f);
-  assert.equal(fs.statSync(f).mode & 0o777, 0o600); // 檔案已存在也會修正權限
+  assertMode(fs.statSync(f).mode & 0o777, 0o600); // 檔案已存在也會修正權限
   fs.writeFileSync(f, 'garbage');
   assert.equal(readToken(f), null);
   assert.equal(tokenFile({ DEVHUB_TOKEN_FILE: f }), f);

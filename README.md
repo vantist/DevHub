@@ -118,3 +118,7 @@ agy plugin install https://github.com/vantist/DevHub
 | [開發與維護](docs/development.md) | 要改程式、跑測試、了解檔案結構與安全模型、部署介紹首頁 |
 | [Windows 驗收清單](docs/windows-acceptance.md) | 要在真實 Windows 上驗證並回報結果 |
 | [術語表](docs/glossary.md) | 寫或翻譯文件前，查固定譯法與寫作規則 |
+
+## 授權
+
+[MIT](LICENSE)

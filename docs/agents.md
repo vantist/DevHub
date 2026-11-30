@@ -20,9 +20,21 @@ Claude Code、Codex 等 agent 在實作階段要重啟伺服器測試時，直�
 - Claude Code 也可在 session 內用 `/plugin marketplace add vantist/DevHub`、`/plugin install devhub@devhub`。
 - Antigravity 由 CLI 直接 clone GitHub 網址，不從 Release 安裝；也可 `agy plugin install <本機目錄>`。
 - Claude Code 的 session 內安裝與更新走 HTTPS，沒有 GitHub SSH key 時若失敗，設 `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`。
-- 安裝後 agent 自動看得到 `devhub` skill；Claude Code 另有 `/devhub:restart`、`/devhub:status`、`/devhub:logs`、`/devhub:start`、`/devhub:stop`、`/devhub:update` 指令與 SessionStart 提示（預設只提示 devhub 有沒有在執行，不會啟動任何東西；開啟 autoStart 才會啟動，見下節）；Antigravity 會把指令轉成 skill。
+- 安裝後 agent 自動看得到 `devhub` skill；Claude Code 另有 `/devhub:restart`、`/devhub:status`、`/devhub:logs`、`/devhub:start`、`/devhub:stop`、`/devhub:update` 指令與 SessionStart 提示（預設只提示 devhub 有沒有在執行，不會啟動任何東西；開啟 autoStart 才會啟動，見下節）；Antigravity 會把指令轉成 skill；Antigravity 也有 SessionStart 提示（見下表）。
 - plugin 內含 CLI（`bin/devhub.mjs`，零依賴，只需 Node），從 plugin 叫用時一律用 plugin 自己的那份：Claude Code 的指令與 skill 執行 `node "${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs"`；沒有該變數的 Codex、Antigravity 用 skill 所在目錄的 `../../bin/devhub.mjs`；只有從 clone 手動使用才用全域 `devhub`。
-- 各平台的設定檔：`.claude-plugin/`（Claude Code）、`.codex-plugin/` 與 `.agents/plugins/`（Codex）、`.antigravity-plugin/`（Antigravity）。skill 與指令只有一份（`skills/`、`commands/`），三者共用；版本以 `package.json` 為準，測試會檢查各設定檔版本一致。
+- 各平台的設定檔：`.claude-plugin/` 與 `.mcp.json`（Claude Code）、根目錄 `plugin.json` 與 `mcp.json`、`.codex-plugin/`、`.agents/plugins/`（Codex）、`.antigravity-plugin/`、`mcp_config.json` 與 `hooks.json`（Antigravity）。skill 與指令只有一份（`skills/`、`commands/`），三者共用；版本以 `package.json` 為準，測試會檢查五份設定檔版本一致。
+
+| 安裝後自動載入 | Claude Code | Codex | Antigravity |
+|---|---|---|---|
+| skill | ✔ | ✔ | ✔ |
+| MCP server | ✔ `.mcp.json` | ✔ 根目錄 `mcp.json` | ✔ `mcp_config.json` |
+| SessionStart 提示 | ✔ `hooks/hooks.json` | ✘ | ✔ 根目錄 `hooks.json` |
+| `/devhub:*` 指令 | ✔ | ✘（skill 已涵蓋） | 轉成 skill |
+
+- 三家都不需要手動註冊 MCP，也不需 `codex mcp add`／`agy mcp add`。已實機驗證：Codex 0.172.0（隔離的 `CODEX_HOME`，經 app-server 檢查 skill 與 MCP 狀態）、Antigravity 1.5.16（安裝後開 session，實際收到 SessionStart 提示、載入 13 個 MCP tool）。
+- **Codex**：MCP 要靠根目錄的 `plugin.json`（[Agent Plugins](https://agent-plugins.org) 格式，Codex 專屬設定放在 `extensions.com.openai`）加根目錄 `mcp.json`，路徑才會展開（`${PLUGIN_ROOT}`）；舊的 `.codex-plugin/plugin.json` 加 `.mcp.json` 不會展開任何變數（連 `${CLAUDE_PLUGIN_ROOT}` 也不會），server 會啟動失敗。這格式約從 Codex 0.147.0 起支援；更舊的 Codex 只讀 `.codex-plugin/plugin.json`（保留作後備，兩份內容由測試保證一致），可用 skill，但 MCP 需手動註冊：`codex mcp add devhub -- node <plugin 目錄>/bin/devhub.mjs mcp`。Agent Plugins 格式不載入 hook，所以 Codex 沒有 SessionStart 提示（Codex 的 plugin hook 本來也要使用者逐一審查信任）。
+- **Antigravity**：讀 `mcp_config.json`（`${PLUGIN_ROOT}`）與根目錄 `hooks.json`（SessionStart 的輸出須為 JSON，所以指令帶 `--agy`）；`.antigravity-plugin/plugin.json` 優先於根目錄的 `plugin.json`，後者被安全地忽略，`agy plugin validate` 對 `.mcp.json`、`mcp.json`、`hooks/hooks.json`、`commands/` 的「never loaded」警告是預期的（那些是給別的 agent 的檔案）。
+- Codex 與 Antigravity 啟動 MCP server 時 cwd 是 plugin 目錄，不是專案目錄：用 `here` 時要傳 `cwd` 參數（見[MCP server](#mcp-server)）。
 
 ### 從舊來源遷移
 
@@ -115,7 +127,7 @@ devhub server autostart off
 | `true` | devhub 未執行時，在背景執行 `devhub server start`（detached，最多等 8 秒確認可用，hook 的 timeout 為 12 秒），輸出一行結果；已在執行就只提示 |
 
 - hook 任何失敗（載入、偵測、讀設定、啟動）都只輸出提示，結束碼 0，不會讓 session 出錯。
-- 只有 Claude Code 有 SessionStart hook。Codex、Antigravity 目前沒有對應的 plugin hook 機制，**只能手動啟動**（`devhub server start`）；skill 仍會要求 agent 在 devhub 沒在執行時先詢問使用者，不要自行啟動（autoStart 已開啟的 Claude Code session 除外）。
+- Claude Code 與 Antigravity 有 SessionStart hook（同一支腳本，Antigravity 以 `--agy` 輸出 JSON）。Codex 的 plugin 格式不載入 hook，**只能手動啟動**（`devhub server start`）；skill 仍會要求 agent 在 devhub 沒在執行時先詢問使用者，不要自行啟動（autoStart 已開啟的 Claude Code、Antigravity session 除外）。
 - 多個 agent 同時開 session 也只會跑一份（單一實例）。plugin 更新後，核心相同時介面已即時換新、不需重啟；核心有變更時執行中的仍是舊版複本，`devhub server status` 與 SessionStart 提示會告知，執行 `devhub server restart` 換新。
 
 ### 環境變數清理
@@ -355,8 +367,10 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 **註冊**
 
 - Claude Code：plugin 內的 `.mcp.json` 自動註冊（`node "${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs" mcp`），安裝 plugin 後即有，用 `/mcp` 查看。
-- Codex：`codex mcp add devhub -- node <plugin 目錄>/bin/devhub.mjs mcp`。Codex plugin 尚未自動註冊（未驗證其 plugin manifest 的 MCP 欄位與路徑展開）。
-- Antigravity 與其他 client：在其 MCP 設定加入 command `node`、args `["<plugin 或 clone 目錄>/bin/devhub.mjs", "mcp"]`。
+- Codex（約 0.147.0 起）：plugin 內根目錄的 `mcp.json` 自動註冊（`${PLUGIN_ROOT}`，需搭配根目錄 `plugin.json`）；更舊的版本才需手動：`codex mcp add devhub -- node <plugin 目錄>/bin/devhub.mjs mcp`。
+- Antigravity：plugin 內的 `mcp_config.json` 自動註冊（`${PLUGIN_ROOT}`），工具名稱帶 plugin 前綴；用 `agy plugin list` 查看。
+- Codex 與 Antigravity 啟動 stdio server 時 cwd 是 plugin 目錄：用 `here` 時請傳 `cwd` 參數。
+- 其他 client：在其 MCP 設定加入 command `node`、args `["<plugin 或 clone 目錄>/bin/devhub.mjs", "mcp"]`。
 - 沒有 plugin：clone 後 `npm link`，command 用 `devhub`、args `["mcp"]`。
 
 **實作取捨**：server 端自行實作 MCP 的 stdio 協定（initialize、ping、tools/list、tools/call，約 200 行），不引入官方 `@modelcontextprotocol/sdk` 當執行期依賴——它帶 express、hono、zod 等數十個套件，plugin 從 git 安裝時不會執行 `npm install`，CLI 與 plugin 必須維持零依賴可直接執行。官方 SDK 只列為 devDependency，`test/mcp.test.mjs` 用它的 client 實際呼叫每個分組 tool，確認協定相容。

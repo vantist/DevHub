@@ -13,7 +13,7 @@ node --test test/    # 執行測試
 
 測試含文件連結檢查（`test/docs-links.test.mjs`）：README、`docs/*.md`、`skills/`、`commands/` 與 `site/index.html` 內的相對連結與錨點必須指向存在的檔案與標題。新增或改名文件、標題後請一併執行。
 
-**CI**：`.github/workflows/test.yml` 在 push 與 PR 時於 Linux、macOS、Windows 跑 `npm test`（目前 LTS 的 Node）。Linux 與 macOS 必須通過；Windows 的結果標為 `continue-on-error`（只顯示、不擋）：Windows 實機驗收還沒完成（見 [windows-acceptance.md](windows-acceptance.md)），GitHub 的 Windows runner 上整合測試目前起不了 devhub 伺服器，補上並驗收後再改為必須通過。
+**CI**：`.github/workflows/test.yml` 在 push 與 PR 時於 Linux、macOS、Windows 跑 `npm test`（目前 LTS 的 Node）。三個平台都必須通過。Windows 沒有的 POSIX 語意在測試裡明確略過並附理由：程序群組與 SIGTERM／SIGKILL（`stop.test.mjs`，Windows 走 taskkill）、檔案權限位元（`assertMode`，Windows 由 icacls 設定）、需要可被 `execFile` 直接執行的 `podman`（`podman*.test.mjs` 與 `cli-admin.test.mjs` 的容器測試；假 podman 是 shebang 腳本，Windows 沒有對應的 `.exe`）。假的 `orca` 等外部指令在 Windows 寫成 `.cmd` 包裝（`test/platform-helpers.mjs` 的 `writeFakeBin`）。`.gitattributes` 固定 LF，避免核心檔案雜湊與文件格式測試被 CRLF 影響。Windows 實機驗收仍見 [windows-acceptance.md](windows-acceptance.md)。
 
 整合測試要等「條件成立」時一律用 `test/wait.mjs` 的 `waitFor(fn, {timeout, what})`（輪詢到成立或逾時丟錯），不要用固定 `sleep` 或有限次數的迴圈：高負載下前者只是變慢，後者會偶發失敗。
 
@@ -150,10 +150,10 @@ devhub server token off          # 關閉並刪除 token 檔
 
 plugin 使用者的自動更新與手動更新都以 **plugin 的 `version` 字串**判斷有沒有新版，版本沒變就不更新（實測：只改內容不升版，`claude plugin update` 回報 already at the latest version）。所以任何要讓使用者拿到的異動（程式、skill、指令、hook）都要升版：
 
-1. 同步修改 `package.json`、`.claude-plugin/plugin.json`、`.codex-plugin/plugin.json`、`.antigravity-plugin/plugin.json` 的 `version`；測試（`test/plugin.test.mjs`）會檢查四者一致。
+1. 同步修改 `package.json`、根目錄 `plugin.json`、`.claude-plugin/plugin.json`、`.codex-plugin/plugin.json`、`.antigravity-plugin/plugin.json` 的 `version`；測試（`test/plugin.test.mjs`）會檢查五者一致。
 2. `.claude-plugin/marketplace.json` 的 plugin 項目不寫 `version`，以免與 `plugin.json` 兩處不一致而互相蓋掉。
 3. 遠端版本檢查（`pluginupdate.mjs`）以 `main` 上的 `.claude-plugin/plugin.json` 與 `package.json` 為準（用 `fetch` 讀 `raw.githubusercontent.com`，失敗退回 git shallow fetch），所以 `main` 上的 `version` 必須等於已釋出的版本：只在準備釋出時才升版。升版時一併在 `CHANGELOG.md` 補上條目，推上 `main` 使用者才會收到提示。
-4. 釋出：打 tag `vX.Y.Z` 並推送，`.github/workflows/release.yml` 會檢查 tag 等於四處版本、跑測試，並以 `CHANGELOG.md` 該版段落建立 GitHub Release。Claude Code 不要求 tag，tag 只用來 pin（`vantist/DevHub#v0.7.0`）與 Release 紀錄。
+4. 釋出：打 tag `vX.Y.Z` 並推送，`.github/workflows/release.yml` 會檢查 tag 等於五處版本、跑測試，並以 `CHANGELOG.md` 該版段落建立 GitHub Release。Claude Code 不要求 tag，tag 只用來 pin（`vantist/DevHub#v0.7.0`）與 Release 紀錄。
 5. 使用者端的更新機制見[自動更新](agents.md#自動更新)。
 
 ### 發布前相容與 migration 檢查清單

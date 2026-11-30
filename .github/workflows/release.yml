@@ -17,11 +17,11 @@ jobs:
         with:
           node-version: lts/*
           cache: npm
-      - name: tag 必須等於四處版本
+      - name: tag 必須等於五處版本
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          for f in package.json .claude-plugin/plugin.json .codex-plugin/plugin.json .antigravity-plugin/plugin.json; do
+          for f in package.json plugin.json .claude-plugin/plugin.json .codex-plugin/plugin.json .antigravity-plugin/plugin.json; do
             v=$(node -p "require('./$f').version")
             [ "v$v" = "$TAG" ] || { echo "::error::$f 的版本 $v 與 tag $TAG 不一致"; exit 1; }
           done

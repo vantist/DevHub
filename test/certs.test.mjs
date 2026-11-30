@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { needsRenewal, parseEnvFile, loadCloudflareToken, cloudflareDns, ensureCert, issueWithAcme, certDir, ensurePrivateDir } from '../certs.mjs';
+import { assertMode } from './platform-helpers.mjs';
 
 const DAY = 86_400_000;
 const now = new Date('2026-11-26T00:00:00Z');
@@ -69,8 +70,8 @@ test('ensureCert：不存在／將到期／force 就申請新的並寫檔（金�
   const first = await ensureCert({ dir, host: 'h', now, issue, parseExpiry });
   assert.equal(first.renewed, true);
   assert.equal(fs.readFileSync(path.join(dir, 'h.crt'), 'utf8'), 'C1');
-  assert.equal(fs.statSync(path.join(dir, 'h.key')).mode & 0o777, 0o600);
-  assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+  assertMode(fs.statSync(path.join(dir, 'h.key')).mode & 0o777, 0o600);
+  assertMode(fs.statSync(dir).mode & 0o777, 0o700);
   assert.equal((await ensureCert({ dir, host: 'h', now, issue, parseExpiry })).renewed, false); // 這次沿用
   assert.equal((await ensureCert({ dir, host: 'h', now, issue, parseExpiry, force: true })).cert, 'C2'); // force
   const later = new Date(+now + 70 * DAY); // 距到期剩 20 天 → 自動續期
@@ -106,7 +107,7 @@ test('issueWithAcme：建立 TXT 驗證、完成後刪除；帳號金鑰存 600 
   assert.deepEqual(r, { key: 'CERTKEY', cert: 'CERTPEM' });
   assert.deepEqual(events.map((e) => e[0]), ['client', 'set', 'validated', 'remove']);
   assert.deepEqual(events[1], ['set', '_acme-challenge.devhub.example.com', 'KEYAUTH-DIGEST']);
-  assert.equal(fs.statSync(path.join(dir, 'account.key')).mode & 0o777, 0o600);
+  assertMode(fs.statSync(path.join(dir, 'account.key')).mode & 0o777, 0o600);
   await issueWithAcme({ host: 'devhub.example.com', dir, directoryUrl: 'u', dns, acme, propagateMs: 0, sleep: async () => {} });
   assert.equal(events.filter((e) => e[0] === 'client').at(-1)[2], 'ACCOUNTKEY'); // 重用既有帳號金鑰
   fs.rmSync(dir, { recursive: true });

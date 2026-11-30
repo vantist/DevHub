@@ -12,9 +12,9 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const json = (p) => JSON.parse(read(p));
 const pkg = json('package.json');
 
-const MANIFESTS = ['.claude-plugin/plugin.json', '.codex-plugin/plugin.json', '.antigravity-plugin/plugin.json'];
+const MANIFESTS = ['.claude-plugin/plugin.json', '.codex-plugin/plugin.json', '.antigravity-plugin/plugin.json', 'plugin.json'];
 
-test('三家 plugin manifest 的 name、version 與 package.json 一致', () => {
+test('四份 plugin manifest（含 Codex 新格式的根 plugin.json）的 name、version 與 package.json 一致', () => {
   assert.match(pkg.version, /^\d+\.\d+\.\d+/);
   for (const f of MANIFESTS) {
     const m = json(f);
@@ -22,6 +22,42 @@ test('三家 plugin manifest 的 name、version 與 package.json 一致', () => 
     assert.equal(m.version, pkg.version, `${f} version 需與 package.json 同步`);
     assert.ok(m.description, f);
   }
+});
+
+test('根 plugin.json（Agent Plugins）與 .codex-plugin 同步：舊版 Codex 讀後者、新版讀前者，內容不可分歧', () => {
+  const root = json('plugin.json'), legacy = json('.codex-plugin/plugin.json');
+  assert.equal(root.$schema, 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json');
+  for (const k of ['name', 'version', 'description', 'homepage', 'license', 'keywords']) assert.deepEqual(root[k], legacy[k], k);
+  assert.deepEqual(root.extensions['com.openai'].interface, legacy.interface, 'Codex 專屬設定放 extensions.com.openai');
+  // 規格的頂層欄位是封閉的，未知欄位會被 client 回報並忽略
+  const allowed = ['$schema', 'name', 'version', 'description', 'author', 'homepage', 'repository', 'license', 'keywords', 'extensions'];
+  assert.deepEqual(Object.keys(root).filter((k) => !allowed.includes(k)), []);
+});
+
+test('三個 MCP 宣告檔指向同一個 server，且各自使用該 client 展開的變數', () => {
+  const tail = ['bin/devhub.mjs', 'mcp'];
+  const claude = json('.mcp.json').mcpServers.devhub;
+  const codex = json('mcp.json');
+  const agy = json('mcp_config.json').mcpServers.devhub;
+  assert.equal(codex.$schema, 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json');
+  const variants = [[claude, 'CLAUDE_PLUGIN_ROOT'], [codex.mcpServers.devhub, 'PLUGIN_ROOT'], [agy, 'PLUGIN_ROOT']];
+  for (const [srv, v] of variants) {
+    assert.equal(srv.command, 'node');
+    assert.deepEqual([srv.args[0].replace('${' + v + '}/', ''), srv.args[1]], tail, v);
+    assert.ok(srv.args[0].startsWith('${' + v + '}/'), `${v} 需出現在 args[0]`);
+  }
+  assert.equal(codex.mcpServers.devhub.type, 'stdio', 'Agent Plugins 規格要求每個 stdio server 帶 type');
+  assert.ok(fs.existsSync(path.join(ROOT, tail[0])));
+});
+
+test('Antigravity 的 hooks.json：SessionStart 是平的 handler 陣列、指令用相對路徑並帶 --agy', () => {
+  const group = Object.values(json('hooks.json'));
+  assert.equal(group.length, 1);
+  const [h] = group[0].SessionStart;
+  assert.equal(h.type, 'command');
+  assert.match(h.command, /^node \.\/scripts\/session-hint\.mjs --agy$/);
+  assert.ok(fs.existsSync(path.join(ROOT, 'scripts/session-hint.mjs')));
+  assert.ok(h.timeout >= 12, 'autoStart 最多等 8 秒，timeout 不可低於 12');
 });
 
 test('marketplace 指向 repo 根目錄的 devhub plugin', () => {

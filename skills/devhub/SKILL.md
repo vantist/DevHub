@@ -19,9 +19,9 @@ CLI 只需 Node（零依賴），不必 `npm install`。devhub 伺服器本身�
 
 ## MCP 與 CLI
 
-client 有 devhub 的 MCP tool（Claude Code 的 plugin 已自動註冊 `devhub`）時**優先用 MCP**，CLI 當備援（沒有 MCP、MCP 沒連上，或要做 MCP 刻意不提供的事：寫入 token、`logs --follow`、`service show --reveal`）。**同一個 agent 不要混用兩者**：actor 不同（`mcp:<client>` 與 `agent`），claim 的 session 也不同，MCP 保留的服務改用 CLI 會被擋（exit 5）；非混用不可時，兩邊設同一個 `DEVHUB_SESSION`。
+client 有 devhub 的 MCP tool（Claude Code、Codex、Antigravity 的 plugin 都已自動註冊 `devhub`）時**優先用 MCP**，CLI 當備援（沒有 MCP、MCP 沒連上，或要做 MCP 刻意不提供的事：寫入 token、`logs --follow`、`service show --reveal`）。**同一個 agent 不要混用兩者**：actor 不同（`mcp:<client>` 與 `agent`），claim 的 session 也不同，MCP 保留的服務改用 CLI 會被擋（exit 5）；非混用不可時，兩邊設同一個 `DEVHUB_SESSION`。
 
-MCP 依類別分組，用 `action` 區分子操作（參數與必填見各 tool 的說明；對照表見 [docs/cli-parity.md](../../docs/cli-parity.md)）：`devhub_ops`（start／stop／restart／rebuild）、`devhub_observe`（status／logs／env／worktrees／audit）、`devhub_claim`（claim／renew／release／list）、`devhub_project`、`devhub_stack`、`devhub_service`、`devhub_proxy`、`devhub_tls`、`devhub_ca`、`devhub_machine`、`devhub_server`、`devhub_config`、`devhub_plugin`。舊名 `devhub_status`、`devhub_restart` 等仍可呼叫。需要使用者同意的操作（見「先徵得使用者同意」）在 MCP 要傳 `confirm: true`，**先取得使用者明確同意才傳**，缺少時會回錯誤。下文以 CLI 指令說明，MCP 對應 `devhub restart --here` ＝ `devhub_ops` `{action: "restart", here: true}`。
+MCP 依類別分組，用 `action` 區分子操作（參數與必填見各 tool 的說明；對照表見 [docs/cli-parity.md](../../docs/cli-parity.md)）：`devhub_ops`（start／stop／restart／rebuild）、`devhub_observe`（status／logs／env／worktrees／audit）、`devhub_claim`（claim／renew／release／list）、`devhub_project`、`devhub_stack`、`devhub_service`、`devhub_proxy`、`devhub_tls`、`devhub_ca`、`devhub_machine`、`devhub_server`、`devhub_config`、`devhub_plugin`。舊名 `devhub_status`、`devhub_restart` 等仍可呼叫。需要使用者同意的操作（見「先徵得使用者同意」）在 MCP 要傳 `confirm: true`，**先取得使用者明確同意才傳**，缺少時會回錯誤。下文以 CLI 指令說明，MCP 對應 `devhub restart --here` ＝ `devhub_ops` `{action: "restart", here: true}`。注意：Codex、Antigravity 啟動 MCP server 時 cwd 是 plugin 目錄而非專案目錄，用 `here` 時要一併傳 `cwd`（專案或 worktree 路徑），例如 `{action: "restart", here: true, cwd: "<worktree 路徑>"}`。
 
 ## 流程
 

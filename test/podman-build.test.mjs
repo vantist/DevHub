@@ -10,6 +10,8 @@ import http from 'node:http';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './wait.mjs';
+// fake podman 是 shebang 腳本，Windows 的 execFile 只認 .exe，沒有可替代的假 podman；Windows 的 podman 指令組裝由 platform.test／container.test 涵蓋
+const NO_PODMAN = { skip: process.platform === 'win32' && '需要可被 execFile 直接執行的 podman（Windows 為 .exe）' };
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -37,6 +39,7 @@ function cli(args) {
 const writeConfig = (services) => fs.writeFileSync(path.join(tmp, 'services.json'), JSON.stringify({ stackTimeoutSec: 20, repos: { app: repo }, services }));
 
 before(async () => {
+  if (NO_PODMAN.skip) return;
   tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-pbuild-')));
   repo = path.join(tmp, 'app');
   fs.mkdirSync(path.join(repo, 'api'), { recursive: true });
@@ -58,7 +61,7 @@ before(async () => {
 });
 after(() => { devhub?.kill('SIGKILL'); listener?.close(); });
 
-test('首次啟動：自動找 Containerfile 建置（映像名稱自動產生、標籤帶雜湊），再以 devhub 標籤建立容器；建置輸出在 Log', async () => {
+test('首次啟動：自動找 Containerfile 建置（映像名稱自動產生、標籤帶雜湊），再以 devhub 標籤建立容器；建置輸出在 Log', NO_PODMAN, async () => {
   const r = await raw('POST', '/api/services/api/start', {});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(calls('build').length, 1);
@@ -76,7 +79,7 @@ test('首次啟動：自動找 Containerfile 建置（映像名稱自動產生�
   assert.equal((await svc()).status, 'running');
 });
 
-test('無變更：停止後再啟動不重建映像、沿用同一個容器（只 start）', async () => {
+test('無變更：停止後再啟動不重建映像、沿用同一個容器（只 start）', NO_PODMAN, async () => {
   assert.equal((await raw('POST', '/api/services/api/stop', {})).status, 200);
   const builds = calls('build').length, runs = calls('run').length;
   assert.equal((await raw('POST', '/api/services/api/start', {})).status, 200);
@@ -86,7 +89,7 @@ test('無變更：停止後再啟動不重建映像、沿用同一個容器（�
   assert.equal(calls('rm').length, 0);
 });
 
-test('context 變更（被 .dockerignore 排除的檔案除外）：下次啟動重建映像，並移除舊容器以新映像重建', async () => {
+test('context 變更（被 .dockerignore 排除的檔案除外）：下次啟動重建映像，並移除舊容器以新映像重建', NO_PODMAN, async () => {
   await raw('POST', '/api/services/api/stop', {});
   fs.writeFileSync(path.join(repo, 'api/README.md'), 'ignored'); // 被 .dockerignore 排除
   await raw('POST', '/api/services/api/start', {});
@@ -100,7 +103,7 @@ test('context 變更（被 .dockerignore 排除的檔案除外）：下次啟動
   assert.match(buildLog(), /context 已變更，重新建置/);
 });
 
-test('介面／CLI 的「重新建置」：強制重建；執行中且不重啟時只建置，下次啟動才換容器；--restart 才停止重建', async () => {
+test('介面／CLI 的「重新建置」：強制重建；執行中且不重啟時只建置，下次啟動才換容器；--restart 才停止重建', NO_PODMAN, async () => {
   const st = await svc();
   assert.equal(st.prestart, true); // 讓介面與 CLI 的 --rebuild 出現「重新建置」
   const builds = calls('build').length;
@@ -119,7 +122,7 @@ test('介面／CLI 的「重新建置」：強制重建；執行中且不重啟�
   assert.equal((await svc()).status, 'running');
 });
 
-test('建置失敗：服務不啟動、舊容器不動、錯誤帶 prestartFailed 讓介面開 Log；Log 顯示建置輸出與原因', async () => {
+test('建置失敗：服務不啟動、舊容器不動、錯誤帶 prestartFailed 讓介面開 Log；Log 顯示建置輸出與原因', NO_PODMAN, async () => {
   await raw('POST', '/api/services/api/stop', {});
   fs.writeFileSync(path.join(repo, 'api/server.sh'), 'echo broken\n');
   setFake((s) => { s.buildFail = true; });
@@ -140,7 +143,7 @@ test('建置失敗：服務不啟動、舊容器不動、錯誤帶 prestartFaile
   assert.equal((await raw('POST', '/api/services/api/start', {})).status, 200); // 修好後恢復
 });
 
-test('執行中重啟遇到建置失敗：舊容器維持執行（先建置、後停止）', async () => {
+test('執行中重啟遇到建置失敗：舊容器維持執行（先建置、後停止）', NO_PODMAN, async () => {
   assert.equal((await svc()).status, 'running');
   fs.writeFileSync(path.join(repo, 'api/server.sh'), 'echo broken2\n');
   setFake((s) => { s.buildFail = true; });
@@ -154,7 +157,7 @@ test('執行中重啟遇到建置失敗：舊容器維持執行（先建置、�
   assert.equal(calls('build').length >= 1, true);
 });
 
-test('取消建置：建置中按停止會終止建置程序，啟動失敗且不建立容器', async () => {
+test('取消建置：建置中按停止會終止建置程序，啟動失敗且不建立容器', NO_PODMAN, async () => {
   await raw('POST', '/api/services/api/stop', {});
   fs.writeFileSync(path.join(repo, 'api/server.sh'), 'echo slow\n');
   setFake((s) => { s.buildHang = true; });
@@ -172,7 +175,7 @@ test('取消建置：建置中按停止會終止建置程序，啟動失敗且�
   setFake((s) => { s.buildHang = false; });
 });
 
-test('同名的使用者容器（沒有 devhub 標籤）：拒絕並說明，絕不 rm', async () => {
+test('同名的使用者容器（沒有 devhub 標籤）：拒絕並說明，絕不 rm', NO_PODMAN, async () => {
   setFake((s) => { s.containers['user-owned'] = { state: 'exited', startedAt: 0, labels: {}, image: 'mine' }; });
   writeConfig({ api: { kind: 'container', container: 'user-owned', repo: 'app', build: './api', port: 0 + (await svc()).port } });
   const rm = calls('rm').length;
