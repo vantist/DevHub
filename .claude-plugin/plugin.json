@@ -1,6 +1,6 @@
 {
   "name": "devhub",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "用 devhub CLI 重啟、查詢、保留本機 dev server",
   "homepage": "https://github.com/vantist/DevHub",
   "keywords": ["devhub", "dev-server"]

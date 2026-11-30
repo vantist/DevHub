@@ -2,7 +2,7 @@
 
 行銷兼說明頁，閱讀為主、可長時間停留，不求資訊密度。
 
-- **引用**：`<link rel="stylesheet" href="ui/tokens.css">`。`site/ui` 是指向 `../ui` 的 symlink，本機直接開檔即可；`.gitlab-ci.yml` 用 `cp -rL` 展開後發佈。
+- **引用**：`<link rel="stylesheet" href="ui/tokens.css">`。`site/ui` 是指向 `../ui` 的 symlink，本機直接開檔即可；`npm run build:site` 用 `cp -rL` 等效的 dereference 展開後發佈。
 - **版面**：最大寬 72rem；hero 兩欄（文字 1：截圖 1.25），≤ 860px 單欄。功能區為 6 欄 bento（寬卡 3 欄、窄卡 2 欄、即將推出 6 欄），`align-items:start`，不拉伸出空白。
 - **字級**：hero 用 `--text-hero`、`--track-display`；章節標題 `--text-2xl`；內文 `--text-base`、行高 1.7。
 - **間距**：寬鬆，章節間 `--space-8`。

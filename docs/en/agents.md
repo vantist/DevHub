@@ -4,7 +4,7 @@
 
 When an agent such as Claude Code or Codex needs to restart servers to test during implementation, it calls the `devhub` CLI directly instead of asking someone to operate the UI. The CLI is only a thin client of the management API (zero dependencies, local connections only); all validation and conflict protection lives in the server.
 
-Contents: [Install as an agent plugin](#install-as-an-agent-plugin)・[Automatic updates](#automatic-updates)・[Starting the server and autostart](#starting-the-server-and-autostart)・[Install the CLI and skill (without the plugin)](#install-the-cli-and-skill-without-the-plugin)・[Common commands](#common-commands)・[Operations that need the user's consent](#operations-that-need-the-users-consent)・[Specifying a service](#specifying-a-service)・[Exit codes](#exit-codes)・[Claims](#claims)・[Admin API token and proxy entry](#admin-api-token-and-proxy-entry)・[Audit](#audit)・[MCP server](#mcp-server)
+Contents: [Install as an agent plugin](#install-as-an-agent-plugin)・[Migrating from the old source](#migrating-from-the-old-source)・[Automatic updates](#automatic-updates)・[Starting the server and autostart](#starting-the-server-and-autostart)・[Install the CLI and skill (without the plugin)](#install-the-cli-and-skill-without-the-plugin)・[Common commands](#common-commands)・[Operations that need the user's consent](#operations-that-need-the-users-consent)・[Specifying a service](#specifying-a-service)・[Exit codes](#exit-codes)・[Claims](#claims)・[Admin API token and proxy entry](#admin-api-token-and-proxy-entry)・[Audit](#audit)・[MCP server](#mcp-server)
 
 ## Install as an agent plugin
 
@@ -12,16 +12,39 @@ Recommended: install from the repo, so the skill and CLI arrive together and you
 
 | | Claude Code | Codex | Antigravity |
 |---|---|---|---|
-| Install | `claude plugin marketplace add https://github.com/vantist/DevHub.git`<br>`claude plugin install devhub@devhub` | `codex plugin marketplace add https://github.com/vantist/DevHub.git`<br>`codex plugin add devhub@devhub` | `git clone https://github.com/vantist/DevHub.git <directory>`<br>`agy plugin install <directory>` |
-| Update | `claude plugin marketplace update devhub`<br>`claude plugin update devhub@devhub` | `codex plugin marketplace upgrade devhub`<br>`codex plugin add devhub@devhub` (reinstall to apply the new version) | `git -C <directory> pull`<br>`agy plugin install <directory>` |
+| Install | `claude plugin marketplace add vantist/DevHub`<br>`claude plugin install devhub@devhub` | `codex plugin marketplace add vantist/DevHub`<br>`codex plugin add devhub@devhub` | `agy plugin install https://github.com/vantist/DevHub` |
+| Update | `claude plugin marketplace update devhub`<br>`claude plugin update devhub@devhub` | `codex plugin marketplace upgrade devhub`<br>`codex plugin add devhub@devhub` (reinstall to apply the new version) | Run the same install command again |
 | Remove | `claude plugin uninstall devhub@devhub`<br>`claude plugin marketplace remove devhub` | `codex plugin remove devhub@devhub`<br>`codex plugin marketplace remove devhub` | `agy plugin uninstall devhub` |
 
-- You can also use the SSH URL (`git@github.com:vantist/DevHub.git`). Claude Code's `owner/repo` shorthand always means github.com, so give the full URL.
-- In Claude Code you can also use `/plugin marketplace add <URL>` and `/plugin install devhub@devhub` inside a session.
-- Antigravity's documentation lists only GitHub URLs and local directories as install sources, so for a self-hosted GitLab use "clone, then install the local directory".
+- The `owner/repo` shorthand always means github.com; to pin a branch or tag use `vantist/DevHub#<ref>` (Claude Code) or `vantist/DevHub@<ref>` (Codex).
+- In Claude Code you can also use `/plugin marketplace add vantist/DevHub` and `/plugin install devhub@devhub` inside a session.
+- Antigravity's CLI clones the GitHub URL directly and doesn't install from Releases; `agy plugin install <local directory>` works too.
+- Installing and updating inside a Claude Code session goes over HTTPS; if that fails because you have no GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`.
 - After installation the agent sees the `devhub` skill automatically; Claude Code additionally gets the commands `/devhub:restart`, `/devhub:status`, `/devhub:logs`, `/devhub:start`, `/devhub:stop` and `/devhub:update`, and a SessionStart hint (by default it only says whether devhub is running and starts nothing; it starts devhub only when autostart is on, see the next section); Antigravity turns the commands into skills.
 - The plugin contains the CLI (`bin/devhub.mjs`, zero dependencies, only Node needed), and when invoked from the plugin it always uses the plugin's own copy: Claude Code's commands and skill run `node "${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs"`; Codex and Antigravity, which have no such variable, use `../../bin/devhub.mjs` relative to the skill's directory; only manual use from a clone uses the global `devhub`.
 - Per-platform config files: `.claude-plugin/` (Claude Code), `.codex-plugin/` and `.agents/plugins/` (Codex), `.antigravity-plugin/` (Antigravity). There is only one copy of the skill and commands (`skills/`, `commands/`), shared by all three; the version is authoritative in `package.json`, and a test checks that every config file's version matches.
+
+### Migrating from the old source
+
+Up to 0.6.x the plugin was installed from a private GitLab, which no longer receives updates; the 0.6.x version check can't reach the new releases and shows no notice. If you installed from there, switch to GitHub; your config, services and audit log (`~/.config/devhub`) are not affected:
+
+```sh
+# Claude Code: applies after a restart
+claude plugin marketplace remove devhub
+claude plugin marketplace add vantist/DevHub
+claude plugin install devhub@devhub
+
+# Codex
+codex plugin marketplace remove devhub
+codex plugin marketplace add vantist/DevHub
+codex plugin add devhub@devhub
+
+# Antigravity: just install again
+agy plugin install https://github.com/vantist/DevHub
+```
+
+- From 0.7.0 on, `devhub plugin check` and the SessionStart hook look at the sources registered in Claude Code's `settings.json` (`extraKnownMarketplaces.devhub`) and `plugins/known_marketplaces.json`; if the source isn't `vantist/DevHub` (a local directory doesn't count) they append the Claude Code commands above, also when the remote can't be reached.
+- If you ever turned `autoUpdate` on, `extraKnownMarketplaces.devhub` in `settings.json` still holds the old source; after migrating run `devhub plugin autoupdate on` (or `off`) once more and the old source is replaced by `vantist/DevHub`, with everything else kept.
 
 ### Automatic updates
 
@@ -29,7 +52,7 @@ Recommended: install from the repo, so the skill and CLI arrive together and you
 |---|---|
 | Claude Code | Third-party marketplaces are **not** auto-updated by default, and `marketplace.json` can't turn it on by default; run `/devhub:update` in Claude Code (equivalent to `devhub plugin autoupdate on` plus `plugin check`), after which updates happen in the background when Claude Code starts and **apply after a restart** |
 | Codex | Git-based marketplaces upgrade automatically when Codex starts (there is no setting to toggle it); to update right now use the commands in the table above |
-| Antigravity | No auto-update; run `git -C <directory> pull` and then `agy plugin install <directory>` again |
+| Antigravity | No auto-update; run `agy plugin install https://github.com/vantist/DevHub` again |
 
 ```sh
 # plugin-only users have no global devhub: use /devhub:update, or node "<plugin directory>/bin/devhub.mjs" plugin ...
@@ -40,7 +63,7 @@ devhub plugin check                       # compares the remote and local versio
 
 - `autoupdate on` is idempotent: if it is already set, nothing is written; before writing, the original is backed up as `settings.json.devhub-bak-<time>`; only `extraKnownMarketplaces.devhub.autoUpdate` is touched, and other settings, the existing `source` and indentation are preserved; if the file isn't valid JSON it aborts without overwriting. Without a devhub CLI (it has never been started), you can add `"autoUpdate": true` to `extraKnownMarketplaces.devhub` by hand.
 - Updates are decided by `version` in `.claude-plugin/plugin.json`: if the version hasn't changed, nothing updates (observed: changing only content without a version bump makes `plugin update` report already at the latest version). So every release must bump the version, see [Release and versioning](development.md#release-and-versioning).
-- **New-version notice**: the SessionStart hook compares the plugin version on the remote `main` with the local one, and when a new version exists asks the agent to tell you the update command, **notifying only and never changing anything automatically**. The hook reads only the cache (at most one network access per hour, in the background, with a 15-second timeout), so the new-version notice appears in the next session; a git clone (a developer) isn't checked; `DEVHUB_NO_UPDATE_CHECK=1` turns it off.
+- **New-version notice**: the SessionStart hook compares the plugin version on the remote `main` with the local one, and when a new version exists asks the agent to tell you the update command, **notifying only and never changing anything automatically**. The version files are read with `fetch` from `raw.githubusercontent.com` (`.claude-plugin/plugin.json` and `package.json`, no git needed); only if that fails (offline, blocked by a proxy) does it fall back to a git shallow fetch. The hook reads only the cache (at most one network access per hour, in the background, with a 15-second timeout), so the new-version notice appears in the next session; a git clone (a developer) isn't checked; `DEVHUB_NO_UPDATE_CHECK=1` turns it off.
 - **The admin UI notifies too**: the devhub server checks in the background (sharing the hook's cache and hourly throttle), and a "New version x.y.z" pill appears in the header; its popover explains the steps for your install method (plugin: `/devhub:update` or the update command, then `devhub server restart` after restarting Claude Code only if the popover says the core changed; clone: `git pull`, likewise), with "Check now" (the same check doesn't hit the network again within 10 seconds). Only after 3 consecutive failures does it show an unobtrusive "Version check failed" with the reason (credentials in URLs are masked). `GET /api/update` and `POST /api/update/check` provide the data; with `DEVHUB_NO_UPDATE_CHECK=1` the page doesn't check either. Unlike the hook, clones are checked too. ![New version pill](../update-pill.png)
 - A failed background update gives **no notice** (common causes: GitHub is unreachable (network or proxy), or the environment variable `DISABLE_AUTOUPDATER` or `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set; both also disable plugin auto-update). A single offline remote check doesn't bother you, and after 3 consecutive failures the hook says why; you can always run `devhub plugin check` to see the actual error.
 - If devhub is already running after an update, run `devhub server restart` to switch to the new version (the SessionStart hint tells you).

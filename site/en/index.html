@@ -191,14 +191,13 @@ devhub logs demoapi --tail 100</code></pre>
     <li class="qs"><h3>Install the plugin</h3><div class="qb">
       <p>Agent-first, no clone needed. Pick the agent you use:</p>
       <div data-tabs>
-      <div class="panel" data-tab="Claude Code"><h4>Claude Code</h4><div class="code"><pre><code>claude plugin marketplace add https://github.com/vantist/DevHub.git
+      <div class="panel" data-tab="Claude Code"><h4>Claude Code</h4><div class="code"><pre><code>claude plugin marketplace add vantist/DevHub
 claude plugin install devhub@devhub</code></pre></div></div>
-      <div class="panel" data-tab="Codex"><h4>Codex</h4><div class="code"><pre><code>codex plugin marketplace add https://github.com/vantist/DevHub.git
+      <div class="panel" data-tab="Codex"><h4>Codex</h4><div class="code"><pre><code>codex plugin marketplace add vantist/DevHub
 codex plugin add devhub@devhub</code></pre></div></div>
-      <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>git clone https://github.com/vantist/DevHub.git &lt;dir&gt;
-agy plugin install &lt;dir&gt;</code></pre></div></div>
+      <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>agy plugin install https://github.com/vantist/DevHub</code></pre></div></div>
       </div>
-      <p>For updates see <a href="#update">Updating</a>. The server, CLI and skill are installed together; no <code>npm link</code> needed.</p>
+      <p>For updates see <a href="#update">Updating</a>; if you installed from the old source (a private GitLab) see <a href="#migrate">Migrating from the old source</a>. The server, CLI and skill are installed together; no <code>npm link</code> needed.</p>
       <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/en/agents.md#automatic-updates">Docs: Using devhub with agents</a></p></div></li>
     <li class="qs"><h3>Start and first-time setup</h3><div class="qb">
       <div class="code"><pre><code>devhub server start</code></pre></div>
@@ -235,13 +234,25 @@ claude plugin update devhub@devhub</code></pre></div></div>
       <div class="panel" data-tab="Codex"><h4>Codex</h4><div class="code"><pre><code>codex plugin marketplace upgrade devhub
 codex plugin add devhub@devhub</code></pre></div>
         <p>It also upgrades automatically at startup.</p></div>
-      <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>git -C &lt;dir&gt; pull
-agy plugin install &lt;dir&gt;</code></pre></div>
-        <p>There is no auto-update.</p></div>
+      <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>agy plugin install https://github.com/vantist/DevHub</code></pre></div>
+        <p>Run the install command again to update; there is no auto-update.</p></div>
       <div class="panel" data-tab="git clone"><h4>git clone</h4><div class="code"><pre><code>git pull</code></pre></div></div>
       </div>
       <p>If devhub is already running, restart it only when the core changed (the update notice says so; your services are not affected):</p>
       <div class="code"><pre><code>devhub server restart</code></pre></div></div></li>
+    <li class="qs" id="migrate"><h3>Migrating from the old source</h3><div class="qb">
+      <p>Up to 0.6.x the plugin was installed from a private GitLab, which no longer receives updates. Switch to GitHub; your config and services are not affected:</p>
+      <div data-tabs>
+      <div class="panel" data-tab="Claude Code"><h4>Claude Code</h4><div class="code"><pre><code>claude plugin marketplace remove devhub
+claude plugin marketplace add vantist/DevHub
+claude plugin install devhub@devhub</code></pre></div></div>
+      <div class="panel" data-tab="Codex"><h4>Codex</h4><div class="code"><pre><code>codex plugin marketplace remove devhub
+codex plugin marketplace add vantist/DevHub
+codex plugin add devhub@devhub</code></pre></div></div>
+      <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>agy plugin install https://github.com/vantist/DevHub</code></pre></div></div>
+      </div>
+      <p>From 0.7.0 on, <code>devhub plugin check</code> and the SessionStart hook show these commands when the registered source isn't <code>vantist/DevHub</code>.</p>
+      <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/en/agents.md#migrating-from-the-old-source">Docs: Migrating from the old source</a></p></div></li>
     <li class="qs"><h3>Auto-update</h3><div class="qb">
       <p>Off by default in Claude Code; run either one to turn it on:</p>
       <div class="code"><pre><code>/devhub:update

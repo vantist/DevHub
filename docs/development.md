@@ -123,9 +123,8 @@ devhub server token off          # 關閉並刪除 token 檔
 介紹首頁是 [`site/index.html`](../site/index.html)（繁體中文）與 [`site/en/index.html`](../site/en/index.html)（英文）：兩份各自完整的靜態頁，共用 `site/site.css`、`site/site.js` 與 `site/img/`，無外部資源、無執行期翻譯。語言切換在頁首導覽列，連到另一語系同一個錨點；`<html lang>`、`canonical` 與 `hreflang` 已設好，**不依瀏覽器語言自動導向**（避免搜尋引擎與分享連結混亂，使用者自己點切換）。
 
 - **本機預覽**：直接用瀏覽器開啟 `site/index.html`，或 `python3 -m http.server -d site 8000` 後開 <http://127.0.0.1:8000>。
-- **線上首頁**：<https://devhub.vantist.dev>（Cloudflare Workers 靜態資產，Worker 名稱 `devhub`，公開、無 Access）。
-- **更新首頁**：先 `npx wrangler login`（只需一次），再 `npm run deploy:site`。腳本把 `site/` 展開（含 symlink 的 `ui/`）到暫存目錄，確認無 symlink、`preview/`、`package.json`、`*.mjs`、`design-system`、`test`、敏感資訊後，用暫存的 wrangler 設定部署（自訂網域 `devhub.vantist.dev`，`workers_dev` 關閉）；加 `-- --dry-run` 只檢查並列出檔案。部署前腳本也會確認 `en/index.html` 存在。**不要在 repo 根目錄放 `wrangler.jsonc` 或執行 `wrangler deploy`／`wrangler pages`**，否則整個 repo 會被當資產上傳。
-- **GitLab Pages 未啟用**：自架 GitLab 不支援 Cloudflare Git 連動，因此改用上述 wrangler 上傳。
+- **線上首頁**：<https://devhub.vantist.dev>，由 GitHub Pages 發佈（Settings → Pages 來源選 GitHub Actions，自訂網域 `devhub.vantist.dev`）。
+- **更新首頁**：推到 `main` 且 `site/` 或 `ui/` 有變更時，`.github/workflows/pages.yml` 自動部署（也可手動 `workflow_dispatch`）。workflow 先跑 `npm run build:site`：把 `site/`（含 symlink 的 `ui/`）展開到 `public/`，確認無 symlink、`preview/`、`package.json`、`*.mjs`、`design-system`、`test`、敏感資訊，且 `en/index.html` 存在，再上傳。本機可執行同一個指令檢查，輸出的 `public/` 已列入 `.gitignore`。Actions 部署時 GitHub 不需要也不讀 `CNAME` 檔，網域設在 repo 設定。
 
 ## 文件多語系（i18n）
 
@@ -151,8 +150,9 @@ plugin 使用者的自動更新與手動更新都以 **plugin 的 `version` 字�
 
 1. 同步修改 `package.json`、`.claude-plugin/plugin.json`、`.codex-plugin/plugin.json`、`.antigravity-plugin/plugin.json` 的 `version`；測試（`test/plugin.test.mjs`）會檢查四者一致。
 2. `.claude-plugin/marketplace.json` 的 plugin 項目不寫 `version`，以免與 `plugin.json` 兩處不一致而互相蓋掉。
-3. 遠端版本檢查（`pluginupdate.mjs`）以 `main` 上的 `.claude-plugin/plugin.json` 為準，所以不靠 tag 也能運作（本 repo 不打 tag）；升版時一併在 `CHANGELOG.md` 補上條目，升版後推上 `main` 使用者才會收到提示。
-4. 使用者端的更新機制見[自動更新](agents.md#自動更新)。
+3. 遠端版本檢查（`pluginupdate.mjs`）以 `main` 上的 `.claude-plugin/plugin.json` 與 `package.json` 為準（用 `fetch` 讀 `raw.githubusercontent.com`，失敗退回 git shallow fetch），所以 `main` 上的 `version` 必須等於已釋出的版本：只在準備釋出時才升版。升版時一併在 `CHANGELOG.md` 補上條目，推上 `main` 使用者才會收到提示。
+4. 釋出：打 tag `vX.Y.Z` 並推送，`.github/workflows/release.yml` 會檢查 tag 等於四處版本、跑測試，並以 `CHANGELOG.md` 該版段落建立 GitHub Release。Claude Code 不要求 tag，tag 只用來 pin（`vantist/DevHub#v0.7.0`）與 Release 紀錄。
+5. 使用者端的更新機制見[自動更新](agents.md#自動更新)。
 
 ### 發布前相容與 migration 檢查清單
 

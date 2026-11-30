@@ -4,7 +4,7 @@
 
 Claude Code、Codex 等 agent 在實作階段要重啟伺服器測試時，直接呼叫 `devhub` CLI，不必請人去介面操作。CLI 只是管理 API 的薄 client（零依賴，只連本機），所有驗證與衝突保護都在伺服器。
 
-目錄：[安裝成 agent plugin](#安裝成-agent-plugin)・[自動更新](#自動更新)・[更新要不要重啟](#更新要不要重啟)・[啟動伺服器與自動啟動](#啟動伺服器與自動啟動)・[安裝 CLI 與 skill（不用 plugin）](#安裝-cli-與-skill不用-plugin)・[常用指令](#常用指令)・[需要使用者同意的操作](#需要使用者同意的操作)・[指定服務](#指定服務)・[exit code](#exit-code)・[保留 claim](#保留-claim)・[管理 API token 與代理入口](#管理-api-token-與代理入口)・[稽核](#稽核)・[MCP server](#mcp-server)
+目錄：[安裝成 agent plugin](#安裝成-agent-plugin)・[從舊來源遷移](#從舊來源遷移)・[自動更新](#自動更新)・[更新要不要重啟](#更新要不要重啟)・[啟動伺服器與自動啟動](#啟動伺服器與自動啟動)・[安裝 CLI 與 skill（不用 plugin）](#安裝-cli-與-skill不用-plugin)・[常用指令](#常用指令)・[需要使用者同意的操作](#需要使用者同意的操作)・[指定服務](#指定服務)・[exit code](#exit-code)・[保留 claim](#保留-claim)・[管理 API token 與代理入口](#管理-api-token-與代理入口)・[稽核](#稽核)・[MCP server](#mcp-server)
 
 ## 安裝成 agent plugin
 
@@ -12,16 +12,39 @@ Claude Code、Codex 等 agent 在實作階段要重啟伺服器測試時，直�
 
 | | Claude Code | Codex | Antigravity |
 |---|---|---|---|
-| 安裝 | `claude plugin marketplace add https://github.com/vantist/DevHub.git`<br>`claude plugin install devhub@devhub` | `codex plugin marketplace add https://github.com/vantist/DevHub.git`<br>`codex plugin add devhub@devhub` | `git clone https://github.com/vantist/DevHub.git <目錄>`<br>`agy plugin install <目錄>` |
-| 更新 | `claude plugin marketplace update devhub`<br>`claude plugin update devhub@devhub` | `codex plugin marketplace upgrade devhub`<br>`codex plugin add devhub@devhub`（重新安裝以套用新版） | `git -C <目錄> pull`<br>`agy plugin install <目錄>` |
+| 安裝 | `claude plugin marketplace add vantist/DevHub`<br>`claude plugin install devhub@devhub` | `codex plugin marketplace add vantist/DevHub`<br>`codex plugin add devhub@devhub` | `agy plugin install https://github.com/vantist/DevHub` |
+| 更新 | `claude plugin marketplace update devhub`<br>`claude plugin update devhub@devhub` | `codex plugin marketplace upgrade devhub`<br>`codex plugin add devhub@devhub`（重新安裝以套用新版） | 重跑同一個安裝指令 |
 | 移除 | `claude plugin uninstall devhub@devhub`<br>`claude plugin marketplace remove devhub` | `codex plugin remove devhub@devhub`<br>`codex plugin marketplace remove devhub` | `agy plugin uninstall devhub` |
 
-- 也可用 SSH URL（`git@github.com:vantist/DevHub.git`）。Claude Code 的 `owner/repo` 簡寫一律指 github.com，必須給完整 URL。
-- Claude Code 也可在 session 內用 `/plugin marketplace add <URL>`、`/plugin install devhub@devhub`。
-- Antigravity 的文件只列出 GitHub URL 與本機目錄兩種安裝來源，所以自架 GitLab 用「clone 後安裝本機目錄」。
+- `owner/repo` 簡寫一律指 github.com；pin 分支或 tag 用 `vantist/DevHub#<ref>`（Claude Code）、`vantist/DevHub@<ref>`（Codex）。
+- Claude Code 也可在 session 內用 `/plugin marketplace add vantist/DevHub`、`/plugin install devhub@devhub`。
+- Antigravity 由 CLI 直接 clone GitHub 網址，不從 Release 安裝；也可 `agy plugin install <本機目錄>`。
+- Claude Code 的 session 內安裝與更新走 HTTPS，沒有 GitHub SSH key 時若失敗，設 `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`。
 - 安裝後 agent 自動看得到 `devhub` skill；Claude Code 另有 `/devhub:restart`、`/devhub:status`、`/devhub:logs`、`/devhub:start`、`/devhub:stop`、`/devhub:update` 指令與 SessionStart 提示（預設只提示 devhub 有沒有在執行，不會啟動任何東西；開啟 autoStart 才會啟動，見下節）；Antigravity 會把指令轉成 skill。
 - plugin 內含 CLI（`bin/devhub.mjs`，零依賴，只需 Node），從 plugin 叫用時一律用 plugin 自己的那份：Claude Code 的指令與 skill 執行 `node "${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs"`；沒有該變數的 Codex、Antigravity 用 skill 所在目錄的 `../../bin/devhub.mjs`；只有從 clone 手動使用才用全域 `devhub`。
 - 各平台的設定檔：`.claude-plugin/`（Claude Code）、`.codex-plugin/` 與 `.agents/plugins/`（Codex）、`.antigravity-plugin/`（Antigravity）。skill 與指令只有一份（`skills/`、`commands/`），三者共用；版本以 `package.json` 為準，測試會檢查各設定檔版本一致。
+
+### 從舊來源遷移
+
+0.6.x 以前是從私有 GitLab 安裝，該來源已不再更新；0.6.x 的版本檢查連不到新版，也不會提示。已安裝的使用者改用 GitHub，設定檔、服務與稽核紀錄（`~/.config/devhub`）不受影響：
+
+```sh
+# Claude Code：重開後套用
+claude plugin marketplace remove devhub
+claude plugin marketplace add vantist/DevHub
+claude plugin install devhub@devhub
+
+# Codex
+codex plugin marketplace remove devhub
+codex plugin marketplace add vantist/DevHub
+codex plugin add devhub@devhub
+
+# Antigravity：重新安裝即可
+agy plugin install https://github.com/vantist/DevHub
+```
+
+- 0.7.0 起，`devhub plugin check` 與 SessionStart hook 會檢查 Claude Code 的 `settings.json`（`extraKnownMarketplaces.devhub`）與 `plugins/known_marketplaces.json` 登記的來源；不是 `vantist/DevHub`（本機目錄除外）就附上上面 Claude Code 的指令，連不上遠端時也一樣。
+- 開過 `autoUpdate` 的人，`settings.json` 的 `extraKnownMarketplaces.devhub` 會留著舊來源；遷移後再執行一次 `devhub plugin autoupdate on`（或 `off`），舊來源會一併換成 `vantist/DevHub`，其餘設定保留。
 
 ### 自動更新
 
@@ -29,7 +52,7 @@ Claude Code、Codex 等 agent 在實作階段要重啟伺服器測試時，直�
 |---|---|
 | Claude Code | 第三方 marketplace 預設**不**自動更新，`marketplace.json` 也無法預設開啟；在 Claude Code 執行 `/devhub:update`（等同 `devhub plugin autoupdate on` 加 `plugin check`），之後啟動 Claude Code 時背景更新，**重開後套用** |
 | Codex | git 型 marketplace 於 Codex 啟動時自動升級（無設定可開關）；要立即更新用上表指令 |
-| Antigravity | 無自動更新；`git -C <目錄> pull` 後重新 `agy plugin install <目錄>` |
+| Antigravity | 無自動更新；重跑 `agy plugin install https://github.com/vantist/DevHub` |
 
 ```sh
 # plugin-only 使用者沒有全域 devhub：用 /devhub:update，或 node "<plugin 目錄>/bin/devhub.mjs" plugin ...
@@ -40,7 +63,7 @@ devhub plugin check                       # 立即比對遠端與本機版本，
 
 - `autoupdate on` 冪等：已設定就不寫檔；寫入前把原檔備份為 `settings.json.devhub-bak-<時間>`；只動 `extraKnownMarketplaces.devhub.autoUpdate`，其他設定、既有的 `source` 與縮排保留；檔案不是合法 JSON 就中止、不覆寫。沒有 devhub CLI 時（還沒啟動過）可手動在 `extraKnownMarketplaces.devhub` 補 `"autoUpdate": true`。
 - 更新依據是 `.claude-plugin/plugin.json` 的 `version`：版本沒變就不會更新（實測：只改內容不升版，`plugin update` 回報 already at the latest version）。所以每次發布都要升版，見[發布與升版](development.md#發布與升版)。
-- **新版提示**：SessionStart hook 比對遠端 `main` 的 plugin 版本與本機版本，有新版時請 agent 告知你更新指令，**只提示、不自動改動**。hook 只讀快取（每小時最多連網一次，背景執行、逾時 15 秒），所以新版通知在下一個 session 出現；git clone（開發者）不檢查；`DEVHUB_NO_UPDATE_CHECK=1` 可停用。
+- **新版提示**：SessionStart hook 比對遠端 `main` 的 plugin 版本與本機版本，有新版時請 agent 告知你更新指令，**只提示、不自動改動**。版本檔以 `fetch` 讀 `raw.githubusercontent.com`（`.claude-plugin/plugin.json` 與 `package.json`，不需 git）；失敗（沒網路、被 proxy 擋）才退回 git shallow fetch。hook 只讀快取（每小時最多連網一次，背景執行、逾時 15 秒），所以新版通知在下一個 session 出現；git clone（開發者）不檢查；`DEVHUB_NO_UPDATE_CHECK=1` 可停用。
 - **管理介面也會提示**：devhub 伺服器背景檢查（與 hook 共用同一份快取與每小時節流），頁首出現「新版 x.y.z」膠囊，點開依安裝方式說明（plugin：`/devhub:update` 或更新指令，重開 Claude Code 後視提示決定要不要 `devhub server restart`；clone：`git pull` 後同理），可「立即檢查」（同一個檢查 10 秒內不重複連網）。連續失敗 3 次才顯示低調的「版本檢查失敗」與原因（網址內帳密遮蔽）。`GET /api/update`、`POST /api/update/check` 提供資料；`DEVHUB_NO_UPDATE_CHECK=1` 時頁面也不檢查。與 hook 不同，clone 也會檢查。![新版膠囊](update-pill.png)
 - 背景更新失敗**不會有提示**（常見原因：連不上 GitHub（網路或 proxy）、環境變數設了 `DISABLE_AUTOUPDATER` 或 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`，兩者都會一併停用 plugin 自動更新）。遠端檢查單次離線不打擾，連續失敗 3 次 hook 會提示原因；隨時可用 `devhub plugin check` 看實際錯誤。
 - 更新後若 devhub 已在執行：只改介面、CLI、MCP、hook、skill 的更新**不必重啟**；核心有變更才要 `devhub server restart`（SessionStart 提示與管理介面膠囊會明說，見[更新要不要重啟](#更新要不要重啟)）。

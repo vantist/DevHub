@@ -25,15 +25,15 @@
 
    ```sh
    # Claude Code
-   claude plugin marketplace add https://github.com/vantist/DevHub.git
+   claude plugin marketplace add vantist/DevHub
    claude plugin install devhub@devhub
 
    # Codex
-   codex plugin marketplace add https://github.com/vantist/DevHub.git
+   codex plugin marketplace add vantist/DevHub
    codex plugin add devhub@devhub
    ```
 
-   Antigravity 見 [給 agent 使用](docs/agents.md#安裝成-agent-plugin)。
+   Antigravity：`agy plugin install https://github.com/vantist/DevHub`。細節見 [給 agent 使用](docs/agents.md#安裝成-agent-plugin)。已從舊來源（私有 GitLab）安裝的使用者見[從舊來源遷移](#從舊來源遷移)。
 
    更新方式見[更新](#更新)。
 
@@ -48,14 +48,13 @@
 **替代方案（開發 devhub 本身）：clone 後直接執行。**
 
 ```sh
-git clone <repo-url> devhub
+git clone https://github.com/vantist/DevHub.git devhub
 cd devhub
 npm ci
 node devhub.mjs
 ```
 
 ## 更新
-
 
 ```sh
 # Claude Code：重開後套用（也可在 Claude Code 內執行 /devhub:update）
@@ -64,8 +63,8 @@ claude plugin marketplace update devhub && claude plugin update devhub@devhub
 # Codex：啟動時也會自動升級
 codex plugin marketplace upgrade devhub && codex plugin add devhub@devhub
 
-# Antigravity
-git -C <目錄> pull && agy plugin install <目錄>
+# Antigravity：重新安裝
+agy plugin install https://github.com/vantist/DevHub
 
 # git clone
 git pull
@@ -81,6 +80,27 @@ devhub server restart
 ![新版膠囊](docs/update-pill.png)
 
 細節見[自動更新](docs/agents.md#自動更新)與[更新要不要重啟](docs/agents.md#更新要不要重啟)。
+
+### 從舊來源遷移
+
+0.6.x 以前是從私有 GitLab 安裝，該來源已不再更新（0.6.x 的版本檢查也連不到新版，不會提示）。已安裝的使用者請改用 GitHub，換來源後設定檔、服務與稽核紀錄（都在 `~/.config/devhub`）不受影響：
+
+```sh
+# Claude Code：重開後套用
+claude plugin marketplace remove devhub
+claude plugin marketplace add vantist/DevHub
+claude plugin install devhub@devhub
+
+# Codex
+codex plugin marketplace remove devhub
+codex plugin marketplace add vantist/DevHub
+codex plugin add devhub@devhub
+
+# Antigravity：重新安裝即可
+agy plugin install https://github.com/vantist/DevHub
+```
+
+0.7.0 起，`devhub plugin check` 與 SessionStart hook 發現 marketplace 登記的來源不是 `vantist/DevHub` 時，會顯示這組指令。
 
 ## 文件導覽
 

@@ -123,9 +123,8 @@ The design tokens shared by the UI and the intro page are in [`ui/tokens.css`](.
 The intro page is [`site/index.html`](../../site/index.html) (Traditional Chinese) and [`site/en/index.html`](../../site/en/index.html) (English): two complete static pages that share `site/site.css`, `site/site.js` and `site/img/`, with no external resources and no runtime translation. The language switch is in the header navigation and links to the same anchor in the other language; `<html lang>`, `canonical` and `hreflang` are set, and **there is no automatic redirect by browser language** (to avoid confusing search engines and shared links; users click the switch themselves).
 
 - **Local preview**: open `site/index.html` directly in a browser, or run `python3 -m http.server -d site 8000` and open <http://127.0.0.1:8000> (English at <http://127.0.0.1:8000/en/>).
-- **Live page**: <https://devhub.vantist.dev> (Cloudflare Workers static assets, Worker name `devhub`, public, no Access).
-- **Updating the page**: first `npx wrangler login` (once), then `npm run deploy:site`. The script expands `site/` (including the symlinked `ui/`) into a temporary directory, checks that there are no symlinks, `preview/`, `package.json`, `*.mjs`, `design-system`, `test` or sensitive information, and deploys with a temporary wrangler config (custom domain `devhub.vantist.dev`, `workers_dev` off); add `-- --dry-run` to only check and list the files. The script also confirms that `en/index.html` exists. **Don't put a `wrangler.jsonc` in the repo root or run `wrangler deploy`／`wrangler pages`**, otherwise the whole repo gets uploaded as assets.
-- **GitLab Pages isn't enabled**: the self-hosted GitLab doesn't support Cloudflare's Git integration, so the wrangler upload above is used instead.
+- **Live page**: <https://devhub.vantist.dev>, published with GitHub Pages (Settings → Pages with the source set to GitHub Actions and the custom domain `devhub.vantist.dev`).
+- **Updating the page**: pushing to `main` with changes under `site/` or `ui/` triggers `.github/workflows/pages.yml` (or run it by hand with `workflow_dispatch`). The workflow first runs `npm run build:site`, which expands `site/` (including the symlinked `ui/`) into `public/` and checks that there is no symlink, `preview/`, `package.json`, `*.mjs`, `design-system`, `test` or sensitive information, and that `en/index.html` exists, before uploading. You can run the same command locally; the `public/` output is in `.gitignore`. With Actions deployment GitHub neither needs nor reads a `CNAME` file; the domain is set in the repo settings.
 
 ## Documentation i18n
 
@@ -151,8 +150,9 @@ A plugin user's automatic and manual updates both decide whether there is a new 
 
 1. Change `version` in `package.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` and `.antigravity-plugin/plugin.json` together; a test (`test/plugin.test.mjs`) checks that all four match.
 2. The plugin entry in `.claude-plugin/marketplace.json` doesn't carry a `version`, so that it can't disagree with `plugin.json` and overwrite it.
-3. The remote version check (`pluginupdate.mjs`) goes by `.claude-plugin/plugin.json` on `main`, so it works without tags (this repo doesn't tag); when bumping, also add an entry to `CHANGELOG.md`, and users get the notice only after you push to `main`.
-4. For the user-side update mechanism see [Automatic updates](agents.md#automatic-updates).
+3. The remote version check (`pluginupdate.mjs`) goes by `.claude-plugin/plugin.json` and `package.json` on `main` (read with `fetch` from `raw.githubusercontent.com`, falling back to a git shallow fetch), so `version` on `main` must equal the released version: bump it only when you are about to release. When bumping, also add an entry to `CHANGELOG.md`; users get the notice once it is pushed to `main`.
+4. Releasing: tag `vX.Y.Z` and push it; `.github/workflows/release.yml` checks that the tag equals the four versions, runs the tests and creates a GitHub Release from that version's section of `CHANGELOG.md`. Claude Code doesn't require tags; they are only for pinning (`vantist/DevHub#v0.7.0`) and Release records.
+5. For the user-side update mechanism see [Automatic updates](agents.md#automatic-updates).
 
 ### Compatibility and migration checklist before releasing
 

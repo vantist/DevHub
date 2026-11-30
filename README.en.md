@@ -25,15 +25,15 @@ Requirements: Node.js 20 or later; macOS, Linux or Windows 10／11.
 
    ```sh
    # Claude Code
-   claude plugin marketplace add https://github.com/vantist/DevHub.git
+   claude plugin marketplace add vantist/DevHub
    claude plugin install devhub@devhub
 
    # Codex
-   codex plugin marketplace add https://github.com/vantist/DevHub.git
+   codex plugin marketplace add vantist/DevHub
    codex plugin add devhub@devhub
    ```
 
-   For Antigravity see [Using devhub with agents](docs/en/agents.md#install-as-an-agent-plugin).
+   Antigravity: `agy plugin install https://github.com/vantist/DevHub`. For details see [Using devhub with agents](docs/en/agents.md#install-as-an-agent-plugin). If you installed from the old source (a private GitLab), see [Migrating from the old source](#migrating-from-the-old-source).
 
    To update, see [Updating](#updating).
 
@@ -48,14 +48,13 @@ Requirements: Node.js 20 or later; macOS, Linux or Windows 10／11.
 **Alternative (working on devhub itself): clone and run directly.**
 
 ```sh
-git clone <repo-url> devhub
+git clone https://github.com/vantist/DevHub.git devhub
 cd devhub
 npm ci
 node devhub.mjs
 ```
 
 ## Updating
-
 
 ```sh
 # Claude Code: applies after a restart (or run /devhub:update inside Claude Code)
@@ -64,8 +63,8 @@ claude plugin marketplace update devhub && claude plugin update devhub@devhub
 # Codex: also upgrades automatically at startup
 codex plugin marketplace upgrade devhub && codex plugin add devhub@devhub
 
-# Antigravity
-git -C <directory> pull && agy plugin install <directory>
+# Antigravity: install again
+agy plugin install https://github.com/vantist/DevHub
 
 # git clone
 git pull
@@ -81,6 +80,27 @@ devhub server restart   # only needed when the core changed (the update notice s
 ![New version pill](docs/update-pill.png)
 
 For details see [Automatic updates](docs/en/agents.md#automatic-updates) and [Does an update need a restart?](docs/en/agents.md#does-an-update-need-a-restart).
+
+### Migrating from the old source
+
+Up to 0.6.x the plugin was installed from a private GitLab, which no longer receives updates (the 0.6.x version check can't reach the new releases and shows no notice). If you installed from there, switch to GitHub; your config, services and audit log (all under `~/.config/devhub`) are not affected:
+
+```sh
+# Claude Code: applies after a restart
+claude plugin marketplace remove devhub
+claude plugin marketplace add vantist/DevHub
+claude plugin install devhub@devhub
+
+# Codex
+codex plugin marketplace remove devhub
+codex plugin marketplace add vantist/DevHub
+codex plugin add devhub@devhub
+
+# Antigravity: just install again
+agy plugin install https://github.com/vantist/DevHub
+```
+
+From 0.7.0 on, `devhub plugin check` and the SessionStart hook show these commands when the marketplace is registered with a source other than `vantist/DevHub`.
 
 ## Documentation
 

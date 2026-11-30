@@ -5,11 +5,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { setAutoUpdate, withAutoUpdate, refreshCheck, noticeFrom, updateNotice, fetchRemoteVersion, readCache, FAIL_NOTICE_AT, CHECK_INTERVAL_MS } from '../pluginupdate.mjs';
+import { setAutoUpdate, withAutoUpdate, refreshCheck, noticeFrom, updateNotice, fetchRemoteVersion, fetchRemoteVersionRaw, githubRepoOf, legacySourceOf, legacyMarketplace, localInfo, MIGRATE_CMD, REPO, readCache, FAIL_NOTICE_AT, CHECK_INTERVAL_MS } from '../pluginupdate.mjs';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-pu-'));
 const INFO = { version: '0.3.2', url: 'https://example.test/DevHub.git', isClone: false };
-const envOf = (dir) => ({ ...process.env, DEVHUB_CONFIG: path.join(dir, 'services.json') });
+// CLAUDE_CONFIG_DIR 也指到暫存目錄：舊來源偵測會讀它，不能讀到執行測試者自己的設定
+const envOf = (dir) => ({ ...process.env, DEVHUB_CONFIG: path.join(dir, 'services.json'), CLAUDE_CONFIG_DIR: path.join(dir, 'claude') });
 
 test('autoUpdate on：新增項目、保留其他設定與縮排、備份原檔', () => {
   const dir = tmp(), file = path.join(dir, 'settings.json');
@@ -55,14 +56,14 @@ test('autoUpdate：壞掉的 JSON 或型別錯誤中止且不改檔', () => {
   assert.throws(() => withAutoUpdate({ extraKnownMarketplaces: { devhub: 'x' } }, { name: 'devhub', url: 'u' }, true), /不是物件/);
 });
 
-test('refreshCheck：成功寫入版本；失敗記錄原因、累計次數並保留上次遠端版本', () => {
+test('refreshCheck：成功寫入版本；失敗記錄原因、累計次數並保留上次遠端版本', async () => {
   const env = envOf(tmp());
-  assert.equal(refreshCheck({ env, info: INFO, fetchFn: () => '0.4.0' }).remote, '0.4.0');
+  assert.equal((await refreshCheck({ env, info: INFO, fetchFn: () => '0.4.0' })).remote, '0.4.0');
   const bad = () => { throw new Error('逾時'); };
-  assert.equal(refreshCheck({ env, info: INFO, fetchFn: bad }).failures, 1);
-  const r = refreshCheck({ env, info: INFO, fetchFn: bad });
+  assert.equal((await refreshCheck({ env, info: INFO, fetchFn: bad })).failures, 1);
+  const r = await refreshCheck({ env, info: INFO, fetchFn: bad });
   assert.deepEqual([r.failures, r.error, r.remote], [2, '逾時', '0.4.0']);
-  assert.equal(refreshCheck({ env, info: INFO, fetchFn: () => '0.4.0' }).failures, 0);
+  assert.equal((await refreshCheck({ env, info: INFO, fetchFn: async () => '0.4.0' })).failures, 0);
 });
 
 test('noticeFrom：有新版才提示；單次失敗靜默，連續失敗才提示；本機較新不提示', () => {
@@ -105,14 +106,97 @@ test('updateNotice：git clone 與 DEVHUB_NO_UPDATE_CHECK 不檢查；壞 manife
   assert.equal(updateNotice({ env: envOf(tmp()), root: tmp(), spawnFn }), null);
 });
 
-test('fetchRemoteVersion：從本機 git repo 取遠端 HEAD 的 plugin 版本；不可達時丟出原因', () => {
+/** 建一個有 plugin.json（可選 package.json）的本機 git repo，當遠端用。 */
+function gitRemote(version, pkg) {
   const work = tmp(), git = (...a) => assert.equal(spawnSync('git', ['-C', work, '-c', 'user.email=a@b', '-c', 'user.name=t', ...a], { encoding: 'utf8' }).status, 0);
   git('init', '-q');
   fs.mkdirSync(path.join(work, '.claude-plugin'));
-  fs.writeFileSync(path.join(work, '.claude-plugin', 'plugin.json'), JSON.stringify({ version: '9.8.7' }));
+  fs.writeFileSync(path.join(work, '.claude-plugin', 'plugin.json'), JSON.stringify({ version }));
+  if (pkg) fs.writeFileSync(path.join(work, 'package.json'), JSON.stringify(pkg));
   git('add', '-A'); git('commit', '-qm', 'x');
-  const env = envOf(tmp());
-  assert.deepEqual(fetchRemoteVersion({ url: work, env }), { version: '9.8.7', release: { coreVersion: null, coreHash: null, configSchema: null, stateSchema: null } }); // work 沒有 package.json：核心版本未知
-  assert.throws(() => fetchRemoteVersion({ url: path.join(work, 'nope'), env }), /.+/);
+  return work;
+}
+const NO_RELEASE = { coreVersion: null, coreHash: null, configSchema: null, stateSchema: null };
+
+test('fetchRemoteVersion（git）：從本機 git repo 取遠端 HEAD 的 plugin 版本；不可達時丟出原因', async () => {
+  const work = gitRemote('9.8.7'), env = envOf(tmp());
+  assert.deepEqual(await fetchRemoteVersion({ url: work, env }), { version: '9.8.7', release: NO_RELEASE }); // work 沒有 package.json：核心版本未知
+  await assert.rejects(fetchRemoteVersion({ url: path.join(work, 'nope'), env }), /.+/);
   assert.equal(readCache(env), null, 'fetch 本身不寫快取');
+});
+
+/** 假的 fetch：依網址回檔案內容；沒列到的回 404。 */
+const fakeFetch = (files, seen = []) => async (url, opts) => {
+  seen.push([url, opts]);
+  const body = files[url.replace('https://raw.githubusercontent.com/o/r/HEAD/', '')];
+  return body === undefined ? { ok: false, status: 404 } : { ok: true, status: 200, json: async () => body };
+};
+
+test('fetchRemoteVersion（raw）：以 fetch 讀 GitHub raw 的 plugin.json 與 package.json，不碰 git', async () => {
+  const seen = [], devhub = { coreVersion: 3, coreHash: 'abcd1234', configSchema: 1, stateSchema: 1 };
+  const fetchFn = fakeFetch({ '.claude-plugin/plugin.json': { version: '1.2.3' }, 'package.json': { devhub } }, seen);
+  const run = () => assert.fail('有 raw 可用時不應呼叫 git');
+  assert.deepEqual(await fetchRemoteVersion({ url: 'x', repo: 'o/r', fetchFn, run }), { version: '1.2.3', release: devhub });
+  assert.deepEqual(seen.map(([u]) => u), ['https://raw.githubusercontent.com/o/r/HEAD/.claude-plugin/plugin.json', 'https://raw.githubusercontent.com/o/r/HEAD/package.json']);
+  assert.ok(seen[0][1].signal, '要有逾時');
+  // package.json 讀不到（舊版沒宣告）：核心版本當作未知，版本照樣回傳
+  const r = await fetchRemoteVersionRaw({ repo: 'o/r', fetchFn: fakeFetch({ '.claude-plugin/plugin.json': { version: '1.2.3' } }) });
+  assert.deepEqual(r, { version: '1.2.3', release: NO_RELEASE });
+  await assert.rejects(fetchRemoteVersionRaw({ repo: 'o/r', fetchFn: fakeFetch({}) }), /plugin\.json 回應 404/);
+  await assert.rejects(fetchRemoteVersionRaw({ repo: 'o/r', fetchFn: fakeFetch({ '.claude-plugin/plugin.json': {} }) }), /沒有 version/);
+});
+
+test('fetchRemoteVersion：raw 失敗（斷線、404）時退回 git；兩條都失敗才丟錯', async () => {
+  const work = gitRemote('4.5.6', { devhub: { coreVersion: 2 } }), env = envOf(tmp());
+  const offline = async () => { throw new TypeError('fetch failed'); };
+  assert.deepEqual(await fetchRemoteVersion({ url: work, repo: 'o/r', env, fetchFn: offline }), { version: '4.5.6', release: { coreVersion: 2, coreHash: null, configSchema: null, stateSchema: null } });
+  assert.equal((await fetchRemoteVersion({ url: work, repo: 'o/r', env, fetchFn: fakeFetch({}) })).version, '4.5.6');
+  await assert.rejects(fetchRemoteVersion({ url: path.join(work, 'nope'), repo: 'o/r', env, fetchFn: offline }), /.+/);
+});
+
+test('githubRepoOf／localInfo：從 homepage 取 owner/repo；非 GitHub 為 null', () => {
+  assert.equal(githubRepoOf('https://github.com/vantist/DevHub'), 'vantist/DevHub');
+  assert.equal(githubRepoOf('https://github.com/vantist/DevHub.git'), 'vantist/DevHub');
+  assert.equal(githubRepoOf('https://github.com/vantist/DevHub/'), 'vantist/DevHub');
+  assert.equal(githubRepoOf('https://example.test/DevHub'), null);
+  assert.equal(githubRepoOf('https://github.com/vantist/DevHub/tree/main'), null);
+  const root = tmp();
+  fs.mkdirSync(path.join(root, '.claude-plugin'));
+  fs.writeFileSync(path.join(root, '.claude-plugin', 'plugin.json'), JSON.stringify({ version: '1.0.0', homepage: 'https://github.com/vantist/DevHub' }));
+  assert.deepEqual(localInfo(root), { version: '1.0.0', url: 'https://github.com/vantist/DevHub.git', repo: 'vantist/DevHub', isClone: false });
+  assert.equal(localInfo(fakeRoot('1.0.0')).repo, null);
+});
+
+test('legacySourceOf：GitHub 的 vantist/DevHub 與本機目錄不算舊來源，其他 git／url／github 來源算且遮蔽帳密', () => {
+  for (const ok of [{ source: 'github', repo: REPO }, { source: 'github', repo: 'VANTIST/devhub' }, { source: 'git', url: 'https://github.com/vantist/DevHub.git' }, { source: 'directory', path: '/x' }, null, 'x', { source: 'git' }]) assert.equal(legacySourceOf(ok), null, JSON.stringify(ok));
+  assert.equal(legacySourceOf({ source: 'git', url: 'https://git.example.test/team/old-repo.git' }), 'https://git.example.test/team/old-repo.git');
+  assert.equal(legacySourceOf({ source: 'git', url: 'https://u:tok@git.example.test/a.git' }), 'https://git.example.test/a.git');
+  assert.equal(legacySourceOf({ source: 'github', repo: 'someone/else' }), 'someone/else');
+});
+
+test('legacyMarketplace：讀 settings.json 與 known_marketplaces.json，任一個是舊來源就回傳；讀不到或乾淨回 null', () => {
+  const env = envOf(tmp()), dir = env.CLAUDE_CONFIG_DIR;
+  assert.equal(legacyMarketplace(env), null, '沒有任何設定檔');
+  fs.mkdirSync(path.join(dir, 'plugins'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'plugins', 'known_marketplaces.json'), JSON.stringify({ devhub: { source: { source: 'github', repo: REPO } }, other: { source: { source: 'git', url: 'https://x.test/o.git' } } }));
+  assert.equal(legacyMarketplace(env), null, '已是 GitHub；其他 marketplace 不看');
+  fs.writeFileSync(path.join(dir, 'plugins', 'known_marketplaces.json'), JSON.stringify({ devhub: { source: { source: 'git', url: 'https://git.example.test/team/old-repo.git' } } }));
+  assert.equal(legacyMarketplace(env), 'https://git.example.test/team/old-repo.git');
+  fs.writeFileSync(path.join(dir, 'plugins', 'known_marketplaces.json'), '{ bad');
+  fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ extraKnownMarketplaces: { devhub: { source: { source: 'git', url: 'https://git.example.test/old.git' }, autoUpdate: true } } }));
+  assert.equal(legacyMarketplace(env), 'https://git.example.test/old.git', '壞掉的檔案略過、另一個仍會看');
+});
+
+test('舊來源遷移：noticeFrom 附上遷移指令；autoUpdate 把舊 source 換成 GitHub、其餘保留', () => {
+  const legacy = 'https://git.example.test/team/old-repo.git';
+  assert.match(noticeFrom(null, '0.7.0', {}, legacy), new RegExp(`${legacy}.*${MIGRATE_CMD.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+  assert.match(noticeFrom({ remote: '0.8.0' }, '0.7.0', {}, legacy), /有新版 0\.8\.0[\s\S]*marketplace remove devhub/);
+  assert.match(noticeFrom({ failures: FAIL_NOTICE_AT, error: '逾時' }, '0.7.0', {}, legacy), /連續失敗[\s\S]*marketplace add vantist\/DevHub/);
+  assert.equal(noticeFrom({ remote: '0.7.0' }, '0.7.0', {}, null), null);
+  const next = withAutoUpdate({ model: 'x', extraKnownMarketplaces: { devhub: { source: { source: 'git', url: legacy }, other: 1 } } }, { name: 'devhub', url: 'u', repo: REPO }, true);
+  assert.deepEqual(next, { model: 'x', extraKnownMarketplaces: { devhub: { source: { source: 'github', repo: REPO }, other: 1, autoUpdate: true } } });
+  // 已是 GitHub 或本機目錄：source 不動
+  assert.deepEqual(withAutoUpdate({ extraKnownMarketplaces: { devhub: { source: { source: 'directory', path: '/x' } } } }, { name: 'devhub', url: 'u', repo: REPO }, true).extraKnownMarketplaces.devhub.source, { source: 'directory', path: '/x' });
+  // 新項目有 repo 用 github 來源
+  assert.deepEqual(withAutoUpdate({}, { name: 'devhub', url: 'u', repo: REPO }, true).extraKnownMarketplaces.devhub, { source: { source: 'github', repo: REPO }, autoUpdate: true });
 });

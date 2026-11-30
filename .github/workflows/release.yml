@@ -1,0 +1,40 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: lts/*
+          cache: npm
+      - name: tag 必須等於四處版本
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          for f in package.json .claude-plugin/plugin.json .codex-plugin/plugin.json .antigravity-plugin/plugin.json; do
+            v=$(node -p "require('./$f').version")
+            [ "v$v" = "$TAG" ] || { echo "::error::$f 的版本 $v 與 tag $TAG 不一致"; exit 1; }
+          done
+      - run: npm ci
+      - run: npm test
+      - name: 取 CHANGELOG 該版段落
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          awk -v v="${TAG#v}" '$0 ~ "^## " && $2 == v { on = 1; next } $0 ~ "^## " { on = 0 } on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "::error::CHANGELOG.md 沒有 ${TAG#v} 的段落"; exit 1; }
+      - name: 建立 GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" --title "$TAG" --notes-file notes.md --verify-tag

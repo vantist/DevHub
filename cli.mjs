@@ -12,7 +12,7 @@ import { plat } from './platform.mjs';
 import { hashSource } from './runtime.mjs';
 import { EXIT, CliError, usage, enc, intOpt, parseDuration, WAIT_CLAIM_MAX_SEC, table, applySets, confirm } from './cliutil.mjs';
 import { runStdio } from './mcp.mjs';
-import { PLUGIN_ROOT, localInfo, claudeSettingsPath, setAutoUpdate, autoUpdateOf, refreshCheck, noticeFrom, restartText, UPDATE_CMD } from './pluginupdate.mjs';
+import { PLUGIN_ROOT, localInfo, claudeSettingsPath, setAutoUpdate, autoUpdateOf, refreshCheck, noticeFrom, restartText, legacyMarketplace, migrateText, UPDATE_CMD } from './pluginupdate.mjs';
 import { readRelease, coreHash, coreDiffers, needsMigration, API_VERSION } from './release.mjs';
 import { renderHelp, renderCommandHelp, COMMAND_DOCS } from './clihelp.mjs';
 import { parseDependsOn } from './health.mjs';
@@ -778,11 +778,11 @@ async function cmdPlugin(ctx, [sub, v]) {
   try { info = localInfo(PLUGIN_ROOT); } catch (e) { throw new CliError(`讀不到 plugin manifest：${e.message}`, EXIT.FAIL); }
   if (sub === 'check') {
     if (info.isClone) return { ok: true, json: { ok: true, local: info.version, skipped: 'clone' }, text: `這是 git clone（版本 ${info.version}），不比對遠端；用 git pull 更新。` };
-    const r = refreshCheck({ env: ctx.env, info });
-    if (r.error) return { ok: false, code: EXIT.FAIL, json: { ok: false, local: r.local, error: r.error, failures: r.failures }, text: `✘ 無法取得遠端版本：${r.error}（本機 ${r.local}；常見原因：連不上 GitHub（網路或 proxy））` };
+    const r = await refreshCheck({ env: ctx.env, info }), legacy = legacyMarketplace(ctx.env), migrate = legacy ? `\n${migrateText(legacy)}` : '';
+    if (r.error) return { ok: false, code: EXIT.FAIL, json: { ok: false, local: r.local, error: r.error, failures: r.failures, ...(legacy ? { legacySource: legacy } : {}) }, text: `✘ 無法取得遠端版本：${r.error}（本機 ${r.local}；常見原因：連不上 GitHub（網路或 proxy））${migrate}` };
     const newer = noticeFrom({ remote: r.remote }, r.local);
     const local = readRelease(PLUGIN_ROOT), restart = newer ? coreDiffers(local, r.remoteRelease) : null, migrates = newer && needsMigration(local, r.remoteRelease);
-    return { ok: true, json: { ok: true, local: r.local, remote: r.remote, updateAvailable: !!newer, ...(newer ? { restart: restart ? 'server' : 'none', migrates } : {}) }, text: newer ? `有新版 ${r.remote}（目前 ${r.local}）：${UPDATE_CMD}\n重開 Claude Code 後套用；${restartText(restart, migrates)}。` : `已是最新（${r.local}）。` };
+    return { ok: true, json: { ok: true, local: r.local, remote: r.remote, updateAvailable: !!newer, ...(newer ? { restart: restart ? 'server' : 'none', migrates } : {}), ...(legacy ? { legacySource: legacy } : {}) }, text: (newer ? `有新版 ${r.remote}（目前 ${r.local}）：${UPDATE_CMD}\n重開 Claude Code 後套用；${restartText(restart, migrates)}。` : `已是最新（${r.local}）。`) + migrate };
   }
   if (sub === 'autoupdate') {
     const file = claudeSettingsPath(ctx.env);

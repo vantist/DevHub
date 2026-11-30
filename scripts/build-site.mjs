@@ -1,21 +1,18 @@
 #!/usr/bin/env node
-// 把 site/ 以 Workers 靜態資產（Worker 名稱 devhub，無 main 腳本）發佈到 devhub.vantist.dev。
-// 自架 GitLab 無法使用 Cloudflare 的 Git 連動，因此用 wrangler 直接上傳；需先 `npx wrangler login`。
-// wrangler 設定產生在暫存目錄、assets 只指向展開後的 site，不在 repo 內留下設定檔，避免整個 repo 被當資產。
-// 用法：npm run deploy:site [-- --dry-run]（dry-run 只檢查並列出將上傳的檔案，不上傳）
-import { cpSync, writeFileSync, mkdtempSync, readdirSync, readFileSync, lstatSync, rmSync } from 'node:fs';
-import { tmpdir, homedir } from 'node:os';
-import { join, dirname, relative } from 'node:path';
+// 把 site/ 展開成可發佈的靜態目錄並檢查（GitHub Pages workflow 與本機預覽共用）：site/ui 是指向 ../ui 的 symlink，
+// 展開成實體檔案後確認沒有 symlink、不該發佈的檔案與敏感資訊，且兩個語系頁面都在。
+// 用法：npm run build:site [-- <輸出目錄>]（預設 public/，已列在 .gitignore）；輸出目錄會先被清空。
+import { cpSync, readdirSync, readFileSync, lstatSync, rmSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const dryRun = process.argv.includes('--dry-run');
-const tmp = mkdtempSync(join(tmpdir(), 'devhub-site-'));
-const out = join(tmp, 'site');
-const fail = (msg) => { console.error(`✗ ${msg}`); rmSync(tmp, { recursive: true, force: true }); process.exit(1); };
+const out = resolve(process.argv[2] ?? join(root, 'public'));
+const fail = (msg) => { console.error(`✗ ${msg}`); process.exit(1); };
+if (out === root || out === join(root, 'site') || !relative(root, out) || relative(root, out).startsWith('..')) fail(`輸出目錄必須是 repo 內的子目錄（且不是 site/）：${out}`);
 
-// site/ui 是指向 ../ui 的 symlink，-L 展開成實體檔案
+rmSync(out, { recursive: true, force: true });
 cpSync(join(root, 'site'), out, { recursive: true, dereference: true });
 
 // 敏感資訊樣式：家目錄路徑、常見 token 格式、私鑰
@@ -52,19 +49,3 @@ for (const need of ['index.html', join('en', 'index.html'), 'site.css', 'site.js
   if (!files.some((f) => relative(out, f) === need)) fail(`缺少 ${need}`);
 }
 console.log(`✓ 檢查通過：${files.length} 個檔案（${out}）`);
-
-if (dryRun) {
-  console.log(files.map((f) => '  ' + relative(out, f)).sort().join('\n'));
-} else {
-  // 純靜態 Worker：無 main；自訂網域 DNS 由 wrangler 在同帳號 zone 自動建立，workers.dev 關閉
-  const config = {
-    name: 'devhub', compatibility_date: '2026-11-01', workers_dev: false, preview_urls: false,
-    routes: [{ pattern: 'devhub.vantist.dev', custom_domain: true }],
-    assets: { directory: './site' },
-  };
-  writeFileSync(join(tmp, 'wrangler.jsonc'), JSON.stringify(config, null, 2));
-  const r = spawnSync('npx', ['wrangler@4', 'deploy', '--config', join(tmp, 'wrangler.jsonc')], { stdio: 'inherit', cwd: tmp });
-  rmSync(tmp, { recursive: true, force: true });
-  process.exit(r.status ?? 1);
-}
-rmSync(tmp, { recursive: true, force: true });

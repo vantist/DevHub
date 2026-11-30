@@ -191,14 +191,13 @@ devhub logs demoapi --tail 100</code></pre>
     <li class="qs"><h3>安裝 plugin</h3><div class="qb">
       <p>以 agent 為主線，免 clone。選你用的 agent：</p>
       <div data-tabs>
-      <div class="panel" data-tab="Claude Code"><h4>Claude Code</h4><div class="code"><pre><code>claude plugin marketplace add https://github.com/vantist/DevHub.git
+      <div class="panel" data-tab="Claude Code"><h4>Claude Code</h4><div class="code"><pre><code>claude plugin marketplace add vantist/DevHub
 claude plugin install devhub@devhub</code></pre></div></div>
-      <div class="panel" data-tab="Codex"><h4>Codex</h4><div class="code"><pre><code>codex plugin marketplace add https://github.com/vantist/DevHub.git
+      <div class="panel" data-tab="Codex"><h4>Codex</h4><div class="code"><pre><code>codex plugin marketplace add vantist/DevHub
 codex plugin add devhub@devhub</code></pre></div></div>
-      <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>git clone https://github.com/vantist/DevHub.git &lt;目錄&gt;
-agy plugin install &lt;目錄&gt;</code></pre></div></div>
+      <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>agy plugin install https://github.com/vantist/DevHub</code></pre></div></div>
       </div>
-      <p>安裝，更新見<a href="#update">更新</a>。伺服器、CLI 與 skill 一併安裝，不必 <code>npm link</code>。</p>
+      <p>更新見<a href="#update">更新</a>；已從舊來源（私有 GitLab）安裝的使用者見<a href="#migrate">從舊來源遷移</a>。伺服器、CLI 與 skill 一併安裝，不必 <code>npm link</code>。</p>
       <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/agents.md#自動更新">文件：給 agent 使用</a></p></div></li>
     <li class="qs"><h3>啟動與首次設定</h3><div class="qb">
       <div class="code"><pre><code>devhub server start</code></pre></div>
@@ -235,14 +234,25 @@ claude plugin update devhub@devhub</code></pre></div></div>
       <div class="panel" data-tab="Codex"><h4>Codex</h4><div class="code"><pre><code>codex plugin marketplace upgrade devhub
 codex plugin add devhub@devhub</code></pre></div>
         <p>啟動時也會自動升級。</p></div>
-      <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>git -C &lt;目錄&gt; pull
-agy plugin install &lt;目錄&gt;</code></pre></div>
-        <p>沒有自動更新。</p></div>
+      <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>agy plugin install https://github.com/vantist/DevHub</code></pre></div>
+        <p>重跑安裝指令即更新，沒有自動更新。</p></div>
       <div class="panel" data-tab="git clone"><h4>git clone</h4><div class="code"><pre><code>git pull</code></pre></div></div>
       </div>
       <p>devhub 已在執行時，只有核心變更才要重啟（更新提示會明說，服務不受影響）：</p>
-      <div class="code"><pre><code>devhub server restart</code></pre></div>
-      <p>更新。</p></div></li>
+      <div class="code"><pre><code>devhub server restart</code></pre></div></div></li>
+    <li class="qs" id="migrate"><h3>從舊來源遷移</h3><div class="qb">
+      <p>0.6.x 以前是從私有 GitLab 安裝，該來源已不再更新。改用 GitHub，設定與服務不受影響：</p>
+      <div data-tabs>
+      <div class="panel" data-tab="Claude Code"><h4>Claude Code</h4><div class="code"><pre><code>claude plugin marketplace remove devhub
+claude plugin marketplace add vantist/DevHub
+claude plugin install devhub@devhub</code></pre></div></div>
+      <div class="panel" data-tab="Codex"><h4>Codex</h4><div class="code"><pre><code>codex plugin marketplace remove devhub
+codex plugin marketplace add vantist/DevHub
+codex plugin add devhub@devhub</code></pre></div></div>
+      <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>agy plugin install https://github.com/vantist/DevHub</code></pre></div></div>
+      </div>
+      <p>0.7.0 起，<code>devhub plugin check</code> 與 SessionStart hook 發現登記的來源不是 <code>vantist/DevHub</code> 時會顯示這組指令。</p>
+      <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/agents.md#從舊來源遷移">文件：從舊來源遷移</a></p></div></li>
     <li class="qs"><h3>自動更新</h3><div class="qb">
       <p>Claude Code 預設關閉，執行下列任一個啟用：</p>
       <div class="code"><pre><code>/devhub:update

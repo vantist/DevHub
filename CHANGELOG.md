@@ -1,8 +1,31 @@
 # 變更紀錄
 
-## 未發布
+## 0.7.0
 
-**升級須知**：**不需要重啟 devhub 伺服器**（核心檔案未變；等待由 CLI 輪詢實作），也不轉換設定與狀態檔。已開啟的 agent session 重開後 MCP 才會看到新參數。
+**升級須知**：從 0.6.0 更新後**需要重啟 devhub 伺服器**（核心變更：新版檢查改用 `fetch` 讀 GitHub；受管服務不受影響、pid 不變），**不會轉換設定檔與狀態檔**（格式版本未變）。已開啟的 agent session 重開後 MCP 才會看到新參數。**發佈位置改變**：從 0.7.0 起只在 GitHub 發佈，舊的私有 GitLab 來源不再更新，**已安裝的使用者要自行遷移**（見下方「發佈改由 GitHub」）。
+
+- **發佈改由 GitHub**：repo 搬到 <https://github.com/vantist/DevHub>（以整理過的歷史重新開始，commit hash 與舊的不同），舊的私有 GitLab 不再推送。安裝改用 `owner/repo` 簡寫：`claude plugin marketplace add vantist/DevHub`、`codex plugin marketplace add vantist/DevHub`、`agy plugin install https://github.com/vantist/DevHub`；`marketplace.json` 仍是同 repo 的相對路徑來源。**已從舊來源安裝的使用者**，0.6.x 的版本檢查連不到新版、不會提示，請執行：
+
+```sh
+# Claude Code（重開後套用）
+claude plugin marketplace remove devhub
+claude plugin marketplace add vantist/DevHub
+claude plugin install devhub@devhub
+
+# Codex
+codex plugin marketplace remove devhub
+codex plugin marketplace add vantist/DevHub
+codex plugin add devhub@devhub
+
+# Antigravity
+agy plugin install https://github.com/vantist/DevHub
+```
+
+  設定檔、服務與稽核紀錄（`~/.config/devhub`）不受影響；開過 `autoUpdate` 的人遷移後再執行一次 `devhub plugin autoupdate on`，`settings.json` 裡殘留的舊來源會換成 `vantist/DevHub`（其餘設定保留）。0.7.0 起，`devhub plugin check` 與 SessionStart hook 發現 Claude Code 登記的 marketplace 來源不是 `vantist/DevHub`（本機目錄除外）時，會附上這組遷移指令，連不上遠端時也一樣。細節見 `docs/agents.md` 的「從舊來源遷移」。
+- **新版檢查改用 GitHub raw**：`devhub plugin check`、SessionStart hook 與管理介面改以 `fetch` 讀 `raw.githubusercontent.com` 的 `.claude-plugin/plugin.json` 與 `package.json`（不需 git、不寫暫存庫，逾時 8 秒）；失敗（沒網路、被 proxy 擋）才退回原本的 git shallow fetch。`devhub plugin autoupdate on` 新增的 marketplace 項目來源改為 `{source: "github", repo: "vantist/DevHub"}`。
+- **GitHub Actions**：`test.yml`（`npm test`，macOS、Linux、Windows，目前 LTS 的 Node）、`pages.yml`（介紹首頁部署到 GitHub Pages）、`codeql.yml`（JavaScript 掃描）、`release.yml`（打 `vX.Y.Z` tag 時檢查版本一致、跑測試並以本檔該版段落建立 GitHub Release），加上 Dependabot（npm、github-actions，每週）。
+- **介紹首頁改由 GitHub Pages 發佈**：自訂網域仍是 `devhub.vantist.dev`。移除 Cloudflare Workers 的 `npm run deploy:site` 與 wrangler 流程，改為 `npm run build:site`（展開 `site/` 並檢查敏感資訊，Pages workflow 共用）。
+- **移除內部資訊**：範例、測試與文件改用中性名稱（`demoapi`、`web`），移除公司網路專用的說明（VPN、內部網址）。
 
 - **保留（claim）可等待：`--wait-claim <時間>`**：被其他 session 保留時，`claim`、`start`／`stop`／`restart`（含 `--here` 自動保留）、`project`、`stack` 可等到持有者 release 或保留到期後取得並繼續；格式同 `--ttl`，上限 30 分鐘；逾時仍 exit 5，說明等了多久與持有者。輪詢（數秒＋抖動）、多個等待者誰先拿到不保證，取得由伺服器單一請求原子完成；等待期間不持有保留，Ctrl+C 不留殘餘。`--json` 多 `waitedMs`。MCP 參數 `waitClaim`（`devhub_claim`、`devhub_ops`、`devhub_project`、`devhub_stack`），上限 5 分鐘。選項不叫 `--wait`，因為它已是「等服務就緒」。不加時行為完全不變。MCP 呼叫被取消（`notifications/cancelled`）或 client 斷線（stdin 關閉）時立即中止等待，不執行原動作、不留下保留；呼叫總時限逾時同樣會中止。
 
