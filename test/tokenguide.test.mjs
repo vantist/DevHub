@@ -9,6 +9,7 @@ import { tokenGuide } from '../tokenguide.mjs';
 import { loadCloudflareToken, cloudflareDns } from '../certs.mjs';
 import { loadDuckdnsToken, duckdnsDns, createDnsProvider } from '../dnsproviders.mjs';
 import { testConnection } from '../tlspanel.mjs';
+import { proxyText } from '../cli-admin.mjs';
 import { TOOLS } from '../mcp.mjs';
 import { COMMAND_DOCS } from '../clihelp.mjs';
 
@@ -73,4 +74,13 @@ test('介面：token 欄位旁標示只在這裡輸入；入門頁、skill、doc
   assert.match(read('docs/en/agents.md'), /## DNS provider tokens \(for agents\)/);
   assert.match(read('docs/en/agents.md'), /must not run them for the user or ask the user for a token/);
   for (const f of ['scripts/pages/agents.zh.html', 'scripts/pages/agents.en.html']) assert.match(read(f), /127\.0\.0\.1:4999<\/code> or|127\.0\.0\.1:4999<\/code> 或/);
+});
+
+test('proxy status 純文字顯示 certError（含 token 指引）；JSON 的 proxy 物件保有 certError', () => {
+  const certError = `找不到 DUCKDNS_TOKEN。${tokenGuide({ provider: 'duckdns', host: 'a.duckdns.org', env: {} })}`;
+  const p = { enabled: true, phase: 'error', httpsPort: 443, httpPort: 80, https: { listening: false, error: null }, http: { listening: false, error: null }, cert: null, certError };
+  const text = proxyText(p);
+  assert.match(text, /\n憑證錯誤：找不到 DUCKDNS_TOKEN.*https:\/\/a\.duckdns\.org\/devhub\/.*DuckDNS token 欄位/);
+  assert.doesNotMatch(proxyText({ ...p, certError: null }), /憑證錯誤/);
+  assert.equal(JSON.parse(JSON.stringify({ ok: true, proxy: p })).proxy.certError, certError);
 });

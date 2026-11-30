@@ -328,6 +328,7 @@ test('tls：show 只顯示已設定／未設定；token 只能經 stdin／檔案
   assert.equal(show.json.settings.host, 'dev.example.com');
   assert.equal(show.json.tokens.cloudflare.set, false);
   assert.match((await cli(['tls', 'show'])).stdout, /token cloudflare：未設定/);
+  assert.match(show.json.tokenGuide, /Cloudflare token 欄位/);
   assert.match(show.json.tokenGuide, /https:\/\/dev\.example\.com\/devhub\/ 或 http:\/\/127\.0\.0\.1:\d+/);
   assert.match((await cli(['tls', 'show'])).stdout, /→ token 只能由使用者本人在管理介面輸入.*不索取、不經手/);
   // 命令列參數一律拒絕，且不回顯值

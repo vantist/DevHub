@@ -1246,7 +1246,7 @@ function tlsInfo() {
   const settings = currentSettings(raw);
   return {
     settings,
-    tokenGuide: tokenGuide({ host: settings.host }),
+    tokenGuide: tokenGuide({ provider: settings.dnsProvider, host: settings.host }),
     tokens: { cloudflare: tokenStatus('cloudflare', RT.cfEnvFile), duckdns: tokenStatus('duckdns', RT.duckdnsEnvFile) },
     envLocked: Object.fromEntries(Object.entries(LOCK_ENVS).filter(([, v]) => process.env[v]).map(([k, v]) => [k, v])),
     acmeEnv: ACME_ENV, ca: caStatus(), busy: tlsBusy || !!certBusy, autoStart: autoStartOf(raw), adminViaProxy: adminViaProxyOf(raw), requireToken: requireTokenOf(raw), tokenFile: requireTokenOf(raw) ? TOKEN_FILE : null,

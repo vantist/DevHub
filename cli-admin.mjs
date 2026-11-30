@@ -6,7 +6,7 @@ import { EXIT, CliError, usage, enc, intOpt, applySets, confirm } from './cliuti
 const getState = (ctx, refresh = false) => ctx.client.get(`/api/state${refresh ? '?refresh=1' : ''}`);
 
 // ---------- proxy ----------
-const proxyText = (p) => (p.enabled ? `Proxy ${p.phase}：https ${p.httpsPort} ${p.https.listening ? '監聽中' : p.https.error || '未監聽'}；http ${p.httpPort} ${p.http.listening ? '監聽中' : p.http.error || '未監聽'}${p.cert ? `；憑證剩 ${p.cert.daysLeft} 天` : ''}` : `Proxy 已停用${p.disabledReason ? `（${p.disabledReason}）` : ''}`);
+export const proxyText = (p) => (p.enabled ? `Proxy ${p.phase}：https ${p.httpsPort} ${p.https.listening ? '監聽中' : p.https.error || '未監聽'}；http ${p.httpPort} ${p.http.listening ? '監聽中' : p.http.error || '未監聽'}${p.cert ? `；憑證剩 ${p.cert.daysLeft} 天` : ''}${p.certError ? `\n憑證錯誤：${p.certError}` : ''}` : `Proxy 已停用${p.disabledReason ? `（${p.disabledReason}）` : ''}`);
 
 /** proxy 的 Log：先取尾端，--follow 再接 SSE（initial=0 避免重複）。 */
 async function proxyLogs(ctx) {
