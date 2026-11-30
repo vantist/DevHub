@@ -18,7 +18,7 @@
     var cur=Math.max(0,items.findIndex(function(a){return a.hasAttribute('aria-current')}));
     m.classList.add('on');close(false);
     b.onclick=function(){ul.hidden?open(null):close(false)};
-    b.onkeydown=function(e){if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();open(cur)}};
+    b.onkeydown=function(e){if(e.key==='Escape'&&!ul.hidden){e.preventDefault();close(true)}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();open(cur)}};
     ul.onkeydown=function(e){
       var i=items.indexOf(document.activeElement),n=items.length,k=e.key;
       if(k==='Escape'){e.preventDefault();close(true);return}
