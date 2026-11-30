@@ -1,0 +1,7 @@
+{
+  "devhub": {
+    "SessionStart": [
+      { "type": "command", "command": "node ./scripts/session-hint.mjs --agy", "timeout": 12 }
+    ]
+  }
+}

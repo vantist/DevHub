@@ -46,6 +46,17 @@ export async function sessionHint({ env = process.env, root = ROOT, load = loadD
   }
 }
 
+/**
+ * 依 client 產生 hook 的 stdout：Claude Code 以純文字當 context；
+ * Antigravity（`--agy`）要求 stdout 是 JSON，用 `injectSteps` 注入開場訊息。
+ * @param {string} text 提示文字
+ * @param {boolean} agy 是否為 Antigravity 格式
+ * @returns {string}
+ */
+export function formatHint(text, agy) {
+  return agy ? JSON.stringify({ injectSteps: [{ userMessage: text }] }) : text;
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  console.log([await sessionHint(), updateNotice()].filter(Boolean).join(' '));
+  console.log(formatHint([await sessionHint(), updateNotice()].filter(Boolean).join(' '), process.argv.includes('--agy')));
 }

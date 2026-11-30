@@ -150,10 +150,10 @@ The intro page and the docs support Traditional Chinese (zh-TW, the default and 
 
 A plugin user's automatic and manual updates both decide whether there is a new version by the plugin's **`version` string**, and don't update when the version is unchanged (observed: changing only content without a version bump makes `claude plugin update` report already at the latest version). So any change you want users to receive (code, skill, commands, hooks) needs a version bump:
 
-1. Change `version` in `package.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` and `.antigravity-plugin/plugin.json` together; a test (`test/plugin.test.mjs`) checks that all four match.
+1. Change `version` in `package.json`, the root `plugin.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` and `.antigravity-plugin/plugin.json` together; a test (`test/plugin.test.mjs`) checks that all four match.
 2. The plugin entry in `.claude-plugin/marketplace.json` doesn't carry a `version`, so that it can't disagree with `plugin.json` and overwrite it.
 3. The remote version check (`pluginupdate.mjs`) goes by `.claude-plugin/plugin.json` and `package.json` on `main` (read with `fetch` from `raw.githubusercontent.com`, falling back to a git shallow fetch), so `version` on `main` must equal the released version: bump it only when you are about to release. When bumping, also add an entry to `CHANGELOG.md`; users get the notice once it is pushed to `main`.
-4. Releasing: tag `vX.Y.Z` and push it; `.github/workflows/release.yml` checks that the tag equals the four versions, runs the tests and creates a GitHub Release from that version's section of `CHANGELOG.md`. Claude Code doesn't require tags; they are only for pinning (`vantist/DevHub#v0.7.0`) and Release records.
+4. Releasing: tag `vX.Y.Z` and push it; `.github/workflows/release.yml` checks that the tag equals the five versions, runs the tests and creates a GitHub Release from that version's section of `CHANGELOG.md`. Claude Code doesn't require tags; they are only for pinning (`vantist/DevHub#v0.7.0`) and Release records.
 5. For the user-side update mechanism see [Automatic updates](agents.md#automatic-updates).
 
 ### Compatibility and migration checklist before releasing

@@ -1,9 +1,13 @@
 # 變更紀錄
 
-## 未發佈
+## 0.8.0
 
-**升級須知**：核心變更（`coreVersion` 3），更新後**需要重啟 devhub 伺服器**；受管服務不受影響，不會轉換設定檔與狀態檔。
+**升級須知**：從 0.7.0 更新後**需要重啟 devhub 伺服器**（核心變更，`coreVersion` 3；受管服務不受影響、pid 不變），**不會轉換設定檔與狀態檔**。已開啟的 agent session 重開後才會載入新的 MCP 與 hook。Codex、Antigravity 要重新安裝（見 `docs/agents.md`）才會看到新增的自動註冊。
 
+- **Codex、Antigravity 自動註冊 MCP server**：安裝 plugin 後不必再手動 `codex mcp add`／`agy mcp add`。實機驗證（Codex 0.172.0、Antigravity 1.5.16）：Codex 的舊格式（`.codex-plugin/plugin.json` 加 `.mcp.json`）不展開任何路徑變數，MCP server 會啟動失敗；新增 Codex 的 Agent Plugins 格式（根目錄 `plugin.json` 加 `mcp.json`，`${PLUGIN_ROOT}`，Codex 專屬設定放 `extensions.com.openai`），Antigravity 新增 `mcp_config.json`（`${PLUGIN_ROOT}`）。Codex 約 0.147.0 起支援新格式；`.codex-plugin/plugin.json` 保留給更舊的版本（只有 skill，MCP 需手動註冊），兩份內容由測試保證一致。注意：Codex 的新格式不載入 hook，Codex 仍沒有 SessionStart 提示；Codex 與 Antigravity 啟動 MCP server 時 cwd 是 plugin 目錄，用 `here` 要傳 `cwd` 參數。
+- **Antigravity 的 SessionStart 提示**：新增根目錄 `hooks.json`，`scripts/session-hint.mjs --agy` 以 `injectSteps` JSON 輸出，行為與 Claude Code 相同（含 autoStart）。Claude Code 的輸出不變。
+- **版本檢查涵蓋新檔**：測試與 `release.yml` 的 tag 檢查改為比對五份版本（含根目錄 `plugin.json`）。
+- **新增 `SECURITY.md`**：說明用 GitHub 私下回報弱點（已啟用 private vulnerability reporting），只支援最新版。
 - **修正 Windows 上重啟 devhub 伺服器後接管不到服務**：服務的 `cmd.exe` 外層程序原本與 devhub 共用主控台，devhub 被結束時 `cmd.exe` 跟著消失，只剩沒人記錄的子程序，重啟後該服務顯示「被占用」。現在以 detached 啟動，重啟後照常接管、pid 不變。
 - **修正 Windows 上容器的相對 volume**：`./seed:/seed` 原本被 `path.join` 連容器側一起轉成反斜線（`...\seed:\seed`）；現在只轉 host 側，容器側與 `:ro` 等後綴原樣保留。
 - **修正注入的平台與主機路徑混用**：以 POSIX 平台建立的 `createPlatform`，其 `~/.local/bin` 與預設設定檔路徑一律用 POSIX 分隔；版本檔偵測的 `source` 在 Windows 也以 `/` 顯示。
