@@ -491,7 +491,7 @@ async function runWorktreeInit(repo, wt, { svc = null, fd, force = false }) {
   const prev = wtInitLocks.get(wt.path) ?? Promise.resolve();
   const job = prev.catch(() => {}).then(async () => {
     state.worktreeInit ??= {};
-    const env = () => (svc ? svcEnv(svc, wt.path) : plat.svcEnv(cleanEnv(), {}));
+    const env = () => { try { return svc ? svcEnv(svc, wt.path) : plat.svcEnv(cleanEnv(), {}); } catch { return plat.svcEnv(cleanEnv(), svc?.env ?? {}); } }; // envFile 尚未補齊（要靠複製）時不擋安裝
     try {
       return await initWorktree({
         cfg: wi, wt, main: main?.path, store: state.worktreeInit, git: gitOut, force,
@@ -558,6 +558,7 @@ async function setWorktreeInit(body) {
 
 /** 手動初始化（`worktree-init apply`）：對指定 worktree 重做；force 連已記錄的複製與相依性連結一併重做。輸出寫進 worktree-init.log。 */
 async function applyWorktreeInit(repo, wtPath, force) {
+  if (typeof wtPath !== 'string' || !wtPath.trim()) throw new HttpError(400, 'worktree 必須是路徑');
   const groups = await loadWorktrees();
   if (!groups[repo]) throw new HttpError(404, `找不到專案：${repo}`);
   if (!worktreeInitOf(loadConfig(), repo)) throw new HttpError(400, `${repo} 尚未設定 worktreeInit（先用 devhub worktree-init set）`);
@@ -587,20 +588,20 @@ async function startService(key, wtPath, { skipPrestart = false } = {}) {
   if (!fs.existsSync(cwd)) throw new HttpError(400, `目錄不存在：${cwd}`);
   if (liveProc(key) || (await isListening(route.port))) throw new HttpError(409, `${key} 已在執行或 port ${route.port} 被占用`);
   await assertDepsReady(key, cfg);
-  let req;
-  try { declaredEnv(svc, wt.path); req = await checkSvcRequires(svc, wt.path, cwd); } catch (e) { throw new HttpError(400, `${key} 未啟動：${e.message}`, { envFailed: true, key }); }
-  if (req.errors.length) throw new HttpError(400, `${key} 未啟動：${req.errors.join('；')}`, { requiresFailed: true, key });
-
   const fd = fs.openSync(logFile(key), 'w', 0o600);
   try {
-    fs.writeSync(fd, `[devhub] ${new Date().toISOString()} 啟動 ${key}\n[devhub] cwd=${cwd}\n[devhub] cmd=${svc.cmd}\n`);
-    for (const w of req.warnings) fs.writeSync(fd, `[devhub] 警告：${w}\n`);
-    // worktree 初始化（複製設定檔、相依性）接在 prestart 之前；主 checkout 與沒設定 worktreeInit 的 repo 不做任何事
+    fs.writeSync(fd, `[devhub] ${new Date().toISOString()} 啟動 ${key}\n`);
+    // worktree 初始化（複製設定檔、相依性）要在 envFile／requires 檢查之前：必填的 .env 可能就是靠複製補上的；主 checkout 與沒設定 worktreeInit 的 repo 不做任何事
     building.set(key, { i: 0, n: 1 });
     try {
       const failure = wtInitFailure(await runWorktreeInit(svc.repo, wt, { svc, fd }));
       if (failure) { fs.writeSync(fd, `[devhub] worktree 初始化失敗：${failure}\n`); throw new HttpError(500, `${key} 未啟動：worktree 初始化失敗：${failure}`, { prestartFailed: true, key }); }
     } finally { building.delete(key); }
+    let req;
+    try { declaredEnv(svc, wt.path); req = await checkSvcRequires(svc, wt.path, cwd); } catch (e) { throw new HttpError(400, `${key} 未啟動：${e.message}`, { envFailed: true, key }); }
+    if (req.errors.length) throw new HttpError(400, `${key} 未啟動：${req.errors.join('；')}`, { requiresFailed: true, key });
+    fs.writeSync(fd, `[devhub] cwd=${cwd}\n[devhub] cmd=${svc.cmd}\n`);
+    for (const w of req.warnings) fs.writeSync(fd, `[devhub] 警告：${w}\n`);
     if (!skipPrestart) await runServicePrestart(key, svc, wt, fd, false); // 失敗即中止啟動，Log 保留
     // POSIX 以 detached 讓子孫程序同屬一個 process group；Windows 記錄根 pid，停止時以 taskkill /T 處理程序樹
     const child = plat.spawnShell(svc.cmd, { cwd, env: svcEnv(svc, wt.path), fd });

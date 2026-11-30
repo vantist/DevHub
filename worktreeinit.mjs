@@ -319,7 +319,10 @@ export async function syncDeps({ main, wt, dirs, records, install, log = () => {
     log(`[devhub] worktree 初始化：${d.path || '.'} 執行 ${cmd}`);
     const code = await install(cmd, cwd);
     if (lstat(mod, fsx)?.isSymbolicLink()) { res('failed', '安裝後 node_modules 變成連結，請檢查', dep); continue; }
-    if (code !== 0) { res('failed', `${cmd} 失敗（exit ${code}）`, dep); continue; }
+    if (code !== 0) { // 失敗：目錄還在（安裝到一半）就讓紀錄的 lockHash 失效，之後切回舊 lockfile 才不會誤判 up-to-date；目錄不在就刪紀錄
+      if (isRealDir(mod, fsx)) records[d.path || '.'] = { kind: 'installed', lockHash: null, manager: dep.manager, at: Date.now() }; else delete records[d.path || '.'];
+      res('failed', `${cmd} 失敗（exit ${code}）`, dep); continue;
+    }
     setRec('installed'); res('installed', cmd, dep);
   }
   return results;

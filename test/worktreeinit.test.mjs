@@ -288,3 +288,22 @@ test('syncDeps：lockfile 只差換行（CRLF，例如 Windows autocrlf）視為
     assert.equal(res[0].action, 'linked');
   } finally { r.done(); }
 });
+
+test('syncDeps：安裝失敗時，目錄還在就讓紀錄失效（切回舊 lockfile 不會誤判 up-to-date）；目錄不在就刪紀錄', async () => {
+  const r = makeRepo();
+  try {
+    const records = {}, dirs = [{ path: '', mode: 'install' }];
+    const ok = (cmd, cwd) => fakeInstall([])(cmd, cwd);
+    assert.equal((await syncDeps({ main: r.main, wt: r.wt, dirs, records, install: ok }))[0].action, 'installed');
+    w(r.wt, 'package-lock.json', 'lock-B');
+    const partial = async (cmd, cwd) => { fs.mkdirSync(path.join(cwd, 'node_modules/half'), { recursive: true }); return 1; };
+    assert.equal((await syncDeps({ main: r.main, wt: r.wt, dirs, records, install: partial }))[0].action, 'failed');
+    assert.equal(records['.'].lockHash, null);
+    w(r.wt, 'package-lock.json', 'lock-A'); // 切回原本裝成功的 lockfile
+    assert.equal((await syncDeps({ main: r.main, wt: r.wt, dirs, records, install: ok }))[0].action, 'installed', '要重新安裝，不是 up-to-date');
+    fs.rmSync(path.join(r.wt, 'node_modules'), { recursive: true });
+    w(r.wt, 'package-lock.json', 'lock-C');
+    assert.equal((await syncDeps({ main: r.main, wt: r.wt, dirs, records, install: async () => 1 }))[0].action, 'failed');
+    assert.equal(records['.'], undefined);
+  } finally { r.done(); }
+});

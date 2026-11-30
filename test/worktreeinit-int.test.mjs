@@ -203,3 +203,17 @@ test('MCP：devhub_worktree_init 組出對應的 CLI 參數；apply 不需要 co
   assert.deepEqual(buildCall('devhub_worktree_init', { action: 'apply', repo: 'r', worktree: '/w', initForce: true }).argv, ['worktree-init', 'apply', '--json', '--worktree=/w', '--force', '--', 'r']);
   assert.throws(() => buildCall('devhub_worktree_init', { action: 'show', all: true }), /不適用/);
 });
+
+test('必填的 envFile 靠複製補上：新 worktree 第一次啟動不會在複製前就 400', async () => {
+  fs.rmSync(path.join(WT, '.env'), { force: true });
+  setCfg((j) => { j.services.app.envFile = ['.env']; j.worktreeInit.repo.copy = ['.env*', '/.env']; j.worktreeInit.repo.deps = [{ path: '', mode: 'off' }]; }); // 樣式變了 → 會重新複製
+  const r = await startApp(WT);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  await waitFor(async () => (await state()).services.find((s) => s.key === 'app').status === 'running', { what: 'app 執行中' });
+  assert.equal(fs.readFileSync(path.join(WT, '.env'), 'utf8'), 'SECRET=hunter2');
+  await stopApp();
+});
+
+test('apply 缺少或不是字串的 worktree：400（不是 500）', async () => {
+  for (const body of [{}, { worktree: '' }, { worktree: 5 }]) assert.equal((await req('POST', '/api/worktree-init/repo/apply', body)).status, 400, JSON.stringify(body));
+});
