@@ -13,6 +13,8 @@ node --test test/    # run the tests
 
 The tests include a docs link check (`test/docs-links.test.mjs`): relative links and anchors inside the README, `docs/*.md`, `skills/`, `commands/` and `site/index.html` must point to existing files and headings. Run it after adding or renaming docs or headings.
 
+**CI**: `.github/workflows/test.yml` runs `npm test` on Linux, macOS and Windows (the current LTS Node) for every push and PR. Linux and macOS must pass; the Windows result is marked `continue-on-error` (shown but not blocking): the Windows acceptance run isn't finished yet (see [windows-acceptance.md](windows-acceptance.md)), and on GitHub's Windows runner the integration tests currently can't start the devhub server. Make it required once that is fixed and verified.
+
 In integration tests, whenever you wait for a condition to become true, always use `waitFor(fn, {timeout, what})` from `test/wait.mjs` (it polls until the condition holds or throws on timeout); don't use a fixed `sleep` or a bounded loop: under high load the former is merely slower, while the latter fails intermittently.
 
 ## File layout

@@ -13,7 +13,8 @@ process.on('exit', release);
 const st = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { machine: true, containers: {}, calls: [] };
 const args = process.argv.slice(2);
 st.calls.push(args);
-const save = () => fs.writeFileSync(file, JSON.stringify(st));
+// 先寫暫存檔再換名：測試程序會同時讀這個檔，直接寫入會讓它讀到寫到一半的空內容
+const save = () => { const tmp = `${file}.${process.pid}.tmp`; fs.writeFileSync(tmp, JSON.stringify(st)); fs.renameSync(tmp, file); };
 const fail = (msg, code = 125) => { save(); process.stderr.write(`Error: ${msg}\n`); process.exit(code); };
 const out = (v) => { save(); process.stdout.write(typeof v === 'string' ? v : JSON.stringify(v)); process.exit(0); };
 const [cmd, ...rest] = args;

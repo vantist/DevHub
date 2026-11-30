@@ -17,7 +17,15 @@ const freePort = () => new Promise((resolve) => { const s = net.createServer().l
 
 let tmp, devhub, port, env, stateFile, dbListener;
 const fake = () => JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-const setFake = (f) => { const s = fake(); f(s); fs.writeFileSync(stateFile, JSON.stringify(s)); };
+// 假 podman 在背景輪詢時會讀—改—寫這個檔（以目錄鎖序列化，見 testdata/fakepodman.mjs）；測試改狀態也要拿同一把鎖，
+// 並先寫暫存檔再換名，否則會讀到寫到一半的內容，或被假 podman 用舊狀態蓋掉（高負載下偶發失敗）。
+const setFake = (f) => {
+  const lock = `${stateFile}.lock`;
+  for (let i = 0; ; i++) {
+    try { fs.mkdirSync(lock); break; } catch (e) { if (e.code !== 'EEXIST' || i > 2000) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5); }
+  }
+  try { const s = fake(); f(s); fs.writeFileSync(`${stateFile}.t`, JSON.stringify(s)); fs.renameSync(`${stateFile}.t`, stateFile); } finally { fs.rmdirSync(lock); }
+};
 
 const raw = (method, p, body) => new Promise((resolve, reject) => {
   const data = body ? JSON.stringify(body) : '';

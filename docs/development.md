@@ -13,6 +13,8 @@ node --test test/    # 執行測試
 
 測試含文件連結檢查（`test/docs-links.test.mjs`）：README、`docs/*.md`、`skills/`、`commands/` 與 `site/index.html` 內的相對連結與錨點必須指向存在的檔案與標題。新增或改名文件、標題後請一併執行。
 
+**CI**：`.github/workflows/test.yml` 在 push 與 PR 時於 Linux、macOS、Windows 跑 `npm test`（目前 LTS 的 Node）。Linux 與 macOS 必須通過；Windows 的結果標為 `continue-on-error`（只顯示、不擋）：Windows 實機驗收還沒完成（見 [windows-acceptance.md](windows-acceptance.md)），GitHub 的 Windows runner 上整合測試目前起不了 devhub 伺服器，補上並驗收後再改為必須通過。
+
 整合測試要等「條件成立」時一律用 `test/wait.mjs` 的 `waitFor(fn, {timeout, what})`（輪詢到成立或逾時丟錯），不要用固定 `sleep` 或有限次數的迴圈：高負載下前者只是變慢，後者會偶發失敗。
 
 ## 檔案結構

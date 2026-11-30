@@ -12,3 +12,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      # init 與 analyze 版本必須一致，所以一起升
+      codeql:
+        patterns: ['github/codeql-action/*']
