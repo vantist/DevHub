@@ -283,7 +283,7 @@ test('真的 npm（離線的 file: 相依）：lockfile 相同 → 連結；切�
 test('syncDeps：lockfile 只差換行（CRLF，例如 Windows autocrlf）視為相同', { skip: !canLink && '需要建立目錄連結的權限' }, async () => {
   const r = makeRepo();
   try {
-    w(r.wt, 'package-lock.json', 'lock-A'.replace('-', '-')); fs.writeFileSync(path.join(r.main, 'package-lock.json'), 'a\nb\n'); fs.writeFileSync(path.join(r.wt, 'package-lock.json'), 'a\r\nb\r\n');
+fs.writeFileSync(path.join(r.main, 'package-lock.json'), 'a\nb\n'); fs.writeFileSync(path.join(r.wt, 'package-lock.json'), 'a\r\nb\r\n');
     const res = await syncDeps({ main: r.main, wt: r.wt, dirs: [{ path: '', mode: 'auto' }], records: {}, install: async () => { throw new Error('不該安裝'); } });
     assert.equal(res[0].action, 'linked');
   } finally { r.done(); }
