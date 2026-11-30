@@ -22,6 +22,8 @@ if (!/^\d+\.\d+\.\d+/.test(version)) fail(`package.json 的 version 格式不正
 const homes = { zh: ['index.html', 'CHANGELOG.md', 'changelog'], en: [join('en', 'index.html'), 'CHANGELOG.en.md', join('en', 'changelog')] };
 for (const [lang, [homeFile, mdFile, dir]] of Object.entries(homes)) {
   const home = readFileSync(join(out, homeFile), 'utf8').replaceAll(VERSION_PLACEHOLDER, version);
+  // 只檢查要注入的首頁範本；更新紀錄內容可以合法寫到字面的 __VERSION__
+  if (home.includes(VERSION_PLACEHOLDER)) fail(`${homeFile} 仍有未取代的 ${VERSION_PLACEHOLDER}`);
   writeFileSync(join(out, homeFile), home);
   mkdirSync(join(out, dir), { recursive: true });
   writeFileSync(join(out, dir, 'index.html'), renderChangelogPage({ home, lang, markdown: readFileSync(join(root, mdFile), 'utf8'), version }));
@@ -51,7 +53,6 @@ const files = [];
 for (const f of files) {
   if (!/\.(html|css|js|mjs|svg|json|txt|md|webmanifest)$/i.test(f)) continue;
   const text = readFileSync(f, 'utf8');
-  if (text.includes(VERSION_PLACEHOLDER)) fail(`${relative(out, f)} 仍有未取代的 ${VERSION_PLACEHOLDER}`);
   for (const [pat, label] of secretPatterns) {
     if (typeof pat === 'string' ? text.includes(pat) : pat.test(text)) fail(`${relative(out, f)} 含${label}`);
   }

@@ -126,7 +126,7 @@ devhub server token off          # 關閉並刪除 token 檔
 
 - **本機預覽**：先 `npm run build:site`（版本號與更新紀錄頁是建置時產生的），再 `python3 -m http.server -d public 8000` 開 <http://127.0.0.1:8000>。直接開 `site/index.html` 版本標籤會顯示 `__VERSION__`，也沒有更新紀錄頁。
 - **線上首頁**：<https://devhub.vantist.dev>，由 GitHub Pages 發佈（Settings → Pages 來源選 GitHub Actions，自訂網域 `devhub.vantist.dev`）。
-- **更新首頁**：推到 `main` 且 `site/`、`ui/`、`package.json`、`CHANGELOG*.md` 或建置腳本有變更時，`.github/workflows/pages.yml` 自動部署（也可手動 `workflow_dispatch`）。workflow 先跑 `npm run build:site`：把 `site/`（含 symlink 的 `ui/`）展開到 `public/`，確認無 symlink、`preview/`、`package.json`、`*.mjs`、`design-system`、`test`、敏感資訊，且兩語系首頁與更新紀錄頁都在，再上傳。首頁右上的版本標籤（`v0.8.0`）取自 `package.json`，更新紀錄頁（`/changelog/`、`/en/changelog/`）由 `CHANGELOG.md`、`CHANGELOG.en.md` 轉出（`scripts/sitegen.mjs`），所以發版時只要照下面流程升版並補變更紀錄，首頁會自動跟上，不必改 `site/`。本機可執行同一個指令檢查，輸出的 `public/` 已列入 `.gitignore`。Actions 部署時 GitHub 不需要也不讀 `CNAME` 檔，網域設在 repo 設定。
+- **更新首頁**：推到 `main` 且 `site/`、`ui/`、`package.json`、`CHANGELOG*.md` 或建置腳本有變更時，`.github/workflows/pages.yml` 自動部署（也可手動 `workflow_dispatch`）。workflow 先跑 `npm run build:site`：把 `site/`（含 symlink 的 `ui/`）展開到 `public/`，確認無 symlink、`preview/`、`package.json`、`*.mjs`、`design-system`、`test`、敏感資訊，且兩語系首頁與更新紀錄頁都在，再上傳。頁首左側 `devhub` 旁的版本標籤（`v0.8.0`）取自 `package.json`，更新紀錄頁（`/changelog/`、`/en/changelog/`）由 `CHANGELOG.md`、`CHANGELOG.en.md` 轉出（`scripts/sitegen.mjs`），所以發版時只要照下面流程升版並補變更紀錄，首頁會自動跟上，不必改 `site/`。本機可執行同一個指令檢查，輸出的 `public/` 已列入 `.gitignore`。Actions 部署時 GitHub 不需要也不讀 `CNAME` 檔，網域設在 repo 設定。
 
 ## 文件多語系（i18n）
 

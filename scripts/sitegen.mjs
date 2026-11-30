@@ -30,7 +30,7 @@ export function parseChangelog(md) {
   const sections = [];
   let cur = null, list = null, fence = null;
   const closeList = () => { if (list) { cur.html.push('</ul>'); list = null; } };
-  for (const line of md.split('\n')) {
+  for (const line of md.replace(/\r\n?/g, '\n').split('\n')) {
     if (fence) {
       if (line.startsWith('```')) { cur.html.push(`<div class="code"><pre><code>${esc(fence.join('\n'))}</code></pre></div>`); fence = null; } else fence.push(line);
       continue;
