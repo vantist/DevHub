@@ -2,7 +2,7 @@
 
 [繁體中文](README.md)｜English
 
-A local dev server launcher: start and stop each project's services from one web page, switch git worktrees, and use the built-in HTTPS reverse proxy so all services share a single development domain.
+Local dev tooling for AI-agent-driven development: Claude Code, Codex and Antigravity start, restart and stop services, switch git worktrees and claim services (so other agents can't switch them away) directly through MCP, CLI or a skill, and you just ask. All services share a single development domain through the built-in HTTPS reverse proxy, and the web UI shows you what the agent did and lets you operate things yourself.
 
 ![devhub](docs/screenshot.png)
 

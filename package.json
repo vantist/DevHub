@@ -2,9 +2,9 @@
   "name": "devhub",
   "private": true,
   "license": "MIT",
-  "version": "0.11.1",
+  "version": "0.11.2",
   "type": "module",
-  "description": "本機 Dev Server 啟動器與內建反向代理",
+  "description": "給 AI agent 驅動開發用的本機開發工具（Dev Server 啟動器與內建反向代理）",
   "scripts": {
     "start": "node devhub.mjs",
     "test": "node --test test/",

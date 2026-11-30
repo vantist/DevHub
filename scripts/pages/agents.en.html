@@ -39,7 +39,7 @@ codex plugin add devhub@devhub</code></pre></div></div>
       <p>Recommends DuckDNS (no domain) or Cloudflare (own domain), lists what to prepare, then tests the setup and checks the certificate. Enter the token yourself in the admin UI's Settings — don't paste it into the chat.</p></li>
     <li class="say"><h3>Prepare new worktrees automatically</h3>
       <div class="q"><span>Set up worktree initialization for me.</span></div>
-      <p>Works out, per service, which git-ignored config files to copy and how to handle <code>node_modules</code> from each service's working directory and envFile (paths only, never file contents). It shows you the result and writes it only after you confirm; projects that already have settings aren't overwritten. After that, the first service start in a new worktree fills everything in.</p></li>
+      <p>Works out, per service, which git-ignored config files to copy and how to handle <code>node_modules</code> from each service's working directory and envFile (paths only, never file contents). It shows you the result and writes it only after you confirm; projects that already have settings aren't overwritten. After that, the first service start in a new worktree fills everything in. If a command must run after dependencies are installed (code generation, say), tell it "run <code>npm run generate</code> after initializing a new worktree" and it sets <code>run</code>.</p></li>
   </ul>
 </section>
 
@@ -65,6 +65,9 @@ codex plugin add devhub@devhub</code></pre></div></div>
     <li class="say"><h3>Claim and release (several agents)</h3>
       <div class="q"><span>I'm running integration tests — claim api and db so no other agent switches them.</span></div>
       <p>Until the claim expires, other agents can't restart or switch them; say "release" when you're done. If someone else holds a service, the agent stops and tells you rather than grabbing it — or say "wait for it, up to 5 minutes".</p></li>
+    <li class="say"><h3>Scheduled restarts</h3>
+      <div class="q"><span>Restart api automatically every day at 04:00.</span></div>
+      <p>Sets <code>restartAt</code> on <code>api</code> to 04:00 daily, in the devhub server's local time. Only running services are restarted; a claimed service is skipped, and times missed while the computer slept or devhub wasn't running are not made up. To cancel, say "turn off api's scheduled restart".</p></li>
     <li class="say"><h3>Update devhub</h3>
       <div class="q"><span>Check whether there's a new devhub version and tell me how to update.</span></div>
       <p>Compares against the remote version and gives you your agent's update command (Claude Code can also turn on auto-update with <code>/devhub:update</code>). Most updates need no restart — only core changes require restarting the devhub server.</p></li>
