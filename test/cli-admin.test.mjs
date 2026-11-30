@@ -99,7 +99,7 @@ before(async () => {
     ],
   };
   let orca = path.join(tmp, 'fake-orca');
-  orca = writeFakeBin(orca, `#!/usr/bin/env node\nconst d = ${JSON.stringify(data)};\nconst a = process.argv.slice(2).join(' ');\nprocess.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { worktrees: d.worktrees } : { repos: d.repos } }));\n`, { mode: 0o755 });
+  orca = writeFakeBin(orca, `#!/usr/bin/env node\nconst d = ${JSON.stringify(data)};\nconst a = process.argv.slice(2).join(' ');\nprocess.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { worktrees: d.worktrees } : { repos: d.repos } }));\n`);
   fs.mkdirSync(path.join(tmp, 'bin'));
   fs.symlinkSync(path.join(ROOT, 'testdata/fakepodman.mjs'), path.join(tmp, 'bin/podman'));
   podState = path.join(tmp, 'fake-podman.json');

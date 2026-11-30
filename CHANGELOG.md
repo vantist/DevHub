@@ -5,6 +5,7 @@
 **升級須知**：核心變更（`coreVersion` 3），更新後**需要重啟 devhub 伺服器**；受管服務不受影響，不會轉換設定檔與狀態檔。
 
 - **修正 Windows 上重啟 devhub 伺服器後接管不到服務**：服務的 `cmd.exe` 外層程序原本與 devhub 共用主控台，devhub 被結束時 `cmd.exe` 跟著消失，只剩沒人記錄的子程序，重啟後該服務顯示「被占用」。現在以 detached 啟動，重啟後照常接管、pid 不變。
+- **修正 Windows 上容器的相對 volume**：`./seed:/seed` 原本被 `path.join` 連容器側一起轉成反斜線（`...\seed:\seed`）；現在只轉 host 側，容器側與 `:ro` 等後綴原樣保留。
 - **修正注入的平台與主機路徑混用**：以 POSIX 平台建立的 `createPlatform`，其 `~/.local/bin` 與預設設定檔路徑一律用 POSIX 分隔；版本檔偵測的 `source` 在 Windows 也以 `/` 顯示。
 - **Windows CI 轉為必須通過**：測試改為跨平台（假外部指令用 `.cmd`、權限位元只在 POSIX 檢查、路徑比對用平台函式），無法在 Windows 提供的程序群組與 podman 測試明確略過並附理由。
 
