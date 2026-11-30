@@ -716,7 +716,7 @@ function renderEditor(focus) {
   $('#edBody').innerHTML = `
     ${ed.old && S.stacks[ed.old]?.active ? '<div class="note">此組合執行中；變更會在下次啟動才生效，不會自動啟停。</div>' : ''}
     <label class="l" for="edName">名稱</label><input type="text" id="edName" value="${esc(ed.name)}" maxlength="60">
-    <label class="l">成員（依序啟動，可拖曳或用 ↑↓ 調整）</label>
+    <label class="l">成員（沒有 dependsOn 的同時啟動，順序僅供顯示，可拖曳或用 ↑↓ 調整）</label>
     <div id="edList">${ed.members.map((t, i) => `<div class="mem" draggable="true" data-i="${i}"><span class="gr" aria-hidden="true">⠿</span><span class="ix">${i + 1}</span>
       <span class="nm" title="${esc(edLabel(t))}">${esc(edLabel(t))}</span>${t.startsWith('@') ? '<span class="tagx">組合</span>' : ''}
       <button data-mv="up" data-i="${i}" ${i === 0 ? 'disabled' : ''} aria-label="上移">↑</button><button data-mv="down" data-i="${i}" ${i === last ? 'disabled' : ''} aria-label="下移">↓</button><button class="d" data-mv="rm" data-i="${i}" aria-label="移除">✕</button></div>`).join('') || '<div class="na">尚無成員</div>'}</div>

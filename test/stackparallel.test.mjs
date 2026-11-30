@@ -119,6 +119,17 @@ test('重啟：下游先停、上游後啟動；停止失敗只擋相關成員',
   assert.ok(!bad.ev.some((e) => ['start:api', 'start:db', 'start:web'].includes(e)));
 });
 
+test('重啟：停止全部成功後啟動失敗，只擋下游', async () => {
+  const dependsOn = graph({ web: ['api'], api: ['db'] });
+  const plan = planRestart({ keys: ['db', 'api', 'web', 'cache'], want: {}, running: { db: '/w', api: '/w', web: '/w', cache: '/w' } });
+  const d = fake({ dependsOn, fail: ['api'] });
+  const r = await runRestart(plan, d);
+  assert.equal(r.ok, false);
+  assert.deepEqual([r.failedKeys, r.blocked], [['api'], ['web']]);
+  assert.ok(d.ev.includes('up:db') && d.ev.includes('start:cache'), '上游與不相關成員照常重啟');
+  assert.ok(!d.ev.includes('start:web'));
+});
+
 test('runGraph：循環不會卡住，標為 blocked', async () => {
   const out = await runGraph(['a', 'b'], { dependsOn: graph({ a: ['b'], b: ['a'] }), run: async () => {} });
   assert.deepEqual([...out.values()].map((v) => v.blocked), [true, true]);

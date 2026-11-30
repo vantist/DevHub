@@ -326,7 +326,7 @@ test('整合：失敗只擋下游 → 下游 step 為 blocked 並附原因，job
   assert.equal(job.state, 'failed');
   assert.deepEqual(job.steps.map((s) => [s.key, s.status]), [['db', 'up'], ['web', 'failed'], ['down', 'blocked']]);
   assert.match(job.steps[2].error, /依賴 web/);
-  assert.match(job.error, /web 未啟動.*因依賴失敗未啟動：down/);
+  assert.match(job.error, /web 未啟動.*因依賴的服務失敗而未執行：down/);
   assert.equal((await svc('down')).status, 'stopped');
   await stopAll();
 });

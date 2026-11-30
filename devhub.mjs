@@ -994,7 +994,8 @@ async function launch(cfg, name, keys, body, register, op) {
     for (const x of r.results) { const s = stepOf(x.key); if (x.ok) s.status = s.status === 'pending' ? 'skipped' : s.status; else { s.status = x.blocked ? 'blocked' : 'failed'; s.error = x.error; } }
     for (const s of job.steps) if (s.status === 'pending' && r.ok) s.status = 'skipped';
     job.state = r.ok ? 'done' : 'failed';
-    job.error = r.ok ? undefined : [r.error, r.blocked?.length && `因依賴失敗未啟動：${r.blocked.join('、')}`].filter(Boolean).join('；'); // 列出失敗與被擋下的服務
+    const failedAll = r.ok ? [] : r.results.filter((x) => !x.ok && !x.blocked); // 平行時可能同時有多個服務失敗，全部列出
+    job.error = r.ok ? undefined : [failedAll.length > 1 ? failedAll.map((x) => `${x.key}：${x.error}`).join('；') : r.error, r.blocked?.length && `因依賴的服務失敗而未執行：${r.blocked.join('、')}`].filter(Boolean).join('；'); // 列出失敗與被擋下的服務
     op.finish(r.ok, job.error);
   }).catch((e) => { job.state = 'failed'; job.error = e.message; op.finish(false, e.message); });
   return { accepted: true, jobId: job.id, steps: plan.steps };

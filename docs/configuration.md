@@ -361,6 +361,7 @@
       "container": "my-api",
       "repo": "my-app",                    // 有 repo 時 build 路徑相對於所選 worktree
       "build": "./api",                    // 由 Containerfile／Dockerfile 建置；最簡寫法，細節見下
+      "dependsOn": ["postgres"],           // postgres 就緒才啟動；組合內沒寫 dependsOn 的成員會同時啟動
       "port": 8080                         // 沒寫 ports 時預設 8080:8080
     },
     "billing-mq": {
@@ -371,7 +372,7 @@
       "port": 15673
     }
   },
-  "stacks": { "Demo API": ["postgres", "demoapi"] }   // 容器照順序先啟動
+  "stacks": { "Demo API": ["postgres", "api"] }   // api 依 dependsOn 等 postgres 就緒才啟動
 }
 ```
 

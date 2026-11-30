@@ -361,6 +361,7 @@ A service gets one more `kind`: `process` (default, the original behavior), `con
       "container": "my-api",
       "repo": "my-app",                    // with repo, the build path is relative to the selected worktree
       "build": "./api",                    // build from a Containerfile／Dockerfile; the minimal form, details below
+      "dependsOn": ["postgres"],           // starts only after postgres is ready; stack members without dependsOn start together
       "port": 8080                         // without ports, defaults to 8080:8080
     },
     "billing-mq": {
@@ -371,7 +372,7 @@ A service gets one more `kind`: `process` (default, the original behavior), `con
       "port": 15673
     }
   },
-  "stacks": { "Demo API": ["postgres", "demoapi"] }   // containers start first, in order
+  "stacks": { "Demo API": ["postgres", "api"] }   // api waits for postgres via dependsOn
 }
 ```
 

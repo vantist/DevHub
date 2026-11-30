@@ -33,7 +33,7 @@
 - **狀態**：以 `ps -a` 一次取得全部容器（2 秒快取）。容器 running 但 port、健康檢查或 `healthcheck`（含 `readyCmd`）還沒通過時顯示「啟動中」；compose 依成員彙總成 `n/m 執行中`（部分執行時按鈕為「啟動其餘」）。狀態欄以容器圖示標示，執行時間取容器的 `StartedAt`。
 - **就緒**：有 port 就等 port；映像有 healthcheck 就等 healthy；設了 `healthcheck`（`exec` 在容器內執行、`http`／`tcp` 從主機連已發布的 port）就等它通過；逾時沿用 `stackTimeoutSec`。舊欄位 `readyCmd` 是 `healthcheck.exec` 的別名，行為與狀態語意見 [configuration.md](configuration.md#就緒模型)。
 - **停止**：`stop -t <stopTimeoutSec>`，停止中顯示倒數，「強制停止」改用 `kill`。重啟＝停止再啟動。compose 只做 `up -d` 與 `stop`。
-- **組合**：容器可以加入組合並依順序啟動；狀態推導、「全部重啟」與衝突保護都支援（容器沒有 worktree 之分，不比較 worktree）。
+- **組合**：容器可以加入組合，並依 `dependsOn` 依賴圖啟動（沒有 `dependsOn` 的成員同時啟動）；狀態推導、「全部重啟」與衝突保護都支援（容器沒有 worktree 之分，不比較 worktree）。
 - **podman machine**：頁首的 Podman 膠囊顯示 machine 狀態，點開可啟動或停止；啟動容器時若 machine 沒在執行，會先自動 `podman machine start` 並等引擎就緒，失敗就中止並顯示原因。停止 machine 前會在頁面內確認，並列出會一併停止的容器。Linux 或 Docker 沒有 machine 概念時不顯示這些按鈕。
 - **Log**：`podman logs -f --tail 200`（compose 為 `podman compose logs -f`）串接到 Log 停靠視窗；容器停止後串流會結束，重新開啟即可。
 - **從現有容器匯入**：新增服務選「容器」後按「從現有容器匯入」，列出 `podman ps -a`，選一個就預填名稱、image 與 port。

@@ -92,7 +92,7 @@ devhub logs demoapi --tail 100</code></pre>
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg></span><span>組合一鍵啟動與衝突保護</span></h3>
-      <p>agent 一個指令就能拉起整組服務（<code>devhub stack start</code>）：一組服務依序啟動，等前一個 port 就緒才起下一個；服務可宣告 <code>dependsOn</code>，改依依賴圖排序、依賴達到 <code>service_healthy</code> 才起下游。組合可巢狀引用，共用成員只跑一份，worktree 不同時會列出衝突讓你選，預設套用你剛選的 worktree。</p>
+      <p>agent 一個指令就能拉起整組服務（<code>devhub stack start</code>）：一組服務依 <code>dependsOn</code> 依賴圖平行啟動：沒有依賴的同時起、各自等 port 就緒，依賴達到 <code>service_healthy</code> 才起下游，失敗只擋下游；沒寫 <code>dependsOn</code> 就視為互不相干而同時啟動。組合可巢狀引用，共用成員只跑一份，worktree 不同時會列出衝突讓你選，預設套用你剛選的 worktree。</p>
       <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/stack-editor.png" width="980" height="900" loading="lazy" alt="組合編輯器：Everything 組合依序包含 Shop、Billing 兩個組合與 Docs Site 服務，可拖曳調整順序。"></figure>
     </article>
     <article class="card wide">
@@ -136,7 +136,7 @@ devhub logs demoapi --tail 100</code></pre>
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg></span><span>Podman／Docker 容器</span></h3>
-      <p>既有容器、compose 專案和程序服務同列；容器也可以設 <code>build</code>（例如 <code>"build": "./api"</code>）由 Containerfile 或 Dockerfile 建置，context 內容沒變就不重建，建置輸出進 Log 面板，可取消。一起放進組合依序啟動（例如資料庫排在 API 前面），可等 port、映像的健康檢查或 <code>healthcheck</code>（舊的 <code>readyCmd</code> 仍可用）就緒。podman machine 沒在執行時會自動啟動；頁首可啟停 machine，停止前會列出受影響的容器。Log、停止期限與強制停止、CLI 與活動紀錄都支援；不會刪除你的容器或 volume，只會移除 devhub 自己建立、帶標籤的過期容器。</p>
+      <p>既有容器、compose 專案和程序服務同列；容器也可以設 <code>build</code>（例如 <code>"build": "./api"</code>）由 Containerfile 或 Dockerfile 建置，context 內容沒變就不重建，建置輸出進 Log 面板，可取消。一起放進組合，API 的 <code>dependsOn</code> 指向資料庫就會等它就緒才啟動，可等 port、映像的健康檢查或 <code>healthcheck</code>（舊的 <code>readyCmd</code> 仍可用）就緒。podman machine 沒在執行時會自動啟動；頁首可啟停 machine，停止前會列出受影響的容器。Log、停止期限與強制停止、CLI 與活動紀錄都支援；不會刪除你的容器或 volume，只會移除 devhub 自己建立、帶標籤的過期容器。</p>
       <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/container-editor.png" width="980" height="1226" loading="lazy" alt="新增容器服務：必要欄位是容器名稱、image、path 與 port；建置（context、file、args、target）與容器參數（ports、volumes、environment、createArgs）收在可展開的區塊。"></figure>
     </article>
       </div>
@@ -281,7 +281,7 @@ devhub plugin autoupdate on</code></pre></div>
   <div class="tablewrap" tabindex="0" role="region" aria-label="工具比較表，可左右捲動">
 <table class="cmp">
 <caption>✓ 有　部分 有但受限或定位不同　✗ 官方文件未提供。查證日期 2026-11-27。</caption>
-<thead><tr><th scope="col">工具</th><th scope="col">多服務啟停</th><th scope="col">依序啟動／就緒檢查</th><th scope="col">worktree 切換</th><th scope="col">HTTPS＋自訂網域</th><th scope="col">路徑前綴路由</th><th scope="col">容器整合</th><th scope="col">網頁介面</th><th scope="col">agent CLI／claim／稽核</th><th scope="col">跨平台</th><th scope="col">安裝方式</th><th scope="col">授權與維護</th></tr></thead>
+<thead><tr><th scope="col">工具</th><th scope="col">多服務啟停</th><th scope="col">依賴圖平行啟動／就緒檢查</th><th scope="col">worktree 切換</th><th scope="col">HTTPS＋自訂網域</th><th scope="col">路徑前綴路由</th><th scope="col">容器整合</th><th scope="col">網頁介面</th><th scope="col">agent CLI／claim／稽核</th><th scope="col">跨平台</th><th scope="col">安裝方式</th><th scope="col">授權與維護</th></tr></thead>
 <tbody>
 <tr class="me"><th scope="row">devhub</th><td class="y"><b>✓</b> 服務矩陣、組合</td><td class="y"><b>✓</b> <code>dependsOn</code> 依賴圖（<code>service_started</code>／<code>service_healthy</code>）；<code>healthcheck</code> http／tcp／exec，程序與容器共用同一個就緒狀態；只有 readiness，沒有 liveness 與自動重啟</td><td class="y"><b>✓</b> 每服務各自選（Orca 或 git）</td><td class="y"><b>✓</b> Let's Encrypt DNS-01（Cloudflare／DuckDNS）、本機自簽 CA、自備憑證</td><td class="y"><b>✓</b> 路徑前綴與子網域；去前綴／改寫、標頭、逾時</td><td class="y"><b>✓</b> 既有容器與 compose；容器可由 Containerfile／Dockerfile 建置（內容雜湊判斷是否重建），只移除自己建立的容器</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> CLI、claim、活動紀錄、MCP（14 個分組 tool，每個以 <code>action</code> 區分子操作，與 CLI 行為一致；舊版 tool 名稱仍相容）、頁首新版提示；頁面在背景時的瀏覽器通知</td><td class="p"><b>部分</b> 三平台；Windows 待完整驗證</td><td>plugin 或 clone，Node 20+</td><td>MIT（<a href="https://github.com/vantist/DevHub/blob/main/LICENSE">LICENSE</a>）</td></tr>
 <tr class="g"><th colspan="12" scope="colgroup">程序與多服務管理</th></tr>
