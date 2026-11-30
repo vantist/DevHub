@@ -117,7 +117,7 @@ From 0.7.0 on, `devhub plugin check` and the SessionStart hook show these comman
 
 ## Documentation
 
-The admin UI is currently in Traditional Chinese only; the English docs translate its button names.
+The admin UI is available in Traditional Chinese, English, Japanese and Korean; these docs use the English button names.
 
 | Document | When to read it |
 |---|---|

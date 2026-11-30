@@ -4,7 +4,7 @@
 
 ![devhub](../images/en/screenshot.png)
 
-> The admin UI is currently in Traditional Chinese only. Button and label names in this page are translated into English.
+> The admin UI is available in Traditional Chinese, English, Japanese and Korean (see the language menu in the header). Button and label names in this page use the English UI.
 
 Contents: [Service matrix](#service-matrix)・[Stop deadline and force stop](#stop-deadline-and-force-stop)・[worktree](#worktree)・[Stacks](#stacks)・[Managing stacks and services](#managing-stacks-and-services)・[prestart and rebuild](#prestart-and-rebuild)・[Logs](#logs)・[Header](#header)・[Activity log](#activity-log)・[Refreshing after an update](#refreshing-after-an-update)
 
