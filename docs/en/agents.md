@@ -213,7 +213,8 @@ In `service show` and in the `conf` of `GET /api/state`, secret values of `env`,
 **worktree initialization**
 
 ```sh
-devhub worktree-init suggest --all --json > suggest.json   # suggestions for all projects at once (paths only, contents never read); one project: suggest <project>
+devhub worktree-init suggest --all --json > suggest.json   # suggestions from the configured services (cwd/envFile scope) for every project that has services (paths only, contents never read); one project: suggest <project>
+devhub worktree-init suggest --service api                 # one service; write the service level: devhub service update api --set 'worktreeInit={"copy":[".env"],"deps":"auto"}'
 devhub worktree-init set --all --file suggest.json         # review, drop what you don't want, then write them all; projects that already have settings are skipped unless --overwrite
 devhub worktree-init set my-app --file my-app.json         # one project; --set 'copy=[".env*"]' changes a single field; --remove removes it
 devhub worktree-init show [<project>]                      # settings, main checkout, whether each worktree is initialized
@@ -356,7 +357,7 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:name] [--service <key>] [--since 
 | `devhub_ops` | `start`, `restart`, `stop`, `rebuild` | `start`, `restart`, `stop`, `rebuild` | `services`, `here`, `worktree`, `wait`, `timeout`, `switch`, `keepExisting`, `takeover`, `rebuild`, `force` |
 | `devhub_observe` | `status`, `logs`, `env`, `worktrees`, `audit` | same names | read-only; poll `logs` with `since` (no `--follow`) |
 | `devhub_claim` | `claim`, `renew`, `release`, `list` | `claim`, `claim renew`, `release`, `claims` | omitted `action` = `claim`; `override` on `release` needs `confirm`; `waitClaim` on `claim` waits for someone else's claim (max 5 minutes) |
-| `devhub_worktree_init` | `show`, `suggest`, `set`, `apply` | `worktree-init …` | `repo`, `all`, `here`/`worktree`, `set`, `json`, `remove`, `overwrite`, `initForce`; `suggest` with `all` looks at every project at once, `set` with `all` writes several projects at once |
+| `devhub_worktree_init` | `show`, `suggest`, `set`, `apply` | `worktree-init …` | `repo`, `service`, `all`, `here`/`worktree`, `set`, `json`, `remove`, `overwrite`, `initForce`; `suggest` with `all` looks at every project at once and with `service` suggests for one service only, `set` with `all` writes several projects at once (project level; use `devhub_service update` for the service level) |
 | `devhub_project` | `list`, `start`, `restart`, `stop` | `project …` | `name` is a project or repo |
 | `devhub_stack` | `list`, `show`, `create`, `update`, `rename`, `delete`, `start`, `restart`, `stop` | `stack …` | `members`, `fromRunning`, `json`; `delete` needs `confirm` |
 | `devhub_service` | `list`, `show`, `add`, `update`, `delete`, `select`, `containers`, `import-container` | `service …` | `set`, `json`; `show` is always masked; `delete` needs `confirm` |

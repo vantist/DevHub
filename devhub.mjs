@@ -11,7 +11,7 @@ import { terminate } from './stop.mjs';
 import { plat } from './platform.mjs';
 import { gitWorktrees, normalizeRepos } from './worktrees.mjs';
 import { createSwr, expandStack, planStart, runStart, planRestart, runRestart, planStop, runStop, projectNameFromRemote, serviceLabel, fetchGitlabName, resolveProjectName, compareServices, groupServices, createSnapshotter, createListenerCache, createBackoff, applyStackEdit, deleteStack, writeJsonAtomic, selectLogLines } from './lib.mjs';
-import { validateService, serviceReferrers, runPrestart, normalizePrestart, newestMtime } from './svc.mjs';
+import { validateService, isSafeRelPath, serviceReferrers, runPrestart, normalizePrestart, newestMtime } from './svc.mjs';
 import { normalizeEnvFile, loadEnvFiles, mergeServiceEnv, maskEnv, maskServiceConf, normalizeRequires, detectRequires, checkRequires } from './repro.mjs';
 import { readinessOf, createHealthTracker, normalizeHealthcheck, probeOnce, orderByDeps, depsOf, hcOpts, describeHc, pollUntil } from './health.mjs';
 import { checkAdminRequest, parseActor, ADMIN_SECURITY_HEADERS } from './security.mjs';
@@ -32,7 +32,7 @@ import { migrate, migrateFile, readVersioned, writeVersioned, SchemaTooNewError,
 import { readRelease, coreHash, API_VERSION, MIN_CLI_API, apiGate } from './release.mjs';
 import { autoStartOf, withAutoStart, readVersion } from './serverctl.mjs';
 import { requireTokenOf, adminViaProxyOf, withServerSetting, tokenFile, ensureToken, tokenAuth, authCookie, tokenHelp, stripTokenParam, sameToken } from './admintoken.mjs';
-import { normalizeWorktreeInit, normalizeWorktreeInitMap, initWorktree, suggest as suggestWorktreeInit, readIncludeFile } from './worktreeinit.mjs';
+import { normalizeWorktreeInit, normalizeServiceWorktreeInit, mergeInits, nearestDepDir, suggestService, suggestRepo, initWorktree, readIncludeFile } from './worktreeinit.mjs';
 import { resolveRuntime, currentSettings, tokenStatus, testConnection, applyTlsChange, PanelError } from './tlspanel.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -480,13 +480,21 @@ function worktreeInitOf(cfg, repo) {
   try { return normalizeWorktreeInit(cfg.worktreeInit?.[repo], `worktreeInit.${repo}`); } catch (e) { throw new HttpError(400, e.message); }
 }
 
+/** repo 底下的程序服務（有 cwd）與各自的服務層 worktreeInit（標準化；手寫有誤丟 400）。 */
+function repoServiceInits(cfg, repo) {
+  // 依 key 排序：同一目錄有多個服務設定時「最後一個為準」要有確定的順序（不依設定檔的書寫順序）
+  return Object.entries(cfg.services).filter(([, s]) => s.repo === repo && s.cmd && typeof s.cwd === 'string').sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([key, s]) => {
+    try { return { key, cwd: s.cwd, envFile: normalizeEnvFile(s.envFile)?.map((f) => f.path) ?? [], init: normalizeServiceWorktreeInit(s.worktreeInit, `services.${key}.worktreeInit`) }; } catch (e) { throw new HttpError(400, e.message); }
+  });
+}
+
 /**
  * 初始化一個 worktree：複製設定檔（沒有紀錄或樣式變了才做）＋同步相依性（每次檢查）。輸出寫進 fd；主 checkout 與未設定的 repo 回傳 null。
  * 複製失敗只記警告（不擋啟動）；相依性安裝失敗由呼叫端決定。
  */
 async function runWorktreeInit(repo, wt, { svc = null, fd, force = false }) {
-  const cfg = loadConfig(), wi = worktreeInitOf(cfg, repo);
-  if (!wi) return null;
+  const cfg = loadConfig(), wi = worktreeInitOf(cfg, repo), sInits = repoServiceInits(cfg, repo);
+  if (!wi && !sInits.some((s) => s.init)) return null;
   const main = (await loadWorktrees())[repo]?.find((w) => w.isMain);
   const prev = wtInitLocks.get(wt.path) ?? Promise.resolve();
   const job = prev.catch(() => {}).then(async () => {
@@ -495,7 +503,7 @@ async function runWorktreeInit(repo, wt, { svc = null, fd, force = false }) {
     try {
       return await initWorktree({
         cfg: wi, wt, main: main?.path, store: state.worktreeInit, git: gitOut, force,
-        serviceCwds: Object.values(cfg.services).filter((s) => s.repo === repo && typeof s.cwd === 'string').map((s) => s.cwd),
+        serviceCwds: sInits.map((s) => s.cwd), serviceInits: sInits,
         log: (l) => fs.writeSync(fd, `${l}\n`),
         install: (cmd, cwd) => runLogged(cmd, { cwd, env: env(), fd }),
       });
@@ -508,7 +516,10 @@ async function runWorktreeInit(repo, wt, { svc = null, fd, force = false }) {
 /** 相依性安裝失敗的訊息；沒有失敗回傳 null。 */
 const wtInitFailure = (r) => { const f = r?.deps?.filter((d) => d.action === 'failed') ?? []; return f.length ? f.map((d) => `${d.path || '.'}：${d.detail}`).join('；') : null; };
 
-/** 管理 API：各 repo 的設定、主 checkout、`.worktreeinclude`、各 worktree 的初始化紀錄；suggest=1 另附自動推敲（每個 repo 只讀主 checkout 的路徑，不讀內容）。 */
+/**
+ * 管理 API：各 repo 的專案層設定、各服務的服務層設定、合併後實際生效的設定（以主 checkout 為準）、`.worktreeinclude`、各 worktree 的初始化紀錄；
+ * suggest=1 另附「依服務」的自動推敲（只看有服務的 repo、各服務 cwd 與 envFile 範圍；只讀路徑，不讀內容）。
+ */
 async function worktreeInitOverview(q) {
   const groups = await loadWorktrees(), cfg = loadConfig(), only = q.get('repo');
   if (only && !groups[only]) throw new HttpError(404, `找不到專案：${only}`);
@@ -517,18 +528,21 @@ async function worktreeInitOverview(q) {
   const one = async (repo) => {
     const main = groups[repo].find((w) => w.isMain);
     const raw = cfg.worktreeInit?.[repo] ?? null;
-    let config = null, configError;
+    let config = null, configError, sInits = [];
     try { config = normalizeWorktreeInit(raw, `worktreeInit.${repo}`); } catch (e) { configError = e.message; }
+    try { sInits = repoServiceInits(cfg, repo); } catch (e) { configError ??= e.message; }
     const e = {
       repo, main: main?.path ?? null, configured: raw !== null, config, ...(configError ? { configError } : {}),
+      services: sInits.map((s) => ({ key: s.key, cwd: s.cwd, envFile: s.envFile, config: s.init, depDir: main ? nearestDepDir(main.path, s.cwd) : null })), // depDir：服務的 deps 策略實際作用的相依性目錄
       include: main ? readIncludeFile(main.path) : [],
       worktrees: groups[repo].map((w) => { const r = state.worktreeInit?.[w.path]; return { path: w.path, branch: w.branch, isMain: w.isMain, init: r ? { copiedAt: r.copy?.at ?? null, copied: r.copy?.copied ?? 0, deps: Object.fromEntries(Object.entries(r.deps ?? {}).map(([d, v]) => [d, v.kind ?? 'hint'])) } : null }; }),
     };
-    if (wantSuggest) {
+    if (!configError && (config || sInits.some((s) => s.init))) e.effective = mergeInits(config, sInits, { root: main?.path ?? '', serviceCwds: sInits.map((s) => s.cwd) });
+    if (wantSuggest && sInits.length) { // 沒有服務的 repo 不推敲
       if (!main) e.suggestError = '找不到主 checkout';
       else {
         try {
-          const s = await suggestWorktreeInit({ git: gitOut, root: main.path });
+          const s = await suggestRepo({ git: gitOut, root: main.path, services: sInits });
           e.suggest = { ...s, proposal: { ...(s.copy.length ? { copy: s.copy.map((c) => c.pattern) } : {}), ...(s.deps.length ? { deps: s.deps.map((d) => ({ path: d.path, mode: d.mode })) } : {}) } };
         } catch (err) { e.suggestError = err.message; }
       }
@@ -538,6 +552,24 @@ async function worktreeInitOverview(q) {
   const repos = [];
   for (let i = 0; i < names.length; i += 3) repos.push(...await Promise.all(names.slice(i, i + 3).map(one))); // 同時最多 3 個 repo 在跑 git
   return { repos };
+}
+
+/** 單一服務的推敲（編輯器「帶入建議」與 CLI）：`service=<key>` 讀已儲存的服務，或 `repo`＋`cwd`＋`envFile`（可重複）用尚未儲存的值；只讀主 checkout 的路徑。 */
+async function serviceWorktreeSuggest(q) {
+  const cfg = loadConfig(), key = q.get('service');
+  let repo = q.get('repo'), cwd = q.get('cwd') ?? '', envFile = q.getAll('envFile').map((f) => f.replace(/\?$/, '').trim()).filter(Boolean), current = null;
+  if (key) {
+    const svc = cfg.services[key];
+    if (!svc) throw new HttpError(404, `找不到服務：${key}`);
+    if (!svc.cmd || typeof svc.cwd !== 'string') throw new HttpError(400, `${key} 不是程序服務（容器沒有 worktree）`);
+    ({ repo, cwd } = svc);
+    try { envFile = normalizeEnvFile(svc.envFile)?.map((f) => f.path) ?? []; current = normalizeServiceWorktreeInit(svc.worktreeInit, `services.${key}.worktreeInit`); } catch (e) { throw new HttpError(400, e.message); }
+  }
+  if (!repo) throw new HttpError(400, '需要 service，或 repo（加 cwd、envFile）');
+  const main = (await loadWorktrees())[repo]?.find((w) => w.isMain);
+  if (!main) throw new HttpError(404, `找不到專案或其主 checkout：${repo}`);
+  if (!isSafeRelPath(cwd) || envFile.some((f) => !isSafeRelPath(f))) throw new HttpError(400, 'cwd、envFile 必須是 worktree 內的相對路徑');
+  return { repo, ...(key ? { service: key } : {}), main: main.path, current, suggest: await suggestService({ git: gitOut, root: main.path, svc: { cwd, envFile } }) };
 }
 
 /** 寫入各 repo 的 worktreeInit（null＝移除）；全部驗證過才寫入一次。 */
@@ -561,7 +593,7 @@ async function applyWorktreeInit(repo, wtPath, force) {
   if (typeof wtPath !== 'string' || !wtPath.trim()) throw new HttpError(400, 'worktree 必須是路徑');
   const groups = await loadWorktrees();
   if (!groups[repo]) throw new HttpError(404, `找不到專案：${repo}`);
-  if (!worktreeInitOf(loadConfig(), repo)) throw new HttpError(400, `${repo} 尚未設定 worktreeInit（先用 devhub worktree-init set）`);
+  { const c = loadConfig(); if (!worktreeInitOf(c, repo) && !repoServiceInits(c, repo).some((x) => x.init)) throw new HttpError(400, `${repo} 尚未設定 worktreeInit（專案層用 devhub worktree-init set，服務層用 devhub service update）`); }
   const wt = await resolveWorktree(repo, wtPath);
   if (wt.isMain) throw new HttpError(400, '主 checkout 不做初始化（它是複製與相依性的來源）');
   const fd = fs.openSync(WTI_LOG(), 'a', 0o600);
@@ -1416,6 +1448,7 @@ async function apiRoutes(req, res, url, op) {
   if (req.method === 'GET' && a === 'proxy' && b === 'logs' && c === 'text') return json({ lines: tailLines(PROXY_LOG, url.searchParams) });
   if (req.method === 'GET' && a === 'proxy' && b === 'logs') return sseTail(req, res, PROXY_LOG, url.searchParams.get('initial') !== '0');
   if (req.method === 'GET' && a === 'worktree-init' && !b) return json(await worktreeInitOverview(url.searchParams));
+  if (req.method === 'GET' && a === 'worktree-init' && b === 'suggest') return json(await serviceWorktreeSuggest(url.searchParams));
   if (req.method === 'PUT' && a === 'worktree-init' && !b) return json(await setWorktreeInit(await readJson(req)));
   if (post && a === 'worktree-init' && b && c === 'apply') { const body = await readJson(req); op.worktree = body.worktree; return json(await applyWorktreeInit(b, body.worktree, body.force === true)); }
   if (req.method === 'GET' && a === 'config') return json({ file: SERVICES_FILE, config: redactConfig(readRawConfig()) }); // 匯出：不含秘密

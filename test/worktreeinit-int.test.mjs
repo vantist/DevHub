@@ -217,3 +217,79 @@ test('必填的 envFile 靠複製補上：新 worktree 第一次啟動不會在�
 test('apply 缺少或不是字串的 worktree：400（不是 500）', async () => {
   for (const body of [{}, { worktree: '' }, { worktree: 5 }]) assert.equal((await req('POST', '/api/worktree-init/repo/apply', body)).status, 400, JSON.stringify(body));
 });
+
+test('服務層：總覽列出服務覆蓋與合併後生效的設定；單一服務推敲（已儲存／未儲存的值）；沒有服務的專案不推敲', async () => {
+  const orig = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+  try {
+    const put = await req('PUT', '/api/services/app', { ...orig.services.app, key: 'app', envFile: ['.env'], worktreeInit: { copy: ['/.env.local'], deps: 'none' } });
+    assert.equal(put.status, 200, JSON.stringify(put.json));
+    assert.deepEqual(JSON.parse(fs.readFileSync(cfgFile, 'utf8')).services.app.worktreeInit, { copy: ['/.env.local'], deps: 'off' }, 'none 存成 off');
+    const o = (await req('GET', '/api/worktree-init?repo=repo')).json.repos[0];
+    assert.deepEqual(o.services, [{ key: 'app', cwd: '.', envFile: ['.env'], config: { copy: ['/.env.local'], deps: 'off' }, depDir: '' }]);
+    assert.deepEqual(o.effective.copy, ['.env*', '/.env', '/.env.local']);
+    assert.deepEqual(o.effective.deps.map((d) => [d.path, d.mode]), [['', 'off']], '服務的策略覆蓋專案層同目錄');
+    // 單一服務推敲：已儲存（envFile 一併納入）與未儲存的值
+    const a = (await req('GET', '/api/worktree-init/suggest?service=app')).json;
+    assert.deepEqual([a.repo, a.service, a.main, a.current], ['repo', 'app', MAIN, { copy: ['/.env.local'], deps: 'off' }]);
+    assert.deepEqual(a.suggest.copy.map((c) => [c.path, c.from]), [['.env', 'envFile'], ['.env.local', 'cwd']]);
+    assert.deepEqual(a.suggest.proposal, { copy: ['/.env', '/.env.local'], deps: 'auto' });
+    assert.ok(!JSON.stringify(a).includes('hunter2'));
+    const u = (await req('GET', '/api/worktree-init/suggest?repo=repo&cwd=.&envFile=.env.local%3F')).json;
+    assert.deepEqual(u.suggest.copy.map((c) => c.path), ['.env', '.env.local']);
+    assert.equal((await req('GET', '/api/worktree-init/suggest?service=ghost')).status, 404);
+    assert.equal((await req('GET', '/api/worktree-init/suggest')).status, 400);
+    assert.equal((await req('GET', '/api/worktree-init/suggest?repo=repo&cwd=..%2Fx')).status, 400);
+    // 驗證：錯誤的服務層設定、容器不能設
+    for (const bad of [{ deps: 'fast' }, { copy: ['../x'] }, { x: 1 }]) assert.equal((await req('PUT', '/api/services/app', { ...orig.services.app, key: 'app', worktreeInit: bad })).status, 400, JSON.stringify(bad));
+    const ctr = await req('POST', '/api/services', { key: 'db', kind: 'container', container: 'x', image: 'img', worktreeInit: { deps: 'auto' } });
+    assert.equal(ctr.status, 400); assert.match(ctr.json.error, /worktreeInit/);
+    // CLI／MCP
+    const cl = await cli(['worktree-init', 'suggest', '--service', 'app', '--json']);
+    assert.equal(cl.code, 0, cl.err + cl.out); assert.deepEqual(JSON.parse(cl.out).suggest.proposal, a.suggest.proposal);
+    assert.match((await cli(['worktree-init', 'suggest', '--service', 'app'])).out, /service update app --set 'worktreeInit=/);
+    assert.deepEqual(buildCall('devhub_worktree_init', { action: 'suggest', service: 'app' }).argv, ['worktree-init', 'suggest', '--json', '--service=app']);
+    // 沒有服務的專案：suggest 不推敲（沒有 suggest 欄位）
+    setCfg((j) => { j.services = {}; });
+    const none = (await req('GET', '/api/worktree-init?suggest=1&repo=repo')).json.repos[0];
+    assert.deepEqual([none.services, none.suggest], [[], undefined]);
+    assert.match((await cli(['worktree-init', 'suggest', 'repo'])).out, /沒有設定服務的專案/);
+  } finally { fs.writeFileSync(cfgFile, JSON.stringify(orig)); }
+});
+
+test('只有服務層設定（專案層沒設）：第一次在 worktree 啟動也會複製服務列的檔案；服務層的 deps=off 不安裝', async () => {
+  const orig = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+  try {
+    fs.rmSync(path.join(WT, '.env'), { force: true }); fs.rmSync(path.join(WT, '.env.local'), { force: true });
+    setCfg((j) => { delete j.worktreeInit; j.services.app.worktreeInit = { copy: ['/.env.local'], deps: 'off' }; delete j.services.app.envFile; });
+    const r = await startApp(WT);
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    await waitFor(async () => (await state()).services.find((s) => s.key === 'app').status === 'running', { what: 'app 執行中' });
+    assert.equal(fs.readFileSync(path.join(WT, '.env.local'), 'utf8'), 'L=1');
+    assert.ok(!fs.existsSync(path.join(WT, '.env')), '服務層沒列的檔案不複製');
+    await stopApp();
+  } finally { fs.writeFileSync(cfgFile, JSON.stringify(orig)); }
+});
+
+test('同一相依性目錄有多個服務設定：依 key 排序以最後一個為準（不依設定檔書寫順序）；CLI suggest --service 可用路徑指定並拒絕與其他目標並用', async () => {
+  const orig = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+  try {
+    const p1 = await freePort(), p2 = await freePort();
+    // 先寫 z 再寫 a：key 排序後 z 在最後，結果以 z 為準
+    setCfg((j) => {
+      j.services = {
+        z: { path: '/z', port: p1, repo: 'repo', cwd: '.', cmd: 'node -e 0', worktreeInit: { deps: 'off' } },
+        a: { path: '/a', port: p2, repo: 'repo', cwd: '.', cmd: 'node -e 0', worktreeInit: { deps: 'install' } },
+        app: orig.services.app,
+      };
+    });
+    const o = (await req('GET', '/api/worktree-init?repo=repo')).json.repos[0];
+    assert.deepEqual(o.services.map((s) => s.key), ['a', 'app', 'z']);
+    assert.deepEqual(o.effective.deps.map((d) => [d.path, d.mode]), [['', 'off']]);
+    await state(); // 讓 /api/state 重新讀設定
+    // --service 可用路徑（resolveService）；與 <專案>、--all、--here 並用是用法錯誤（exit 2）
+    const byPath = await cli(['worktree-init', 'suggest', '--service', '/z', '--json']);
+    assert.equal(byPath.code, 0, byPath.err + byPath.out); assert.equal(JSON.parse(byPath.out).service, 'z');
+    for (const extra of [['repo'], ['--all'], ['--here'], ['--repo', 'repo'], ['--worktree', WT]]) assert.equal((await cli(['worktree-init', 'suggest', '--service', 'z', ...extra])).code, 2, extra.join(' '));
+    assert.notEqual((await cli(['worktree-init', 'suggest', '--service', 'ghost'])).code, 0);
+  } finally { fs.writeFileSync(cfgFile, JSON.stringify(orig)); }
+});

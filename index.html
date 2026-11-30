@@ -131,7 +131,8 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
   <div class="tools">
     <button class="ib" data-audit aria-label="活動紀錄" data-tip="活動紀錄"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg></button>
     <button class="ib" data-px="settings" id="pxSettings" aria-label="設定" data-tip="設定"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
-    <span class="pa"><button class="ib" id="pillMore" data-pop="More" aria-expanded="false" aria-haspopup="dialog" aria-controls="popMore" aria-label="更多" data-tip="更多"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button><div class="pop r" id="popMore" role="dialog" aria-label="更多" tabindex="-1" hidden><div class="acts"><button id="refresh">重新整理 worktree</button><button id="wtiOpen">worktree 初始化</button><button id="chkUpdate" hidden>檢查新版</button></div><div class="ntf" id="ntf"></div></div></span>
+    <button class="ib" id="wtiOpen" aria-label="worktree 初始化" data-tip="worktree 初始化"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11c0 4-6 3-11.3 6"/></svg></button>
+    <span class="pa"><button class="ib" id="pillMore" data-pop="More" aria-expanded="false" aria-haspopup="dialog" aria-controls="popMore" aria-label="更多" data-tip="更多"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button><div class="pop r" id="popMore" role="dialog" aria-label="更多" tabindex="-1" hidden><div class="acts"><button id="refresh">重新整理 worktree</button><button id="chkUpdate" hidden>檢查新版</button></div><div class="ntf" id="ntf"></div></div></span>
   </div>
 </header>
 
@@ -151,7 +152,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 <div class="modal" id="claimDlg"><div class="dlg" role="alertdialog" aria-modal="true"><div id="cdMsg"></div><div class="foot"><button id="cdNo">取消</button><button class="p d" id="cdYes">仍要操作</button></div></div></div>
 <div class="toast" id="toast"><button class="x" onclick="this.parentNode.style.display='none'">✕</button><span id="toastMsg"></span><details id="toastDetail" hidden><summary>明細</summary><div id="toastLines"></div></details></div>
 <div class="modal" id="mconfirm"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="mcTitle"><h3 id="mcTitle">停止 podman machine</h3><div id="mcBody"></div></div></div>
-<div class="modal" id="wti"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="wtTitle"><h3 id="wtTitle">worktree 初始化建議</h3><div id="wtBody"></div></div></div>
+<div class="modal" id="wti"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="wtTitle"><h3 id="wtTitle">worktree 初始化</h3><div id="wtBody"></div></div></div>
 <div class="modal" id="tls"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="tlTitle"><h3 id="tlTitle">設定</h3><div id="tlBody"></div></div></div>
 
 <script type="module">
@@ -639,7 +640,6 @@ document.querySelector('header').addEventListener('click', (e) => {
   if ('reload' in b.dataset) location.reload();
   if (b.id === 'chkUpdate') { setPop(null, true); checkUpdate(); }
   if (b.id === 'refresh') { setPop(null, true); load(true); }
-  if (b.id === 'wtiOpen') { setPop(null, true); openWti(); }
 });
 
 // ---------- 組合編輯器 ----------
@@ -752,7 +752,7 @@ async function openServiceEditor(key) {
   }
   sv = {
     isNew: !key, key: key || '', remote: c.remote, status: cur?.status || 'stopped', error: '', imp: null,
-    f: { kind: c.kind || 'process', repo: c.repo || '', role: c.role || '', label: c.label || '', cwd: c.cwd ?? '', cmd: c.cmd || '', path: c.path || (c.kind && c.kind !== 'process' ? '' : '/'), port: c.port ?? '', stripPrefix: !!c.stripPrefix, stopTimeoutSec: c.stopTimeoutSec ?? '', dependsOn: depLines(c.dependsOn), ...hcFields(c.healthcheck), envFile: envFileLines(c.envFile), requires: Object.entries(c.requires || {}).map(([t, v]) => `${t} ${v}`).join('\n'),
+    f: { kind: c.kind || 'process', repo: c.repo || '', role: c.role || '', label: c.label || '', cwd: c.cwd ?? '', cmd: c.cmd || '', path: c.path || (c.kind && c.kind !== 'process' ? '' : '/'), port: c.port ?? '', stripPrefix: !!c.stripPrefix, stopTimeoutSec: c.stopTimeoutSec ?? '', dependsOn: depLines(c.dependsOn), ...hcFields(c.healthcheck), envFile: envFileLines(c.envFile), wCopy: (c.worktreeInit?.copy ?? []).join('\n'), wDeps: c.worktreeInit?.deps ?? '', requires: Object.entries(c.requires || {}).map(([t, v]) => `${t} ${v}`).join('\n'),
       host: c.host || '', rewritePrefix: c.rewritePrefix || '', timeout: c.timeout ?? '', changeOrigin: !!c.changeOrigin, noForwarded: c.xForwarded === false,
       reqH: c.requestHeaders ? JSON.stringify(c.requestHeaders) : '', resH: (() => { const m = { ...(c.rewriteHeaders || {}), ...(c.responseHeaders || {}) }; return Object.keys(m).length ? JSON.stringify(m) : ''; })(), // 舊 rewriteHeaders 併入，存檔後只留 responseHeaders
       container: c.container || '', image: c.image || '', createArgs: (c.createArgs || []).join('\n'), readyCmd: c.readyCmd || '', project: c.project || '', composeFile: c.composeFile || '',
@@ -777,6 +777,7 @@ function svCounts() {
     build: on(f.repo, f.bContext, f.bFile, f.bTarget) + ln(f.bArgs),
     cargs: ln(f.createArgs) + ln(f.ports) + ln(f.volumes) + ln(f.environment),
     pre: sv.steps.length,
+    wti: ln(f.wCopy) + on(f.wDeps),
   };
 }
 
@@ -825,6 +826,11 @@ function renderServiceEditor() {
       <div><label class="l">watch</label><textarea data-sg="${i}" rows="2" placeholder="每行一個路徑或 glob；changed 必填">${esc(st.watch)}</textarea></div></div>
       <button class="d" data-se="steprm" data-i="${i}">移除此步驟</button></div>`).join('')}
       <button data-se="stepadd">新增步驟</button>`) : ''}
+    ${isP ? grp('wti', 'worktree 初始化', `<div class="note" style="color:var(--ink-3)">新 worktree 第一次啟動時從主 checkout 補齊；與專案層設定合併（copy 取聯集，deps 覆蓋該服務所屬目錄）。</div>
+      ${area('sf-wcopy', 'copy（gitignore 樣式，相對此服務的工作目錄；/ 開頭＝worktree 根目錄）', f.wCopy, '.env\nappsettings.Local.json', 3)}
+      <div class="g2"><div><label class="l" for="sf-wdeps">deps（相依性策略）</label><select id="sf-wdeps">${[['', '沿用專案層'], ['auto', 'auto'], ['install', 'install'], ['off', 'none（不處理）']].map(([v, t]) => `<option value="${v}" ${f.wDeps === v || (f.wDeps === 'none' && v === 'off') ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+        <div class="row" style="align-items:end"><button data-se="wtisug" title="依此服務的 cwd 與 envFile 推敲">帶入建議</button></div></div>
+      ${sv.wtiHint ? `<div class="src">${esc(sv.wtiHint)}</div>` : ''}`) : ''}
     ${grp('show', '顯示', `<div class="g2"><div><label class="l" for="sf-role">角色</label>${inp('sf-role', f.role, '後端、前端或自訂', 'list="roles"')}<datalist id="roles"><option value="後端"><option value="前端"></datalist></div>${fld('sf-label', '顯示名稱', f.label)}</div>`)}
     ${sv.snap ? snapHtml(sv.snap) : ''}
     ${sv.error ? `<div class="err" role="alert">${esc(sv.error)}</div>` : ''}
@@ -833,7 +839,7 @@ function renderServiceEditor() {
 }
 
 /** 錯誤訊息提到的欄位名稱 → 輸入框；用於展開收合區塊並聚焦。 */
-const ERR_FIELDS = [[/requestHeaders/, '#sf-reqh'], [/responseHeaders|rewriteHeaders/, '#sf-resh'], [/rewritePrefix/, '#sf-rwp'], [/dependsOn/, '#sf-deps'], [/stopTimeoutSec|停止逾時/, '#sf-stopt'], [/envFile/, '#sf-envf'], [/requires/, '#sf-req'], [/prestart/, '[data-sc]'], [/createArgs/, '#sf-cargs'], [/readyCmd/, '#sf-ready'], [/healthcheck|retries|intervalSec|startPeriodSec/, '#sf-hcv'], [/build|context/, '#sf-bctx'], [/volumes/, '#sf-vols'], [/ports/, '#sf-ports'], [/environment/, '#sf-envs'], [/\bhost\b|子網域/, '#sf-host'], [/timeout/, '#sf-tmo']];
+const ERR_FIELDS = [[/worktreeInit\.copy|worktreeInit.*copy/, '#sf-wcopy'], [/worktreeInit\.deps|worktreeInit.*deps/, '#sf-wdeps'], [/requestHeaders/, '#sf-reqh'], [/responseHeaders|rewriteHeaders/, '#sf-resh'], [/rewritePrefix/, '#sf-rwp'], [/dependsOn/, '#sf-deps'], [/stopTimeoutSec|停止逾時/, '#sf-stopt'], [/envFile/, '#sf-envf'], [/requires/, '#sf-req'], [/prestart/, '[data-sc]'], [/createArgs/, '#sf-cargs'], [/readyCmd/, '#sf-ready'], [/healthcheck|retries|intervalSec|startPeriodSec/, '#sf-hcv'], [/build|context/, '#sf-bctx'], [/volumes/, '#sf-vols'], [/ports/, '#sf-ports'], [/environment/, '#sf-envs'], [/\bhost\b|子網域/, '#sf-host'], [/timeout/, '#sf-tmo']];
 function revealError() {
   const sel = ERR_FIELDS.find(([re]) => re.test(sv.error || ''))?.[1], el = sel && document.querySelector(`#seBody ${sel}`);
   if (!el) return;
@@ -854,7 +860,7 @@ function collectService() {
   const set = (name, id, fb) => { const x = v(id); sv.f[name] = x === undefined ? fb : x; };
   sv.key = (v('#sf-key') ?? sv.key).trim();
   sv.f.kind = v('#sf-kind') ?? sv.f.kind;
-  for (const [n, id] of [['repo', '#sf-repo'], ['role', '#sf-role'], ['label', '#sf-label'], ['cwd', '#sf-cwd'], ['cmd', '#sf-cmd'], ['path', '#sf-path'], ['port', '#sf-port'], ['stopTimeoutSec', '#sf-stopt'], ['dependsOn', '#sf-deps'], ['hcType', '#sf-hct'], ['hcValue', '#sf-hcv'], ['hcStatus', '#sf-hcs'], ['hcInterval', '#sf-hci'], ['hcTimeout', '#sf-hcto'], ['hcRetries', '#sf-hcr'], ['hcStart', '#sf-hcsp'], ['envFile', '#sf-envf'], ['requires', '#sf-req'], ['host', '#sf-host'], ['rewritePrefix', '#sf-rwp'], ['timeout', '#sf-tmo'], ['reqH', '#sf-reqh'], ['resH', '#sf-resh'], ['container', '#sf-container'], ['image', '#sf-image'], ['createArgs', '#sf-cargs'], ['readyCmd', '#sf-ready'], ['project', '#sf-project'], ['composeFile', '#sf-cfile'], ['bContext', '#sf-bctx'], ['bFile', '#sf-bfile'], ['bArgs', '#sf-bargs'], ['bTarget', '#sf-btarget'], ['ports', '#sf-ports'], ['volumes', '#sf-vols'], ['environment', '#sf-envs']]) set(n, id, sv.f[n]);
+  for (const [n, id] of [['repo', '#sf-repo'], ['role', '#sf-role'], ['label', '#sf-label'], ['cwd', '#sf-cwd'], ['cmd', '#sf-cmd'], ['path', '#sf-path'], ['port', '#sf-port'], ['stopTimeoutSec', '#sf-stopt'], ['dependsOn', '#sf-deps'], ['hcType', '#sf-hct'], ['hcValue', '#sf-hcv'], ['hcStatus', '#sf-hcs'], ['hcInterval', '#sf-hci'], ['hcTimeout', '#sf-hcto'], ['hcRetries', '#sf-hcr'], ['hcStart', '#sf-hcsp'], ['envFile', '#sf-envf'], ['wCopy', '#sf-wcopy'], ['wDeps', '#sf-wdeps'], ['requires', '#sf-req'], ['host', '#sf-host'], ['rewritePrefix', '#sf-rwp'], ['timeout', '#sf-tmo'], ['reqH', '#sf-reqh'], ['resH', '#sf-resh'], ['container', '#sf-container'], ['image', '#sf-image'], ['createArgs', '#sf-cargs'], ['readyCmd', '#sf-ready'], ['project', '#sf-project'], ['composeFile', '#sf-cfile'], ['bContext', '#sf-bctx'], ['bFile', '#sf-bfile'], ['bArgs', '#sf-bargs'], ['bTarget', '#sf-btarget'], ['ports', '#sf-ports'], ['volumes', '#sf-vols'], ['environment', '#sf-envs']]) set(n, id, sv.f[n]);
   if ($('#sf-strip')) sv.f.stripPrefix = $('#sf-strip').checked;
   if ($('#sf-chg')) { sv.f.changeOrigin = $('#sf-chg').checked; sv.f.noForwarded = $('#sf-nofwd').checked; }
   if (document.querySelector('[data-ek]') || sv.f.kind === 'process') sv.env = [...document.querySelectorAll('[data-ek]')].map((el) => [el.value, document.querySelector(`[data-ev="${el.dataset.ek}"]`).value]);
@@ -869,6 +875,7 @@ $('#sedit').addEventListener('click', (e) => {
   else if (a === 'envrm') sv.env.splice(i, 1);
   else if (a === 'stepadd') sv.steps.push({ cmd: '', cwd: '', when: 'changed', watch: '' });
   else if (a === 'steprm') sv.steps.splice(i, 1);
+  else if (a === 'wtisug') return serviceWtiSuggest();
   else if (a === 'import') return importContainers();
   else if (a === 'snap') { if (sv.snap) { sv.snap = null; return renderServiceEditor(); } return showSnapshot(); }
   else if (a === 'cancel') return closeServiceEditor();
@@ -892,6 +899,21 @@ $('#sedit').addEventListener('change', (e) => {
     renderServiceEditor();
   }
 });
+/** 「帶入建議」：依表單目前的專案、cwd、envFile（未儲存的值也可）推敲，併進 copy，deps 尚未選時帶入建議的策略；伺服器只讀路徑。 */
+async function serviceWtiSuggest() {
+  const f = sv.f;
+  if (!f.repo) { sv.error = '先選擇專案，才能依 cwd 推敲'; return renderServiceEditor(); }
+  const q = new URLSearchParams({ repo: f.repo, cwd: f.cwd.trim() });
+  for (const l of unlines(f.envFile)) q.append('envFile', l);
+  try {
+    const { suggest: s } = await call('GET', `/api/worktree-init/suggest?${q}`), have = new Set(unlines(f.wCopy)), add = (s.proposal.copy ?? []).filter((p) => !have.has(p));
+    if (add.length) f.wCopy = [...unlines(f.wCopy), ...add].join('\n');
+    if (!f.wDeps && s.proposal.deps) f.wDeps = s.proposal.deps;
+    sv.wtiHint = s.copy.length || s.dep ? `找到 ${s.copy.length} 個設定檔${s.dep ? `、相依性 ${s.dep.manager}（${s.dep.path || '根目錄'}）` : ''}，已帶入（尚未儲存）` : '依此服務的 cwd 與 envFile 沒有找到候選';
+    sv.open.add('wti');
+  } catch (e) { sv.error = e.message; }
+  renderServiceEditor();
+}
 /** 環境快照（依已儲存的設定）：實際 cwd、最終環境變數與來源（敏感值已遮蔽）、工具版本、就緒探測。 */
 async function showSnapshot() {
   sv.snap = null;
@@ -935,7 +957,7 @@ function saveServiceEditor() {
     else if (f.hcType === 'tcp') body.healthcheck.tcp = v === '' ? true : Number(v);
     else body.healthcheck.exec = v;
   }
-  if (isP) Object.assign(body, { cwd: f.cwd, cmd: f.cmd, env, envFile: envFileParse(f.envFile), requires: requiresParse(f.requires), prestart: sv.steps.map((st) => ({ cmd: st.cmd, cwd: st.cwd, when: st.when, watch: st.watch.split('\n') })) });
+  if (isP) Object.assign(body, { cwd: f.cwd, cmd: f.cmd, env, envFile: envFileParse(f.envFile), worktreeInit: { copy: unlines(f.wCopy), deps: f.wDeps }, requires: requiresParse(f.requires), prestart: sv.steps.map((st) => ({ cmd: st.cmd, cwd: st.cwd, when: st.when, watch: st.watch.split('\n') })) });
   else if (kind === 'container') {
     Object.assign(body, { container: f.container, image: f.image, readyCmd: f.readyCmd, createArgs: unlines(f.createArgs), ports: unlines(f.ports), volumes: unlines(f.volumes), environment: parseKv(f.environment) });
     if (f.bContext.trim()) body.build = { context: f.bContext.trim(), file: f.bFile.trim() || undefined, args: parseKv(f.bArgs), target: f.bTarget.trim() || undefined };
@@ -1059,62 +1081,119 @@ $('#tlBody').addEventListener('click', async (e) => {
 });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && tl && !tl.busy) closeTls(); });
 
-// ---------- worktree 初始化建議 ----------
-// 只顯示主 checkout 的檔案路徑與相依性策略（伺服器不讀內容）；已有設定的專案不勾選也不覆蓋（要改請用 CLI 的 --overwrite）。
-let wt = null; // { repos: [{ repo, configured, copy:[{path,pattern,on}], deps:[{path,manager,mode,on}], error }], busy, error }
+// ---------- worktree 初始化（專案層設定頁） ----------
+// 每個專案可檢視與編輯專案層設定（複製清單、相依性策略），看到哪些服務覆蓋了它與合併後實際生效的結果；「帶入建議」依各服務 cwd／envFile 推敲，
+// 只是輔助（伺服器只讀路徑，不讀檔案內容）。服務層設定在服務編輯器。
+let wt = null; // { repos: [{ repo, configured, services, effective, copy, deps, orig, open }], busy, error, msg }
+const wtiSer = (r) => JSON.stringify({ copy: unlines(r.copy), deps: r.deps.map((d) => ({ path: d.path.trim(), mode: d.mode, ...(d.cmd ? { cmd: d.cmd } : {}) })) });
+const wtiBody = (r) => { const copy = unlines(r.copy); return { ...(copy.length ? { copy } : {}), ...(r.deps.length ? { deps: r.deps.map((d) => ({ path: d.path.trim(), mode: d.mode, ...(d.cmd ? { cmd: d.cmd } : {}) })) } : {}) }; };
+const wtiDirty = (r) => wtiSer(r) !== r.orig;
+function wtiRepo(r, keep) {
+  const c = r.config ?? {}, e = {
+    repo: r.repo, main: r.main, configured: r.configured, error: r.configError || '', services: r.services, effective: r.effective ?? null, include: r.include,
+    copy: (c.copy ?? []).join('\n'), deps: (c.deps ?? []).map((d) => ({ ...d })), hint: '', open: keep?.open ?? !!(r.configured || r.services.some((s) => s.config)),
+  };
+  e.orig = wtiSer(e); return e;
+}
+/** 重新讀取各專案；saved 以外、有未儲存編輯的卡片保留使用者輸入（只更新伺服器端的部分）。 */
+async function loadWti(keepOpen, saved = []) {
+  const { repos } = await call('GET', '/api/worktree-init');
+  const old = new Map((wt?.repos ?? []).map((r) => [r.repo, r]));
+  wt.repos = repos.map((r) => {
+    const o = keepOpen ? old.get(r.repo) : null, e = wtiRepo(r, o);
+    if (o && !saved.includes(r.repo) && wtiDirty(o)) { e.copy = o.copy; e.deps = o.deps; e.hint = o.hint; }
+    return e;
+  });
+}
 async function openWti() {
   wt = { repos: null, busy: true, error: '' }; $('#wti').classList.add('open'); renderWti();
-  try {
-    const { repos } = await call('GET', '/api/worktree-init?suggest=1');
-    wt.repos = repos.map((r) => ({
-      repo: r.repo, configured: r.configured, error: r.configError || r.suggestError || '',
-      copy: (r.suggest?.copy ?? []).map((c) => ({ path: c.path, pattern: c.pattern })),
-      deps: (r.suggest?.deps ?? []).map((d) => ({ path: d.path, manager: d.manager, mode: d.mode })),
-      truncated: !!r.suggest?.truncated, total: r.suggest?.total ?? 0, on: !r.configured && !!(r.suggest?.copy.length || r.suggest?.deps.length), skip: new Set(),
-    }));
-  } catch (e) { wt.error = e.message; }
+  try { await loadWti(false); } catch (e) { wt.error = e.message; }
   if (wt) { wt.busy = false; renderWti(); }
 }
 function closeWti() { wt = null; $('#wti').classList.remove('open'); }
-const wtiSum = (r) => `設定檔 ${r.copy.filter((c) => !r.skip.has(c.pattern)).length}／${r.copy.length}${r.truncated ? `（共 ${r.total}，只列前 ${r.copy.length}）` : ''}　相依性 ${r.deps.length}`;
-const wtiSelected = () => (wt.repos ?? []).filter((r) => r.on && !r.configured);
-function renderWti() {
-  const rs = wt.repos, sel = rs ? wtiSelected().length : 0;
-  const card = (r, i) => {
-    return `<div class="wtc"><label class="l"><input type="checkbox" data-wr="${i}" ${r.on ? 'checked' : ''} ${r.configured || r.error || !(r.copy.length || r.deps.length) ? 'disabled' : ''}> <b>${esc(r.repo)}</b> ${r.configured ? '<span class="src">已設定，不覆蓋</span>' : r.error ? `<span class="src">${esc(r.error)}</span>` : !(r.copy.length || r.deps.length) ? '<span class="src">沒有候選</span>' : ''}</label>
-      ${r.configured || r.error || !(r.copy.length || r.deps.length) ? '' : `<details class="grp" ${r.on ? 'open' : ''}><summary>${wtiSum(r)}</summary>
-        ${r.copy.map((c) => `<label class="l"><input type="checkbox" data-wc="${i}" data-p="${esc(c.pattern)}" ${r.skip.has(c.pattern) ? '' : 'checked'}> <code>${esc(c.path)}</code></label>`).join('')}
-        ${r.deps.map((d, j) => `<div class="row"><code style="flex:1">${esc(d.path || '（根目錄）')} · ${esc(d.manager)}</code><select style="flex:none" data-wd="${i}" data-j="${j}" aria-label="${esc(d.path || '根目錄')} 相依性策略">${['auto', 'install', 'off'].map((m) => `<option value="${m}" ${m === d.mode ? 'selected' : ''}>${m}</option>`).join('')}</select></div>`).join('')}</details>`}</div>`;
-  };
-  $('#wtBody').innerHTML = `<div class="note">依主 checkout 的檔案路徑推敲，不讀檔案內容。</div>
-    ${wt.error ? `<div class="err" role="alert">${esc(wt.error)}</div>` : ''}
-    ${rs ? (rs.length ? rs.map(card).join('') : '<div class="note">沒有專案</div>') : wt.error ? '' : '<div class="note">推敲中…</div>'}
-    <div class="foot"><button class="p" data-wt="apply" ${wt.busy || !sel ? 'disabled' : ''}>套用選取的 ${sel} 個專案</button><button data-wt="close" ${wt.busy ? 'disabled' : ''}>關閉</button></div>`;
+/** 把推敲結果併進表單（已有的不重複）；回傳說明文字。 */
+function wtiMerge(r, s) {
+  const have = new Set(unlines(r.copy)), add = (s.proposal.copy ?? []).filter((p) => !have.has(p));
+  if (add.length) r.copy = [...unlines(r.copy), ...add].join('\n');
+  const dirs = new Set(r.deps.map((d) => d.path)), nd = (s.proposal.deps ?? []).filter((d) => !dirs.has(d.path));
+  r.deps.push(...nd.map((d) => ({ path: d.path, mode: d.mode })));
+  r.hint = s.copy.length || s.deps.length ? `依 ${s.services.length} 個服務推敲：帶入 ${add.length} 個設定檔、${nd.length} 個相依性目錄（尚未儲存）` : '依服務的 cwd／envFile 沒有找到候選';
 }
-$('#wtBody').addEventListener('change', (e) => {
-  const d = e.target.dataset; if (!wt?.repos) return;
-  if (d.wr !== undefined) wt.repos[d.wr].on = e.target.checked;
-  else if (d.wc !== undefined) { const r = wt.repos[d.wc]; e.target.checked ? r.skip.delete(d.p) : r.skip.add(d.p); }
-  else if (d.wd !== undefined) wt.repos[d.wd].deps[d.j].mode = e.target.value;
-  else return;
-  // 局部更新：整塊重繪會丟掉焦點與 <details> 展開狀態
-  const r = wt.repos[d.wr ?? d.wc], card = e.target.closest('.wtc');
-  if (d.wr !== undefined) { const det = card.querySelector('details'); if (det) det.open = r.on; }
-  if (d.wr === undefined && d.wc !== undefined) card.querySelector('summary').textContent = wtiSum(r);
-  const n = wtiSelected().length, ap = $('#wtBody [data-wt="apply"]');
-  ap.textContent = `套用選取的 ${n} 個專案`; ap.disabled = wt.busy || !n;
-});
-$('#wtBody').addEventListener('click', async (e) => {
-  const b = e.target.closest('button'); if (!b?.dataset.wt || !wt) return;
-  if (b.dataset.wt === 'close') return closeWti();
-  const repos = {};
-  for (const r of wtiSelected()) {
-    const copy = r.copy.filter((c) => !r.skip.has(c.pattern)).map((c) => c.pattern);
-    repos[r.repo] = { ...(copy.length ? { copy } : {}), ...(r.deps.length ? { deps: r.deps.map((d) => ({ path: d.path, mode: d.mode })) } : {}) };
-  }
+async function wtiSuggest(idx) {
   wt.busy = true; wt.error = ''; renderWti();
-  try { await call('PUT', '/api/worktree-init', { repos }); toast(`已寫入 ${Object.keys(repos).length} 個專案的 worktree 初始化設定`, true); closeWti(); }
-  catch (err) { if (wt) { wt.busy = false; wt.error = err.message; renderWti(); } }
+  try {
+    const { repos } = await call('GET', `/api/worktree-init?suggest=1${idx === null ? '' : `&repo=${enc(wt.repos[idx].repo)}`}`);
+    for (const x of repos) { const r = wt.repos.find((y) => y.repo === x.repo); if (!r || !x.services.length) continue; if (x.suggestError) r.hint = x.suggestError; else if (idx !== null || !r.configured) { wtiMerge(r, x.suggest); r.open = true; } }
+  } catch (e) { wt.error = e.message; }
+  wt.busy = false; renderWti();
+}
+async function wtiSave(idx) {
+  const rs = idx === null ? wt.repos.filter((r) => wtiDirty(r) && !r.error) : [wt.repos[idx]], repos = {};
+  for (const r of rs) repos[r.repo] = r.removing ? null : wtiBody(r);
+  if (!Object.keys(repos).length) return;
+  wt.busy = true; wt.error = ''; renderWti();
+  try { await call('PUT', '/api/worktree-init', { repos }); await loadWti(true, Object.keys(repos)); toast(`已寫入 ${Object.keys(repos).length} 個專案的 worktree 初始化設定`, true); }
+  catch (e) { wt.error = e.message; for (const r of rs) delete r.removing; }
+  wt.busy = false; renderWti();
+}
+const wtiState = (r) => (r.configured ? '專案層已設定' : r.services.some((s) => s.config) ? '只有服務層設定' : '未設定');
+function wtiCard(r, i) {
+  const busy = wt.busy, ov = r.services.filter((s) => s.config), eff = r.effective, dirty = wtiDirty(r);
+  const dep = (d, j) => `<div class="row"><input type="text" style="flex:1" data-wp="${i}" data-j="${j}" value="${esc(d.path)}" placeholder="（根目錄）" aria-label="相依性目錄"><select style="flex:none" data-wd="${i}" data-j="${j}" aria-label="${esc(d.path || '根目錄')} 相依性策略">${['auto', 'install', 'off'].map((m) => `<option value="${m}" ${m === d.mode ? 'selected' : ''}>${m}</option>`).join('')}</select><button data-wt="deprm" data-i="${i}" data-j="${j}" aria-label="移除">✕</button></div>`;
+  const svc = (s) => `<div class="row"><code style="flex:1">${esc(s.key)} · ${esc(s.cwd || '.')}</code><span class="src">${s.config ? [s.config.copy?.length ? `copy ${s.config.copy.length}` : '', s.config.deps ? `deps ${s.config.deps}（${(s.depDir ?? s.cwd) || '.'}）` : ''].filter(Boolean).join('、') : '沿用專案層'}</span><button data-wt="svc" data-k="${esc(s.key)}">編輯</button></div>`;
+  return `<details class="wtc" data-wi="${i}" ${r.open ? 'open' : ''}><summary><b>${esc(r.repo)}</b> <span class="src">${wtiState(r)}${dirty ? '　· 有未儲存的變更' : ''}</span></summary>
+    ${r.error ? `<div class="err" role="alert">${esc(r.error)}</div>` : ''}
+    <label class="l" for="wc-${i}">copy（gitignore 樣式，相對 worktree 根目錄）</label><textarea id="wc-${i}" data-wcopy="${i}" rows="3" placeholder="/src/api/.env">${esc(r.copy)}</textarea>
+    ${r.include.length ? `<div class="src">另有 .worktreeinclude 的 ${r.include.length} 個樣式（一併複製）</div>` : ''}
+    <label class="l">deps（相依性目錄與策略）</label>${r.deps.map(dep).join('') || '<div class="src">未設定：自動偵測根目錄與各服務 cwd（auto）</div>'}
+    <div class="row"><button data-wt="depadd" data-i="${i}">新增目錄</button><button data-wt="suggest" data-i="${i}" ${busy || !r.services.length ? 'disabled' : ''} title="依各服務的 cwd 與 envFile 推敲">帶入建議</button><span style="flex:1"></span>${r.configured ? `<button class="d" data-wt="remove" data-i="${i}" ${busy ? 'disabled' : ''}>移除專案層設定</button>` : ''}<button class="p" data-wt="save" data-i="${i}" ${busy || !dirty || r.error ? 'disabled' : ''}>儲存</button></div>
+    ${r.hint ? `<div class="src">${esc(r.hint)}</div>` : ''}
+    <label class="l">服務（${r.services.length}）${ov.length ? `：${ov.length} 個覆蓋專案層` : ''}</label>${r.services.map(svc).join('') || '<div class="src">這個專案沒有服務</div>'}
+    ${eff ? `<label class="l">實際生效（專案層與服務層合併，已儲存）</label><div class="src">copy ${eff.copy?.length ?? 0} 個${eff.copy?.length ? `：${esc(eff.copy.join('、'))}` : ''}<br>deps ${eff.deps?.length ? esc(eff.deps.map((d) => `${d.path || '.'}（${d.mode}）`).join('、')) : '自動偵測'}</div>` : ''}</details>`;
+}
+function renderWti() {
+  const rs = wt.repos, shown = rs?.filter((r) => r.services.length || r.configured) ?? [], hidden = rs?.filter((r) => !r.services.length && !r.configured) ?? [];
+  const n = rs ? rs.filter((r) => wtiDirty(r) && !r.error).length : 0;
+  $('#wtBody').innerHTML = `<div class="src">新 worktree 第一次啟動服務時，從主 checkout 補齊設定檔與相依性。專案層是共用設定；服務層（服務編輯器）會與它合併：copy 取聯集，deps 覆蓋同目錄。</div>
+    ${wt.error ? `<div class="err" role="alert">${esc(wt.error)}</div>` : ''}
+    ${rs ? shown.map((r) => wtiCard(r, rs.indexOf(r))).join('') || '<div class="note">還沒有設定服務的專案</div>' : wt.error ? '' : '<div class="note">載入中…</div>'}
+    ${hidden.length ? `<details class="grp"><summary>沒有服務的專案（${hidden.length}）</summary><div class="src">${hidden.map((r) => esc(r.repo)).join('、')}</div></details>` : ''}
+    <div class="foot"><button data-wt="suggestall" ${wt.busy || !rs ? 'disabled' : ''} title="只填尚未設定的專案">帶入全部建議</button><button class="p" data-wt="saveall" ${wt.busy || !n ? 'disabled' : ''}>儲存 ${n} 項變更</button><button data-wt="close" ${wt.busy ? 'disabled' : ''}>關閉</button></div>`;
+}
+$('#wtiOpen').addEventListener('click', openWti);
+$('#wtBody').addEventListener('input', (e) => {
+  const d = e.target.dataset; if (!wt?.repos) return;
+  if (d.wcopy !== undefined) wt.repos[d.wcopy].copy = e.target.value;
+  else if (d.wp !== undefined) wt.repos[d.wp].deps[d.j].path = e.target.value;
+  else return;
+  wtiRefreshButtons();
+});
+$('#wtBody').addEventListener('change', (e) => {
+  const d = e.target.dataset; if (!wt?.repos || d.wd === undefined) return;
+  wt.repos[d.wd].deps[d.j].mode = e.target.value; wtiRefreshButtons();
+});
+/** 輸入時只更新儲存按鈕與「有未儲存的變更」，整塊重繪會丟掉焦點。 */
+function wtiRefreshButtons() {
+  document.querySelectorAll('#wtBody details.wtc').forEach((det) => {
+    const r = wt.repos[det.dataset.wi], dirty = wtiDirty(r), sp = det.querySelector('summary .src');
+    sp.textContent = wtiState(r) + (dirty ? '　· 有未儲存的變更' : ''); det.querySelector('[data-wt="save"]').disabled = wt.busy || !dirty || !!r.error;
+  });
+  const n = wt.repos.filter((r) => wtiDirty(r) && !r.error).length, a = $('#wtBody [data-wt="saveall"]');
+  a.textContent = `儲存 ${n} 項變更`; a.disabled = wt.busy || !n;
+}
+$('#wtBody').addEventListener('toggle', (e) => { const i = e.target.dataset?.wi; if (wt?.repos && i !== undefined) wt.repos[i].open = e.target.open; }, true);
+$('#wtBody').addEventListener('click', (e) => {
+  const b = e.target.closest('button'), a = b?.dataset.wt; if (!a || !wt) return;
+  const i = Number(b.dataset.i);
+  if (a === 'close') return closeWti();
+  if (a === 'svc') { closeWti(); return openServiceEditor(b.dataset.k); }
+  if (a === 'depadd') { wt.repos[i].deps.push({ path: '', mode: 'auto' }); wt.repos[i].open = true; return renderWti(); }
+  if (a === 'deprm') { wt.repos[i].deps.splice(Number(b.dataset.j), 1); return renderWti(); }
+  if (a === 'suggest') return wtiSuggest(i);
+  if (a === 'suggestall') return wtiSuggest(null);
+  if (a === 'save') return wtiSave(i);
+  if (a === 'saveall') return wtiSave(null);
+  if (a === 'remove') { wt.repos[i].removing = true; return wtiSave(i); }
 });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && wt && !wt.busy) closeWti(); });
 

@@ -83,7 +83,7 @@ devhub server autostart [on|off]   # 開關 session 開始時自動啟動（預�
 | 服務操作 | `devhub start\|stop\|restart <服務...> [--here\|--worktree <路徑>] [--rebuild] [--takeover] [--no-wait]`；`devhub stop <服務> --force`（強制結束停止中的）；`devhub rebuild <服務> [--restart]` |
 | 專案與組合 | `devhub project list\|start\|restart\|stop <專案\|repo>`；`devhub stack list\|show\|create\|update\|rename\|delete\|start\|stop\|restart <名稱>`；衝突時 `--switch` 或 `--keep-existing` |
 | 服務設定 | `devhub service list\|show\|add\|update\|delete\|select\|containers\|import-container`；改欄位用 `--set key=value`，整份 JSON 用 `--file` 或 stdin |
-| worktree 初始化 | `devhub worktree-init suggest --all --json`（所有專案一起產生建議，只列路徑）→ 檢視 → `devhub worktree-init set --all --file <json>`；單一專案 `set <專案>`；`show`、`apply <專案> --worktree <路徑> [--force]`。第一次在新 worktree 啟動服務時自動複製被 git 忽略的設定檔、處理 node_modules（lockfile 相同就連結到主 checkout，不同就安裝）；沒設定的專案不受影響，已有設定的專案不要自行覆蓋（`--overwrite` 要使用者同意） |
+| worktree 初始化 | `devhub worktree-init suggest --all --json`（依已設定的服務、只看各服務 cwd／envFile 範圍，只列路徑）；單一服務 `suggest --service <服務>` 後用 `service update <服務> --set 'worktreeInit={...}'` 寫入服務層（copy 相對服務 cwd，`/` 開頭＝worktree 根目錄；與專案層合併：copy 聯集、deps 覆蓋）→ 檢視 → `devhub worktree-init set --all --file <json>`；單一專案 `set <專案>`；`show`、`apply <專案> --worktree <路徑> [--force]`。第一次在新 worktree 啟動服務時自動複製被 git 忽略的設定檔、處理 node_modules（lockfile 相同就連結到主 checkout，不同就安裝）；沒設定的專案不受影響，已有設定的專案不要自行覆蓋（`--overwrite` 要使用者同意） |
 | 觀察 | `devhub status`、`devhub logs <服務> [--tail N] [--follow]`、`devhub worktrees [--refresh]`、`devhub audit`、`devhub env <服務>`（環境快照：cwd、環境變數、工具版本，敏感值遮蔽） |
 | 保留 | `devhub claim`、`devhub claim renew`、`devhub release`、`devhub claims` |
 | 代理與憑證 | `devhub proxy status\|rebind\|renew\|logs`、`devhub tls show\|test\|apply`、`devhub ca path\|trust` |
