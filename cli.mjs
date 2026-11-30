@@ -204,7 +204,7 @@ const OPTIONS = {
   'force-switch': { type: 'boolean' }, 'force-older': { type: 'boolean' }, restart: { type: 'boolean' }, tail: { type: 'string' }, follow: { type: 'boolean' }, since: { type: 'string' },
   file: { type: 'string' }, session: { type: 'string' }, ttl: { type: 'string' }, 'wait-claim': { type: 'string' }, claim: { type: 'boolean', default: true }, repo: { type: 'string' }, service: { type: 'string' }, limit: { type: 'string' }, help: { type: 'boolean' }, copy: { type: 'boolean', default: true },
   'dry-run': { type: 'boolean' }, yes: { type: 'boolean' }, force: { type: 'boolean' }, override: { type: 'boolean' }, set: { type: 'string', multiple: true }, 'token-stdin': { type: 'boolean' }, reveal: { type: 'boolean' }, 'token-file': { type: 'string' }, 'clear-token': { type: 'boolean' }, reissue: { type: 'boolean' },
-  members: { type: 'string' }, 'from-running': { type: 'boolean' }, 'keep-existing': { type: 'boolean' }, switch: { type: 'boolean' }, refresh: { type: 'boolean' }, key: { type: 'string' },
+  all: { type: 'boolean' }, remove: { type: 'boolean' }, overwrite: { type: 'boolean' }, members: { type: 'string' }, 'from-running': { type: 'boolean' }, 'keep-existing': { type: 'boolean' }, switch: { type: 'boolean' }, refresh: { type: 'boolean' }, key: { type: 'string' },
 };
 
 /** 取得 JSON 輸入：--file（`-` 為 stdin），否則讀 stdin（互動終端機不讀，直接報用法）。 */
@@ -644,6 +644,77 @@ async function cmdService(ctx, [sub, key]) {
   throw usage('用法：devhub service list|show|add|update|delete|select|containers|import-container（devhub service --help）');
 }
 
+const isPlainObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const DEP_ACTION = { linked: '連結到主 checkout', 'up-to-date': '已是最新', installed: '已安裝', kept: '保留現有', hint: '建議指令', skipped: '略過', failed: '失敗' };
+
+/** worktree-init set --all 的輸入：`{repos:{名稱:設定}}`、直接 `{名稱:設定}`，或 `suggest --all --json` 的輸出（取各專案的 proposal；沒有建議的略過）。 */
+function worktreeInitMap(j) {
+  if (Array.isArray(j.repos)) return Object.fromEntries(j.repos.filter((r) => r.suggest?.proposal && (r.suggest.proposal.copy || r.suggest.proposal.deps)).map((r) => [r.repo, r.suggest.proposal]));
+  return isPlainObj(j.repos) && Object.keys(j).length === 1 ? j.repos : j;
+}
+
+/** worktree 初始化：show（設定與各 worktree 的紀錄）、suggest（自動推敲，只列路徑）、set（寫入，可一次多個專案）、apply（對 worktree 手動重做）。 */
+async function cmdWorktreeInit(ctx, [sub, repoArg]) {
+  const o = ctx.opts;
+  if (!['show', 'suggest', 'set', 'apply'].includes(sub)) throw usage('用法：devhub worktree-init show|suggest|set|apply（devhub worktree-init --help）');
+  const tgt = o.here || o.worktree ? await resolveTarget(ctx, await getState(ctx)) : null;
+  const repo = repoArg ?? o.repo ?? tgt?.repo ?? null;
+  const q = (extra = '') => `/api/worktree-init?${[repo && `repo=${encodeURIComponent(repo)}`, extra].filter(Boolean).join('&')}`;
+  const bullet = (list, f, max = 15) => [...list.slice(0, max).map(f), ...(list.length > max ? [`    …還有 ${list.length - max} 項`] : [])];
+  if (sub === 'show' || sub === 'suggest') {
+    if (sub === 'suggest' && !repo && !o.all) throw usage('用法：devhub worktree-init suggest (<專案> | --here | --all)');
+    const { repos } = await ctx.client.get(q(sub === 'suggest' ? 'suggest=1' : ''));
+    const L = [];
+    for (const r of repos) {
+      L.push(`${r.repo}${r.configured ? '（已設定）' : '（未設定）'}　主 checkout：${r.main ?? '找不到'}`);
+      if (sub === 'show') {
+        if (r.configError) L.push(`  ✘ ${r.configError}`);
+        if (r.config) L.push(`  copy：${r.config.copy?.join('、') || '（無）'}${r.include.length ? `；.worktreeinclude ${r.include.length} 個樣式` : ''}`, `  deps：${r.config.deps?.map((d) => `${d.path || '.'}(${d.mode})`).join('、') || '自動偵測'}`);
+        for (const w of r.worktrees.filter((x) => !x.isMain)) L.push(`  ${w.branch}　${w.init ? `已初始化（複製 ${w.init.copied} 個；${Object.entries(w.init.deps).map(([d, k]) => `${d}:${k}`).join('、') || '無相依性'}）` : '尚未初始化'}`);
+      } else if (r.suggestError) L.push(`  ✘ ${r.suggestError}`);
+      else if (r.suggest) {
+        const s = r.suggest;
+        L.push(`  設定檔候選 ${s.total} 個${s.truncated ? '（只列出部分）' : ''}${s.existingInclude ? '；已有 .worktreeinclude' : ''}：`, ...bullet(s.copy, (c) => `    ${c.path}`));
+        L.push(`  相依性 ${s.deps.length} 個：`, ...bullet(s.deps, (d) => `    ${d.path || '.'}　${d.manager}（${d.lock}）${d.node ? (d.hasModules ? '　主 checkout 已安裝' : '　主 checkout 尚未安裝') : '　只提示'}`));
+        if (r.configured) L.push('  已有設定：不會自動覆蓋；要改請 set（--all 需加 --overwrite）');
+      }
+    }
+    if (sub === 'suggest') L.push('', '只列路徑，不讀檔案內容。確認後：devhub worktree-init set <專案> --file <json>，或 set --all --file <suggest --all --json 的輸出>');
+    return { ok: true, json: { ok: true, repos }, text: L.join('\n') };
+  }
+  if (sub === 'set') {
+    let body, skipped = [];
+    if (o.all) {
+      if (o.set?.length || o.remove || repo) throw usage('--all 只能搭配 --file／stdin 與 --overwrite');
+      let map = worktreeInitMap(await readInput(ctx));
+      if (!o.overwrite) {
+        const cur = new Set((await ctx.client.get('/api/worktree-init')).repos.filter((r) => r.configured).map((r) => r.repo));
+        skipped = Object.keys(map).filter((k) => cur.has(k));
+        map = Object.fromEntries(Object.entries(map).filter(([k]) => !cur.has(k)));
+      }
+      if (!Object.keys(map).length) return { ok: true, json: { ok: true, repos: {}, skipped }, text: `沒有要寫入的專案${skipped.length ? `（已有設定、略過：${skipped.join('、')}；要覆蓋請加 --overwrite）` : ''}` };
+      body = { repos: map };
+    } else {
+      if (!repo) throw usage('用法：devhub worktree-init set <專案> [--file <路徑>|stdin] [--set copy=[...] ...] | --remove | --all');
+      if (o.remove) body = { repos: { [repo]: null } };
+      else {
+        const base = o.file || !o.set?.length ? await readInput(ctx) : ((await ctx.client.get(q())).repos[0]?.config ?? {}); // 只給 --set：以目前設定為底合併
+        body = { repos: { [repo]: applySets(base, o.set) } };
+      }
+    }
+    const r = await ctx.client.request('PUT', '/api/worktree-init', body);
+    const names = Object.keys(r.repos);
+    return { ok: true, json: { ok: true, repos: r.repos, skipped }, text: `✔ ${names.map((n) => (r.repos[n] === null ? `${n}（已移除）` : n)).join('、')}${skipped.length ? `；已有設定、略過：${skipped.join('、')}（--overwrite 覆蓋）` : ''}（下次在新 worktree 啟動服務時生效；現有 worktree 用 worktree-init apply）` };
+  }
+  if (!tgt) throw usage('用法：devhub worktree-init apply [<專案>] (--worktree <路徑> | --here) [--force]');
+  if (!repo) throw usage('找不到這個 worktree 所屬的專案：請另外指定 <專案>');
+  const r = await ctx.client.request('POST', `/api/worktree-init/${enc(repo)}/apply`, { worktree: tgt.path, force: !!o.force });
+  const c = r.result.copy, L = [`✔ ${repo} 的 ${tgt.branch} 初始化完成（Log：${r.log}）`];
+  if (c) L.push(`  複製 ${c.copied.length} 個${c.skipped.length ? `、略過 ${c.skipped.length} 個` : ''}${c.error ? `（失敗：${c.error}）` : ''}`);
+  for (const d of r.result.deps ?? []) L.push(`  ${d.path || '.'}　${d.manager ?? '-'}　${DEP_ACTION[d.action] ?? d.action}${d.detail ? `（${d.detail}）` : ''}`);
+  return { ok: true, json: r, text: L.join('\n') };
+}
+
 /** 專案列：list／start／restart／stop。專案名稱或 repo 都可（repo 涵蓋其下全部專案列）。 */
 async function cmdProject(ctx, [sub, arg]) {
   const st = await getState(ctx);
@@ -803,7 +874,7 @@ async function cmdPlugin(ctx, [sub, v]) {
 }
 
 const COMMANDS = {
-  status: cmdStatus, env: cmdEnv, claim: cmdClaim, release: cmdRelease, claims: cmdClaims, logs: cmdLogs, rebuild: cmdRebuild, stack: cmdStack, service: cmdService, worktrees: cmdWorktrees, proxy: cmdProxy, audit: cmdAudit, server: cmdServer, plugin: cmdPlugin, project: cmdProject, tls: cmdTls, ca: cmdCa, machine: cmdMachine, config: cmdConfig,
+  status: cmdStatus, env: cmdEnv, claim: cmdClaim, release: cmdRelease, claims: cmdClaims, logs: cmdLogs, rebuild: cmdRebuild, stack: cmdStack, service: cmdService, worktrees: cmdWorktrees, proxy: cmdProxy, audit: cmdAudit, server: cmdServer, plugin: cmdPlugin, project: cmdProject, 'worktree-init': cmdWorktreeInit, tls: cmdTls, ca: cmdCa, machine: cmdMachine, config: cmdConfig,
   start: (c, a) => cmdOp(c, 'start', a), stop: (c, a) => cmdOp(c, 'stop', a), restart: (c, a) => cmdOp(c, 'restart', a),
 };
 

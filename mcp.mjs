@@ -43,7 +43,11 @@ const P = {
   tail: int('行數（預設 50）'),
   since: str('ISO 時間：只回傳此時間之後'),
   limit: int('最多幾筆（預設 50）'),
-  repo: str('只列此 repo'),
+  repo: str('專案（repo）名稱：worktrees 只列此 repo；worktree_init 為要操作的專案'),
+  all: bool('對所有專案一起處理（逐一讀各專案主 checkout 的路徑，不讀檔案內容）'),
+  remove: bool('移除該專案的 worktreeInit 設定'),
+  overwrite: bool('all 寫入時也覆蓋已有設定的專案（預設略過）'),
+  initForce: bool('重做已完成的複製與連結，並重新安裝本工具先前安裝過的相依性'),
   refresh: bool('略過快取，立即向 Orca 重新取得'),
   actor: str('篩選操作者：ui、agent、mcp 或 agent:名稱'),
   members: strs('組合成員：服務 key，或 @其他組合；陣列順序即啟動順序'),
@@ -63,7 +67,7 @@ const val = (f) => (v) => [`--${f}=${v}`];
 const FLAG = {
   here: flag('here'), worktree: val('worktree'), wait: (v) => (v === false ? ['--no-wait'] : []), timeout: val('timeout'),
   switch: flag('switch'), keepExisting: flag('keep-existing'), takeover: flag('takeover'), rebuild: flag('rebuild'), force: flag('force'), restart: flag('restart'),
-  waitClaim: val('wait-claim'), ttl: val('ttl'), override: flag('override'), tail: val('tail'), since: val('since'), limit: val('limit'), repo: val('repo'), refresh: flag('refresh'),
+  waitClaim: val('wait-claim'), ttl: val('ttl'), override: flag('override'), tail: val('tail'), since: val('since'), limit: val('limit'), repo: val('repo'), refresh: flag('refresh'), all: flag('all'), remove: flag('remove'), overwrite: flag('overwrite'), initForce: flag('force'),
   actor: val('actor'), service: val('service'), key: val('key'), fromRunning: flag('from-running'), reissue: flag('reissue'), dryRun: flag('dry-run'),
   members: (v) => [`--members=${v.join(',')}`], set: (v) => v.map((x) => `--set=${x}`), json: () => ['--file=-'],
 };
@@ -131,6 +135,13 @@ export const TOOLS = [
       select: A('只改選擇的 worktree，不啟停（here 或 worktree 必填其一）', ['service', ...TGT], { cmd: ['service', 'select'], pos: ['service'], required: ['service'] }),
       containers: A('引擎上的全部容器', [], { cmd: ['service', 'containers'] }),
       'import-container': A('把現有容器匯入為服務', ['container', 'key', 'set'], { cmd: ['service', 'import-container'], pos: ['container'], required: ['container'] }),
+    } },
+  { name: 'devhub_worktree_init', destructive: true, summary: '新 worktree 自動初始化：第一次在某個 worktree 啟動服務時，從專案主 checkout 複製「git 忽略且符合樣式」的設定檔，並讓 node_modules 在 lockfile 與主 checkout 相同時連結過去、不同時實際安裝。流程：suggest（all 一次看所有專案，只列路徑）→ 檢視 → set（json 為 { 設定 } 或 all 時 { 專案: 設定 }，也可直接用 suggest 的輸出）→ apply（對現有 worktree 手動重做）。已有設定的專案不會被自動覆蓋。',
+    actions: {
+      show: A('各專案的設定、主 checkout、各 worktree 的初始化紀錄；省略 repo＝全部', ['repo'], { cmd: ['worktree-init', 'show'], pos: ['repo'] }),
+      suggest: A('自動推敲：主 checkout 內被 git 忽略的設定檔候選與相依性（只列路徑）；repo、here 或 all 擇一', ['repo', 'here', 'worktree', 'all'], { cmd: ['worktree-init', 'suggest'], pos: ['repo'] }),
+      set: A('寫入設定：repo＋json（或 set 逐欄；只給 set 時以目前設定合併），或 all＋json 一次多個專案；remove 移除', ['repo', 'here', 'worktree', 'all', 'set', 'json', 'remove', 'overwrite'], { cmd: ['worktree-init', 'set'], pos: ['repo'] }),
+      apply: A('對指定 worktree 手動重做初始化（worktree 或 here 必填其一；repo 省略時由 worktree 推導）', ['repo', ...TGT, 'initForce'], { cmd: ['worktree-init', 'apply'], pos: ['repo'] }),
     } },
   { name: 'devhub_proxy', destructive: true, summary: '內建 HTTPS 代理：狀態、重新綁定 443／80、憑證續期、Log 尾端（不支援持續追蹤）。renew 向 Let\'s Encrypt 申請憑證（有次數限制），需 confirm（先取得使用者同意）。',
     actions: {

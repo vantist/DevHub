@@ -24,6 +24,7 @@ node --test test/    # 執行測試
 | `devhub.mjs` | 主程式：HTTP 服務、管理 API、程序管理、組合、Proxy 啟動順序 |
 | `index.html` | 管理介面（單檔，無建置步驟） |
 | `platform.mjs` | 平台層：集中 port 監聽者、程序名稱、啟動／停止、路徑、檔案權限、綁定位址的作業系統差異（POSIX／Windows） |
+| `worktreeinit.mjs` | 新 worktree 自動初始化（零依賴，git、檔案系統與安裝指令可注入）：樣式驗證、以 git 比對「忽略且符合樣式」的檔案、安全複製、自動推敲、`node_modules` 連結／安裝切換；API 與 CLI（`worktree-init`）在 `devhub.mjs`、`cli.mjs` |
 | `worktrees.mjs` | 沒有 Orca 時，以設定的 `repos` 經 `git worktree list --porcelain` 取得 worktree |
 | `proxy.mjs` | 內建反向代理：路由比對、HTTP／WebSocket 轉送 |
 | `certs.mjs` | Let's Encrypt（DNS-01）憑證申請、儲存與續期；Cloudflare 供應商 |
@@ -71,7 +72,7 @@ node --test test/    # 執行測試
 - **回應標頭**：管理介面所有回應帶 `Content-Security-Policy`（同源資源、同源連線、`frame-ancestors 'none'`、不允許 `<base>`／表單／`<object>`）、`X-Frame-Options: DENY`、`nosniff`、`Referrer-Policy: no-referrer`、`Cross-Origin-Resource-Policy: same-origin`；網頁不能被嵌入，避免誘導點到「重啟」「停止」（clickjacking）。頁面是單檔，CSP 仍保留 inline script／style。
 - **actor 與 session 只是標示**：`X-Devhub-Actor`、`X-Devhub-Session` 用於顯示、稽核與 agent 之間的保留協作，不是授權依據；權限來源仍是上述本機來源與標頭檢查。
 - **白名單**：API 只接受設定檔中的服務 key 與 Orca 列出的 worktree 路徑；外部指令皆設 timeout。
-- **路徑驗證**：`cwd`、`envFile`、`prestart` 的 `cwd`／`watch`、`build` 的 `context`／`file`、`composeFile` 必須是 worktree 內的相對路徑：拒絕 `..`、開頭 `/` 或 `\`、Windows 磁碟機（`C:`）與 NUL。符號連結不解析，不防（設定由擁有者寫，且 worktree 本來就是會執行其程式碼的目錄）。
+- **路徑驗證**：`cwd`、`envFile`、`prestart` 的 `cwd`／`watch`、`build` 的 `context`／`file`、`composeFile` 必須是 worktree 內的相對路徑：拒絕 `..`、開頭 `/` 或 `\`、Windows 磁碟機（`C:`）與 NUL。符號連結不解析，不防（設定由擁有者寫，且 worktree 本來就是會執行其程式碼的目錄）。例外是 `worktreeInit` 的複製：它會寫檔，所以另外確認目的地沿途的符號連結不指向 worktree 外、不覆蓋既有檔案、來源是符號連結就略過；`worktreeInit.deps[].path` 與 `copy` 樣式同樣拒絕 `..`、絕對路徑。`deps[].cmd` 與 `prestart` 一樣經 shell，是擁有者輸入。
 - **指令不經 shell 的範圍**：外部指令（git、podman、docker、orca、glab、lsof）一律參數陣列；只有擁有者自己設定的 `cmd`、`prestart`、`healthcheck.exec` 經 shell，這是功能本身。容器 `createArgs`、`volumes`、`build.args` 同理是擁有者輸入（`createArgs` 可帶 `--privileged`），能改設定的人本來就能執行指令，所以防護放在「誰能呼叫 API」。
 - **秘密遮蔽**：`GET /api/config`／`devhub config export`、環境快照（`devhub env`、介面、MCP `devhub_observe` 的 `env`）把名稱像秘密（token、secret、password、api key、credential、private key、auth、dsn、jwt、cookie、bearer、salt、signing、connection string）的值遮成 `***`，其餘值內網址的帳密遮成 `user:***`（例如 `postgres://app:***@db`）。稽核紀錄只記欄位名稱；Proxy Log 只記路徑不記 query。
 - **檔案權限**：狀態目錄與 Log 目錄 0700、`state.json` 與 Log 檔 0600（既有的 Log 檔權限不變，由 0700 目錄擋住）；設定檔、稽核紀錄、保留 0600；本機 CA 私鑰、ACME 帳號金鑰、token 檔 0600。

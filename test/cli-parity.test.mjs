@@ -34,7 +34,7 @@ export function serverRoutes(src = read('devhub.mjs')) {
     if (!cond || !/\ba === '/.test(cond)) continue;
     const method = /req\.method === '(\w+)'/.exec(cond)?.[1] ?? (/\bpost\b/.test(cond) ? 'POST' : null);
     assert.ok(method, `無法判斷 HTTP 方法：${line.trim()}`);
-    const a = /\ba === '(\w+)'/.exec(cond)[1];
+    const a = /\ba === '([\w-]+)'/.exec(cond)[1];
     const seg = (name) => {
       const lits = [...cond.matchAll(new RegExp(`\\b${name} === '([\\w-]+)'`, 'g'))].map((m) => m[1]);
       for (const m of cond.matchAll(new RegExp(`\\[([^\\]]*)\\]\\.includes\\(${name}\\)`, 'g'))) lits.push(...[...m[1].matchAll(/'([\w-]+)'/g)].map((x) => x[1]));

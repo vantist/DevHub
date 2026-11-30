@@ -210,6 +210,18 @@ devhub service import-container <容器名稱> [--key <key>] [--set key=value ..
 
 `service show` 與 `GET /api/state` 的 `conf` 把 `env`、`environment`、`build.args` 的秘密值遮成 `***`（`postgres://u:***@h`）：agent 讀到的內容會進對話紀錄。要原值加 `--reveal`（API：`?reveal=1`）。存檔時值為 `***` 的欄位會被拒絕（避免把遮蔽值寫回、蓋掉真實秘密），訊息會說明；只給 `--set` 的 `service update` 自動以原值為底，不受影響；要用 `--file`／stdin 整份取代時，先 `service show <服務> --reveal --json` 取 `conf`。MCP 的 `devhub_service show` 與 `devhub_observe env` 一律遮蔽，沒有 `--reveal`。
 
+**worktree 初始化**
+
+```sh
+devhub worktree-init suggest --all --json > suggest.json   # 所有專案一起產生建議（只列路徑，不讀內容）；單一專案 suggest <專案>
+devhub worktree-init set --all --file suggest.json         # 檢視、刪去不要的之後一次寫入；已有設定的專案預設略過（--overwrite 才覆蓋）
+devhub worktree-init set my-app --file my-app.json         # 單一專案；--set 'copy=[".env*"]' 只改一個欄位；--remove 移除
+devhub worktree-init show [<專案>]                         # 設定、主 checkout、各 worktree 是否已初始化
+devhub worktree-init apply my-app --worktree <路徑>        # 對現有 worktree 手動重做；--force 連已記錄的複製與連結一併重做
+```
+
+新 worktree 第一次啟動服務時才會自動執行（見 [configuration.md](configuration.md#worktree-初始化)）；`suggest` 讓 agent 一輪設完所有專案：每個專案的 `suggest.proposal` 是可直接 `set` 的設定，`configured: true` 表示已有設定。
+
 **觀察**
 
 ```sh
@@ -337,13 +349,14 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 
 ## MCP server
 
-`devhub mcp` 是 stdio MCP server：依類別把 CLI 的操作包成 13 個 tool，每個用 `action` 參數區分子操作，供支援 MCP 的 client 直接呼叫。每個 action 只是組出 CLI 參數後呼叫同一份 `cli.mjs` 的 `main`（`--json`），所以行為、exit code、claim 規則與 CLI 完全一致，沒有另一套邏輯。CLI 與 MCP 的逐項對照見 [cli-parity.md](cli-parity.md)（測試強制）。
+`devhub mcp` 是 stdio MCP server：依類別把 CLI 的操作包成 14 個 tool，每個用 `action` 參數區分子操作，供支援 MCP 的 client 直接呼叫。每個 action 只是組出 CLI 參數後呼叫同一份 `cli.mjs` 的 `main`（`--json`），所以行為、exit code、claim 規則與 CLI 完全一致，沒有另一套邏輯。CLI 與 MCP 的逐項對照見 [cli-parity.md](cli-parity.md)（測試強制）。
 
 | tool | action | 對應 CLI | 備註 |
 |---|---|---|---|
 | `devhub_ops` | `start`、`restart`、`stop`、`rebuild` | `start`、`restart`、`stop`、`rebuild` | `services`、`here`、`worktree`、`wait`、`timeout`、`switch`、`keepExisting`、`takeover`、`rebuild`、`force` |
 | `devhub_observe` | `status`、`logs`、`env`、`worktrees`、`audit` | 同名 | 唯讀；`logs` 用 `since` 輪詢（沒有 `--follow`） |
 | `devhub_claim` | `claim`、`renew`、`release`、`list` | `claim`、`claim renew`、`release`、`claims` | 省略 `action`＝`claim`；`release` 的 `override` 需 `confirm`；`claim` 的 `waitClaim` 等待他人的保留（上限 5 分鐘） |
+| `devhub_worktree_init` | `show`、`suggest`、`set`、`apply` | `worktree-init …` | `repo`、`all`、`here`／`worktree`、`set`、`json`、`remove`、`overwrite`、`initForce`；`suggest` 加 `all` 一次看所有專案、`set` 加 `all` 一次寫入多個專案 |
 | `devhub_project` | `list`、`start`、`restart`、`stop` | `project …` | `name` 為專案或 repo |
 | `devhub_stack` | `list`、`show`、`create`、`update`、`rename`、`delete`、`start`、`restart`、`stop` | `stack …` | `members`、`fromRunning`、`json`；`delete` 需 `confirm` |
 | `devhub_service` | `list`、`show`、`add`、`update`、`delete`、`select`、`containers`、`import-container` | `service …` | `set`、`json`；`show` 一律遮蔽；`delete` 需 `confirm` |

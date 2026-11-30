@@ -4,7 +4,7 @@
 
 設定檔位置與首次建立見 [getting-started.md](getting-started.md#設定檔位置)。完整範例見 repo 根目錄的 `services.example.json`。
 
-目錄：[格式](#格式)・[欄位說明](#欄位說明)・[prestart](#prestart)・[組合 stacks](#組合-stacks)・[依賴與健康檢查](#依賴與健康檢查)・[容器服務](#容器服務)・[proxy.rules](#proxyrules)・[環境變數](#環境變數)・[設定檔格式版本](#設定檔格式版本)
+目錄：[格式](#格式)・[欄位說明](#欄位說明)・[prestart](#prestart)・[worktree 初始化](#worktree-初始化)・[組合 stacks](#組合-stacks)・[依賴與健康檢查](#依賴與健康檢查)・[容器服務](#容器服務)・[proxy.rules](#proxyrules)・[環境變數](#環境變數)・[設定檔格式版本](#設定檔格式版本)
 
 ## 格式
 
@@ -70,6 +70,7 @@
 | `role` / `label` | `role` 為顯示用後綴（如 `my-project · 後端`）；`label` 整個覆寫顯示名稱 |
 | `remote` | 選填。專案不在 Orca 時，用來查 GitLab 名稱的來源，如 `git.example.com/group/project` |
 | `prestart` | 啟動前步驟，見下 |
+| `worktreeInit` | 選填，頂層（不在服務內）。專案名稱 → `{ copy, deps }`：新 worktree 第一次啟動服務時複製被 git 忽略的設定檔、處理 `node_modules` 等相依性，見 [worktree 初始化](#worktree-初始化) |
 | `dependsOn` | 選填。依賴的服務，啟動前必須達到條件，見[依賴與健康檢查](#依賴與健康檢查) |
 | `healthcheck` | 選填（程序與容器服務）。就緒與持續健康檢查；不設就只看 port（容器另看映像的 health），見[就緒模型](#就緒模型) |
 | `kind` | `process`（預設）、`container`、`compose`，見下 |
@@ -96,6 +97,48 @@
 - 步驟依序執行，任一步失敗即中止啟動並顯示原因。例如 `npm ci` 搭配 `watch: ["web/package-lock.json"]`。
 
 「重新建置」會強制執行全部 prestart 步驟，見 [usage.md](usage.md#prestart-與重新建置)。
+
+## worktree 初始化
+
+新 worktree 沒有被 git 忽略的設定檔（`.env`、`appsettings.Development.json`…），也沒有 `node_modules`。設定 `worktreeInit` 後，devhub 在**第一次於某個 worktree 啟動該專案的服務**時（接在 prestart 之前）自動補齊，做過就記錄在 `state.json`、冪等。全部選填：沒設定的專案行為與過去完全相同；主 checkout 本身不處理；不偵測 worktree 建立，也不輪詢。
+
+```jsonc
+"worktreeInit": {                       // 頂層；鍵是專案（repo）名稱
+  "my-app": {
+    "copy": [".env*", "appsettings.*.json", "config/*.local"],   // gitignore 樣式
+    "deps": [                                                    // 省略＝自動偵測根目錄與各服務的 cwd
+      { "path": "", "mode": "auto" },                            // path 相對於 worktree，空字串＝根目錄
+      { "path": "web", "mode": "install" }
+    ]
+  }
+}
+```
+
+**設定檔複製**（`copy`）：
+
+- 從該專案的**主 checkout** 複製到 worktree。只複製「被 git 忽略、且符合樣式」的檔案：追蹤中或尚未加入 git 的檔案不複製；`node_modules`、`bin`、`obj`、`dist`、`build`、`.next`、`.venv` 等建置輸出與快取一律排除。樣式與 `.gitignore` 同語法（由 git 自己比對），專案根目錄的 `.worktreeinclude`（Claude Code、Codex 的慣例，同樣是 gitignore 語法）也會一併讀取，與 `copy` 合併。
+- 目的地已存在**不覆蓋**；路徑不可逃出 worktree（拒絕 `..`、絕對路徑，目的地沿途若有指向 worktree 外的 symlink 也不寫）；來源是 symlink 或超過 10 MB 的檔案略過；一次最多 1000 個。保留檔案權限。
+- Log（`[devhub] worktree 初始化：複製 <路徑>`）只記路徑，不記內容。
+- 只在「沒有紀錄、樣式（含 `.worktreeinclude`）變了、手動 `apply`」時執行；之後改了主 checkout 的設定檔不會自動同步。
+
+**相依性**（`deps`）：每個目錄一項，`mode` 為 `auto`（預設）、`install` 或 `off`。沒寫 `deps` 時，自動偵測 worktree 根目錄與該專案各服務的 `cwd`，一律 `auto`。
+
+| 管理員 | 偵測依據 | 安裝指令 |
+|---|---|---|
+| npm | `package.json` ＋ `package-lock.json` | `npm ci --prefer-offline` |
+| pnpm | `package.json` ＋ `pnpm-lock.yaml` | `pnpm install --frozen-lockfile` |
+| yarn | `package.json` ＋ `yarn.lock` | `yarn install --frozen-lockfile`（yarn 2+ 為 `--immutable`） |
+| dotnet、uv、go | `*.sln`／`*.csproj`、`uv.lock`、`go.sum` | `dotnet restore`、`uv sync --frozen`、`go mod download` |
+
+- **node（npm、pnpm、yarn）的 `auto`**：worktree 的 lockfile 與主 checkout 相同，且主 checkout 已安裝（有 `node_modules`）→ 把 `node_modules` 連結到主 checkout 的目錄（毫秒完成、不佔空間）；不同 → 先**移除連結**，再實際安裝。**每次啟動前都檢查**，所以切換分支後 lockfile 變了會自動轉成安裝、變回相同又會轉回連結。絕不在連結狀態下安裝（會改到主 checkout 的 `node_modules`）：安裝前一律先移除連結，並再確認一次。
+- 不會動「不是 devhub 建立」的 `node_modules`：worktree 裡已有的真實目錄原樣保留（Log 與結果標為 `kept`）；只有 devhub 自己安裝過的，才會在 lockfile 變成相同時換成連結。
+- `install`：一律實際安裝、不連結。有些工具不接受指向 worktree 外的路徑（例如 Next.js／Turbopack），該目錄就設 `install`。`off`：不處理。`cmd` 可覆寫安裝指令（例如 `{ "path": "web", "mode": "install", "cmd": "npm ci" }`）。
+- 其他生態系（dotnet、uv、go）`auto` 只在 Log 提示建議的指令（同一份 lockfile 只提示一次），不執行也不連結；`mode: "install"` 才執行（同一份 lockfile 只執行一次）。
+- 安裝失敗（含 exit code）會中止這次啟動，Log 保留；修好後再啟動即可重試。`worktreeInit` 手寫有誤時，該專案的服務不會啟動（400，訊息指出是哪個欄位），不會默默略過。
+- 限制：連結只比對 lockfile，不檢查主 checkout 的 `node_modules` 是否真的與它的 lockfile 同步（主 checkout 自己忘了 `npm ci` 時，worktree 會連到過期的內容）。
+- **Windows**：用 junction 建立目錄連結，**不需要開發者模式或系統管理員權限**；建立失敗時自動退回實際安裝並記在 Log。
+
+**讓 agent 協助設定**：`devhub worktree-init suggest --all` 對所有專案的主 checkout 產生候選（`git ls-files --others --ignored --exclude-standard`，有數量上限；挑出 `.env*`、`appsettings*.json`、`*.local`、`*.local.*` 等設定檔樣式，並依 lockfile 判斷相依性），只列路徑、不讀檔案內容；已有設定的專案會標示，不自動覆蓋。檢視後 `devhub worktree-init set --all --file <建議的 JSON>` 一次寫入，或逐一 `set <專案>`；現有的 worktree 用 `devhub worktree-init apply <專案> --worktree <路徑>` 補做（`--force` 重做複製與連結，並重新安裝 devhub 先前安裝過的相依性）。見 [agents.md](agents.md#常用指令)。
 
 ## 組合 stacks
 
@@ -319,6 +362,6 @@
 
 `services.json` 與 `state.json` 頂層各有整數 `schemaVersion`（沒有＝0，即 0.4.0 以前的舊格式）；不需要手寫，devhub 自己維護。
 
-- **舊格式自動轉換**：伺服器啟動時發現舊格式，先備份成 `services.json.bak-<時間>`（`state.json` 同理）再轉換並寫回，啟動訊息與 `server.log` 會記下轉換內容；轉換是冪等的。目前的轉換：回應標頭舊欄位 `rewriteHeaders`（含 `proxy.rules[].proxy` 內的）併入 `responseHeaders`，同一標頭兩邊都有時以 `responseHeaders` 為準；容器舊欄位 `readyCmd` 改寫成 `healthcheck: { "exec": "…", "timeoutSec": 15 }`（已有 `healthcheck` 時直接拿掉 `readyCmd`）。行為與轉換前相同。
+- **舊格式自動轉換**：伺服器啟動時發現舊格式，先備份成 `services.json.bak-<時間>`（`state.json` 同理）再轉換並寫回，啟動訊息與 `server.log` 會記下轉換內容；轉換是冪等的。目前的轉換：回應標頭舊欄位 `rewriteHeaders`（含 `proxy.rules[].proxy` 內的）併入 `responseHeaders`，同一標頭兩邊都有時以 `responseHeaders` 為準；容器舊欄位 `readyCmd` 改寫成 `healthcheck: { "exec": "…", "timeoutSec": 15 }`（已有 `healthcheck` 時直接拿掉 `readyCmd`）。行為與轉換前相同。`schemaVersion` 2 新增選填的頂層 `worktreeInit`（狀態檔新增 `worktreeInit` 紀錄），不需要轉換資料；升版是為了讓更舊的 devhub 拒絕寫入、不會默默丟掉這個欄位。
 - **比自己新的格式會被拒絕**：用較新版 devhub 寫過的檔案再用舊版開啟（例如降版）時，伺服器拒絕啟動、不寫入、不備份，訊息說明要先更新 devhub；`devhub server autostart`、`server token` 等會改設定檔的指令同樣拒絕。要降版請還原對應的 `.bak-*` 備份。
 - **介面與 API 存檔**會蓋上目前的 `schemaVersion`；磁碟上若是舊格式（被舊版寫回、手動還原）會先備份再寫。

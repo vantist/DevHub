@@ -7,8 +7,8 @@ import { mergeResponseHeaders } from './proxy.mjs';
 import { writeJsonAtomic } from './lib.mjs';
 
 /** 目前支援的格式版本。 */
-export const CONFIG_SCHEMA = 1;
-export const STATE_SCHEMA = 1;
+export const CONFIG_SCHEMA = 2;
+export const STATE_SCHEMA = 2;
 
 const LABEL = { config: '設定檔', state: '狀態檔' };
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -46,12 +46,21 @@ const CONFIG_STEPS = [
       }
     },
   },
+  {
+    // 新增選填的頂層 worktreeInit（repo → { copy, deps }）；舊設定沒有它，行為不變，不需轉換資料。升版是為了讓舊版 devhub 拒絕寫入、避免默默丟掉這個欄位
+    to: 2, name: '新增選填欄位 worktreeInit（不需轉換資料）',
+    up() {},
+  },
 ];
 const STATE_DEFAULTS = () => ({ selected: {}, procs: {}, activeStacks: {}, prestart: {}, lastOp: {} });
 const STATE_STEPS = [
   {
     to: 1, name: '補齊狀態欄位（selected、procs、activeStacks、prestart、lastOp）',
     up(raw) { for (const [k, v] of Object.entries(STATE_DEFAULTS())) if (!isObj(raw[k])) raw[k] = v; },
+  },
+  {
+    to: 2, name: '補齊狀態欄位 worktreeInit（worktree 初始化紀錄）',
+    up(raw) { if (!isObj(raw.worktreeInit)) raw.worktreeInit = {}; },
   },
 ];
 const KINDS = { config: { steps: CONFIG_STEPS, schema: CONFIG_SCHEMA }, state: { steps: STATE_STEPS, schema: STATE_SCHEMA } };

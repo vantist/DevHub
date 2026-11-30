@@ -45,6 +45,9 @@ Contents: [Writing rules](#writing-rules)・[Fixed translations](#fixed-translat
 | 遮蔽 | mask | Replacing sensitive values with `***` |
 | 重新建置 | rebuild | |
 | 啟動前（prestart） | prestart | Field name isn't translated |
+| worktree 初始化 | worktree initialization | Copies config files and handles dependencies the first time a service starts in a new worktree; the `worktreeInit` field isn't translated |
+| 主 checkout | main checkout | The project's original working directory (as opposed to the additional worktrees) |
+| 相依性 | dependencies | `node_modules` and the like; the `deps` field isn't translated |
 | 伺服器 | server | Never 服務器 |
 | 使用者 | user | Never 用戶 |
 | 預設 | default | Never 默認 |

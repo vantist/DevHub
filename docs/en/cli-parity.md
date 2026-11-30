@@ -25,6 +25,10 @@ For command usage see [Using devhub with agents](agents.md) or `devhub <command>
 | Delete a service | "Delete" in the service editor | `DELETE /api/services/:key` | `devhub service delete <service> --yes` | `devhub_service delete` (needs confirm) | Aligned |
 | List containers on the engine | "Import from an existing container" in the editor | `GET /api/containers` | `devhub service containers` | `devhub_service containers` | Aligned |
 | Import an existing container as a service | "Import from an existing container" in the editor | `GET /api/containers`<br>`POST /api/services` | `devhub service import-container <container name>` | `devhub_service import-container` | Aligned |
+| worktree initialization: view settings and per-worktree records | (no UI yet) | `GET /api/worktree-init` | `devhub worktree-init show` | `devhub_worktree_init show` | Aligned |
+| worktree initialization: auto-suggest (one or all projects, paths only) | (no UI yet) | `GET /api/worktree-init` | `devhub worktree-init suggest` | `devhub_worktree_init suggest` | Aligned |
+| worktree initialization: write or remove settings (one or several projects at once) | (no UI yet) | `PUT /api/worktree-init` | `devhub worktree-init set` | `devhub_worktree_init set` | Aligned |
+| worktree initialization: redo manually for a given worktree | (no UI yet) | `POST /api/worktree-init/:repo/apply` | `devhub worktree-init apply` | `devhub_worktree_init apply` | Aligned |
 | Project row: start／restart all | "Start all" and "Restart all" on the project row | `POST /api/groups/:name/start` | `devhub project start <project>`<br>`devhub project restart <project>` | `devhub_project start`<br>`devhub_project restart` | Aligned |
 | Project row: stop all | "Stop all" on the project row | `POST /api/groups/:name/stop` | `devhub project stop <project>` | `devhub_project stop` | Aligned |
 | Project list | Project rows | `GET /api/state` | `devhub project list` | `devhub_project list` | Aligned |

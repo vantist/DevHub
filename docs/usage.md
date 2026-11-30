@@ -25,6 +25,7 @@
 - 服務原本選的 worktree 被刪除時，下拉選單會標示「（已不存在）」並維持選取，不會悄悄改選別的，執行中的服務不受影響；Orca 暫時失敗時沿用上次清單並在頁首提示。
 - 同專案有多個服務時，專案列的下拉一次套用到全部子服務，子服務也可各自覆寫。
 - worktree 清單來自 Orca CLI，沒有 Orca 時來自設定檔 `repos`，見 [getting-started.md](getting-started.md#沒有-orca-時使用-repos)；兩者都沒有就無法選擇 worktree、無法啟動服務。
+- 新 worktree 沒有被 git 忽略的設定檔與 `node_modules`：專案設定了 `worktreeInit` 時，第一次在該 worktree 啟動服務會自動從主 checkout 補齊（複製設定檔、`node_modules` 連結或安裝），見 [configuration.md](configuration.md#worktree-初始化)；Log 看得到做了什麼（只記路徑）。
 
 ## 健康狀態
 

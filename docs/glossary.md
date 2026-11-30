@@ -45,6 +45,9 @@
 | 遮蔽 | mask | 敏感值以 `***` 取代 |
 | 重新建置 | rebuild | |
 | 啟動前（prestart） | prestart | 欄位名不翻 |
+| worktree 初始化 | worktree initialization | 新 worktree 第一次啟動服務時複製設定檔、處理相依性；欄位 `worktreeInit` 不翻 |
+| 主 checkout | main checkout | 專案原本的工作目錄（相對於額外的 worktree） |
+| 相依性 | dependencies | `node_modules` 等；`deps` 欄位不翻 |
 | 伺服器 | server | 不用「服務器」 |
 | 使用者 | user | 不用「用戶」 |
 | 預設 | default | 不用「默認」 |

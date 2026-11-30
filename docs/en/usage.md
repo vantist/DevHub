@@ -27,6 +27,7 @@ Each service picks which worktree to run from; after changing it, press "Restart
 - When the worktree a service selected has been deleted, the dropdown marks it "(no longer exists)" and keeps it selected rather than quietly choosing another; a running service is unaffected. When Orca fails temporarily, the previous list is kept and the header says so.
 - When a project has several services, the dropdown on the project row applies to all child services at once, and each child can still override it.
 - The worktree list comes from the Orca CLI, or from the config's `repos` without Orca, see [getting-started.md](getting-started.md#using-repos-without-orca); with neither, you can't pick a worktree or start services.
+- A new worktree lacks git-ignored config files and `node_modules`: when the project has `worktreeInit`, the first time a service starts in that worktree it is filled in from the main checkout automatically (config files copied, `node_modules` linked or installed), see [configuration.md](configuration.md#worktree-initialization); the log shows what was done (paths only).
 
 ## Health state
 
