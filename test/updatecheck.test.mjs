@@ -109,9 +109,9 @@ test('檢查行程本身失敗：記錄原因並立即顯示，下次成功後�
 
 test('DEVHUB_NO_UPDATE_CHECK=1：回報停用，完全不檢查', async () => {
   const { svc, calls } = setup({ env: { DEVHUB_NO_UPDATE_CHECK: '1' } });
-  assert.deepEqual(svc.status(), { enabled: false });
+  assert.equal(svc.status().enabled, false);
   assert.equal(svc.maybeRefresh(), null);
-  assert.deepEqual(await svc.check(), { enabled: false });
+  assert.equal((await svc.check()).enabled, false);
   assert.equal(calls(), 0);
 });
 
@@ -170,4 +170,40 @@ test('整合：遠端不存在 → 記錄失敗原因，不拋例外', async () 
   assert.equal(s.updateAvailable, false);
   assert.equal(s.failures, 1);
   assert.ok(s.error);
+});
+
+// ---------- 更新內容（changes） ----------
+const LOG_ZH = '# 變更紀錄\n\n## 0.3.5\n\n- **新增 C**：c\n\n## 0.3.4\n\n- **新增 B**：b\n\n## 0.3.3\n\n- **舊**：a\n';
+const LOG_EN = '# Changelog\n\n## 0.3.5\n\n- **Add C**: c\n\n## 0.3.4\n\n- **Add B**: b\n';
+
+test('只偵測到遠端新版：changes 取自背景檢查快取，依語系，只含執行中之後到新版', () => {
+  const { svc, put, now } = setup();
+  put({ checkedAt: now(), remote: '0.3.5', failures: 0, remoteChangelog: { zh: LOG_ZH, en: LOG_EN } });
+  assert.deepEqual(svc.status().changes.map((c) => c.version), ['0.3.5', '0.3.4']);
+  assert.match(svc.status('en').changes[0].body, /Add C/);
+  assert.deepEqual(svc.status().changes[0].titles, ['新增 C']);
+  assert.equal(svc.status().changes[0].restart, false);
+  assert.match(svc.status().changes[1].body, /新增 B/);
+});
+
+test('已安裝新版：優先讀已安裝版本目錄的 CHANGELOG，遠端更新的版本由快取補上；沒有檔案也不報錯', () => {
+  const { svc: _s, put, now, env } = setup();
+  const inst = fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-inst-'));
+  fs.writeFileSync(path.join(inst, 'CHANGELOG.md'), '## 0.3.4\n\n- **本機 B**：b\n');
+  const root = path.join(path.dirname(env.DEVHUB_CONFIG), 'src');
+  const assets = { current: () => ({ version: '0.3.3', installed: { root: inst, version: '0.3.4', coreVersion: 1 } }) };
+  const svc = createUpdateService({ env, root, version: '0.3.3', coreVersion: 1, assets, now: () => now(), refresh: async () => {} });
+  put({ checkedAt: now(), remote: '0.3.5', failures: 0, remoteChangelog: { zh: LOG_ZH } });
+  const ch = svc.status().changes;
+  assert.deepEqual(ch.map((c) => c.version), ['0.3.5', '0.3.4']);
+  assert.match(ch[1].body, /本機 B/, '已安裝的版本以本機檔案為準');
+  fs.rmSync(path.join(inst, 'CHANGELOG.md'));
+  assert.deepEqual(svc.status('en').changes, [], '本機沒檔、遠端沒英文：空陣列而非錯誤');
+});
+
+test('沒有新版時 changes 為空；停用時仍回報執行中版本與核心版本', () => {
+  const a = setup(); a.put({ checkedAt: a.now(), remote: '0.3.3', failures: 0, remoteChangelog: { zh: LOG_ZH } });
+  assert.deepEqual(a.svc.status().changes, []);
+  const b = setup({ env: { DEVHUB_NO_UPDATE_CHECK: '1' } });
+  assert.deepEqual(b.svc.status(), { enabled: false, local: '0.3.3', core: null });
 });

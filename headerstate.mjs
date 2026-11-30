@@ -66,6 +66,31 @@ export const canRestartServer = (u) => !!(u?.enabled && (u.restartNeeded || u.re
 /** 重啟後新伺服器是否就緒：GET /api/server 有回應且 startedAt 與重啟前不同（舊伺服器還在時 startedAt 相同）。 */
 export const serverRestarted = (before, cur) => !!(cur?.devhub && before?.startedAt != null && cur.startedAt != null && cur.startedAt !== before.startedAt);
 
+const REPO_URL = 'https://github.com/vantist/DevHub';
+/** 某版的 GitHub Release 頁。 */
+export const releaseUrl = (v) => `${REPO_URL}/releases/tag/v${v}`;
+/** 官網更新紀錄頁（lang：zh／en）；給版本就帶該版的錨點。 */
+export const changelogUrl = (lang = 'zh', v = null) => `https://devhub.vantist.dev/${lang === 'en' ? 'en/' : ''}changelog/${v ? `#v${String(v).replace(/\./g, '-')}` : ''}`;
+
+const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const inline = (s) => escHtml(s).replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+/** CHANGELOG 一版的 markdown 轉成安全的 HTML（先跳脫再加標記）：列點、段落、粗體、行內程式碼；連結只留文字，程式碼區塊以 pre 呈現。 */
+export function changeHtml(body) {
+  const out = [];
+  let list = false, fence = null;
+  const close = () => { if (list) { out.push('</ul>'); list = false; } };
+  for (const line of String(body ?? '').split(/\r?\n/)) {
+    if (fence) { if (line.startsWith('```')) { out.push(`<pre>${escHtml(fence.join('\n'))}</pre>`); fence = null; } else fence.push(line); continue; }
+    if (line.startsWith('```')) { close(); fence = []; continue; }
+    const li = /^- (.*)$/.exec(line);
+    if (li) { if (!list) { out.push('<ul>'); list = true; } out.push(`<li>${inline(li[1])}</li>`); continue; }
+    close();
+    if (line.trim()) out.push(`<p>${inline(line.trim())}</p>`);
+  }
+  close();
+  return out.join('');
+}
+
 /**
  * popover 開關狀態機：state 為目前開著的 id 或 null。
  * restoreFocus：是否要把焦點還給觸發按鈕（只有 Esc 需要；點外面或點觸發鈕本身不需要）。

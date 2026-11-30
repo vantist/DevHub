@@ -57,6 +57,7 @@ const P = {
   reissue: bool('允許重新申請憑證（Let\'s Encrypt 模式下主機名稱或供應商變更時必要）'),
   value: { type: 'string', enum: ['on', 'off'], description: 'on／off；省略＝只查詢目前狀態' },
   dryRun: bool('只預覽，不寫入'),
+  lang: { type: 'string', enum: ['zh', 'en'], description: '更新內容的語言：zh（預設）或 en' },
   confirm: bool('使用者已明確同意此操作時才傳 true；沒取得同意前不要傳，缺少時回錯誤'),
   op: { type: 'string', enum: ['list', 'add', 'remove', 'set', 'clear'], description: '定時重啟時間的操作：list 查看、add 加入、remove 移除、set 整份取代、clear 清空（clear 與 list 不需要 times）' },
   times: strs('重啟時間 HH:MM（24 小時制、伺服器本機時間），可一次多個，例：["04:00", "13:30"]；已存在的 add、不存在的 remove 會被忽略（冪等）', 20),
@@ -70,7 +71,7 @@ const FLAG = {
   here: flag('here'), worktree: val('worktree'), wait: (v) => (v === false ? ['--no-wait'] : []), timeout: val('timeout'),
   switch: flag('switch'), keepExisting: flag('keep-existing'), takeover: flag('takeover'), rebuild: flag('rebuild'), force: flag('force'), restart: flag('restart'),
   waitClaim: val('wait-claim'), ttl: val('ttl'), override: flag('override'), tail: val('tail'), since: val('since'), limit: val('limit'), repo: val('repo'), refresh: flag('refresh'), all: flag('all'), remove: flag('remove'), overwrite: flag('overwrite'), initForce: flag('force'),
-  actor: val('actor'), service: val('service'), key: val('key'), fromRunning: flag('from-running'), reissue: flag('reissue'), dryRun: flag('dry-run'),
+  actor: val('actor'), service: val('service'), key: val('key'), fromRunning: flag('from-running'), reissue: flag('reissue'), dryRun: flag('dry-run'), lang: val('lang'),
   members: (v) => [`--members=${v.join(',')}`], set: (v) => v.map((x) => `--set=${x}`), json: () => ['--file=-'],
 };
 
@@ -186,7 +187,7 @@ export const TOOLS = [
     } },
   { name: 'devhub_plugin', summary: 'devhub plugin 更新：檢查遠端新版、Claude Code 自動更新設定。autoupdate on／off 會改使用者的 settings.json（寫入前備份），只在使用者明說時執行；dryRun 只預覽。',
     actions: {
-      check: A('比對遠端與本機 plugin 版本（只提示，不更新）', [], { cmd: ['plugin', 'check'] }),
+      check: A('比對遠端與本機 plugin 版本（只提示，不更新）；有新版時回傳 changes（各版更新內容，新到舊）', ['lang'], { cmd: ['plugin', 'check'] }),
       autoupdate: A('查詢或設定自動更新；省略 value＝查詢', ['value', 'dryRun'], { cmd: ['plugin', 'autoupdate'], pos: ['value'] }),
     } },
 ];

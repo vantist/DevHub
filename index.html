@@ -48,6 +48,7 @@ header.top{position:sticky;top:0;z-index:40;margin:0 -16px 16px;padding:8px 16px
 header.top.logging{box-shadow:inset 4px 0 var(--accent),0 1px 0 var(--line)}
 .brand{display:flex;align-items:center;gap:8px;margin:0;flex:none;font:600 15px var(--font-mono);letter-spacing:-.01em}
 .brand img{width:22px;height:22px;border-radius:6px}
+.verb{min-height:22px;padding:0 8px;border-radius:var(--radius-pill);background:transparent;box-shadow:none;color:var(--ink-3);font:12px var(--font-mono)}.verb:hover:not(:disabled),.verb[aria-expanded=true]{background:var(--surface-2);box-shadow:none;color:var(--ink)}
 .pills{flex:1;min-width:0;display:flex;justify-content:center;gap:6px}
 .tools{flex:none;display:flex;gap:2px}
 .pa{position:relative;display:inline-flex}.pa[hidden]{display:none}
@@ -61,11 +62,16 @@ header.top.logging{box-shadow:inset 4px 0 var(--accent),0 1px 0 var(--line)}
 .ib[data-tip]::before{content:attr(data-tip);position:absolute;top:calc(100% + 4px);right:0;z-index:70;padding:3px 8px;border-radius:6px;background:var(--ink);color:var(--bg);font-size:12px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity var(--dur-fast) var(--ease-out)}
 .ib:hover::before,.ib:focus-visible::before{opacity:1}.ib[aria-expanded=true]::before{opacity:0}
 .pop{position:absolute;top:calc(100% + 8px);left:0;z-index:60;min-width:260px;max-width:min(360px,calc(100vw - 32px));padding:12px 14px;background:var(--surface);border-radius:var(--radius-md);box-shadow:var(--shadow-3),inset 0 0 0 1px var(--line);font-size:13px;line-height:1.5;outline:none}
-.pop[hidden]{display:none}.pop.r{left:auto;right:0}
+.pop{max-height:calc(100dvh - 72px);overflow:auto}.pop[hidden]{display:none}.pop.r{left:auto;right:0}
 .pop h3{margin:0 0 8px;font-size:13px}
 .pop dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0 0 10px}.pop dt{color:var(--ink-3)}.pop dd{margin:0;overflow-wrap:anywhere}
 .pop .steps{margin:0 0 10px;padding-left:18px}.pop .steps li{margin:0 0 4px}.pop code{overflow-wrap:anywhere}
 .pop .nt{margin:0 0 10px;color:var(--ink-3)}
+.pop .chg{margin:0 0 10px}.pop .chg h4{margin:0 0 4px;font-size:12px;color:var(--ink-3);font-weight:500}.pop .chgs{max-height:260px;overflow:auto;margin:0 -6px 6px;padding:0 6px}
+.badge{font-size:11px;line-height:18px;padding:0 7px;border-radius:var(--radius-pill);color:var(--warn);box-shadow:inset 0 0 0 1px currentColor;white-space:nowrap}
+.pop details.v{border-top:1px solid var(--line);padding:6px 0}.pop details.v:first-child{border-top:0}.pop details.v>summary{cursor:pointer;display:flex;gap:8px;align-items:center;list-style:none;border-radius:var(--radius-sm)}.pop details.v>summary::-webkit-details-marker{display:none}.pop details.v>summary::after{content:"";margin-left:auto;width:6px;height:6px;border-right:1.5px solid var(--ink-3);border-bottom:1.5px solid var(--ink-3);transform:rotate(45deg)}.pop details.v[open]>summary::after{transform:rotate(-135deg)}.pop details.v>summary:focus-visible,.pop details.full>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pop .vn{font:600 12px var(--font-mono)}.pop .sum{margin:6px 0 4px;padding:0;list-style:none}.pop .sum li{position:relative;margin:0;padding:2px 0 2px 14px;font-size:12px;color:var(--ink-2)}.pop .sum li::before{content:"";position:absolute;left:3px;top:.85em;width:4px;height:4px;border-radius:50%;background:var(--ink-3)}
+.pop details.full>summary{cursor:pointer;font-size:12px;color:var(--ink-3);margin:2px 0}.pop details.full[open]{padding:4px 8px;margin-top:2px;border-radius:var(--radius-sm);background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}.pop details.full ul{margin:0;padding-left:16px}.pop details.full li,.pop details.full p{margin:0 0 3px;font-size:12px}.pop details.full pre{margin:0 0 3px;font-size:11px;overflow:auto}
 .pop .acts{display:flex;gap:8px;flex-wrap:wrap}
 .ntf{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}.ntf label{display:flex;gap:8px;align-items:center;margin:0 0 6px}.ntf .na{margin:0 0 8px;white-space:pre-line}.ntf details{margin:0 0 8px}.ntf summary{cursor:pointer;color:var(--ink-3)}.ntf .kinds{margin-top:6px}
 @keyframes flash{from{background:var(--warn-bg,#fd53)}to{background:transparent}}tr.flash td{animation:flash 1.8s ease-out}@media(prefers-reduced-motion:reduce){tr.flash td{animation:none}}
@@ -119,10 +125,13 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 
 /* 對話框與表單 */
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:120;display:none;align-items:center;justify-content:center;padding:16px}.modal.open{display:flex}
-.dlg{background:var(--surface);border-radius:var(--radius-lg);width:min(560px,100%);max-height:90vh;overflow:auto;padding:16px;box-shadow:var(--shadow-3),inset 0 0 0 1px var(--line)}.dlg.wide{width:min(720px,100%)}.dlg textarea{width:100%;font:12px/1.4 var(--font-mono);padding:5px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg);color:var(--ink);resize:vertical}.dlg select{max-width:100%}.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g3{display:grid;grid-template-columns:1fr 110px auto;gap:8px;align-items:end}@media(max-width:520px){.g2,.g3{grid-template-columns:1fr}}.kv{display:grid;grid-template-columns:1fr 2fr auto;gap:6px;margin:4px 0}.dlg .step{font-size:inherit;color:inherit;border-radius:var(--radius-sm);padding:8px;margin:6px 0;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}.step .g2{margin-bottom:6px}.dlg h4{margin:14px 0 4px;font-size:13px;color:var(--ink-3)}.dlg details summary{margin-top:10px}.dlg h3{margin:0 0 10px;font-size:15px}.dlg pre.code{margin:2px 0 6px;padding:6px 8px;font:12px/1.4 var(--font-mono);background:var(--bg);border-radius:var(--radius-sm);box-shadow:inset 0 0 0 1px var(--line);white-space:pre-wrap;word-break:break-all;user-select:all}
+.dlg{background:var(--surface);border-radius:var(--radius-lg);width:min(560px,100%);max-height:min(90vh,calc(100dvh - 32px));overflow:auto;overscroll-behavior:contain;padding:16px;box-shadow:var(--shadow-3),inset 0 0 0 1px var(--line)}.dlg.wide{width:min(720px,100%)}.dlg textarea{width:100%;font:12px/1.4 var(--font-mono);padding:5px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg);color:var(--ink);resize:vertical}.dlg select{max-width:100%}.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g3{display:grid;grid-template-columns:1fr 110px auto;gap:8px;align-items:end}@media(max-width:520px){.g2,.g3{grid-template-columns:1fr}}.kv{display:grid;grid-template-columns:1fr 2fr auto;gap:6px;margin:4px 0}.dlg .step{font-size:inherit;color:inherit;border-radius:var(--radius-sm);padding:8px;margin:6px 0;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}.step .g2{margin-bottom:6px}.dlg h4{margin:14px 0 4px;font-size:13px;color:var(--ink-3)}.dlg details summary{margin-top:10px}.dlg h3{margin:0 0 10px;font-size:15px}.dlg pre.code{margin:2px 0 6px;padding:6px 8px;font:12px/1.4 var(--font-mono);background:var(--bg);border-radius:var(--radius-sm);box-shadow:inset 0 0 0 1px var(--line);white-space:pre-wrap;word-break:break-all;user-select:all}
 .dlg input[type=text],.dlg input[type=password]{width:100%;font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg);color:var(--ink)}
 .mem{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:var(--radius-sm);margin:4px 0;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}.mem.over{box-shadow:inset 0 0 0 1px var(--accent)}.mem .gr{cursor:grab;color:var(--ink-3)}.mem .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mem .ix{color:var(--ink-3);width:1.6em;text-align:right}.mem .tagx{font-size:11px;color:var(--accent);border-radius:var(--radius-pill);padding:0 6px;box-shadow:inset 0 0 0 1px var(--accent)}
-.dlg table.snap{width:100%;border-collapse:collapse;font-size:12px}.dlg table.snap th{text-align:left;font-weight:500;color:var(--ink-3);padding:3px 10px 3px 0;vertical-align:top;white-space:nowrap;width:120px}.dlg table.snap td{padding:3px 0;word-break:break-all}.dlg table.snap .src{color:var(--ink-3);margin-left:8px}.dlg .src{color:var(--ink-3);font-size:12px}.dlg .foot{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}.note{color:var(--warn);font-size:13px;margin:6px 0}.dlg label.l{display:block;color:var(--ink-3);font-size:12px;margin:10px 0 4px}
+.dlg table.snap{width:100%;border-collapse:collapse;font-size:12px}.dlg table.snap th{text-align:left;font-weight:500;color:var(--ink-3);padding:3px 10px 3px 0;vertical-align:top;white-space:nowrap;width:120px}.dlg table.snap td{padding:3px 0;word-break:break-all}.dlg table.snap .src{color:var(--ink-3);margin-left:8px}.dlg .src{color:var(--ink-3);font-size:12px}.dlg .foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:12px}
+/* 標題與按鈕列固定：內容多時只有中間捲動（sticky 貼著 .dlg 的捲動邊緣，負 margin 蓋住 .dlg 的內距） */
+.dlg>h3:first-child{position:sticky;top:-16px;z-index:2;margin:-16px -16px 10px;padding:16px 16px 8px;background:var(--surface)}
+.dlg .foot{position:sticky;bottom:-16px;z-index:2;margin:12px -16px -16px;padding:10px 16px 16px;background:var(--surface);box-shadow:0 -1px 0 var(--line)}.note{color:var(--warn);font-size:13px;margin:6px 0}.dlg label.l{display:block;color:var(--ink-3);font-size:12px;margin:10px 0 4px}
 .toast{position:fixed;right:16px;top:16px;background:var(--danger);color:var(--surface);padding:8px 36px 8px 14px;border-radius:var(--radius-md);max-width:min(520px,calc(100vw - 32px));display:none;z-index:130;white-space:pre-wrap;word-break:break-word;font-size:13px;box-shadow:var(--shadow-3)}.toast.ok{background:var(--ok)}.toast details{margin-top:4px}.toast summary{cursor:pointer;color:inherit}.toast .ln{margin-top:2px}.toast .ln.skipped{opacity:.85}.toast .x{position:absolute;right:8px;top:4px;border:0;background:none;box-shadow:none;color:inherit;cursor:pointer;padding:0 4px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -130,6 +139,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 <body>
 <header class="top">
   <h1 class="brand"><img src="favicon.svg" width="22" height="22" alt=""><span>devhub</span></h1>
+  <span class="pa" id="paVer" hidden><button class="verb" id="pillVer" data-pop="Ver" aria-expanded="false" aria-haspopup="dialog" aria-controls="popVer"></button><div class="pop" id="popVer" role="dialog" aria-label="版本" tabindex="-1" hidden></div></span>
   <div class="pills"><span class="pa" id="paProxy" hidden><button class="pill" id="pillProxy" data-pop="Proxy" aria-expanded="false" aria-haspopup="dialog" aria-controls="popProxy"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popProxy" role="dialog" aria-label="Proxy" tabindex="-1" hidden></div></span><span class="pa" id="paCert" hidden><button class="pill" id="pillCert" data-pop="Cert" aria-expanded="false" aria-haspopup="dialog" aria-controls="popCert"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popCert" role="dialog" aria-label="憑證" tabindex="-1" hidden></div></span><span class="pa" id="paMachine" hidden><button class="pill" id="pillMachine" data-pop="Machine" aria-expanded="false" aria-haspopup="dialog" aria-controls="popMachine"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popMachine" role="dialog" aria-label="容器引擎" tabindex="-1" hidden></div></span><span class="pa" id="paUpdate" hidden><button class="pill" id="pillUpdate" data-pop="Update" aria-expanded="false" aria-haspopup="dialog" aria-controls="popUpdate"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popUpdate" role="dialog" aria-label="版本更新" tabindex="-1" hidden></div></span></div>
   <div class="tools">
     <button class="ib" data-audit aria-label="活動紀錄" data-tip="活動紀錄"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg></button>
@@ -163,7 +173,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 <script type="module">
 import { stackStatus, startButton, jobSummary, groupButtons, wtOptionList, shouldToggleRow, conflictOptions } from './stackstate.mjs';
 import { tickElapsed, formatSeconds, formatElapsed } from './uptime.mjs';
-import { proxyPill, certPill, machinePill, updatePill, updateNote, popReduce, canRestartServer, serverRestarted } from './headerstate.mjs';
+import { proxyPill, certPill, machinePill, updatePill, updateNote, popReduce, canRestartServer, serverRestarted, releaseUrl, changelogUrl, changeHtml } from './headerstate.mjs';
 import { parsePrefs, notifySupport, notifyTestMessage, createNotifier, diffState, KINDS } from './notify.mjs';
 import { clampLogHeight, defaultLogHeight, dockScrollDelta, isAtBottom } from './logdock.mjs';
 const $ = (s) => document.querySelector(s);
@@ -288,6 +298,7 @@ let U = null;
 // 伺服器的介面資產與這個頁面載入時不同（plugin 更新後即時換上，不需重啟）：提示重新整理
 const PAGE_ASSETS = document.querySelector('meta[name="devhub-assets"]')?.content || null;
 let uiStale = false;
+const UI_LANG = document.documentElement.lang.startsWith('en') ? 'en' : 'zh'; // 更新內容依介面語系取中文或英文
 function updatePop(u) {
   const note = updateNote(u, uiStale), reload = note?.reload ? '<button data-reload>重新整理</button>' : '';
   if (!u?.enabled) return note ? `<h3>${esc(note.title)}</h3><p class="nt">${esc(note.note)}</p><div class="acts">${reload}</div>` : '';
@@ -300,15 +311,25 @@ function updatePop(u) {
   const when = u.checkedAt ? `<dt>上次檢查</dt><dd>${esc(new Date(u.checkedAt).toLocaleString('zh-TW', { hour12: false }))}</dd>` : '';
   const err = u.error ? `<dt>錯誤</dt><dd><span class="stale" style="margin:0">${esc(u.error)}${u.failures > 1 ? `（連續 ${u.failures} 次）` : ''}</span></dd>` : '';
   const ver = u.restartNeeded && u.installed ? `<dt>執行中</dt><dd>${esc(u.local)}</dd><dt>已安裝</dt><dd>${esc(u.installed)}</dd>` : u.updateAvailable ? `<dt>目前</dt><dd>${esc(u.local)}</dd><dt>最新</dt><dd>${esc(u.remote)}</dd>` : `<dt>目前</dt><dd>${esc(u.local)}</dd>`;
-  return `${head}<dl>${ver}${when}${err}</dl>${u.updateAvailable || u.restartNeeded ? how : ''}<div class="acts">${reload}${canRestartServer(u) ? '<button class="d" data-srv>立即重啟 devhub 伺服器</button>' : ''}<button data-upd ${u.checking ? 'disabled' : ''}>${u.checking ? '檢查中…' : '立即檢查'}</button></div>`;
+  const chg = u.changes?.length ? `<div class="chg"><h4>更新內容（${u.changes.length} 版）</h4><div class="chgs">${u.changes.map((c, i) => `<details class="v"${i === 0 ? ' open' : ''}><summary><span class="vn">${esc(c.version)}</span>${c.restart ? '<span class="badge">需重啟</span>' : ''}</summary><ul class="sum">${c.titles.map((t) => `<li>${esc(t)}</li>`).join('')}</ul><details class="full"><summary>完整內文</summary>${changeHtml(c.body)}</details></details>`).join('')}</div><a href="${changelogUrl(UI_LANG)}" target="_blank" rel="noopener">完整更新紀錄</a></div>` : '';
+  return `${head}<dl>${ver}${when}${err}</dl>${u.updateAvailable || u.restartNeeded ? chg + how : ''}<div class="acts">${reload}${canRestartServer(u) ? '<button class="d" data-srv>立即重啟 devhub 伺服器</button>' : ''}<button data-upd ${u.checking ? 'disabled' : ''}>${u.checking ? '檢查中…' : '立即檢查'}</button></div>`;
 }
 async function loadUpdate() {
-  try { U = await call('GET', '/api/update'); } catch { return; } // 暫時連不上 server：保留上次結果
+  try { U = await call('GET', `/api/update?lang=${UI_LANG}`); } catch { return; } // 暫時連不上 server：保留上次結果
   $('#chkUpdate').hidden = !U.enabled; renderUpdate(); notifyTick();
 }
-function renderUpdate() { setPill('Update', updatePill(U, uiStale)); setPopHtml('Update', updatePop(U)); }
+// 執行中的版本永遠看得到：頁首標題旁的小標籤，點開看執行中／已安裝／核心版本與 Release、更新紀錄連結
+function versionPop(u) {
+  const inst = u.installed && u.installed !== u.local ? `<dt>已安裝</dt><dd>${esc(u.installed)}（需重啟 devhub 伺服器）</dd>` : '';
+  return `<h3>devhub</h3><dl><dt>執行中</dt><dd>${esc(u.local)}</dd>${inst}${u.core != null ? `<dt>核心</dt><dd>${esc(u.core)}</dd>` : ''}</dl><p class="nt"><a href="${releaseUrl(u.local)}" target="_blank" rel="noopener">Release</a> · <a href="${changelogUrl(UI_LANG, u.local)}" target="_blank" rel="noopener">更新紀錄</a></p>`;
+}
+function renderUpdate() {
+  setPill('Update', updatePill(U, uiStale)); setPopHtml('Update', updatePop(U));
+  $('#paVer').hidden = !U?.local;
+  if (U?.local) { $('#pillVer').textContent = `v${U.local}`; $('#pillVer').setAttribute('aria-label', `devhub ${U.local}，版本資訊`); setPopHtml('Ver', versionPop(U)); } else if (popOpen === 'Ver') setPop(null);
+}
 async function checkUpdate() {
-  try { U = await call('POST', '/api/update/check'); } catch (e) { return toast(e.message); }
+  try { U = await call('POST', `/api/update/check?lang=${UI_LANG}`); } catch (e) { return toast(e.message); }
   $('#chkUpdate').hidden = !U.enabled; renderUpdate();
   toast(U.updateAvailable ? `有新版 ${U.remote}` : U.error ? `檢查失敗：${U.error}` : `已是最新（${U.local}）`, !U.error);
 }
@@ -320,7 +341,7 @@ function renderHeader() {
 }
 // popover：Esc 關閉並把焦點還給觸發鈕、點外面關閉、aria-expanded 同步；一次只開一個
 let popOpen = null;
-const POPS = ['Proxy', 'Cert', 'Machine', 'Update', 'More'];
+const POPS = ['Proxy', 'Cert', 'Machine', 'Update', 'Ver', 'More'];
 function setPop(next, restoreFocus = false) {
   const prev = popOpen; popOpen = next;
   for (const id of POPS) { const on = id === next; $(`#pop${id}`).hidden = !on; $(`#pill${id}`).setAttribute('aria-expanded', String(on)); }

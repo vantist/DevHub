@@ -70,13 +70,14 @@ agy plugin install https://github.com/vantist/DevHub
 # plugin-only 使用者沒有全域 devhub：用 /devhub:update，或 node "<plugin 目錄>/bin/devhub.mjs" plugin ...
 devhub plugin autoupdate on [--dry-run]   # 寫入 ~/.claude/settings.json（CLAUDE_CONFIG_DIR 有設就用它）
 devhub plugin autoupdate                  # 查看目前狀態；off 明寫 false 關閉
-devhub plugin check                       # 立即比對遠端與本機版本，失敗會顯示原因
+devhub plugin check                       # 立即比對遠端與本機版本，失敗會顯示原因；有新版時列出各版更新內容摘要
+devhub plugin check --lang en            # 更新內容用英文版（預設繁體中文）；--json 的 changes 含完整內文
 ```
 
 - `autoupdate on` 冪等：已設定就不寫檔；寫入前把原檔備份為 `settings.json.devhub-bak-<時間>`；只動 `extraKnownMarketplaces.devhub.autoUpdate`，其他設定、既有的 `source` 與縮排保留；檔案不是合法 JSON 就中止、不覆寫。沒有 devhub CLI 時（還沒啟動過）可手動在 `extraKnownMarketplaces.devhub` 補 `"autoUpdate": true`。
 - 更新依據是 `.claude-plugin/plugin.json` 的 `version`：版本沒變就不會更新（實測：只改內容不升版，`plugin update` 回報 already at the latest version）。所以每次發布都要升版，見[發布與升版](development.md#發布與升版)。
 - **新版提示**：SessionStart hook 比對遠端 `main` 的 plugin 版本與本機版本，有新版時請 agent 告知你更新指令，**只提示、不自動改動**。版本檔以 `fetch` 讀 `raw.githubusercontent.com`（`.claude-plugin/plugin.json` 與 `package.json`，不需 git）；失敗（沒網路、被 proxy 擋）才退回 git shallow fetch。hook 只讀快取（每小時最多連網一次，背景執行、逾時 15 秒），所以新版通知在下一個 session 出現；git clone（開發者）不檢查；`DEVHUB_NO_UPDATE_CHECK=1` 可停用。
-- **管理介面也會提示**：devhub 伺服器背景檢查（與 hook 共用同一份快取與每小時節流），頁首出現「新版 x.y.z」膠囊，點開依安裝方式說明（plugin：`/devhub:update` 或更新指令，重開 Claude Code 後視提示決定要不要 `devhub server restart`；clone：`git pull` 後同理），可「立即檢查」（同一個檢查 10 秒內不重複連網）。連續失敗 3 次才顯示低調的「版本檢查失敗」與原因（網址內帳密遮蔽）。`GET /api/update`、`POST /api/update/check` 提供資料；`DEVHUB_NO_UPDATE_CHECK=1` 時頁面也不檢查。與 hook 不同，clone 也會檢查。![新版膠囊](update-pill.png)
+- **管理介面也會提示**：devhub 伺服器背景檢查（與 hook 共用同一份快取與每小時節流），頁首出現「新版 x.y.z」膠囊（popover 直接列出各版更新內容，取自本機已安裝版本目錄或背景檢查快取的 CHANGELOG；頁首另有常駐的執行中版本標籤），點開依安裝方式說明（plugin：`/devhub:update` 或更新指令，重開 Claude Code 後視提示決定要不要 `devhub server restart`；clone：`git pull` 後同理），可「立即檢查」（同一個檢查 10 秒內不重複連網）。連續失敗 3 次才顯示低調的「版本檢查失敗」與原因（網址內帳密遮蔽）。`GET /api/update`、`POST /api/update/check` 提供資料；`DEVHUB_NO_UPDATE_CHECK=1` 時頁面也不檢查。與 hook 不同，clone 也會檢查。![新版膠囊](update-pill.png)
 - 背景更新失敗**不會有提示**（常見原因：連不上 GitHub（網路或 proxy）、環境變數設了 `DISABLE_AUTOUPDATER` 或 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`，兩者都會一併停用 plugin 自動更新）。遠端檢查單次離線不打擾，連續失敗 3 次 hook 會提示原因；隨時可用 `devhub plugin check` 看實際錯誤。
 - 更新後若 devhub 已在執行：只改介面、CLI、MCP、hook、skill 的更新**不必重啟**；核心有變更才要 `devhub server restart`（SessionStart 提示與管理介面膠囊會明說，見[更新要不要重啟](#更新要不要重啟)）。
 
