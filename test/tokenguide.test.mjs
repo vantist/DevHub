@@ -53,8 +53,8 @@ test('tls test 沒有 token：檢查項目的說明指向介面', async () => {
 
 test('MCP devhub_tls 與 devhub_server 說明：使用者在介面輸入、列出位置、不請使用者貼 token、區分管理 API token', () => {
   const tls = TOOLS.find((t) => t.name === 'devhub_tls').summary, srv = TOOLS.find((t) => t.name === 'devhub_server').summary;
-  for (const re of [/管理介面輸入/, /http:\/\/127\.0\.0\.1:4999/, /https:\/\/<代理網域>\/devhub\//, /右上角「設定」/, /不索取、不經手/, /不要請使用者把 token 貼進對話/]) assert.match(tls, re);
-  assert.match(srv, /CLI 專屬，與 DNS 供應商 token 是兩回事/);
+  for (const re of [/only by the user in the admin UI/, /http:\/\/127\.0\.0\.1:4999/, /https:\/\/<proxy domain>\/devhub\//, /top-right Settings/, /Never ask for, handle/, /request pasting a token in chat/]) assert.match(tls, re);
+  assert.match(srv, /CLI-only and unrelated to DNS provider tokens/);
 });
 
 test('CLI help：tls 說明 --token-stdin／--token-file 是使用者自己用，server token 是 CLI 專屬', () => {
@@ -65,10 +65,11 @@ test('CLI help：tls 說明 --token-stdin／--token-file 是使用者自己用�
 
 test('介面：token 欄位旁標示只在這裡輸入；入門頁、skill、docs 中英都有位置與不經 agent 的說明', () => {
   assert.match(read('index.html'), /只在這裡輸入；agent 不會也不應經手，請勿貼進對話/);
-  const skill = read('skills/devhub/SKILL.md');
-  assert.match(skill, /## 需要 DNS token 時/);
-  assert.match(skill, /127\.0\.0\.1:4999.*\n?.*token 欄位/);
-  assert.match(skill, /不代為執行 `tls … --token-stdin`／`--token-file`/);
+  const skill = read('skills/devhub/references/proxy-and-certs.md');
+  assert.match(skill, /## DNS provider tokens/);
+  assert.match(skill, /127\.0\.0\.1:4999.*\n?.*token field/);
+  assert.match(skill, /Do not run `tls … --token-stdin` or `--token-file`/);
+  assert.match(read('skills/devhub/SKILL.md'), /Ask for a DNS provider token or run `tls … --token-stdin`/);
   for (const f of ['docs/agents.md', 'docs/https-proxy.md']) { const s = read(f); assert.match(s, /127\.0\.0\.1:4999/); assert.match(s, /agent 不(索取|會)/); }
   assert.match(read('docs/agents.md'), /## DNS 供應商 token（給 agent）/);
   assert.match(read('docs/en/agents.md'), /## DNS provider tokens \(for agents\)/);

@@ -1,6 +1,6 @@
 ---
-description: 讀取 devhub 服務的最後 Log
-argument-hint: "<服務（名稱、port、/路徑）> [--tail N]"
+description: Read the latest log lines of a devhub service
+argument-hint: "<service (key, port, /path)> [--tail N]"
 ---
 
-執行 `node "${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs" logs $ARGUMENTS`（沒給 `--tail` 時加 `--tail 100`；不要用 `--follow`），摘出錯誤與關鍵訊息。
+Run `node "${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs" logs $ARGUMENTS`. Add `--tail 100` when no `--tail` is given, and never pass `--follow`. Summarize the errors and key messages.

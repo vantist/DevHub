@@ -90,8 +90,13 @@ test('Codex manifest 的 skills 路徑存在，且 skill 只有一份（無 syml
 
 test('skill 涵蓋必要規則', () => {
   const s = read('skills/devhub/SKILL.md');
-  for (const k of ['--here', 'claim', 'release', 'exit code', '容器', 'TLS', 'token', '../../bin/devhub.mjs']) assert.ok(s.includes(k), `SKILL.md 缺少「${k}」`);
-  assert.match(s, /5[^\n]*被其他 session 保留[^\n]*停下/);
+  for (const k of ['--here', 'claim', 'release', 'Exit codes', 'token', '../../bin/devhub.mjs', 'Ask the user first', 'references/']) assert.ok(s.includes(k), `SKILL.md 缺少「${k}」`);
+  assert.match(s, /\| 5 \|[^\n]*claimed by another session[^\n]*do not take it over/);
+  assert.ok(s.split('\n').length <= 100, 'SKILL.md 主檔要精簡：細節放 references/');
+  const refs = fs.readdirSync(path.join(ROOT, 'skills/devhub/references'));
+  for (const f of refs) assert.ok(s.includes(`references/${f}`), `SKILL.md 沒有指到 references/${f}`);
+  assert.match(read('skills/devhub/references/services-and-stacks.md'), /Containers/);
+  assert.match(read('skills/devhub/references/proxy-and-certs.md'), /TLS|tls/);
 });
 
 test('Claude 指令與 SessionStart hook 的檔案存在且格式正確', () => {
@@ -133,7 +138,7 @@ test('session-hint：devhub 未執行時提示並正常結束（autoStart 預設
   const cfg = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-hint-')), 'services.json');
   const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts/session-hint.mjs')], { encoding: 'utf8', env: { ...process.env, DEVHUB_URL: 'http://127.0.0.1:1', DEVHUB_CONFIG: cfg } });
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /未執行/);
+  assert.match(r.stdout, /not running/);
   assert.ok(!fs.existsSync(cfg), 'hook 不可建立或修改設定檔');
 });
 
@@ -151,7 +156,7 @@ test('Claude 指令與 skill 優先用 plugin 自己的 CLI（CLAUDE_PLUGIN_ROOT
     assert.doesNotMatch(t, /執行 `devhub /, `commands/${c}.md 不可直接執行全域 devhub`);
   }
   const s = read('skills/devhub/SKILL.md');
-  const i = s.indexOf(cli), j = s.indexOf('3. 都沒有');
+  const i = s.indexOf(cli), j = s.indexOf('3. Neither');
   assert.ok(i >= 0 && j > i, 'SKILL.md 需先列 CLAUDE_PLUGIN_ROOT，再列全域 devhub');
   assert.ok(s.indexOf('../../bin/devhub.mjs') < j, 'Codex／agy 的 plugin 相對路徑需排在全域 devhub 之前');
 });

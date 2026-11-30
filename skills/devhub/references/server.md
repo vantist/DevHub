@@ -1,0 +1,29 @@
+# The devhub server
+
+The CLI and MCP talk to a local devhub server. If it is not running (exit 4, or the session-start hint says so), ask the user before starting it. When the user enabled autostart (`devhub server status --json` shows `autoStart: true`), a session start launches it automatically; no need to ask.
+
+```sh
+devhub server start      # starts in the background from a copy in the config dir's runtime/ (--no-copy runs from this directory); returns once the management API is up; already running -> reports sourceRoot/runtimeRoot/version, no second start
+devhub server status     # running, pid, sourceRoot, runtimeRoot, version, uptime; exit 4 when not running
+devhub server restart    # stop, then start from THIS CLI's directory (picks up a plugin update)
+devhub server stop       # stops devhub only; managed services keep running
+devhub server autostart [on|off]   # start on session start (default off); change only when the user asks
+```
+
+## `server start` result
+
+JSON fields: `already`, `pid`, `root`, `version`, `notes` (why proxy binding of 443/80 failed; the management API still works), `relation`, `hint`. `relation` and `hint` describe the version of this CLI against the running server: `same` is informational (different source directory), `older` is a warning; neither means restart.
+
+First start without `node_modules` runs `npm ci --omit=dev` (needs network, takes longer). On failure the message gives the reason; the log is `server.log` in the config directory.
+
+## `server status`
+
+`relation` is `newer`, `same`, `older` or `unknown`. Suggest `server restart` only when `updateAvailable` is `true`. Updates that only touch the UI, CLI, MCP, hook or skill apply without a restart. `coreVersion` and `apiVersion` are the server's core and protocol versions.
+
+## Restart rules
+
+- Run `server restart` only when the user asks, or when `updateAvailable` is `true` and the user agrees. It interrupts the admin UI and proxy for a few seconds (managed services are unaffected).
+- A CLI older than the running server (`relation: older`) is refused. Add `--force-older` only if the user explicitly wants a downgrade.
+- While the server is stopped or restarting, other tools fail with exit 4.
+- `server stop` only stops the instance started by `devhub server`.
+- Exit 6: port 4999 is held by a non-devhub process; report the pid, leave the process alone. Exit 7: cannot tell; retry once later.
