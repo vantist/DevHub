@@ -4,7 +4,7 @@
 
 AI 에이전트가 이끄는 개발을 위한 로컬 개발 도구입니다. Claude Code, Codex, Antigravity가 MCP, CLI, skill을 통해 서비스를 직접 시작·재시작·중지하고, git worktree를 바꾸고, 다른 에이전트가 바꾸지 못하도록 서비스를 예약(claim)하며, 사람은 부탁만 하면 됩니다. 모든 서비스는 내장 HTTPS 리버스 프록시를 통해 하나의 개발 도메인을 함께 쓰고, 웹 UI에서는 에이전트가 한 일을 확인하고 직접 조작할 수도 있습니다.
 
-![devhub](docs/screenshot.png)
+![devhub](docs/images/en/screenshot.png)
 
 홈페이지: <https://devhub.vantist.dev/ko/> (영어: <https://devhub.vantist.dev/en/>)
 
