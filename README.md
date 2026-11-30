@@ -11,7 +11,7 @@
 - 服務矩陣與組合：一鍵啟停、依序啟動，每個服務各自選 worktree，支援 Podman／Docker 容器（可由 Containerfile／Dockerfile 建置）。
 - 服務依賴與健康檢查：`dependsOn`（`service_started`／`service_healthy`）決定啟動順序，`healthcheck`（http／tcp／exec；容器也能用）持續顯示 healthy／unhealthy，程序與容器共用同一套就緒模型。
 - 可重現的執行環境：`envFile` 讀 `.env`、`requires` 在啟動前檢查工具版本（也讀 `.nvmrc`、`global.json`、`mise.toml` 等，不自動安裝），`devhub env <服務>` 與介面的「環境快照」顯示服務實際的 cwd、環境變數（敏感值遮蔽）與工具版本。
-- 內建反向代理加 HTTPS：以路徑前綴或子網域區分服務，瀏覽器端 HTTP/2，可設標頭、路徑改寫與逾時，後端沒啟動時顯示說明頁；憑證可選 Let's Encrypt（DNS-01，自動申請與續期）、devhub 自己產生的本機 CA（不需網域與 token）或自備憑證檔。
+- 內建反向代理加 HTTPS：以路徑前綴或子網域區分服務，瀏覽器端 HTTP/2，可設標頭、路徑改寫與逾時，後端沒啟動時顯示說明頁；憑證建議用 Let's Encrypt（DNS-01，自動申請與續期）：沒有網域用 DuckDNS，有網域用 Cloudflare，macOS、Windows 全程不需 sudo；離線或公司網路擋外連時改用 devhub 自己產生的本機 CA（需安裝一次根 CA 信任），也可自備憑證檔。不設 `proxy.host` 就不啟用代理，其餘功能照常。比較見 [HTTPS 反向代理](docs/https-proxy.md#建議順序)。
 - 瀏覽器通知：分頁在背景時，服務意外停止、啟動／建置失敗、健康狀態變化、組合全部就緒、有新版等會跳出系統通知（「更多」選單開啟，可細選項目，不加依賴）。
 - 給 agent 的 CLI 與 plugin：Claude Code、Codex、Antigravity 可自行重啟服務（CLI 或 MCP），操作留有稽核紀錄；服務設定的 env 值對 agent 預設遮蔽（`--reveal` 才顯示原值）。管理 API 可選用 token（`devhub server token on`），代理網域的 `/devhub/` 入口可關閉（`devhub server proxy-admin off`），預設都不啟用。
 

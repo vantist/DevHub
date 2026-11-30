@@ -12,7 +12,7 @@
 | 作業系統 | macOS、Linux（需要 `lsof`、`ps`、`sh`）；Windows 10／11 原生執行（不需 WSL，見 [windows.md](windows.md)）。Windows 用內建的 `netstat`、`tasklist`、`taskkill`、`icacls` |
 | Orca CLI | 優先用 `orca worktree list` 與 `orca repo list` 取得各專案的 worktree，需在 `PATH` 中，或以 `ORCA_CLI_COMMAND` 指定。**選用**：沒有 Orca 時改用設定檔的 `repos` 以 `git worktree list` 取得（見下）；兩者都沒有時管理介面仍能開啟與編輯設定，頁首會說明沒有 worktree 來源，服務無法啟動 |
 | glab | 選用。用來向 GitLab 查專案顯示名稱；沒有或查詢失敗時退回 origin 路徑名 |
-| 網域與 DNS 供應商 | 只在需要 HTTPS 代理時才要：自備網域託管在 Cloudflare，或沒有網域時用免費的 DuckDNS，見 [https-proxy.md](https-proxy.md)。不設 `proxy.host` 就不啟用代理，其餘功能照常 |
+| 網域與 DNS 供應商 | 只在需要 HTTPS 代理時才要：沒有網域用免費的 DuckDNS，有網域（託管在 Cloudflare）用 Cloudflare；離線或公司網路擋外連才改用本機 CA，順序與比較見 [https-proxy.md](https-proxy.md#建議順序)。不設 `proxy.host` 就不啟用代理，其餘功能照常，`http://127.0.0.1:4999` 仍可使用 |
 
 只有一個執行期依賴 `acme-client`，其餘皆為 Node 內建模組。
 
@@ -109,8 +109,10 @@ cp services.example.json ~/.config/devhub/services.json
 
 ## 綁定 443 與 80
 
+是否需要 sudo 只取決於作業系統，與憑證模式（DuckDNS、Cloudflare、本機 CA）無關：macOS、Windows 不需要，Linux 要做一次下列設定。憑證模式的比較見 [https-proxy.md](https-proxy.md#建議順序)。
+
 **macOS**：允許一般使用者綁定「全部介面」的低號 port，但不能只綁 127.0.0.1。devhub 因此監聽全部介面，並在連線層拒絕非本機來源，不需要 sudo。
 
-**Linux**：一般使用者通常不能綁 1024 以下的 port。擇一處理：`sudo setcap cap_net_bind_service=+ep $(which node)`（只授權這個 node），或 `sudo sysctl net.ipv4.ip_unprivileged_port_start=80`（系統全域放寬，重開機後失效，要永久請寫進 `/etc/sysctl.d/`）；也可改用 `DEVHUB_HTTPS_PORT`／`DEVHUB_HTTP_PORT`。綁定失敗時，介面的 Proxy 膠囊與 `devhub proxy status` 都會顯示這兩個做法。
+**Linux**：一般使用者通常不能綁 1024 以下的 port。擇一處理：`sudo setcap cap_net_bind_service=+ep $(which node)`（只授權這個 node，一次即可），或 `sudo sysctl net.ipv4.ip_unprivileged_port_start=80`（系統全域放寬，重開機後失效，要永久請寫進 `/etc/sysctl.d/`）；也可改用 `DEVHUB_HTTPS_PORT`／`DEVHUB_HTTP_PORT` 的高號 port，不需 sudo，但網址要帶 port（例如 `https://<your-domain>:8443/`）。綁定失敗時，介面的 Proxy 膠囊與 `devhub proxy status` 都會顯示這兩個做法。
 
 **Windows**：見 [windows.md](windows.md)。

@@ -103,7 +103,7 @@
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><span>內建反向代理與 Let's Encrypt</span></h3>
-      <p>同一程序監聽 443／80，依路徑前綴轉送到各服務，憑證三選一：Let's Encrypt（DNS-01 自動申請與續期，Cloudflare 或 DuckDNS）、devhub 自己產生的本機 CA（不需網域與 token，根 CA 要自己安裝信任一次）、或自備憑證檔。不必另裝 Caddy 或 nginx。每條路由可選：子網域（如 <code>api.dev.localhost</code>，與路徑前綴並存）、去前綴或前綴改寫、加／移除請求與回應標頭、逾時；瀏覽器端支援 HTTP/2，WebSocket（含 HMR）與 SSE 正確轉送；後端沒啟動時顯示說明頁而不是裸 502。沒設定的路由行為不變。</p>
+      <p>同一程序監聽 443／80，依路徑前綴轉送到各服務，憑證三選一，建議 Let's Encrypt（DNS-01 自動申請與續期；沒有網域用 DuckDNS，有網域用 Cloudflare，macOS、Windows 不需 sudo）；離線或公司網路擋外連時用 devhub 自己產生的本機 CA（不需網域與 token，根 CA 要自己安裝信任一次）；也可自備憑證檔。不必另裝 Caddy 或 nginx。每條路由可選：子網域（如 <code>api.dev.localhost</code>，與路徑前綴並存）、去前綴或前綴改寫、加／移除請求與回應標頭、逾時；瀏覽器端支援 HTTP/2，WebSocket（含 HMR）與 SSE 正確轉送；後端沒啟動時顯示說明頁而不是裸 502。沒設定的路由行為不變。</p>
       <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/tls-panel.png" width="980" height="799" loading="lazy" alt="代理與憑證設定面板：可選憑證模式（Let's Encrypt、本機 CA、自備憑證）、DNS 供應商、token 與測試連線。"></figure>
     </article>
     <article class="card wide">
@@ -218,8 +218,8 @@ devhub restart 5411
 devhub restart /webApi --here</code></pre></div>
       <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/agents.md">文件：CLI 指令</a></p></div></li>
     <li class="qs"><h3>HTTPS（選用）</h3><div class="qb">
-      <ol><li>準備網域，A 記錄指到 <code>127.0.0.1</code></li><li>取得 token（Cloudflare 或免費的 DuckDNS）</li><li>在頁首「設定」填入網域與 token</li><li>憑證申請完成後，開啟 <code>https://網域/路徑</code></li></ol>
-      <p>沒有網域？在「設定」選「本機 CA」、主機名稱用 <code>dev.localhost</code>，再依 <code>devhub ca trust</code> 的指令安裝信任一次。</p>
+      <ol><li>沒有網域用免費的 DuckDNS（<code>名稱.duckdns.org</code>）；有網域就用 Cloudflare，A 記錄指到 <code>127.0.0.1</code></li><li>取得該供應商的 token</li><li>在頁首「設定」填入網域與 token</li><li>憑證申請完成後，開啟 <code>https://網域/路徑</code></li></ol>
+      <p>離線或公司網路擋外連？在「設定」選「本機 CA」（備案）、主機名稱用 <code>dev.localhost</code>，再依 <code>devhub ca trust</code> 的指令安裝信任一次。Linux 綁 443／80 需做一次 <code>setcap</code>，或改用高號 port，與憑證模式無關。</p>
       <p class="go"><a href="https://github.com/vantist/DevHub/blob/main/docs/https-proxy.md">文件：HTTPS 設定</a></p></div></li>
   </ol>
 </section>
