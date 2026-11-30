@@ -175,3 +175,4 @@ footer .wrap{display:flex;gap:12px 28px;flex-wrap:wrap;justify-content:space-bet
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
 nav a.lang{border:1px solid var(--line,currentColor);margin-left:6px}
+nav a.gh{display:inline-flex;align-items:center;margin-left:2px}
