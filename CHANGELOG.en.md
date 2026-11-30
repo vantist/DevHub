@@ -2,6 +2,13 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it.
 
+## 0.9.2
+
+**Upgrade notes**: updating from 0.9.1 **requires restarting the devhub server** (a core change, `coreVersion` 6; managed services are unaffected and their pids stay the same); **config and state files are not converted**. Project-level settings already saved keep working.
+
+- **"Fill in suggestions" for worktree initialization now prefers the service level**: config files that belong to a single service's `cwd` (for example `src/backend/Demo.Api/appsettings.Development.json`) and dependency directories are now suggested for that service's service level (patterns relative to the service `cwd`, e.g. `appsettings.Development.json`; `deps` set to `auto`) instead of being filled into the project level as `/src/backend/...` paths; the project level only gets items shared by several services or located outside a service's `cwd` (an `envFile` pointing elsewhere). On the settings page, "Fill in suggestions" first puts the service-level suggestions on the service rows (shown as "pending") and writes them together with the project level when you press "Save"; the service row then shows the service level as configured. The project-level dependency directories likewise only hold what several services share; a single service's dependencies (its `cwd` or the nearest lockfile/project-file directory above it) become a service-level `deps: auto`.
+- API/CLI/MCP: the `suggest` of `suggest <project>`/`--all` gains `serviceProposals` (service key → `{ copy, deps }`, written with `service update`; the text output lists the commands); `proposal`, `copy` and `deps` now only hold project-level items (usually empty for a single-service project). `PUT /api/worktree-init` takes an optional `services` (service key → service-level settings or `null`), written in the same call as the project level.
+
 ## 0.9.1
 
 **Upgrade notes**: updating from 0.9.0 **requires restarting the devhub server** (a core change, `coreVersion` 5; managed services are unaffected and their pids stay the same). The `schemaVersion` of the config file goes to 3 and is **converted automatically at startup** (backed up first as `.bak-<time>`; it only adds an optional field, the data is unchanged); after the conversion older devhub versions refuse to open that file. Already-open agent sessions only see the new MCP and CLI parameters after reopening.

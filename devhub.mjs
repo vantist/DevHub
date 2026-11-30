@@ -543,7 +543,7 @@ async function worktreeInitOverview(q) {
       else {
         try {
           const s = await suggestRepo({ git: gitOut, root: main.path, services: sInits });
-          e.suggest = { ...s, proposal: { ...(s.copy.length ? { copy: s.copy.map((c) => c.pattern) } : {}), ...(s.deps.length ? { deps: s.deps.map((d) => ({ path: d.path, mode: d.mode })) } : {}) } };
+          e.suggest = s;
         } catch (err) { e.suggestError = err.message; }
       }
     }
@@ -574,18 +574,26 @@ async function serviceWorktreeSuggest(q) {
 
 /** 寫入各 repo 的 worktreeInit（null＝移除）；全部驗證過才寫入一次。 */
 async function setWorktreeInit(body) {
-  if (!body || typeof body.repos !== 'object' || body.repos === null || Array.isArray(body.repos) || !Object.keys(body.repos).length) throw new HttpError(400, 'repos 必須是 { 專案名稱: 設定或 null } 的物件');
-  const groups = await loadWorktrees(), next = {};
-  for (const [repo, v] of Object.entries(body.repos)) {
+  const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v), repoMap = body?.repos ?? {}, svcMap = body?.services ?? {};
+  if (!isMap(body) || !isMap(repoMap) || !isMap(svcMap) || !(Object.keys(repoMap).length + Object.keys(svcMap).length)) throw new HttpError(400, 'repos 必須是 { 專案名稱: 設定或 null } 的物件（services 可選：{ 服務 key: 服務層設定或 null }）');
+  const groups = await loadWorktrees(), next = {}, nextSvc = {}, cur0 = loadConfig();
+  for (const [repo, v] of Object.entries(repoMap)) {
     if (!groups[repo]) throw new HttpError(400, `找不到專案：${repo}`);
     try { next[repo] = v === null ? null : (normalizeWorktreeInit(v, `worktreeInit.${repo}`) ?? {}); } catch (e) { throw new HttpError(400, e.message); }
+  }
+  for (const [key, v] of Object.entries(svcMap)) { // 服務層：與專案層一起一次寫入（管理介面的「帶入建議」把單一服務的設定放在服務層）
+    const svc = cur0.services?.[key];
+    if (!svc) throw new HttpError(400, `找不到服務：${key}`);
+    if (!svc.cmd || typeof svc.cwd !== 'string') throw new HttpError(400, `${key} 不是程序服務（容器沒有 worktree）`);
+    try { nextSvc[key] = v === null ? null : normalizeServiceWorktreeInit(v, `services.${key}.worktreeInit`); } catch (e) { throw new HttpError(400, e.message); }
   }
   updateConfig((r) => {
     const cur = { ...(r.worktreeInit && typeof r.worktreeInit === 'object' ? r.worktreeInit : {}) };
     for (const [repo, v] of Object.entries(next)) { if (v === null) delete cur[repo]; else cur[repo] = v; }
     if (Object.keys(cur).length) r.worktreeInit = cur; else delete r.worktreeInit;
+    for (const [key, v] of Object.entries(nextSvc)) { if (v) r.services[key].worktreeInit = v; else delete r.services[key].worktreeInit; }
   });
-  return { ok: true, repos: next };
+  return { ok: true, repos: next, ...(Object.keys(nextSvc).length ? { services: nextSvc } : {}) };
 }
 
 /** 手動初始化（`worktree-init apply`）：對指定 worktree 重做；force 連已記錄的複製與相依性連結一併重做。輸出寫進 worktree-init.log。 */

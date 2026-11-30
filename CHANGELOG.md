@@ -1,5 +1,12 @@
 # 變更紀錄
 
+## 0.9.2
+
+**升級須知**：從 0.9.1 更新後**需要重啟 devhub 伺服器**（核心變更，`coreVersion` 6；受管服務不受影響、pid 不變），**不會轉換設定檔與狀態檔**。已儲存的專案層設定照常生效。
+
+- **worktree 初始化的「帶入建議」改為優先寫進服務層**：只屬於單一服務 `cwd` 的設定檔（例如 `src/backend/Demo.Api/appsettings.Development.json`）與相依性目錄，建議改放該服務的服務層（樣式相對服務 `cwd`，例如 `appsettings.Development.json`；`deps` 為 `auto`），不再以 `/src/backend/...` 這種專案層路徑帶入專案層；專案層只放跨多個服務共用、或位於服務 `cwd` 之外（`envFile` 指到別處）的項目。設定頁的「帶入建議」會把服務層建議先放在各服務列（顯示「待儲存」），按「儲存」時與專案層一併寫入，服務列隨即顯示服務層已設定。專案層的相依性目錄也只放多個服務共用的，單一服務的相依性（cwd 或其上最近的 lockfile／專案檔目錄）改為服務層的 `deps: auto`。
+- API／CLI／MCP：`suggest <專案>`／`--all` 的 `suggest` 多了 `serviceProposals`（服務 key → `{ copy, deps }`，用 `service update` 寫入，文字輸出直接列出指令）；`proposal`、`copy`、`deps` 改為只含專案層項目（單一服務的專案通常是空的）。`PUT /api/worktree-init` 可附選填的 `services`（服務 key → 服務層設定或 `null`），與專案層一次寫入。
+
 ## 0.9.1
 
 **升級須知**：從 0.9.0 更新後**需要重啟 devhub 伺服器**（核心變更，`coreVersion` 5；受管服務不受影響、pid 不變）。設定檔的 `schemaVersion` 升為 3，**啟動時自動轉換**（先備份為 `.bak-<時間>`；只是新增選填欄位，資料不變），轉換後更舊的 devhub 會拒絕開啟該檔案。已開啟的 agent session 重開後才會看到 MCP 與 CLI 的新參數。

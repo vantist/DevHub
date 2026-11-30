@@ -160,7 +160,7 @@
 - 限制：連結只比對 lockfile，不檢查主 checkout 的 `node_modules` 是否真的與它的 lockfile 同步（主 checkout 自己忘了 `npm ci` 時，worktree 會連到過期的內容）。
 - **Windows**：用 junction 建立目錄連結，**不需要開發者模式或系統管理員權限**；建立失敗時自動退回實際安裝並記在 Log。
 
-**自動推敲（依服務）**：建議以「已設定的服務」為單位，只看有服務的專案（沒有服務的專案不列），範圍是各服務的 `cwd` 這一層（不遞迴子目錄）加上它宣告的 `envFile`：被 git 忽略、且是 `.env*`、`appsettings*.json`、`*.local`、`*.local.*` 等設定檔樣式的檔案；相依性取由 `cwd` 往上最近的 lockfile 或專案檔目錄。不掃整個 repo，只列路徑、不讀檔案內容。單一服務用 `devhub worktree-init suggest --service <服務>`（或服務編輯器的「帶入建議」，可用尚未儲存的 `cwd`／`envFile`），專案層用 `suggest <專案>`／`--all`，結果的 `proposal` 可直接 `set`。
+**自動推敲（依服務）**：建議以「已設定的服務」為單位，只看有服務的專案（沒有服務的專案不列），範圍是各服務的 `cwd` 這一層（不遞迴子目錄）加上它宣告的 `envFile`：被 git 忽略、且是 `.env*`、`appsettings*.json`、`*.local`、`*.local.*` 等設定檔樣式的檔案；相依性取由 `cwd` 往上最近的 lockfile 或專案檔目錄。不掃整個 repo，只列路徑、不讀檔案內容。單一服務用 `devhub worktree-init suggest --service <服務>`（或服務編輯器的「帶入建議」，可用尚未儲存的 `cwd`／`envFile`），專案層用 `suggest <專案>`／`--all`。**分層**：只屬於單一服務 `cwd` 的設定檔與相依性目錄，建議寫進該服務的服務層（`serviceProposals`，樣式相對服務 `cwd`，`deps` 為 `auto`）；專案層的 `proposal` 只放跨多個服務共用、或位於服務 `cwd` 之外（`envFile` 指到別處）的項目，可直接 `set`。單一服務的專案，`proposal` 通常是空的。
 
 **讓 agent 協助設定**：`devhub worktree-init suggest --all` 對所有「有服務的專案」產生候選（已有設定的專案會標示，不自動覆蓋），檢視後 `devhub worktree-init set --all --file <建議的 JSON>` 一次寫入，或逐一 `set <專案>`；單一服務 `suggest --service <服務>` 後用 `service update` 寫入服務層；現有的 worktree 用 `devhub worktree-init apply <專案> --worktree <路徑>` 補做（`--force` 重做複製與連結，並重新安裝 devhub 先前安裝過的相依性）。見 [agents.md](agents.md#常用指令)。
 

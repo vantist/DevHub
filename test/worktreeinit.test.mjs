@@ -128,16 +128,38 @@ test('suggestService：只看服務 cwd 這一層與 envFile 宣告的檔案，�
   } finally { r.done(); }
 });
 
-test('suggestRepo：把各服務的推敲合併去重並標示來源服務；沒有服務就是空的', async () => {
+test('suggestRepo：跨多個服務共用的放專案層，只屬於單一服務的放服務層（相對 cwd）；沒有服務就是空的', async () => {
   const r = makeRepo();
   try {
     const s = await suggestRepo({ git, root: r.main, services: [{ key: 'api', cwd: '.' }, { key: 'web', cwd: 'web' }, { key: 'web2', cwd: 'web' }] });
-    assert.deepEqual(s.copy.map((c) => [c.path, c.services]), [['.env', ['api']], ['.env.local', ['api']], ['web/.env', ['web', 'web2']], ['web/appsettings.Development.json', ['web', 'web2']]]);
-    assert.deepEqual(s.deps.map((d) => [d.path, d.services]), [['', ['api']], ['web', ['web', 'web2']]]);
-    assert.equal(s.services.length, 3);
+    assert.deepEqual(s.copy.map((c) => [c.path, c.services]), [['web/.env', ['web', 'web2']], ['web/appsettings.Development.json', ['web', 'web2']]]);
+    assert.deepEqual(s.deps.map((d) => [d.path, d.services]), [['web', ['web', 'web2']]]);
+    assert.deepEqual(s.proposal, { copy: ['/web/.env', '/web/appsettings.Development.json'], deps: [{ path: 'web', mode: 'auto' }] });
+    assert.deepEqual(s.serviceProposals, { api: { copy: ['/.env', '/.env.local'], deps: 'auto' } }, '根目錄服務：cwd 就是根，用 / 錨定');
+    assert.equal(s.services.length, 3); assert.equal(s.total, 4);
     const none = await suggestRepo({ git, root: r.main, services: [] });
-    assert.deepEqual([none.copy, none.deps, none.total], [[], [], 0]);
+    assert.deepEqual([none.copy, none.deps, none.total, none.proposal, none.serviceProposals], [[], [], 0, {}, {}]);
   } finally { r.done(); }
+});
+
+test('suggestRepo 回歸：單一服務在深層 cwd（.NET 專案）：設定檔寫進服務層（相對 cwd），專案層為空；相依性只有 cwd 本身，不含上層的 src', async () => {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wti-deep-')));
+  try {
+    sh(tmp, 'init', '-q', '-b', 'main'); sh(tmp, 'config', 'user.email', 't@example.com'); sh(tmp, 'config', 'user.name', 't');
+    w(tmp, '.gitignore', 'appsettings.*.json\n*.local.json\nbin/\nobj/\n.env*\n');
+    w(tmp, 'src/backend/Demo.Api/Demo.Api.csproj'); w(tmp, 'src/backend/Demo.sln'); w(tmp, 'src/Directory.Build.props'); w(tmp, 'src/frontend/package.json', '{}'); w(tmp, 'src/frontend/package-lock.json');
+    sh(tmp, 'add', '-A'); sh(tmp, 'commit', '-q', '-m', 'init');
+    w(tmp, 'src/backend/Demo.Api/appsettings.Development.json', '{}'); w(tmp, 'src/backend/Demo.Api/bin/x.json', '{}');
+    const s = await suggestRepo({ git, root: tmp, services: [{ key: 'demoApi', cwd: 'src/backend/Demo.Api' }] });
+    assert.deepEqual(s.proposal, {}, '只屬於單一服務：專案層不放');
+    assert.deepEqual(s.serviceProposals, { demoApi: { copy: ['appsettings.Development.json'], deps: 'auto' } });
+    assert.deepEqual(s.deps, []); assert.deepEqual(s.services[0].dep.path, 'src/backend/Demo.Api');
+    // cwd 之外的 envFile 檔案：不屬於任何單一服務的目錄，放專案層
+    w(tmp, 'src/shared.local.json', '{}');
+    const o = await suggestRepo({ git, root: tmp, services: [{ key: 'demoApi', cwd: 'src/backend/Demo.Api', envFile: ['src/shared.local.json'] }] });
+    assert.deepEqual(o.proposal, { copy: ['/src/shared.local.json'] });
+    assert.deepEqual(o.serviceProposals, { demoApi: { copy: ['appsettings.Development.json'], deps: 'auto' } });
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
 test('normalizeServiceWorktreeInit：copy 與 deps（none＝off）；全空回傳 null；驗證錯誤', () => {

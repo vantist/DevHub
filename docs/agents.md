@@ -221,7 +221,7 @@ devhub worktree-init show [<專案>]                         # 設定、主 chec
 devhub worktree-init apply my-app --worktree <路徑>        # 對現有 worktree 手動重做；--force 連已記錄的複製與連結一併重做
 ```
 
-新 worktree 第一次啟動服務時才會自動執行（見 [configuration.md](configuration.md#worktree-初始化)）；`suggest` 讓 agent 一輪設完所有專案：每個專案的 `suggest.proposal` 是可直接 `set` 的設定，`configured: true` 表示已有設定。
+新 worktree 第一次啟動服務時才會自動執行（見 [configuration.md](configuration.md#worktree-初始化)）；`suggest` 讓 agent 一輪設完所有專案：每個專案的 `suggest.proposal` 是可直接 `set` 的專案層設定（只含跨服務共用或在服務 `cwd` 之外的項目，可能是空的），只屬於單一服務的建議在 `suggest.serviceProposals`（key → `{ copy, deps }`，用 `service update` 寫入；`suggest` 的文字輸出會列出現成的指令），`configured: true` 表示已有設定。
 
 **觀察**
 
