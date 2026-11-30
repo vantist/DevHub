@@ -661,15 +661,24 @@ async function cmdWorktreeInit(ctx, [sub, repoArg]) {
   const repo = repoArg ?? o.repo ?? tgt?.repo ?? null;
   const q = (extra = '') => `/api/worktree-init?${[repo && `repo=${encodeURIComponent(repo)}`, extra].filter(Boolean).join('&')}`;
   const bullet = (list, f, max = 15) => [...list.slice(0, max).map(f), ...(list.length > max ? [`    …還有 ${list.length - max} 項`] : [])];
+  if (sub === 'suggest' && o.service) { // 單一服務：只看該服務 cwd 與 envFile 範圍
+    const r = await ctx.client.get(`/api/worktree-init/suggest?service=${encodeURIComponent(o.service)}`), sg = r.suggest;
+    const L = [`${r.service}（${r.repo}，cwd：${sg.cwd || '.'}）${r.current ? '　目前已有服務層設定' : ''}`, `  設定檔候選 ${sg.copy.length} 個：`, ...sg.copy.map((c) => `    ${c.path}${c.from === 'envFile' ? '　（envFile）' : ''}`)];
+    L.push(sg.dep ? `  相依性：${sg.dep.path || '.'}　${sg.dep.manager}（${sg.dep.lock}）${sg.dep.node ? (sg.dep.hasModules ? '　主 checkout 已安裝' : '　主 checkout 尚未安裝') : '　只提示'}` : '  相依性：沒有偵測到',
+      '', `只列路徑，不讀檔案內容。確認後寫入服務：devhub service update ${r.service} --set 'worktreeInit=${JSON.stringify(sg.proposal)}'`);
+    return { ok: true, json: { ok: true, ...r }, text: L.join('\n') };
+  }
   if (sub === 'show' || sub === 'suggest') {
-    if (sub === 'suggest' && !repo && !o.all) throw usage('用法：devhub worktree-init suggest (<專案> | --here | --all)');
+    if (sub === 'suggest' && !repo && !o.all) throw usage('用法：devhub worktree-init suggest (<專案> | --here | --all | --service <服務>)');
     const { repos } = await ctx.client.get(q(sub === 'suggest' ? 'suggest=1' : ''));
     const L = [];
-    for (const r of repos) {
+    for (const r of sub === 'suggest' ? repos.filter((x) => x.services.length) : repos) { // suggest 只推敲有服務的專案
       L.push(`${r.repo}${r.configured ? '（已設定）' : '（未設定）'}　主 checkout：${r.main ?? '找不到'}`);
       if (sub === 'show') {
         if (r.configError) L.push(`  ✘ ${r.configError}`);
         if (r.config) L.push(`  copy：${r.config.copy?.join('、') || '（無）'}${r.include.length ? `；.worktreeinclude ${r.include.length} 個樣式` : ''}`, `  deps：${r.config.deps?.map((d) => `${d.path || '.'}(${d.mode})`).join('、') || '自動偵測'}`);
+        for (const sv of r.services.filter((x) => x.config)) L.push(`  服務 ${sv.key} 覆蓋：copy ${sv.config.copy?.length ?? 0} 個${sv.config.deps ? `；deps ${sv.config.deps}` : ''}`);
+        if (r.effective) L.push(`  生效（合併後）：copy ${r.effective.copy?.length ?? 0} 個；deps ${r.effective.deps?.map((d) => `${d.path || '.'}(${d.mode})`).join('、') || '自動偵測'}`);
         for (const w of r.worktrees.filter((x) => !x.isMain)) L.push(`  ${w.branch}　${w.init ? `已初始化（複製 ${w.init.copied} 個；${Object.entries(w.init.deps).map(([d, k]) => `${d}:${k}`).join('、') || '無相依性'}）` : '尚未初始化'}`);
       } else if (r.suggestError) L.push(`  ✘ ${r.suggestError}`);
       else if (r.suggest) {
@@ -679,6 +688,7 @@ async function cmdWorktreeInit(ctx, [sub, repoArg]) {
         if (r.configured) L.push('  已有設定：不會自動覆蓋；要改請 set（--all 需加 --overwrite）');
       }
     }
+    if (sub === 'suggest' && !L.length) L.push('沒有設定服務的專案可以推敲（先新增服務）');
     if (sub === 'suggest') L.push('', '只列路徑，不讀檔案內容。確認後：devhub worktree-init set <專案> --file <json>，或 set --all --file <suggest --all --json 的輸出>');
     return { ok: true, json: { ok: true, repos }, text: L.join('\n') };
   }

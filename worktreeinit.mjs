@@ -1,7 +1,8 @@
 // 新 worktree 自動初始化（零依賴；git、檔案系統、安裝指令皆可注入以便測試）：
 // 1. 設定檔複製：從主 checkout 把「git 忽略、且列在清單」的檔案複製到 worktree（不覆蓋、不逃出 worktree、Log 只記路徑）。
 // 2. 相依性：lockfile 與主 checkout 相同就把 node_modules 以 symlink（Windows 為 junction）指向主 checkout；不同就移除 symlink 後實際安裝。
-// 3. 自動推敲：列出主 checkout 的 git 忽略檔，挑出設定檔樣式與相依性（只有路徑，不讀內容）。
+// 3. 自動推敲：以「已設定的服務」為單位，只看各服務 cwd（與 envFile）範圍內的 git 忽略檔與 lockfile（只有路徑，不讀內容）。
+// 4. 服務層設定（services.<key>.worktreeInit）與專案層（worktreeInit.<repo>）在執行時合併，見 mergeInits。
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,6 +17,8 @@ export const LIMITS = { patterns: 200, patternLength: 300, listCap: 5000, copyFi
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const posix = (p) => String(p).replace(/\\/g, '/');
 const isHeavy = (rel) => posix(rel).split('/').some((s) => HEAVY_DIRS.has(s));
+/** 服務 cwd → 相對 worktree 的標準寫法（去掉開頭 ./ 與結尾 /；根目錄＝空字串）。 */
+const normCwd = (c) => posix(c ?? '').replace(/^\.(\/|$)/, '').replace(/\/+$/, '');
 const sha = (buf) => createHash('sha256').update(buf).digest('hex').slice(0, 16);
 
 // ---------- 設定驗證 ----------
@@ -31,6 +34,15 @@ function validatePattern(p, where) {
   return s;
 }
 
+/** copy 清單（gitignore 樣式）；空或未給回傳 undefined。 */
+function normalizeCopy(v, name) {
+  if (v === undefined || v === null) return undefined;
+  if (!Array.isArray(v)) throw new Error(`${name} 必須是樣式清單`);
+  if (v.length > LIMITS.patterns) throw new Error(`${name} 最多 ${LIMITS.patterns} 個樣式`);
+  const copy = [...new Set(v.map((p, i) => validatePattern(p, `${name}[${i}]`)))];
+  return copy.length ? copy : undefined;
+}
+
 /**
  * 驗證並標準化單一 repo 的 worktreeInit：`{ copy?: string[], deps?: [{ path, mode, cmd? }] }`。
  * 全部選填；空物件代表「只啟用預設的相依性處理」。錯誤丟 Error（訊息可直接顯示）。
@@ -40,12 +52,8 @@ export function normalizeWorktreeInit(input, name = 'worktreeInit') {
   if (!isObj(input)) throw new Error(`${name} 必須是物件`);
   for (const k of Object.keys(input)) if (!['copy', 'deps'].includes(k)) throw new Error(`${name} 不認得欄位 ${k}（只有 copy、deps）`);
   const out = {};
-  if (input.copy !== undefined && input.copy !== null) {
-    if (!Array.isArray(input.copy)) throw new Error(`${name}.copy 必須是樣式清單`);
-    if (input.copy.length > LIMITS.patterns) throw new Error(`${name}.copy 最多 ${LIMITS.patterns} 個樣式`);
-    const copy = [...new Set(input.copy.map((p, i) => validatePattern(p, `${name}.copy[${i}]`)))];
-    if (copy.length) out.copy = copy;
-  }
+  const copy = normalizeCopy(input.copy, `${name}.copy`);
+  if (copy) out.copy = copy;
   if (input.deps !== undefined && input.deps !== null) {
     if (!Array.isArray(input.deps)) throw new Error(`${name}.deps 必須是清單`);
     const seen = new Set();
@@ -78,6 +86,24 @@ export function normalizeWorktreeInitMap(map) {
   return Object.fromEntries(Object.entries(map).map(([repo, v]) => [repo, normalizeWorktreeInit(v, `worktreeInit.${repo}`) ?? {}]));
 }
 
+/**
+ * 驗證並標準化「服務層」的 worktreeInit：`{ copy?: string[], deps?: 'auto'|'install'|'off' }`（`none` 是 `off` 的別名）。
+ * copy 樣式相對於 worktree 根目錄（與專案層相同）；deps 是這個服務 cwd 所屬相依性目錄的策略。全空回傳 null（不寫入設定）。
+ */
+export function normalizeServiceWorktreeInit(input, name = 'worktreeInit') {
+  if (input === undefined || input === null) return null;
+  if (!isObj(input)) throw new Error(`${name} 必須是物件`);
+  for (const k of Object.keys(input)) if (!['copy', 'deps'].includes(k)) throw new Error(`${name} 不認得欄位 ${k}（只有 copy、deps）`);
+  const out = {}, copy = normalizeCopy(input.copy, `${name}.copy`);
+  if (copy) out.copy = copy;
+  if (input.deps !== undefined && input.deps !== null && input.deps !== '') {
+    const m = input.deps === 'none' ? 'off' : input.deps;
+    if (!DEP_MODES.includes(m)) throw new Error(`${name}.deps 必須是 auto、install、none（或 off）`);
+    out.deps = m;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 /** `.worktreeinclude`（gitignore 語法）→ 樣式清單：略過空行與 # 註解、去掉 CRLF；超過上限的部分捨棄。 */
 export function parseIncludeFile(text) {
   return String(text).split(/\r?\n/).map((l) => l.trimEnd()).filter((l) => l.trim() && !l.trimStart().startsWith('#')).map((l) => l.trim())
@@ -108,21 +134,6 @@ export async function listIgnoredRaw(git, root) {
   const out = await git(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'], root);
   const entries = out.split('\0').filter(Boolean).map(posix);
   return { files: entries.filter((e) => !e.endsWith('/')), dirs: entries.filter((e) => e.endsWith('/')) };
-}
-
-/** 展開「不是建置輸出」的被忽略目錄（例如 `secrets/`）成檔案；總數受 cap 限制。 */
-export async function listIgnored(git, root, { cap = LIMITS.listCap } = {}) {
-  const raw = await listIgnoredRaw(git, root);
-  const files = raw.files.filter((f) => !isHeavy(f));
-  let truncated = false;
-  for (const d of raw.dirs) {
-    if (isHeavy(d)) continue;
-    if (files.length >= cap) { truncated = true; break; }
-    const out = await git(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--', d], root);
-    for (const f of out.split('\0').filter(Boolean).map(posix)) { if (!isHeavy(f)) files.push(f); if (files.length >= cap) { truncated = true; break; } }
-  }
-  const uniq = [...new Set(files)];
-  return { files: uniq.slice(0, cap), truncated: truncated || uniq.length > cap };
 }
 
 /**
@@ -200,9 +211,6 @@ const OTHER_MANAGERS = [
   { manager: 'uv', lock: 'uv.lock', install: 'uv sync --frozen' },
   { manager: 'go', lock: 'go.sum', install: 'go mod download' },
 ];
-/** 推敲時用 pathspec 找出相依性檔案（git 追蹤中的檔案）。 */
-const DEP_PATHSPECS = [...NODE_MANAGERS.map((m) => m.lock), 'uv.lock', 'go.sum', '*.sln', '*.csproj', '*.fsproj'].map((f) => `:(glob)**/${f}`);
-
 /** yarn 2+（berry）的 lockfile 含 `__metadata:`，凍結安裝用 `--immutable`。 */
 const yarnInstall = (lockText) => (/^__metadata:/m.test(lockText) ? 'yarn install --immutable' : 'yarn install --frozen-lockfile');
 
@@ -227,17 +235,48 @@ export function detectDep(root, rel = '', fsx = fs) {
   return null;
 }
 
+/** worktree 根目錄為 root 時，由 cwd 往上（含 cwd、到根目錄）第一個有相依性管理員的目錄（相對路徑）；找不到回傳 null。monorepo 的 lockfile 常在根目錄。 */
+export function nearestDepDir(root, cwd, fsx = fs) {
+  let rel = normCwd(cwd);
+  for (;;) {
+    if (detectDep(root, rel, fsx)) return rel;
+    if (!rel) return null;
+    rel = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
+  }
+}
+
+const SERVICE_CAP = 50;
 /**
- * 自動推敲（只讀主 checkout 的路徑，不讀檔案內容）：
- * copy＝被忽略且是設定檔樣式的檔案；deps＝git 追蹤的 lockfile／專案檔所在目錄與管理員。
+ * 單一服務的推敲（只讀主 checkout 的路徑，不讀內容）：範圍＝服務 cwd 這一層的 git 忽略檔（設定檔樣式），加上 envFile 宣告的檔案；
+ * 相依性＝由 cwd 往上最近的 lockfile／專案檔目錄。不掃整個 repo。
+ * @param {{cwd?:string, envFile?:string[]}} svc envFile 是相對 worktree 的路徑
+ * @returns {Promise<{cwd:string, copy:{path:string,pattern:string,from:'cwd'|'envFile'}[], dep:object|null, proposal:{copy?:string[], deps?:string}}>}
  */
-export async function suggest({ git, root, cap = LIMITS.suggestCap, fsx = fs }) {
-  const [ignored, tracked] = await Promise.all([listIgnored(git, root), git(['ls-files', '-z', '--', ...DEP_PATHSPECS], root).catch(() => '')]);
-  const all = ignored.files.filter(isConfigLike).sort();
-  const copy = all.slice(0, cap).map((p) => ({ path: p, pattern: toPattern(p) }));
-  const dirs = [...new Set(tracked.split('\0').filter(Boolean).map(posix).filter((f) => !isHeavy(f)).map((f) => (f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : '')))].sort();
-  const deps = dirs.map((d) => detectDep(root, d, fsx)).filter(Boolean).map((d) => ({ ...d, mode: 'auto', hasModules: d.node && fsx.existsSync(path.join(root, d.path, 'node_modules')) }));
-  return { copy, deps, total: all.length, truncated: ignored.truncated || all.length > cap, existingInclude: fsx.existsSync(path.join(root, '.worktreeinclude')) };
+export async function suggestService({ git, root, svc, fsx = fs }) {
+  const cwd = normCwd(svc.cwd), envFiles = [...new Set((svc.envFile ?? []).map((f) => posix(f).replace(/^\.\//, '')).filter((f) => isSafeRelPath(f)))];
+  const specs = [`:(glob)${cwd ? `${cwd}/` : ''}*`, ...envFiles.map((f) => `:(literal)${f}`)];
+  const out = await git(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--', ...specs], root).catch(() => '');
+  const env = new Set(envFiles);
+  const hit = [...new Set(out.split('\0').filter(Boolean).map(posix))].filter((f) => !isHeavy(f) && (env.has(f) || isConfigLike(f))).sort();
+  const copy = hit.slice(0, SERVICE_CAP).map((p) => ({ path: p, pattern: toPattern(p), from: env.has(p) ? 'envFile' : 'cwd' }));
+  const dir = nearestDepDir(root, cwd, fsx), d = dir === null ? null : detectDep(root, dir, fsx);
+  const dep = d && { ...d, mode: 'auto', hasModules: d.node && fsx.existsSync(path.join(root, d.path, 'node_modules')) };
+  return { cwd, copy, dep, proposal: { ...(copy.length ? { copy: copy.map((c) => c.pattern) } : {}), ...(dep ? { deps: 'auto' } : {}) } };
+}
+
+/**
+ * 專案層推敲：把該專案各服務的推敲合併（設定檔、相依性目錄去重），沒有服務就是空的。
+ * @param {{key:string, cwd?:string, envFile?:string[]}[]} services
+ */
+export async function suggestRepo({ git, root, services, fsx = fs }) {
+  const per = [];
+  for (const svc of services) per.push({ key: svc.key, ...(await suggestService({ git, root, svc, fsx })) });
+  const copy = new Map(), deps = new Map();
+  for (const s of per) {
+    for (const c of s.copy) { const e = copy.get(c.path) ?? { path: c.path, pattern: c.pattern, services: [] }; e.services.push(s.key); copy.set(c.path, e); }
+    if (s.dep) { const e = deps.get(s.dep.path) ?? { ...s.dep, services: [] }; e.services.push(s.key); deps.set(s.dep.path, e); }
+  }
+  return { services: per, copy: [...copy.values()], deps: [...deps.values()], total: copy.size, truncated: false, existingInclude: fsx.existsSync(path.join(root, '.worktreeinclude')) };
 }
 
 // ---------- 相依性 ----------
@@ -334,8 +373,32 @@ export async function syncDeps({ main, wt, dirs, records, install, log = () => {
  */
 export function depDirs(deps, serviceCwds) {
   if (deps) return deps;
-  const dirs = new Set(['', ...serviceCwds.map((c) => posix(c ?? '').replace(/^\.(\/|$)/, '').replace(/\/+$/, '')).filter((c) => isSafeRelPath(c))]);
+  const dirs = new Set(['', ...serviceCwds.map(normCwd).filter((c) => isSafeRelPath(c))]);
   return [...dirs].map((p) => ({ path: p, mode: 'auto' }));
+}
+
+/**
+ * 合併專案層與服務層設定，得到這次初始化實際用的設定（沒有任何設定回傳 null）：
+ * - copy：專案層 ∪ 各服務的 copy（樣式都相對 worktree 根目錄）。
+ * - deps：以專案層 deps（沒設就是自動偵測的根目錄與各服務 cwd）為底；服務的 deps 策略覆蓋它 cwd 所屬相依性目錄的那一列（沒有就新增）。
+ *   同一目錄有多個服務設定時，以服務順序最後一個為準。專案層沒設、只有服務層設定時，也會啟用初始化。
+ * @param {object|null} cfg 專案層（已標準化） @param {{cwd:string, init:object|null}[]} serviceInits
+ */
+export function mergeInits(cfg, serviceInits = [], { root, serviceCwds = [], fsx = fs } = {}) {
+  const withInit = serviceInits.filter((s) => s.init);
+  if (!cfg && !withInit.length) return null;
+  const out = { ...(cfg ?? {}) }, copy = [...new Set([...(cfg?.copy ?? []), ...withInit.flatMap((s) => s.init.copy ?? [])])];
+  if (copy.length) out.copy = copy;
+  const modes = withInit.filter((s) => s.init.deps);
+  if (modes.length) {
+    const deps = (cfg?.deps ?? depDirs(undefined, serviceCwds)).map((d) => ({ ...d }));
+    for (const s of modes) {
+      const p = nearestDepDir(root, s.cwd, fsx) ?? normCwd(s.cwd), hit = deps.find((d) => d.path === p);
+      if (hit) hit.mode = s.init.deps; else deps.push({ path: p, mode: s.init.deps });
+    }
+    out.deps = deps;
+  }
+  return out;
 }
 
 // ---------- 總流程 ----------
@@ -343,13 +406,15 @@ export function depDirs(deps, serviceCwds) {
  * 初始化一個 worktree（冪等）。主 checkout 本身不處理。
  * 複製：沒有紀錄、樣式變了或 force 時執行；相依性：每次呼叫都檢查（lockfile 可能因切換分支而變）。
  * @param {object} o
- * @param {object|null} o.cfg 該 repo 的 worktreeInit（已標準化）；null＝未啟用
+ * @param {object|null} o.cfg 該 repo 的 worktreeInit（已標準化）；null＝專案層未設定
+ * @param {{cwd:string, init:object|null}[]} [o.serviceInits] 此 repo 各服務的服務層設定（已標準化）；專案層與服務層都沒有才算未啟用
  * @param {{path:string, isMain?:boolean}} o.wt @param {string} o.main 主 checkout 路徑
  * @param {Record<string,object>} o.store 狀態檔的 worktreeInit（路徑 → 紀錄，會被更新）
  * @param {string[]} o.serviceCwds 此 repo 各服務的 cwd（沒設 deps 時用來找相依性目錄）
  * @returns {Promise<{skipped?:string, copy?:object, deps?:object[], changed:boolean}>}
  */
-export async function initWorktree({ cfg, wt, main, store, git, install, log = () => {}, serviceCwds = [], force = false, fsx = fs }) {
+export async function initWorktree({ cfg: repoCfg, wt, main, store, git, install, log = () => {}, serviceCwds = [], serviceInits = [], force = false, fsx = fs }) {
+  const cfg = mergeInits(repoCfg, serviceInits, { root: wt.path, serviceCwds, fsx });
   if (!cfg) return { skipped: '未設定 worktreeInit', changed: false };
   if (wt.isMain || (main && path.resolve(main) === path.resolve(wt.path))) return { skipped: '主 checkout 不處理', changed: false };
   if (!main) return { skipped: '找不到主 checkout', changed: false };

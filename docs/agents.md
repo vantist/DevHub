@@ -213,7 +213,8 @@ devhub service import-container <容器名稱> [--key <key>] [--set key=value ..
 **worktree 初始化**
 
 ```sh
-devhub worktree-init suggest --all --json > suggest.json   # 所有專案一起產生建議（只列路徑，不讀內容）；單一專案 suggest <專案>
+devhub worktree-init suggest --all --json > suggest.json   # 依「已設定的服務」（cwd／envFile 範圍）為所有有服務的專案產生建議（只列路徑，不讀內容）；單一專案 suggest <專案>
+devhub worktree-init suggest --service api                 # 單一服務；寫入服務層：devhub service update api --set 'worktreeInit={"copy":["/src/api/.env"],"deps":"auto"}'
 devhub worktree-init set --all --file suggest.json         # 檢視、刪去不要的之後一次寫入；已有設定的專案預設略過（--overwrite 才覆蓋）
 devhub worktree-init set my-app --file my-app.json         # 單一專案；--set 'copy=[".env*"]' 只改一個欄位；--remove 移除
 devhub worktree-init show [<專案>]                         # 設定、主 checkout、各 worktree 是否已初始化
@@ -356,7 +357,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 | `devhub_ops` | `start`、`restart`、`stop`、`rebuild` | `start`、`restart`、`stop`、`rebuild` | `services`、`here`、`worktree`、`wait`、`timeout`、`switch`、`keepExisting`、`takeover`、`rebuild`、`force` |
 | `devhub_observe` | `status`、`logs`、`env`、`worktrees`、`audit` | 同名 | 唯讀；`logs` 用 `since` 輪詢（沒有 `--follow`） |
 | `devhub_claim` | `claim`、`renew`、`release`、`list` | `claim`、`claim renew`、`release`、`claims` | 省略 `action`＝`claim`；`release` 的 `override` 需 `confirm`；`claim` 的 `waitClaim` 等待他人的保留（上限 5 分鐘） |
-| `devhub_worktree_init` | `show`、`suggest`、`set`、`apply` | `worktree-init …` | `repo`、`all`、`here`／`worktree`、`set`、`json`、`remove`、`overwrite`、`initForce`；`suggest` 加 `all` 一次看所有專案、`set` 加 `all` 一次寫入多個專案 |
+| `devhub_worktree_init` | `show`、`suggest`、`set`、`apply` | `worktree-init …` | `repo`、`service`、`all`、`here`／`worktree`、`set`、`json`、`remove`、`overwrite`、`initForce`；`suggest` 加 `all` 一次看所有專案、加 `service` 只推敲單一服務、`set` 加 `all` 一次寫入多個專案（專案層；服務層用 `devhub_service update`） |
 | `devhub_project` | `list`、`start`、`restart`、`stop` | `project …` | `name` 為專案或 repo |
 | `devhub_stack` | `list`、`show`、`create`、`update`、`rename`、`delete`、`start`、`restart`、`stop` | `stack …` | `members`、`fromRunning`、`json`；`delete` 需 `confirm` |
 | `devhub_service` | `list`、`show`、`add`、`update`、`delete`、`select`、`containers`、`import-container` | `service …` | `set`、`json`；`show` 一律遮蔽；`delete` 需 `confirm` |

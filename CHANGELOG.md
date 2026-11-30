@@ -1,5 +1,13 @@
 # 變更紀錄
 
+## 0.9.1
+
+**升級須知**：從 0.9.0 更新後**需要重啟 devhub 伺服器**（核心變更，`coreVersion` 5；受管服務不受影響、pid 不變）。設定檔的 `schemaVersion` 升為 3，**啟動時自動轉換**（先備份為 `.bak-<時間>`；只是新增選填欄位，資料不變），轉換後更舊的 devhub 會拒絕開啟該檔案。已開啟的 agent session 重開後才會看到 MCP 與 CLI 的新參數。
+
+- **worktree 初始化的建議改為「依服務」**：只看有設定服務的專案（沒有服務的專案不列、不推敲），範圍是各服務的 `cwd` 這一層加上它宣告的 `envFile`，找被 git 忽略的設定檔；相依性取由 `cwd` 往上最近的 lockfile 目錄。不再掃整個 repo 的所有被忽略檔，候選大幅減少。單一服務用 `devhub worktree-init suggest --service <服務>`；`suggest <專案>`／`--all` 同樣改為依服務，結果多了 `services`，原有的 `copy`、`deps`、`proposal` 欄位照舊。對應 API：`GET /api/worktree-init/suggest?service=<key>`（或 `repo`＋`cwd`＋`envFile`，可用尚未儲存的值）。
+- **服務層的 worktree 初始化設定**：程序服務新增選填的 `worktreeInit`（`{ copy, deps }`，`deps` 為 `auto`／`install`／`none` 的單一策略，作用在該服務 `cwd` 所屬的相依性目錄），與專案層設定**合併**：`copy` 取聯集，`deps` 覆蓋同一目錄；只有服務層設定時也會啟用初始化。既有設定與行為不變。服務編輯器新增「worktree 初始化」區塊，可一鍵「帶入建議」。服務層用 `devhub service update <服務> --set 'worktreeInit={...}'` 寫入。規則見 [worktree 初始化](docs/configuration.md#worktree-初始化)。
+- **worktree 初始化有獨立的設定頁**：頁首新增 worktree 初始化按鈕（原本在「更多」選單的一次性建議清單已改為這個頁面），每個專案一張卡片，可直接檢視與編輯專案層設定（複製清單、相依性策略）、看出哪些服務覆蓋了它與合併後實際生效的結果；「帶入建議」只是輔助，確認後才儲存。`GET /api/worktree-init` 的每個專案多了 `services`（含各服務的覆蓋與 `depDir`）與 `effective`（合併結果）。
+
 ## 0.9.0
 
 **升級須知**：從 0.8.0 更新後**需要重啟 devhub 伺服器**（核心變更，`coreVersion` 4；受管服務不受影響、pid 不變）。設定檔與狀態檔的 `schemaVersion` 升為 2，**啟動時自動轉換**（先備份為 `.bak-<時間>`；只是新增選填欄位，資料不變），轉換後更舊的 devhub 會拒絕開啟這兩個檔案。已開啟的 agent session 重開後才會看到新的 MCP tool 與 CLI 指令。

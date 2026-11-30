@@ -70,7 +70,7 @@ Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#
 | `role` / `label` | `role` is a display suffix (such as `my-project · backend`); `label` overrides the whole display name |
 | `remote` | Optional. When the project isn't in Orca, the source used to look up the GitLab name, such as `git.example.com/group/project` |
 | `prestart` | Steps before startup, see below |
-| `worktreeInit` | Optional, top level (not inside a service). Project name → `{ copy, deps }`: the first time a service starts in a new worktree, copies git-ignored config files and handles dependencies such as `node_modules`, see [worktree initialization](#worktree-initialization) |
+| `worktreeInit` | Optional. Top level: project name → `{ copy, deps }` (project level); inside a service: `{ copy, deps }` (service level, process services only). The first time a service starts in a new worktree, copies git-ignored config files and handles dependencies such as `node_modules`; the two levels are merged, see [worktree initialization](#worktree-initialization) |
 | `dependsOn` | Optional. Services this one depends on, whose condition must be met before startup, see [Dependencies and health checks](#dependencies-and-health-checks) |
 | `healthcheck` | Optional (process and container services). Readiness and continuous health checks; without it only the port is checked (for containers also the image's health), see [Readiness model](#readiness-model) |
 | `kind` | `process` (default), `container`, `compose`, see below |
@@ -114,6 +114,27 @@ A new worktree has none of the git-ignored config files (`.env`, `appsettings.De
 }
 ```
 
+**Project level and service level**: there are two places to configure it, and they are merged at run time, so you don't have to pick one:
+
+| | Project level `worktreeInit.<project>` | Service level `services.<key>.worktreeInit` |
+|---|---|---|
+| Scope | shared by the whole project | one process service (containers have no worktree and can't set it) |
+| `copy` | list of gitignore patterns, relative to the worktree root | same (patterns are still relative to the worktree root, not to the service's `cwd`) |
+| `deps` | `[{ path, mode, cmd? }]`, one entry per directory | a single strategy `auto`/`install`/`none` (`none` is the same as `off` and is stored as `off`) applied to **the dependency directory the service's `cwd` belongs to** (the nearest directory walking up from `cwd` that has a lockfile or project file, so a monorepo lockfile at the root is found too) |
+
+- **Merge rules**: `copy` is the union of the project level, every service and `.worktreeinclude`; `deps` starts from the project level (when unset: the auto-detected root and each service's `cwd`) and a service's strategy **overrides** the entry of the directory it belongs to (the entry's `cmd` is kept); when several services configure the same directory, the last one in key order wins.
+- **A service level alone also enables it**: with no project level at all and `worktreeInit` on just one service, the first start of that project's services still initializes; projects with neither level behave exactly as before.
+- A service without `deps` follows the project level. To see who overrides what in the UI: the "worktree initialization" page lists each service's override and the merged, effective result for every project.
+
+```jsonc
+"services": {
+  "api": { "repo": "my-app", "cwd": "src/api", "cmd": "dotnet10 run",
+           "worktreeInit": { "copy": ["/src/api/appsettings.Local.json"], "deps": "install" } }   // service level
+}
+```
+
+**Where to set it**: the worktree initialization button in the header (project level: view, edit and see the merged result); the "worktree initialization" section of the service editor (service level; both places have "Fill in suggestions"); in the CLI, the project level with `worktree-init set` and the service level with `service update <service> --set 'worktreeInit={...}'`.
+
 **Copying config files** (`copy`):
 
 - Copied from the project's **main checkout** into the worktree. Only files that are **git-ignored and match a pattern** are copied: tracked files and files not yet added to git are not; build output and caches such as `node_modules`, `bin`, `obj`, `dist`, `build`, `.next` and `.venv` are always excluded. Patterns use the same syntax as `.gitignore` (git does the matching itself), and a `.worktreeinclude` in the project root (a Claude Code and Codex convention, also gitignore syntax) is read as well and merged with `copy`.
@@ -138,7 +159,9 @@ A new worktree has none of the git-ignored config files (`.env`, `appsettings.De
 - Limitation: the link only compares lockfiles and doesn't check that the main checkout's `node_modules` is actually in sync with its own lockfile (if the main checkout forgot to `npm ci`, the worktree links to stale contents).
 - **Windows**: directory links are junctions, which **need neither Developer Mode nor administrator rights**; if creating one fails it falls back to a real install and says so in the log.
 
-**Letting an agent help set it up**: `devhub worktree-init suggest --all` produces candidates for the main checkout of every project (`git ls-files --others --ignored --exclude-standard`, with a cap on the count; it picks config-file patterns such as `.env*`, `appsettings*.json`, `*.local` and `*.local.*`, and detects dependencies from lockfiles), listing paths only and never reading file contents; projects that already have settings are marked and never overwritten automatically. After reviewing, write them all at once with `devhub worktree-init set --all --file <the suggested JSON>`, or one by one with `set <project>`; for existing worktrees use `devhub worktree-init apply <project> --worktree <path>` (`--force` redoes copying and links, and reinstalls dependencies that devhub itself installed earlier). See [agents.md](agents.md#common-commands).
+**Auto-suggest (per service)**: suggestions work from the *configured services*: only projects that have services are looked at (projects without services aren't listed), and the scope is the `cwd` level of each service (subdirectories aren't searched) plus its declared `envFile`: git-ignored files matching config patterns such as `.env*`, `appsettings*.json`, `*.local` and `*.local.*`; for dependencies, the nearest lockfile or project-file directory walking up from `cwd`. The whole repo is never scanned, only paths are listed and file contents are never read. For one service use `devhub worktree-init suggest --service <service>` (or "Fill in suggestions" in the service editor, which can use an unsaved `cwd`/`envFile`); for a project use `suggest <project>`/`--all`; the `proposal` in the result can go straight into `set`.
+
+**Letting an agent help set it up**: `devhub worktree-init suggest --all` produces candidates for every project that has services (projects that already have settings are marked and never overwritten automatically); after reviewing, write them all with `devhub worktree-init set --all --file <the suggested JSON>` or one by one with `set <project>`; for a single service run `suggest --service <service>` and write the service level with `service update`; for existing worktrees use `devhub worktree-init apply <project> --worktree <path>` (`--force` redoes copies and links and reinstalls dependencies devhub installed earlier). See [agents.md](agents.md#common-commands).
 
 ## Stacks
 
@@ -362,6 +385,6 @@ These take precedence over the config file.
 
 `services.json` and `state.json` each carry an integer `schemaVersion` at the top level (missing means 0, the format before 0.4.0); you don't write it by hand, devhub maintains it.
 
-- **Old formats are converted automatically**: when the server starts and finds an old format, it first backs it up as `services.json.bak-<time>` (the same for `state.json`), then converts and writes it back, and the start-up message and `server.log` record what was converted; conversion is idempotent. The current conversions: the old response-header field `rewriteHeaders` (including the one inside `proxy.rules[].proxy`) is merged into `responseHeaders`, with `responseHeaders` winning when a header appears in both; the old container field `readyCmd` is rewritten as `healthcheck: { "exec": "…", "timeoutSec": 15 }` (when `healthcheck` already exists, `readyCmd` is simply dropped). Behavior is the same as before the conversion. `schemaVersion` 2 adds the optional top-level `worktreeInit` (and a `worktreeInit` record in the state file) and needs no data conversion; the bump makes older devhub versions refuse to write, so they don't silently drop the field.
+- **Old formats are converted automatically**: when the server starts and finds an old format, it first backs it up as `services.json.bak-<time>` (the same for `state.json`), then converts and writes it back, and the start-up message and `server.log` record what was converted; conversion is idempotent. The current conversions: the old response-header field `rewriteHeaders` (including the one inside `proxy.rules[].proxy`) is merged into `responseHeaders`, with `responseHeaders` winning when a header appears in both; the old container field `readyCmd` is rewritten as `healthcheck: { "exec": "…", "timeoutSec": 15 }` (when `healthcheck` already exists, `readyCmd` is simply dropped). Behavior is the same as before the conversion. `schemaVersion` 2 adds the optional top-level `worktreeInit` (and a `worktreeInit` record in the state file) and needs no data conversion; the bump makes older devhub versions refuse to write, so they don't silently drop the field. `schemaVersion` 3 adds the optional service-level `services.<key>.worktreeInit`, likewise without data conversion.
 - **A newer format is refused**: when a file written by a newer devhub is opened with an older one (for example after a downgrade), the server refuses to start, writes nothing and makes no backup, and the message says to update devhub first; commands that edit the config such as `devhub server autostart` and `server token` refuse too. To downgrade, restore the matching `.bak-*` backup.
 - **Saving from the UI or API** stamps the current `schemaVersion`; if the file on disk is an old format (written back by an older version, or restored by hand) it is backed up first.

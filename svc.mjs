@@ -2,6 +2,7 @@
 import { mergeResponseHeaders } from './proxy.mjs';
 import { KINDS, validateContainerFields } from './container.mjs';
 import { parseDependsOn, dependsOnForStore, normalizeHealthcheck, orderByDeps } from './health.mjs';
+import { normalizeServiceWorktreeInit } from './worktreeinit.mjs';
 import { normalizeEnvFile, envFileForStore, normalizeRequires, isMaskedValue } from './repro.mjs';
 
 const KEY_RE = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
@@ -108,7 +109,7 @@ export function validateService(services, input, { isNew, orcaRepos = null }) {
     orderByDeps([key], { ...services, [key]: out }); // 依賴必須存在且不可循環（錯誤訊息含路徑）
   }
   if (!isProc) {
-    for (const f of ['envFile', 'requires']) if (input[f] !== undefined && input[f] !== null && input[f] !== '' && !(typeof input[f] === 'object' && !Object.keys(input[f]).length)) throw new Error(`${f} 只能用在程序服務（容器請用 environment；工具版本由映像決定）`);
+    for (const f of ['envFile', 'requires', 'worktreeInit']) if (input[f] !== undefined && input[f] !== null && input[f] !== '' && !(typeof input[f] === 'object' && !Object.keys(input[f]).length)) throw new Error(`${f} 只能用在程序服務（容器請用 environment；工具版本由映像決定；容器沒有 worktree）`);
     const hc = normalizeHealthcheck(input.healthcheck);
     if (hc) {
       if (kind === 'compose') throw new Error('compose 服務的健康檢查請寫在 compose 檔（devhub 讀取其結果），不能在這裡設 healthcheck');
@@ -124,6 +125,8 @@ export function validateService(services, input, { isNew, orcaRepos = null }) {
   if (envFile) out.envFile = envFile;
   const requires = normalizeRequires(input.requires);
   if (requires) out.requires = requires;
+  const wti = normalizeServiceWorktreeInit(input.worktreeInit);
+  if (wti) out.worktreeInit = wti;
   out.cwd = cwd;
   out.cmd = cmd;
   if (Object.keys(env).length) out.env = env;

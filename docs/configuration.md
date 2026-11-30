@@ -70,7 +70,7 @@
 | `role` / `label` | `role` 為顯示用後綴（如 `my-project · 後端`）；`label` 整個覆寫顯示名稱 |
 | `remote` | 選填。專案不在 Orca 時，用來查 GitLab 名稱的來源，如 `git.example.com/group/project` |
 | `prestart` | 啟動前步驟，見下 |
-| `worktreeInit` | 選填，頂層（不在服務內）。專案名稱 → `{ copy, deps }`：新 worktree 第一次啟動服務時複製被 git 忽略的設定檔、處理 `node_modules` 等相依性，見 [worktree 初始化](#worktree-初始化) |
+| `worktreeInit` | 選填。頂層：專案名稱 → `{ copy, deps }`（專案層）；服務內：`{ copy, deps }`（服務層，僅程序服務）。新 worktree 第一次啟動服務時複製被 git 忽略的設定檔、處理 `node_modules` 等相依性，兩層會合併，見 [worktree 初始化](#worktree-初始化) |
 | `dependsOn` | 選填。依賴的服務，啟動前必須達到條件，見[依賴與健康檢查](#依賴與健康檢查) |
 | `healthcheck` | 選填（程序與容器服務）。就緒與持續健康檢查；不設就只看 port（容器另看映像的 health），見[就緒模型](#就緒模型) |
 | `kind` | `process`（預設）、`container`、`compose`，見下 |
@@ -114,6 +114,27 @@
 }
 ```
 
+**專案層與服務層**：有兩個地方可以設定，執行時合併，不必擇一：
+
+| | 專案層 `worktreeInit.<專案>` | 服務層 `services.<key>.worktreeInit` |
+|---|---|---|
+| 範圍 | 整個專案共用 | 單一程序服務（容器沒有 worktree，不能設） |
+| `copy` | gitignore 樣式清單，相對 worktree 根目錄 | 同左（樣式一樣相對 worktree 根目錄，不是相對服務的 `cwd`） |
+| `deps` | `[{ path, mode, cmd? }]`，每個目錄一項 | 單一策略 `auto`／`install`／`none`（`none` 與 `off` 同義，存成 `off`），作用在**這個服務 `cwd` 所屬的相依性目錄**（由 `cwd` 往上最近、有 lockfile 或專案檔的目錄，monorepo 的 lockfile 在根目錄也找得到） |
+
+- **合併規則**：`copy` 取專案層、各服務與 `.worktreeinclude` 的聯集；`deps` 以專案層為底（沒設就是自動偵測的根目錄與各服務 `cwd`），服務層的策略**覆蓋**它所屬目錄那一列（保留該列的 `cmd`）；同一目錄有多個服務設定時，以 key 排序最後一個為準。
+- **只有服務層也會啟用**：專案層完全沒設、只在某個服務設了 `worktreeInit`，第一次啟動該專案的服務時照樣初始化；兩層都沒設的專案行為與過去完全相同。
+- 服務層沒設 `deps` ＝ 沿用專案層。要在介面看出誰覆蓋了誰：「worktree 初始化」頁每個專案會列出各服務的覆蓋與合併後實際生效的結果。
+
+```jsonc
+"services": {
+  "api": { "repo": "my-app", "cwd": "src/api", "cmd": "dotnet10 run",
+           "worktreeInit": { "copy": ["/src/api/appsettings.Local.json"], "deps": "install" } }   // 服務層
+}
+```
+
+**設定入口**：頁首的 worktree 初始化按鈕（專案層：檢視、編輯、看合併結果）；服務編輯器的「worktree 初始化」區塊（服務層，兩處都有「帶入建議」）；CLI 專案層用 `worktree-init set`、服務層用 `service update <服務> --set 'worktreeInit={...}'`。
+
 **設定檔複製**（`copy`）：
 
 - 從該專案的**主 checkout** 複製到 worktree。只複製「被 git 忽略、且符合樣式」的檔案：追蹤中或尚未加入 git 的檔案不複製；`node_modules`、`bin`、`obj`、`dist`、`build`、`.next`、`.venv` 等建置輸出與快取一律排除。樣式與 `.gitignore` 同語法（由 git 自己比對），專案根目錄的 `.worktreeinclude`（Claude Code、Codex 的慣例，同樣是 gitignore 語法）也會一併讀取，與 `copy` 合併。
@@ -138,7 +159,9 @@
 - 限制：連結只比對 lockfile，不檢查主 checkout 的 `node_modules` 是否真的與它的 lockfile 同步（主 checkout 自己忘了 `npm ci` 時，worktree 會連到過期的內容）。
 - **Windows**：用 junction 建立目錄連結，**不需要開發者模式或系統管理員權限**；建立失敗時自動退回實際安裝並記在 Log。
 
-**讓 agent 協助設定**：`devhub worktree-init suggest --all` 對所有專案的主 checkout 產生候選（`git ls-files --others --ignored --exclude-standard`，有數量上限；挑出 `.env*`、`appsettings*.json`、`*.local`、`*.local.*` 等設定檔樣式，並依 lockfile 判斷相依性），只列路徑、不讀檔案內容；已有設定的專案會標示，不自動覆蓋。檢視後 `devhub worktree-init set --all --file <建議的 JSON>` 一次寫入，或逐一 `set <專案>`；現有的 worktree 用 `devhub worktree-init apply <專案> --worktree <路徑>` 補做（`--force` 重做複製與連結，並重新安裝 devhub 先前安裝過的相依性）。見 [agents.md](agents.md#常用指令)。
+**自動推敲（依服務）**：建議以「已設定的服務」為單位，只看有服務的專案（沒有服務的專案不列），範圍是各服務的 `cwd` 這一層（不遞迴子目錄）加上它宣告的 `envFile`：被 git 忽略、且是 `.env*`、`appsettings*.json`、`*.local`、`*.local.*` 等設定檔樣式的檔案；相依性取由 `cwd` 往上最近的 lockfile 或專案檔目錄。不掃整個 repo，只列路徑、不讀檔案內容。單一服務用 `devhub worktree-init suggest --service <服務>`（或服務編輯器的「帶入建議」，可用尚未儲存的 `cwd`／`envFile`），專案層用 `suggest <專案>`／`--all`，結果的 `proposal` 可直接 `set`。
+
+**讓 agent 協助設定**：`devhub worktree-init suggest --all` 對所有「有服務的專案」產生候選（已有設定的專案會標示，不自動覆蓋），檢視後 `devhub worktree-init set --all --file <建議的 JSON>` 一次寫入，或逐一 `set <專案>`；單一服務 `suggest --service <服務>` 後用 `service update` 寫入服務層；現有的 worktree 用 `devhub worktree-init apply <專案> --worktree <路徑>` 補做（`--force` 重做複製與連結，並重新安裝 devhub 先前安裝過的相依性）。見 [agents.md](agents.md#常用指令)。
 
 ## 組合 stacks
 
@@ -362,6 +385,6 @@
 
 `services.json` 與 `state.json` 頂層各有整數 `schemaVersion`（沒有＝0，即 0.4.0 以前的舊格式）；不需要手寫，devhub 自己維護。
 
-- **舊格式自動轉換**：伺服器啟動時發現舊格式，先備份成 `services.json.bak-<時間>`（`state.json` 同理）再轉換並寫回，啟動訊息與 `server.log` 會記下轉換內容；轉換是冪等的。目前的轉換：回應標頭舊欄位 `rewriteHeaders`（含 `proxy.rules[].proxy` 內的）併入 `responseHeaders`，同一標頭兩邊都有時以 `responseHeaders` 為準；容器舊欄位 `readyCmd` 改寫成 `healthcheck: { "exec": "…", "timeoutSec": 15 }`（已有 `healthcheck` 時直接拿掉 `readyCmd`）。行為與轉換前相同。`schemaVersion` 2 新增選填的頂層 `worktreeInit`（狀態檔新增 `worktreeInit` 紀錄），不需要轉換資料；升版是為了讓更舊的 devhub 拒絕寫入、不會默默丟掉這個欄位。
+- **舊格式自動轉換**：伺服器啟動時發現舊格式，先備份成 `services.json.bak-<時間>`（`state.json` 同理）再轉換並寫回，啟動訊息與 `server.log` 會記下轉換內容；轉換是冪等的。目前的轉換：回應標頭舊欄位 `rewriteHeaders`（含 `proxy.rules[].proxy` 內的）併入 `responseHeaders`，同一標頭兩邊都有時以 `responseHeaders` 為準；容器舊欄位 `readyCmd` 改寫成 `healthcheck: { "exec": "…", "timeoutSec": 15 }`（已有 `healthcheck` 時直接拿掉 `readyCmd`）。行為與轉換前相同。`schemaVersion` 2 新增選填的頂層 `worktreeInit`（狀態檔新增 `worktreeInit` 紀錄），不需要轉換資料；升版是為了讓更舊的 devhub 拒絕寫入、不會默默丟掉這個欄位。`schemaVersion` 3 新增選填的服務層 `services.<key>.worktreeInit`，同樣不需要轉換資料。
 - **比自己新的格式會被拒絕**：用較新版 devhub 寫過的檔案再用舊版開啟（例如降版）時，伺服器拒絕啟動、不寫入、不備份，訊息說明要先更新 devhub；`devhub server autostart`、`server token` 等會改設定檔的指令同樣拒絕。要降版請還原對應的 `.bak-*` 備份。
 - **介面與 API 存檔**會蓋上目前的 `schemaVersion`；磁碟上若是舊格式（被舊版寫回、手動還原）會先備份再寫。
