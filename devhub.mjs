@@ -482,7 +482,8 @@ function worktreeInitOf(cfg, repo) {
 
 /** repo 底下的程序服務（有 cwd）與各自的服務層 worktreeInit（標準化；手寫有誤丟 400）。 */
 function repoServiceInits(cfg, repo) {
-  return Object.entries(cfg.services).filter(([, s]) => s.repo === repo && s.cmd && typeof s.cwd === 'string').map(([key, s]) => {
+  // 依 key 排序：同一目錄有多個服務設定時「最後一個為準」要有確定的順序（不依設定檔的書寫順序）
+  return Object.entries(cfg.services).filter(([, s]) => s.repo === repo && s.cmd && typeof s.cwd === 'string').sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([key, s]) => {
     try { return { key, cwd: s.cwd, envFile: normalizeEnvFile(s.envFile)?.map((f) => f.path) ?? [], init: normalizeServiceWorktreeInit(s.worktreeInit, `services.${key}.worktreeInit`) }; } catch (e) { throw new HttpError(400, e.message); }
   });
 }

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { normalizeWorktreeInit, normalizeWorktreeInitMap, parseIncludeFile, toPattern, isConfigLike, matchIgnored, copyFiles, suggestService, suggestRepo, normalizeServiceWorktreeInit, nearestDepDir, mergeInits, detectDep, syncDeps, depDirs, initWorktree, effectivePatterns } from '../worktreeinit.mjs';
+import { normalizeWorktreeInit, normalizeWorktreeInitMap, parseIncludeFile, toPattern, isConfigLike, matchIgnored, copyFiles, suggestService, suggestRepo, normalizeServiceWorktreeInit, nearestDepDir, mergeInits, servicePattern, detectDep, syncDeps, depDirs, initWorktree, effectivePatterns } from '../worktreeinit.mjs';
 
 const sh = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const git = async (args, cwd) => sh(cwd, ...args);
@@ -106,18 +106,23 @@ test('suggestService：只看服務 cwd 這一層與 envFile 宣告的檔案，�
     assert.deepEqual(web.copy.map((c) => c.path), ['web/.env', 'web/appsettings.Development.json']);
     assert.equal(web.copy[0].pattern, '/web/.env');
     assert.deepEqual([web.dep.path, web.dep.manager, web.dep.mode, web.dep.hasModules], ['web', 'npm', 'auto', true]);
-    assert.deepEqual(web.proposal, { copy: ['/web/.env', '/web/appsettings.Development.json'], deps: 'auto' });
+    assert.deepEqual(web.proposal, { copy: ['.env', 'appsettings.Development.json'], deps: 'auto' }, '服務層建議是相對 cwd 的樣式');
+    assert.deepEqual(web.copy.map((c) => c.svcPattern), ['.env', 'appsettings.Development.json']);
     // 根目錄服務：只看根這一層（不含 web/、config/）
     const root = await suggestService({ git, root: r.main, svc: { cwd: '.' } });
     assert.deepEqual(root.copy.map((c) => c.path), ['.env', '.env.local']);
+    assert.deepEqual(root.proposal.copy, ['/.env', '/.env.local'], 'cwd 是根目錄：用 / 錨定');
     // envFile 指向別處的檔案也納入（標示來源）；不存在或沒被忽略的略過
     const withEnv = await suggestService({ git, root: r.main, svc: { cwd: 'web', envFile: ['config/db.local.json', 'nope/.env', 'src/app.js'] } });
     assert.deepEqual(withEnv.copy.map((c) => [c.path, c.from]), [['config/db.local.json', 'envFile'], ['web/.env', 'cwd'], ['web/appsettings.Development.json', 'cwd']]);
+    assert.deepEqual(withEnv.proposal.copy, ['/config/db.local.json', '.env', 'appsettings.Development.json'], 'cwd 以外的 envFile 檔案用 / 開頭的根目錄樣式');
     // 沒有 lockfile 的子目錄 → 往上找到根目錄的 lockfile（monorepo）
     w(r.main, 'svc/readme.txt', 'x');
     const sub = await suggestService({ git, root: r.main, svc: { cwd: 'svc' } });
     assert.equal(sub.dep.path, ''); assert.equal(nearestDepDir(r.main, 'svc'), '');
     assert.equal(nearestDepDir(r.main, './web/'), 'web');
+    assert.equal(nearestDepDir('', 'web'), null, 'root 為空字串不可掃伺服器自己的 cwd（測試在有 package.json 的 repo 根目錄執行）');
+    assert.equal(nearestDepDir('', ''), null);
     assert.deepEqual(sub.copy, []); assert.deepEqual(sub.proposal, { deps: 'auto' });
     assert.ok(!JSON.stringify([web, root]).includes('top'), '只有路徑，不含內容');
   } finally { r.done(); }
@@ -159,13 +164,39 @@ test('mergeInits：沒有任何設定＝null；copy 聯集；服務的 deps 覆�
     // 專案層有 deps：覆蓋同目錄、其餘保留（含 cmd）；沒有自己 lockfile 的服務（api）覆蓋到往上最近的目錄（根）
     const repoCfg = { copy: ['.env*'], deps: [{ path: '', mode: 'auto', cmd: 'x' }, { path: 'web', mode: 'auto' }] };
     const m = mergeInits(repoCfg, [{ cwd: 'web', init: { copy: ['.env*', '/web/a'], deps: 'off' } }, { cwd: 'api', init: { deps: 'install' } }], opt);
-    assert.deepEqual(m.copy, ['.env*', '/web/a']);
+    assert.deepEqual(m.copy, ['.env*', '/web/**/.env*', '/web/a']);
     assert.deepEqual(m.deps, [{ path: '', mode: 'install', cmd: 'x' }, { path: 'web', mode: 'off' }]);
     assert.deepEqual(repoCfg.deps[1], { path: 'web', mode: 'auto' }, '不改傳入物件');
     // 服務層沒設 deps：專案層的 deps 原樣（沒設就維持 undefined＝自動偵測）
     assert.equal(mergeInits({ copy: ['a'] }, [{ cwd: 'web', init: { copy: ['b'] } }], opt).deps, undefined);
     assert.deepEqual(mergeInits({}, [], opt), {}, '專案層空設定＝啟用預設處理');
+    assert.deepEqual(mergeInits({ deps: [{ path: '', mode: 'auto' }] }, [{ cwd: 'web', init: { deps: 'off' } }], { root: '', serviceCwds: ['web'] }).deps, [{ path: '', mode: 'auto' }, { path: 'web', mode: 'off' }], 'root 為空字串：不掃檔案系統，退回 cwd 本身');
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test('servicePattern：服務層樣式相對 cwd（gitignore 語意）；/ 開頭＝worktree 根目錄；! 保留；cwd 為根目錄不轉換', () => {
+  const cases = [
+    ['.env', 'src/api', '/src/api/**/.env'], ['appsettings.*.json', 'src/api', '/src/api/**/appsettings.*.json'], ['secrets/', 'web', '/web/**/secrets/'],
+    ['config/*.local', 'web', '/web/config/*.local'], ['**/x.json', 'web', '/web/**/x.json'], ['/.env', 'web', '/.env'], ['/web/.env', 'web', '/web/.env'],
+    ['!keep.local', 'web', '!/web/**/keep.local'], ['!config/a', 'web', '!/web/config/a'], ['.env', '', '.env'], ['.env', '.', '.env'], ['.env', './web/', '/web/**/.env'], ['a[1].json', 'w[x]', '/w\\[x\\]/**/a[1].json'],
+  ];
+  for (const [p, cwd, want] of cases) assert.equal(servicePattern(p, cwd), want, `${p} @ ${cwd}`);
+});
+
+test('initWorktree：服務層 copy 以服務 cwd 為基準，只複製該服務目錄底下的檔案；/ 開頭仍是 worktree 根目錄；不會逃出 worktree', async () => {
+  const r = makeRepo();
+  try {
+    w(r.main, 'web/sub/.env.deep', 'd'); // cwd 底下更深一層
+    const run = (init, cwd = 'web') => initWorktree({ cfg: null, wt: { path: r.wt }, main: r.main, store: {}, git, install: fakeInstall([]), serviceCwds: [cwd], fsx: fs, serviceInits: [{ cwd, init }] });
+    assert.deepEqual((await run({ copy: ['.env', 'appsettings.*.json'], deps: 'off' })).copy.copied.sort(), ['web/.env', 'web/appsettings.Development.json']);
+    assert.ok(!fs.existsSync(path.join(r.wt, '.env')), '沒有斜線的樣式只比對 cwd 底下，不含根目錄的 .env');
+    fs.rmSync(path.join(r.wt, 'web'), { recursive: true, force: true });
+    assert.deepEqual((await run({ copy: ['/.env'], deps: 'off' })).copy.copied, ['.env'], '/ 開頭＝worktree 根目錄');
+    fs.rmSync(path.join(r.wt, '.env'));
+    assert.deepEqual((await run({ copy: ['.env*'], deps: 'off' })).copy.copied.sort(), ['web/.env', 'web/sub/.env.deep']);
+    fs.rmSync(path.join(r.wt, 'web'), { recursive: true, force: true });
+    assert.deepEqual((await run({ copy: ['*.local.json'], deps: 'off' }, 'config')).copy.copied, ['config/db.local.json'], 'cwd 是 config：只複製它底下的檔案');
+  } finally { r.done(); }
 });
 
 test('initWorktree：只有服務層設定也會初始化（複製服務的 copy、套用服務的 deps 策略）', async () => {

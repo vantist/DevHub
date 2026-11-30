@@ -119,9 +119,10 @@ A new worktree has none of the git-ignored config files (`.env`, `appsettings.De
 | | Project level `worktreeInit.<project>` | Service level `services.<key>.worktreeInit` |
 |---|---|---|
 | Scope | shared by the whole project | one process service (containers have no worktree and can't set it) |
-| `copy` | list of gitignore patterns, relative to the worktree root | same (patterns are still relative to the worktree root, not to the service's `cwd`) |
+| `copy` | list of gitignore patterns, relative to the worktree root | list of gitignore patterns, **relative to the service's `cwd`** (see below); a leading `/` means the worktree root |
 | `deps` | `[{ path, mode, cmd? }]`, one entry per directory | a single strategy `auto`/`install`/`none` (`none` is the same as `off` and is stored as `off`) applied to **the dependency directory the service's `cwd` belongs to** (the nearest directory walking up from `cwd` that has a lockfile or project file, so a monorepo lockfile at the root is found too) |
 
+- **Service-level `copy` is based on the service's `cwd`**, with gitignore semantics: a pattern without a slash (`.env`, `appsettings.*.json`) matches at any depth under `cwd`, and a pattern with a slash (`config/*.local`) is anchored at `cwd`; a pattern with a leading `/` is always the worktree root (`/.env`), which is how to copy files outside `cwd` (for example when `envFile` points to a parent directory). For a service whose `cwd` is the root the two are the same. Patterns can't contain `..`, so they can't escape the worktree. The `!` negation prefix works as usual. When merging they are converted into root-anchored patterns (`.env` with `cwd` `src/api` → `/src/api/**/.env`), and "effective" on the worktree initialization page shows the converted result.
 - **Merge rules**: `copy` is the union of the project level, every service and `.worktreeinclude`; `deps` starts from the project level (when unset: the auto-detected root and each service's `cwd`) and a service's strategy **overrides** the entry of the directory it belongs to (the entry's `cmd` is kept); when several services configure the same directory, the last one in key order wins.
 - **A service level alone also enables it**: with no project level at all and `worktreeInit` on just one service, the first start of that project's services still initializes; projects with neither level behave exactly as before.
 - A service without `deps` follows the project level. To see who overrides what in the UI: the "worktree initialization" page lists each service's override and the merged, effective result for every project.
@@ -129,7 +130,7 @@ A new worktree has none of the git-ignored config files (`.env`, `appsettings.De
 ```jsonc
 "services": {
   "api": { "repo": "my-app", "cwd": "src/api", "cmd": "dotnet10 run",
-           "worktreeInit": { "copy": ["/src/api/appsettings.Local.json"], "deps": "install" } }   // service level
+           "worktreeInit": { "copy": ["appsettings.Local.json"], "deps": "install" } }   // service level: copy is relative to cwd (src/api)
 }
 ```
 

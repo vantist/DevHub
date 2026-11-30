@@ -827,7 +827,7 @@ function renderServiceEditor() {
       <button class="d" data-se="steprm" data-i="${i}">移除此步驟</button></div>`).join('')}
       <button data-se="stepadd">新增步驟</button>`) : ''}
     ${isP ? grp('wti', 'worktree 初始化', `<div class="note" style="color:var(--ink-3)">新 worktree 第一次啟動時從主 checkout 補齊；與專案層設定合併（copy 取聯集，deps 覆蓋該服務所屬目錄）。</div>
-      ${area('sf-wcopy', 'copy（gitignore 樣式，相對 worktree 根目錄）', f.wCopy, '/src/api/.env', 3)}
+      ${area('sf-wcopy', 'copy（gitignore 樣式，相對此服務的工作目錄；/ 開頭＝worktree 根目錄）', f.wCopy, '.env\nappsettings.Local.json', 3)}
       <div class="g2"><div><label class="l" for="sf-wdeps">deps（相依性策略）</label><select id="sf-wdeps">${[['', '沿用專案層'], ['auto', 'auto'], ['install', 'install'], ['off', 'none（不處理）']].map(([v, t]) => `<option value="${v}" ${f.wDeps === v || (f.wDeps === 'none' && v === 'off') ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
         <div class="row" style="align-items:end"><button data-se="wtisug" title="依此服務的 cwd 與 envFile 推敲">帶入建議</button></div></div>
       ${sv.wtiHint ? `<div class="src">${esc(sv.wtiHint)}</div>` : ''}`) : ''}
@@ -1095,10 +1095,15 @@ function wtiRepo(r, keep) {
   };
   e.orig = wtiSer(e); return e;
 }
-async function loadWti(keepOpen) {
+/** 重新讀取各專案；saved 以外、有未儲存編輯的卡片保留使用者輸入（只更新伺服器端的部分）。 */
+async function loadWti(keepOpen, saved = []) {
   const { repos } = await call('GET', '/api/worktree-init');
   const old = new Map((wt?.repos ?? []).map((r) => [r.repo, r]));
-  wt.repos = repos.map((r) => wtiRepo(r, keepOpen ? old.get(r.repo) : null));
+  wt.repos = repos.map((r) => {
+    const o = keepOpen ? old.get(r.repo) : null, e = wtiRepo(r, o);
+    if (o && !saved.includes(r.repo) && wtiDirty(o)) { e.copy = o.copy; e.deps = o.deps; e.hint = o.hint; }
+    return e;
+  });
 }
 async function openWti() {
   wt = { repos: null, busy: true, error: '' }; $('#wti').classList.add('open'); renderWti();
@@ -1127,7 +1132,7 @@ async function wtiSave(idx) {
   for (const r of rs) repos[r.repo] = r.removing ? null : wtiBody(r);
   if (!Object.keys(repos).length) return;
   wt.busy = true; wt.error = ''; renderWti();
-  try { await call('PUT', '/api/worktree-init', { repos }); await loadWti(true); toast(`已寫入 ${Object.keys(repos).length} 個專案的 worktree 初始化設定`, true); }
+  try { await call('PUT', '/api/worktree-init', { repos }); await loadWti(true, Object.keys(repos)); toast(`已寫入 ${Object.keys(repos).length} 個專案的 worktree 初始化設定`, true); }
   catch (e) { wt.error = e.message; for (const r of rs) delete r.removing; }
   wt.busy = false; renderWti();
 }
@@ -1135,7 +1140,7 @@ const wtiState = (r) => (r.configured ? '專案層已設定' : r.services.some((
 function wtiCard(r, i) {
   const busy = wt.busy, ov = r.services.filter((s) => s.config), eff = r.effective, dirty = wtiDirty(r);
   const dep = (d, j) => `<div class="row"><input type="text" style="flex:1" data-wp="${i}" data-j="${j}" value="${esc(d.path)}" placeholder="（根目錄）" aria-label="相依性目錄"><select style="flex:none" data-wd="${i}" data-j="${j}" aria-label="${esc(d.path || '根目錄')} 相依性策略">${['auto', 'install', 'off'].map((m) => `<option value="${m}" ${m === d.mode ? 'selected' : ''}>${m}</option>`).join('')}</select><button data-wt="deprm" data-i="${i}" data-j="${j}" aria-label="移除">✕</button></div>`;
-  const svc = (s) => `<div class="row"><code style="flex:1">${esc(s.key)} · ${esc(s.cwd || '.')}</code><span class="src">${s.config ? [s.config.copy?.length ? `copy ${s.config.copy.length}` : '', s.config.deps ? `deps ${s.config.deps}（${s.depDir || '.'}）` : ''].filter(Boolean).join('、') : '沿用專案層'}</span><button data-wt="svc" data-k="${esc(s.key)}">編輯</button></div>`;
+  const svc = (s) => `<div class="row"><code style="flex:1">${esc(s.key)} · ${esc(s.cwd || '.')}</code><span class="src">${s.config ? [s.config.copy?.length ? `copy ${s.config.copy.length}` : '', s.config.deps ? `deps ${s.config.deps}（${(s.depDir ?? s.cwd) || '.'}）` : ''].filter(Boolean).join('、') : '沿用專案層'}</span><button data-wt="svc" data-k="${esc(s.key)}">編輯</button></div>`;
   return `<details class="wtc" data-wi="${i}" ${r.open ? 'open' : ''}><summary><b>${esc(r.repo)}</b> <span class="src">${wtiState(r)}${dirty ? '　· 有未儲存的變更' : ''}</span></summary>
     ${r.error ? `<div class="err" role="alert">${esc(r.error)}</div>` : ''}
     <label class="l" for="wc-${i}">copy（gitignore 樣式，相對 worktree 根目錄）</label><textarea id="wc-${i}" data-wcopy="${i}" rows="3" placeholder="/src/api/.env">${esc(r.copy)}</textarea>

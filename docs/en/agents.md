@@ -214,7 +214,7 @@ In `service show` and in the `conf` of `GET /api/state`, secret values of `env`,
 
 ```sh
 devhub worktree-init suggest --all --json > suggest.json   # suggestions from the configured services (cwd/envFile scope) for every project that has services (paths only, contents never read); one project: suggest <project>
-devhub worktree-init suggest --service api                 # one service; write the service level: devhub service update api --set 'worktreeInit={"copy":["/src/api/.env"],"deps":"auto"}'
+devhub worktree-init suggest --service api                 # one service; write the service level: devhub service update api --set 'worktreeInit={"copy":[".env"],"deps":"auto"}'
 devhub worktree-init set --all --file suggest.json         # review, drop what you don't want, then write them all; projects that already have settings are skipped unless --overwrite
 devhub worktree-init set my-app --file my-app.json         # one project; --set 'copy=[".env*"]' changes a single field; --remove removes it
 devhub worktree-init show [<project>]                      # settings, main checkout, whether each worktree is initialized

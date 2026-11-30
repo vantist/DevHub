@@ -245,7 +245,7 @@ test('服務層：總覽列出服務覆蓋與合併後生效的設定；單一�
     assert.equal(ctr.status, 400); assert.match(ctr.json.error, /worktreeInit/);
     // CLI／MCP
     const cl = await cli(['worktree-init', 'suggest', '--service', 'app', '--json']);
-    assert.equal(cl.code, 0, cl.err); assert.deepEqual(JSON.parse(cl.out).suggest.proposal, a.suggest.proposal);
+    assert.equal(cl.code, 0, cl.err + cl.out); assert.deepEqual(JSON.parse(cl.out).suggest.proposal, a.suggest.proposal);
     assert.match((await cli(['worktree-init', 'suggest', '--service', 'app'])).out, /service update app --set 'worktreeInit=/);
     assert.deepEqual(buildCall('devhub_worktree_init', { action: 'suggest', service: 'app' }).argv, ['worktree-init', 'suggest', '--json', '--service=app']);
     // 沒有服務的專案：suggest 不推敲（沒有 suggest 欄位）
@@ -267,5 +267,29 @@ test('只有服務層設定（專案層沒設）：第一次在 worktree 啟動�
     assert.equal(fs.readFileSync(path.join(WT, '.env.local'), 'utf8'), 'L=1');
     assert.ok(!fs.existsSync(path.join(WT, '.env')), '服務層沒列的檔案不複製');
     await stopApp();
+  } finally { fs.writeFileSync(cfgFile, JSON.stringify(orig)); }
+});
+
+test('同一相依性目錄有多個服務設定：依 key 排序以最後一個為準（不依設定檔書寫順序）；CLI suggest --service 可用路徑指定並拒絕與其他目標並用', async () => {
+  const orig = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+  try {
+    const p1 = await freePort(), p2 = await freePort();
+    // 先寫 z 再寫 a：key 排序後 z 在最後，結果以 z 為準
+    setCfg((j) => {
+      j.services = {
+        z: { path: '/z', port: p1, repo: 'repo', cwd: '.', cmd: 'node -e 0', worktreeInit: { deps: 'off' } },
+        a: { path: '/a', port: p2, repo: 'repo', cwd: '.', cmd: 'node -e 0', worktreeInit: { deps: 'install' } },
+        app: orig.services.app,
+      };
+    });
+    const o = (await req('GET', '/api/worktree-init?repo=repo')).json.repos[0];
+    assert.deepEqual(o.services.map((s) => s.key), ['a', 'app', 'z']);
+    assert.deepEqual(o.effective.deps.map((d) => [d.path, d.mode]), [['', 'off']]);
+    await state(); // 讓 /api/state 重新讀設定
+    // --service 可用路徑（resolveService）；與 <專案>、--all、--here 並用是用法錯誤（exit 2）
+    const byPath = await cli(['worktree-init', 'suggest', '--service', '/z', '--json']);
+    assert.equal(byPath.code, 0, byPath.err + byPath.out); assert.equal(JSON.parse(byPath.out).service, 'z');
+    for (const extra of [['repo'], ['--all'], ['--here'], ['--repo', 'repo'], ['--worktree', WT]]) assert.equal((await cli(['worktree-init', 'suggest', '--service', 'z', ...extra])).code, 2, extra.join(' '));
+    assert.notEqual((await cli(['worktree-init', 'suggest', '--service', 'ghost'])).code, 0);
   } finally { fs.writeFileSync(cfgFile, JSON.stringify(orig)); }
 });

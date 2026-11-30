@@ -88,7 +88,7 @@ export function normalizeWorktreeInitMap(map) {
 
 /**
  * 驗證並標準化「服務層」的 worktreeInit：`{ copy?: string[], deps?: 'auto'|'install'|'off' }`（`none` 是 `off` 的別名）。
- * copy 樣式相對於 worktree 根目錄（與專案層相同）；deps 是這個服務 cwd 所屬相依性目錄的策略。全空回傳 null（不寫入設定）。
+ * copy 樣式相對於服務的 cwd（`/` 開頭＝worktree 根目錄，見 servicePattern）；deps 是這個服務 cwd 所屬相依性目錄的策略。全空回傳 null（不寫入設定）。
  */
 export function normalizeServiceWorktreeInit(input, name = 'worktreeInit') {
   if (input === undefined || input === null) return null;
@@ -235,8 +235,20 @@ export function detectDep(root, rel = '', fsx = fs) {
   return null;
 }
 
+/**
+ * 服務層 copy 樣式 → 相對 worktree 根目錄的 gitignore 樣式（cwd 為服務工作目錄）。
+ * 以 `/` 開頭＝worktree 根目錄錨定，原樣保留（沿用先前以根目錄寫的設定）；其餘以 cwd 為基準，語意同 gitignore：
+ * 不含斜線（結尾的除外）的樣式比對 cwd 底下任何層，含斜線的錨定在 cwd。`!` 否定前綴保留。cwd 為根目錄時不需轉換。
+ */
+export function servicePattern(pattern, cwd) {
+  const neg = pattern.startsWith('!') ? '!' : '', body = pattern.slice(neg.length), c = normCwd(cwd);
+  if (!c || body.startsWith('/')) return pattern;
+  return `${neg}${toPattern(c)}/${body.replace(/\/$/, '').includes('/') ? '' : '**/'}${body}`;
+}
+
 /** worktree 根目錄為 root 時，由 cwd 往上（含 cwd、到根目錄）第一個有相依性管理員的目錄（相對路徑）；找不到回傳 null。monorepo 的 lockfile 常在根目錄。 */
 export function nearestDepDir(root, cwd, fsx = fs) {
+  if (!root) return null; // 空字串會被 path.join 當成目前工作目錄（devhub 伺服器自己的），絕不能掃
   let rel = normCwd(cwd);
   for (;;) {
     if (detectDep(root, rel, fsx)) return rel;
@@ -258,10 +270,12 @@ export async function suggestService({ git, root, svc, fsx = fs }) {
   const out = await git(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--', ...specs], root).catch(() => '');
   const env = new Set(envFiles);
   const hit = [...new Set(out.split('\0').filter(Boolean).map(posix))].filter((f) => !isHeavy(f) && (env.has(f) || isConfigLike(f))).sort();
-  const copy = hit.slice(0, SERVICE_CAP).map((p) => ({ path: p, pattern: toPattern(p), from: env.has(p) ? 'envFile' : 'cwd' }));
+  // pattern：相對 worktree 根目錄（專案層用）；svcPattern：服務層用（cwd 底下的檔案寫成相對 cwd 的樣式，cwd 以外的 envFile 檔案用 / 開頭的根目錄樣式）
+  const under = (p) => (cwd && p.startsWith(`${cwd}/`) ? p.slice(cwd.length + 1) : null);
+  const copy = hit.slice(0, SERVICE_CAP).map((p) => ({ path: p, pattern: toPattern(p), svcPattern: under(p) === null ? toPattern(p) : cwd ? toPattern(under(p)).slice(1) : toPattern(p), from: env.has(p) ? 'envFile' : 'cwd' }));
   const dir = nearestDepDir(root, cwd, fsx), d = dir === null ? null : detectDep(root, dir, fsx);
   const dep = d && { ...d, mode: 'auto', hasModules: d.node && fsx.existsSync(path.join(root, d.path, 'node_modules')) };
-  return { cwd, copy, dep, proposal: { ...(copy.length ? { copy: copy.map((c) => c.pattern) } : {}), ...(dep ? { deps: 'auto' } : {}) } };
+  return { cwd, copy, dep, proposal: { ...(copy.length ? { copy: copy.map((c) => c.svcPattern) } : {}), ...(dep ? { deps: 'auto' } : {}) } };
 }
 
 /**
@@ -379,7 +393,7 @@ export function depDirs(deps, serviceCwds) {
 
 /**
  * 合併專案層與服務層設定，得到這次初始化實際用的設定（沒有任何設定回傳 null）：
- * - copy：專案層 ∪ 各服務的 copy（樣式都相對 worktree 根目錄）。
+ * - copy：專案層 ∪ 各服務的 copy（服務層樣式相對服務 cwd，見 servicePattern；專案層相對 worktree 根目錄）。
  * - deps：以專案層 deps（沒設就是自動偵測的根目錄與各服務 cwd）為底；服務的 deps 策略覆蓋它 cwd 所屬相依性目錄的那一列（沒有就新增）。
  *   同一目錄有多個服務設定時，以服務順序最後一個為準。專案層沒設、只有服務層設定時，也會啟用初始化。
  * @param {object|null} cfg 專案層（已標準化） @param {{cwd:string, init:object|null}[]} serviceInits
@@ -387,7 +401,7 @@ export function depDirs(deps, serviceCwds) {
 export function mergeInits(cfg, serviceInits = [], { root, serviceCwds = [], fsx = fs } = {}) {
   const withInit = serviceInits.filter((s) => s.init);
   if (!cfg && !withInit.length) return null;
-  const out = { ...(cfg ?? {}) }, copy = [...new Set([...(cfg?.copy ?? []), ...withInit.flatMap((s) => s.init.copy ?? [])])];
+  const out = { ...(cfg ?? {}) }, copy = [...new Set([...(cfg?.copy ?? []), ...withInit.flatMap((s) => (s.init.copy ?? []).map((p) => servicePattern(p, s.cwd)))])];
   if (copy.length) out.copy = copy;
   const modes = withInit.filter((s) => s.init.deps);
   if (modes.length) {

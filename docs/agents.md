@@ -214,7 +214,7 @@ devhub service import-container <容器名稱> [--key <key>] [--set key=value ..
 
 ```sh
 devhub worktree-init suggest --all --json > suggest.json   # 依「已設定的服務」（cwd／envFile 範圍）為所有有服務的專案產生建議（只列路徑，不讀內容）；單一專案 suggest <專案>
-devhub worktree-init suggest --service api                 # 單一服務；寫入服務層：devhub service update api --set 'worktreeInit={"copy":["/src/api/.env"],"deps":"auto"}'
+devhub worktree-init suggest --service api                 # 單一服務；寫入服務層：devhub service update api --set 'worktreeInit={"copy":[".env"],"deps":"auto"}'
 devhub worktree-init set --all --file suggest.json         # 檢視、刪去不要的之後一次寫入；已有設定的專案預設略過（--overwrite 才覆蓋）
 devhub worktree-init set my-app --file my-app.json         # 單一專案；--set 'copy=[".env*"]' 只改一個欄位；--remove 移除
 devhub worktree-init show [<專案>]                         # 設定、主 checkout、各 worktree 是否已初始化

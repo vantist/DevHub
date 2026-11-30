@@ -657,12 +657,14 @@ function worktreeInitMap(j) {
 async function cmdWorktreeInit(ctx, [sub, repoArg]) {
   const o = ctx.opts;
   if (!['show', 'suggest', 'set', 'apply'].includes(sub)) throw usage('用法：devhub worktree-init show|suggest|set|apply（devhub worktree-init --help）');
-  const tgt = o.here || o.worktree ? await resolveTarget(ctx, await getState(ctx)) : null;
+  const tgt = (o.here || o.worktree) && !(o.service && sub === 'suggest') ? await resolveTarget(ctx, await getState(ctx)) : null;
   const repo = repoArg ?? o.repo ?? tgt?.repo ?? null;
   const q = (extra = '') => `/api/worktree-init?${[repo && `repo=${encodeURIComponent(repo)}`, extra].filter(Boolean).join('&')}`;
   const bullet = (list, f, max = 15) => [...list.slice(0, max).map(f), ...(list.length > max ? [`    …還有 ${list.length - max} 項`] : [])];
-  if (sub === 'suggest' && o.service) { // 單一服務：只看該服務 cwd 與 envFile 範圍
-    const r = await ctx.client.get(`/api/worktree-init/suggest?service=${encodeURIComponent(o.service)}`), sg = r.suggest;
+  if (o.service && sub === 'suggest') { // 單一服務：只看該服務 cwd 與 envFile 範圍；服務可用 key、port、路徑或名稱
+    if (repoArg || o.repo || o.all || o.here || o.worktree) throw usage('--service 不能與 <專案>、--repo、--here、--worktree、--all 並用：devhub worktree-init suggest --service <服務>');
+    const svcName = resolveService((await getState(ctx)).services, o.service);
+    const r = await ctx.client.get(`/api/worktree-init/suggest?service=${encodeURIComponent(svcName)}`), sg = r.suggest;
     const L = [`${r.service}（${r.repo}，cwd：${sg.cwd || '.'}）${r.current ? '　目前已有服務層設定' : ''}`, `  設定檔候選 ${sg.copy.length} 個：`, ...sg.copy.map((c) => `    ${c.path}${c.from === 'envFile' ? '　（envFile）' : ''}`)];
     L.push(sg.dep ? `  相依性：${sg.dep.path || '.'}　${sg.dep.manager}（${sg.dep.lock}）${sg.dep.node ? (sg.dep.hasModules ? '　主 checkout 已安裝' : '　主 checkout 尚未安裝') : '　只提示'}` : '  相依性：沒有偵測到',
       '', `只列路徑，不讀檔案內容。確認後寫入服務：devhub service update ${r.service} --set 'worktreeInit=${JSON.stringify(sg.proposal)}'`);

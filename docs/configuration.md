@@ -119,9 +119,10 @@
 | | 專案層 `worktreeInit.<專案>` | 服務層 `services.<key>.worktreeInit` |
 |---|---|---|
 | 範圍 | 整個專案共用 | 單一程序服務（容器沒有 worktree，不能設） |
-| `copy` | gitignore 樣式清單，相對 worktree 根目錄 | 同左（樣式一樣相對 worktree 根目錄，不是相對服務的 `cwd`） |
+| `copy` | gitignore 樣式清單，相對 worktree 根目錄 | gitignore 樣式清單，**相對該服務的 `cwd`**（見下）；以 `/` 開頭＝worktree 根目錄 |
 | `deps` | `[{ path, mode, cmd? }]`，每個目錄一項 | 單一策略 `auto`／`install`／`none`（`none` 與 `off` 同義，存成 `off`），作用在**這個服務 `cwd` 所屬的相依性目錄**（由 `cwd` 往上最近、有 lockfile 或專案檔的目錄，monorepo 的 lockfile 在根目錄也找得到） |
 
+- **服務層 `copy` 的基準是服務的 `cwd`**，語意同 gitignore：不含斜線的樣式（`.env`、`appsettings.*.json`）比對 `cwd` 底下任何層，含斜線的樣式（`config/*.local`）錨定在 `cwd`；以 `/` 開頭的樣式一律是 worktree 根目錄（`/.env`），要複製 `cwd` 以外的檔案（例如 `envFile` 指到上層）就用它。`cwd` 是根目錄時兩者相同。樣式不可含 `..`，所以不會逃出 worktree。`!` 否定前綴照常可用。合併時會轉成以根目錄錨定的樣式（`cwd` 為 `src/api` 的 `.env` → `/src/api/**/.env`），「worktree 初始化」頁的「實際生效」顯示的就是轉換後的結果。
 - **合併規則**：`copy` 取專案層、各服務與 `.worktreeinclude` 的聯集；`deps` 以專案層為底（沒設就是自動偵測的根目錄與各服務 `cwd`），服務層的策略**覆蓋**它所屬目錄那一列（保留該列的 `cmd`）；同一目錄有多個服務設定時，以 key 排序最後一個為準。
 - **只有服務層也會啟用**：專案層完全沒設、只在某個服務設了 `worktreeInit`，第一次啟動該專案的服務時照樣初始化；兩層都沒設的專案行為與過去完全相同。
 - 服務層沒設 `deps` ＝ 沿用專案層。要在介面看出誰覆蓋了誰：「worktree 初始化」頁每個專案會列出各服務的覆蓋與合併後實際生效的結果。
@@ -129,7 +130,7 @@
 ```jsonc
 "services": {
   "api": { "repo": "my-app", "cwd": "src/api", "cmd": "dotnet10 run",
-           "worktreeInit": { "copy": ["/src/api/appsettings.Local.json"], "deps": "install" } }   // 服務層
+           "worktreeInit": { "copy": ["appsettings.Local.json"], "deps": "install" } }   // 服務層：copy 相對 cwd（src/api）
 }
 ```
 
