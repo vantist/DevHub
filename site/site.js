@@ -8,10 +8,9 @@
   var live=document.createElement('span');live.setAttribute('role','status');
   live.style.cssText='position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)';
   document.body.appendChild(live);
-  var t;
   // 複製 txt 並把按鈕文字暫時換成「已複製」；剪貼簿不可用時改為選取文字
   function copy(b,node,txt){
-    var ok=function(){b.textContent=T.done;live.textContent=T.done;clearTimeout(t);t=setTimeout(function(){b.textContent=T.cp;live.textContent=''},1600)};
+    var ok=function(){b.textContent=T.done;live.textContent=T.done;clearTimeout(b._t);b._t=setTimeout(function(){b.textContent=T.cp;live.textContent=''},1600)};
     var fail=function(){var r=document.createRange();r.selectNodeContents(node);var s=getSelection();s.removeAllRanges();s.addRange(r)};
     if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(ok,fail);else fail();
   }
@@ -24,8 +23,9 @@
   });
   // 範例句（入門指南頁）：.q 內的文字就是要貼給 agent 的整句話
   document.querySelectorAll('.say .q').forEach(function(q){
-    var b=btn(T.lblq);
-    b.onclick=function(){copy(b,q.firstElementChild||q,q.textContent.trim())};
+    // 先取純文字再 appendChild：之後 q 內會多出按鈕文字
+    var node=q.firstElementChild||q,txt=node.textContent.trim(),b=btn(T.lblq);
+    b.onclick=function(){copy(b,node,txt)};
     q.appendChild(b);
   });
   document.querySelectorAll('[data-tabs]').forEach(function(root,g){
