@@ -10,7 +10,7 @@ import { decideRebuildRestart, staticResponse, ADMIN_ASSETS } from './lib.mjs';
 import { terminate } from './stop.mjs';
 import { plat } from './platform.mjs';
 import { gitWorktrees, normalizeRepos } from './worktrees.mjs';
-import { createSwr, expandStack, planStart, runStart, planRestart, runRestart, planStop, runStop, projectNameFromRemote, serviceLabel, fetchGitlabName, resolveProjectName, compareServices, groupServices, createSnapshotter, createListenerCache, createBackoff, applyStackEdit, deleteStack, writeJsonAtomic, selectLogLines } from './lib.mjs';
+import { createSwr, expandStack, planStart, runStart, planRestart, runRestart, planStop, runStop, stackConcurrency, projectNameFromRemote, serviceLabel, fetchGitlabName, resolveProjectName, compareServices, groupServices, createSnapshotter, createListenerCache, createBackoff, applyStackEdit, deleteStack, writeJsonAtomic, selectLogLines } from './lib.mjs';
 import { validateService, isSafeRelPath, serviceReferrers, runPrestart, normalizePrestart, newestMtime } from './svc.mjs';
 import { normalizeEnvFile, loadEnvFiles, mergeServiceEnv, maskEnv, maskServiceConf, normalizeRequires, detectRequires, checkRequires } from './repro.mjs';
 import { readinessOf, createHealthTracker, normalizeHealthcheck, probeOnce, orderByDeps, depsOf, hcOpts, describeHc, pollUntil } from './health.mjs';
@@ -129,6 +129,10 @@ const writeConfig = (raw) => writeVersioned('config', SERVICES_FILE, raw);
 function loadConfig() {
   const cfg = readRawConfig();
   return { stackTimeoutSec: 120, services: {}, stacks: {}, ...cfg };
+}
+/** 組合／專案啟停的排程參數：依賴圖（key → 依賴的 key）與同時進行上限。設定的依賴有誤時視為無依賴（啟動前的 orderByDeps 已擋下）。 */
+function schedOf(cfg) {
+  return { limit: stackConcurrency(cfg), dependsOn: (k) => { try { return depsOf(cfg.services, k).map((d) => d.service); } catch { return []; } } };
 }
 
 let state = { selected: {}, procs: {}, activeStacks: {}, prestart: {}, lastOp: {}, worktreeInit: {} };
@@ -928,7 +932,7 @@ async function stopGroup(project, op) {
   const stop = keys.filter((k) => services.find((s) => s.key === k).runningWorktree).reverse();
   enforceClaims(op, stop.map((k) => ({ key: k, action: 'stop' })));
   noteOp(stop, 'stop', op.actor); op.services = stop;
-  return runStop({ stop }, { stop: (k) => exclusive(k, () => stopService(k)) });
+  return runStop({ stop }, { ...schedOf(cfg), stop: (k) => exclusive(k, () => stopService(k)) });
 }
 
 /** 移除到期的保留並寫稽核。 */
@@ -981,16 +985,18 @@ async function launch(cfg, name, keys, body, register, op) {
   const stepOf = (k) => job.steps.find((s) => s.key === k);
   // 背景執行：呼叫端立即得到 202，進度由 /api/state 的 jobs 取得
   (restart ? runRestart : runStart)(plan, {
+    ...schedOf(cfg), // 依賴就緒即平行啟動（上限 stackConcurrency）；失敗只擋下游
     gate: (k) => { stepOf(k).status = 'waiting'; return gateDeps(k, cfg.stackTimeoutSec); },
     start: (k) => { stepOf(k).status = 'starting'; return exclusive(k, () => startService(k, paths[k] ?? want[k])); },
     stop: (k) => { stepOf(k).status = 'stopping'; return exclusive(k, () => stopService(k)); },
     waitUp: async (k) => { stepOf(k).status = 'waiting'; await waitUp(k, cfg.stackTimeoutSec); stepOf(k).status = 'up'; },
   }).then((r) => {
-    for (const x of r.results) { const s = stepOf(x.key); if (x.ok) s.status = s.status === 'pending' ? 'skipped' : s.status; else { s.status = 'failed'; s.error = x.error; } }
+    for (const x of r.results) { const s = stepOf(x.key); if (x.ok) s.status = s.status === 'pending' ? 'skipped' : s.status; else { s.status = x.blocked ? 'blocked' : 'failed'; s.error = x.error; } }
     for (const s of job.steps) if (s.status === 'pending' && r.ok) s.status = 'skipped';
     job.state = r.ok ? 'done' : 'failed';
-    job.error = r.error;
-    op.finish(r.ok, r.error);
+    const failedAll = r.ok ? [] : r.results.filter((x) => !x.ok && !x.blocked); // 平行時可能同時有多個服務失敗，全部列出
+    job.error = r.ok ? undefined : [failedAll.length > 1 ? failedAll.map((x) => `${x.key}：${x.error}`).join('；') : r.error, r.blocked?.length && `因依賴的服務失敗而未執行：${r.blocked.join('、')}`].filter(Boolean).join('；'); // 列出失敗與被擋下的服務
+    op.finish(r.ok, job.error);
   }).catch((e) => { job.state = 'failed'; job.error = e.message; op.finish(false, e.message); });
   return { accepted: true, jobId: job.id, steps: plan.steps };
 }
@@ -1006,7 +1012,7 @@ async function stopStack(name, op) {
   plan.stop = plan.stop.filter((k) => runningKeys.includes(k));
   enforceClaims(op, plan.stop.map((k) => ({ key: k, action: 'stop' })));
   noteOp(plan.stop, 'stop', op.actor); op.services = plan.stop;
-  const result = await runStop(plan, { stop: (k) => exclusive(k, () => stopService(k)) });
+  const result = await runStop(plan, { ...schedOf(cfg), stop: (k) => exclusive(k, () => stopService(k)) });
   delete state.activeStacks[name];
   saveState();
   return { ...result, stopped: plan.stop, kept: plan.keep };

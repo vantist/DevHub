@@ -97,21 +97,22 @@ function fakeDeps({ failOn, slowOn } = {}) {
   };
 }
 
-test('runStart：依序啟動，前一個 UP 才起下一個', async () => {
-  const d = fakeDeps();
+test('runStart：b 依賴 a 時，a UP 才起 b', async () => {
+  const d = { ...fakeDeps(), dependsOn: (k) => (k === 'b' ? ['a'] : []) };
   const plan = planStart({ keys: ['a', 'b'], want: { a: '/w', b: '/w' }, running: {} });
   assert.equal((await runStart(plan, d)).ok, true);
   assert.deepEqual(d.calls, ['start:a', 'up:a', 'start:b', 'up:b']);
 });
 
-test('runStart：restart 先停再起；失敗即停止後續', async () => {
-  const d = fakeDeps({ failOn: 'b' });
+test('runStart：restart 先停再起；失敗只擋下游（c 標為 blocked）', async () => {
+  const d = { ...fakeDeps({ failOn: 'b' }), dependsOn: (k) => ({ b: ['a'], c: ['b'] }[k] || []) };
   const plan = planStart({ keys: ['a', 'b', 'c'], want: { a: '/n', b: '/n', c: '/n' }, running: { a: '/o' } });
   const r = await runStart(plan, d);
   assert.deepEqual(d.calls, ['stop:a', 'start:a', 'up:a', 'start:b', 'up:b']);
   assert.equal(r.ok, false);
   assert.equal(r.failed, 'b');
-  assert.equal(r.results.length, 2);
+  assert.deepEqual(r.results.map((x) => [x.key, x.ok, !!x.blocked]), [['a', true, false], ['b', false, false], ['c', false, true]]);
+  assert.deepEqual([r.failedKeys, r.blocked], [['b'], ['c']]);
 });
 
 test('planStop／runStop：反序，且保留屬於其他執行中組合的成員', async () => {
@@ -319,11 +320,12 @@ test('planRestart：外部占用接管、受保護略過、被其他組合使用
 
 test('runRestart：先反序停止，再依組合順序啟動；停止失敗不啟動任何成員', async () => {
   const plan = planRestart({ keys: ['a', 'b', 'c'], want: {}, running: { a: '/w', c: '/w' }, occupied: [] });
-  const d = fakeDeps();
+  const dependsOn = (k) => ({ b: ['a'], c: ['b'] }[k] || []); // c→b→a：b 不重啟，c 與 a 的停止順序仍要依鏈
+  const d = { ...fakeDeps(), dependsOn };
   const r = await runRestart(plan, d);
   assert.equal(r.ok, true);
   assert.deepEqual(d.calls, ['stop:c', 'stop:a', 'start:a', 'up:a', 'start:b', 'up:b', 'start:c', 'up:c']);
-  const bad = { calls: [], stop: async (k) => { bad.calls.push(`stop:${k}`); if (k === 'a') throw new Error('停不掉'); }, start: async (k) => bad.calls.push(`start:${k}`), waitUp: async () => {} };
+  const bad = { dependsOn, calls: [], stop: async (k) => { bad.calls.push(`stop:${k}`); if (k === 'a') throw new Error('停不掉'); }, start: async (k) => bad.calls.push(`start:${k}`), waitUp: async () => {} };
   const r2 = await runRestart(plan, bad);
   assert.equal(r2.ok, false);
   assert.deepEqual(bad.calls, ['stop:c', 'stop:a']);
@@ -423,4 +425,9 @@ test('服務編輯器：儲存錯誤自動展開收合區塊並聚焦，區塊�
   assert.match(h, /sv\.error = err\.message; sv\.reveal = true/);
   assert.match(h, /function revealError\(\)[\s\S]*d\.open = true[\s\S]*el\.focus\(\)/);
   assert.match(h, /\$\('#sedit'\)\.addEventListener\('input', \(\) => \{ if \(sv\) updateCounts\(\); \}\)/);
+});
+
+test('stepOutcome：blocked 步驟視為未執行並顯示原因', () => {
+  const o = stepOutcome({ action: 'start', status: 'blocked', error: 'web 未啟動：依賴 db 未就緒' }, { jobState: 'failed' });
+  assert.deepEqual([o.kind, o.text], ['notrun', '未執行：web 未啟動：依賴 db 未就緒']);
 });

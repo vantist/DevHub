@@ -39,6 +39,7 @@ export function startButton(ss) {
  */
 export function stepOutcome(step, { jobState = 'done', wtLabel = (p) => p } = {}) {
   if (step.status === 'failed') return { kind: 'failed', text: `失敗：${step.error || '未知原因'}` };
+  if (step.status === 'blocked') return { kind: 'notrun', text: `未執行：${step.error || '依賴失敗'}` };
   if (step.status === 'pending' && jobState !== 'running') return { kind: 'notrun', text: '未執行（前一項失敗）' };
   if (jobState === 'running' && !['up', 'skipped'].includes(step.status)) return { kind: 'pending', text: { pending: '等待', starting: '啟動中', stopping: '停止舊的', waiting: '等待 port' }[step.status] || step.status };
   if (step.action === 'skip') {

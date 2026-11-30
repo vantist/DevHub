@@ -1,5 +1,6 @@
 {
   "stackTimeoutSec": 120,
+  "stackConcurrency": 4,
   "proxy": {
     "host": "",
     "cfEnvFile": "~/.config/devhub/cf.env",

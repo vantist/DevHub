@@ -300,7 +300,7 @@ async function jobResult(ctx, st, job) {
   const logs = {};
   for (const k of failed) logs[k] = await logTail(ctx, k);
   const ok = job.state === 'done';
-  const text = [...steps.map((s) => `${s.status === 'failed' ? '✘' : '✔'} ${s.service}：${s.action}${s.reason ? `（${s.reason}）` : ''} → ${s.status}${s.error ? `：${s.error}` : ''}`), ...(job.error && !failed.length ? [`失敗：${job.error}`] : []), ...failed.map((k) => logBlock(k, logs[k]))].join('\n');
+  const text = [...steps.map((s) => `${s.status === 'failed' || s.status === 'blocked' ? '✘' : '✔'} ${s.service}：${s.action}${s.reason ? `（${s.reason}）` : ''} → ${s.status}${s.error ? `：${s.error}` : ''}`), ...(job.error && !failed.length ? [`失敗：${job.error}`] : []), ...failed.map((k) => logBlock(k, logs[k]))].join('\n');
   return { ok, json: { ok, state: job.state, steps, ...(job.error ? { error: job.error } : {}), ...(failed.length ? { logTail: logs } : {}) }, text };
 }
 
