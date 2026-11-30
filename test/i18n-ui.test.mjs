@@ -66,7 +66,7 @@ const ALLOW = [
   /const ERR_FIELDS = /, // 比對伺服器（繁體中文）錯誤訊息中提到的欄位
   /\[\\s,，、\]/, // restartAt 分隔符：接受全形逗號與頓號
 ];
-const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1').replace(/<!--[\s\S]*?-->/g, '');
+const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 
 test('介面程式碼沒有殘留寫死的中文字串（註解除外）', () => {
   const hits = [];
