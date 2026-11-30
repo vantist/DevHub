@@ -12,7 +12,7 @@
 - 服務依賴與健康檢查：`dependsOn`（`service_started`／`service_healthy`）決定啟動順序，`healthcheck`（http／tcp／exec；容器也能用）持續顯示 healthy／unhealthy，程序與容器共用同一套就緒模型。
 - 可重現的執行環境：`envFile` 讀 `.env`、`requires` 在啟動前檢查工具版本（也讀 `.nvmrc`、`global.json`、`mise.toml` 等，不自動安裝），`devhub env <服務>` 與介面的「環境快照」顯示服務實際的 cwd、環境變數（敏感值遮蔽）與工具版本。
 - 內建反向代理加 HTTPS：以路徑前綴或子網域區分服務，瀏覽器端 HTTP/2，可設標頭、路徑改寫與逾時，後端沒啟動時顯示說明頁；憑證建議用 Let's Encrypt（DNS-01，自動申請與續期）：沒有網域用 DuckDNS，有網域用 Cloudflare，macOS、Windows 全程不需 sudo；離線或公司網路擋外連時改用 devhub 自己產生的本機 CA（需安裝一次根 CA 信任），也可自備憑證檔。不設 `proxy.host` 就不啟用代理，其餘功能照常。比較見 [HTTPS 反向代理](docs/https-proxy.md#建議順序)。
-- 新 worktree 自動初始化：第一次在新 worktree 啟動服務時，自動從主 checkout 複製被 git 忽略的設定檔、連結或安裝 `node_modules`；頁首的「worktree 初始化」設定頁可檢視與編輯每個專案的設定（複製清單、相依性策略）、看出哪些服務覆蓋了它；服務編輯器也能設定單一服務。「帶入建議」依各服務的 `cwd` 與 `envFile` 推敲（只列路徑、不讀內容），只屬於單一服務的設定寫進服務層，專案層只放跨服務共用的項目。
+- 新 worktree 自動初始化：第一次在新 worktree 啟動服務時，自動從主 checkout 複製被 git 忽略的設定檔、連結或安裝 `node_modules`，還能用選填的 `run` 執行指令補齊複製不了的本機專用設定（例如被 `skip-worktree` 隱藏修改的追蹤檔）；頁首的「worktree 初始化」設定頁可檢視與編輯每個專案的設定（複製清單、相依性策略）、看出哪些服務覆蓋了它；服務編輯器也能設定單一服務。「帶入建議」依各服務的 `cwd` 與 `envFile` 推敲（只列路徑、不讀內容），只屬於單一服務的設定寫進服務層，專案層只放跨服務共用的項目。
 
   ![worktree 初始化設定頁](docs/worktree-init-panel.png)
 - 定時重啟：服務設 `restartAt`（例如 `["04:00", "13:30"]`，伺服器本機時間）後每天自動重啟，適合授權每日到期的開發伺服器。只重啟執行中的服務，被 agent 保留時略過，錯過的時間不補跑；結果寫進活動紀錄與服務 Log，服務列顯示「下次重啟」；介面、CLI（`devhub service restart-at`）與 MCP 都能設定。
