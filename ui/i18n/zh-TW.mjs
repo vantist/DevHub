@@ -278,4 +278,16 @@ export default {
   "err.pickOutside": "選到的路徑不在專案目錄內：{path}（專案根目錄 {root}）。請選專案目錄底下的項目",
   "err.pickUnavailable": "這台電腦無法開啟選檔對話框，請手動輸入路徑（{reason}）",
   "pick.copyWhole": "不能把整個目錄當 copy 樣式（會是無效樣式）；請選目錄裡的檔案或子資料夾，或直接手動輸入",
+  // worktree 已刪除的警示
+  'pillt.gone': "{n} 個服務在已刪除的 worktree",
+  'gone.tag': "worktree 已刪除",
+  'gone.tip': "這個服務還在跑，但它所在的 worktree（{wt}）已不存在；程式碼可能已被刪除或換掉。請切到其他 worktree 並重啟，或停止它。",
+  'gone.fix': "切換並重啟…",
+  'gone.confirm': "{name} 所在的 worktree「{wt}」已被刪除。要切到哪個 worktree 重啟？",
+  'gone.confirmGroup': "{n} 個服務所在的 worktree 已被刪除。要全部切到哪個 worktree 重啟？",
+  'gone.go': "切換並重啟",
+  'gone.stop': "停止",
+  'gone.note': "下列服務正在執行，但所在的 worktree 已被刪除：",
+  'gone.noteHint': "到服務列或專案列按「切換並重啟…」或停止它；操作前會確認，被 agent 保留的服務需要先確認覆寫。",
+  'act.reasonGone': "（原 worktree 已刪除）",
 };

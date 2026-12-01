@@ -235,7 +235,7 @@ It runs automatically only the first time a service starts in a new worktree (se
 **Observing**
 
 ```sh
-devhub status [service|stack]    # state, port, worktree, pid, uptime, whether externally held
+devhub status [service|stack]    # state, port, worktree, pid, uptime, whether externally held, whether its worktree was deleted (worktreeMissing)
 devhub logs api --tail 100       # default --tail 50; also --since <ISO>, --follow
 devhub worktrees [--repo <name>] [--refresh]         # --refresh skips the cache and refetches immediately
 devhub audit                     # see "Audit" below

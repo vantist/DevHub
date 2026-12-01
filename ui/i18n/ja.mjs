@@ -266,4 +266,16 @@ export default {
   "err.pickOutside": "選んだパスがプロジェクトの外です：{path}（プロジェクトルート {root}）。プロジェクト配下のものを選んでください",
   "err.pickUnavailable": "このコンピューターでは選択ダイアログを開けません。パスを直接入力してください（{reason}）",
   "pick.copyWhole": "ディレクトリ全体は copy のパターンにできません（無効なパターンになります）。中のファイルまたはサブフォルダーを選ぶか、直接入力してください",
+  // worktree 已刪除的警示
+  'pillt.gone': "削除済み worktree 上のサービス {n} 件",
+  'gone.tag': "worktree 削除済み",
+  'gone.tip': "このサービスは動作中ですが、所属する worktree（{wt}）はすでに存在しません。コードが削除・置換されている可能性があります。別の worktree に切り替えて再起動するか、停止してください。",
+  'gone.fix': "切り替えて再起動…",
+  'gone.confirm': "{name} の worktree「{wt}」は削除されています。どの worktree で再起動しますか？",
+  'gone.confirmGroup': "{n} 件のサービスの worktree が削除されています。すべてをどの worktree で再起動しますか？",
+  'gone.go': "切り替えて再起動",
+  'gone.stop': "停止",
+  'gone.note': "次のサービスは動作中ですが、所属する worktree が削除されています：",
+  'gone.noteHint': "サービス行またはプロジェクト行の「切り替えて再起動…」か停止を使ってください。実行前に確認があり、agent が確保中のサービスは上書きの確認が必要です。",
+  'act.reasonGone': "（元の worktree は削除済み）",
 };

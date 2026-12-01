@@ -48,3 +48,17 @@ export async function gitWorktrees({ repos, run, plat = defaultPlat, expandHome 
   }));
   return { groups, remotes, errors };
 }
+
+/**
+ * 執行中的服務所在的 worktree 是否已被刪除。回傳 null（沒問題或無法判斷）、'dir'（目錄已不存在，最確定）、
+ * 'source'（目錄還在，但來源清單沒有它，例如被 Orca 封存）。
+ * 暫時讀不到來源不亂報：只有 `trusted`（這次清單是在服務啟動後、成功取得的新清單）且該 repo 有非空清單時才採信清單比對。
+ * @param {{wt:string, list?:{path:string}[], trusted:boolean, dirExists:boolean, samePath:(a:string,b:string)=>boolean}} o
+ * @returns {null|'dir'|'source'}
+ */
+export function worktreeGone({ wt, list, trusted, dirExists, samePath }) {
+  if (!wt) return null;
+  if (!dirExists) return 'dir';
+  if (trusted && list?.length && !list.some((w) => samePath(w.path, wt))) return 'source';
+  return null;
+}

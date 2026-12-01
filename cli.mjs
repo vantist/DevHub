@@ -480,6 +480,7 @@ function statusRow(st, s) {
     ready: s.status === 'running' && (!s.health || s.health === 'healthy'), // 統一的「就緒」：port 已監聽（容器為執行中）且探測（healthcheck／readyCmd／引擎 health）沒有進行中或失敗
     external: s.status === 'occupied', protectedBy: s.protectedBy || null, pid: s.pid ?? null,
     startedAt: s.startedAt ?? null, uptimeSec: s.startedAt ? Math.floor((Date.now() - s.startedAt) / 1000) : null,
+    ...(s.worktreeMissing ? { worktreeMissing: true, worktreeMissingReason: s.worktreeMissing } : {}), // 服務還在跑，但所在 worktree 已被刪除（dir＝目錄不存在；source＝來源清單沒有它）
     worktree: isCtr(s) ? null : s.runningWorktree || null, worktreeBranch: isCtr(s) ? null : branchOf(st, s.runningWorktree) || null, selectedWorktree: s.selected || null,
     busy: s.busy, lastOp: s.lastOp,
   };
@@ -497,7 +498,9 @@ async function cmdStatus(ctx, [arg]) {
     else throw new CliError(`找不到服務或組合：${name}`);
   }
   const text = table(rows, [['服務', (r) => r.key], ['類型', (r) => r.kind], ['狀態', (r) => (r.external ? 'occupied（外部）' : r.members ? `${r.status} ${r.members.running}/${r.members.total}` : r.status)], ['port', (r) => r.port ?? '-'], ['worktree', (r) => r.worktreeBranch || '-'], ['pid', (r) => r.pid ?? '-'], ['執行時間', (r) => (r.uptimeSec == null ? '-' : formatElapsed(r.uptimeSec * 1000))], ['最近操作', (r) => lastOpText(r.lastOp)]]);
-  return { ok: true, json: { ok: true, services: rows, ...(stack ? { stack } : {}), orcaError: st.orcaError, worktreeSource: st.worktreeSource }, text: (stack ? `組合 ${name}（${stack.active ? '執行中' : '未啟動'}）\n` : '') + text };
+  const gone = rows.filter((r) => r.worktreeMissing);
+  const goneText = gone.length ? `\n⚠ ${gone.map((r) => `${r.key}（${r.worktree}）`).join('、')} 正在執行，但所在的 worktree 已被刪除。先問使用者，再用 devhub restart <服務> --worktree <主 checkout 或其他 worktree> 切換重啟，或 devhub stop <服務> 停止；不要自行決定切換。` : '';
+  return { ok: true, json: { ok: true, services: rows, ...(stack ? { stack } : {}), orcaError: st.orcaError, worktreeSource: st.worktreeSource }, text: (stack ? `組合 ${name}（${stack.active ? '執行中' : '未啟動'}）\n` : '') + text + goneText };
 }
 
 /** 環境快照：服務實際的 cwd、宣告的環境變數（敏感值遮蔽）、envFile、工具版本檢查。 */

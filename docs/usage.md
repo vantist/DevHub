@@ -26,6 +26,7 @@
 
 - 服務列的下拉選單列出該專案的所有 worktree，清單每 30 秒在背景自動更新（頁面不必等 Orca），分頁切回可見時也會立即刷新一次，在 Orca 新增或刪除 worktree 後不必手動重抓；仍可按「重新整理 worktree」（頁首「更多」選單）立即抓取。
 - 服務原本選的 worktree 被刪除時，下拉選單會標示「（已不存在）」並維持選取，不會悄悄改選別的，執行中的服務不受影響；Orca 暫時失敗時沿用上次清單並在頁首提示。
+- **服務所在的 worktree 被刪除**：服務還在跑，但它所在的 worktree 已被刪除（目錄不存在，或不再列在 Orca／`repos` 的清單）時，服務列與專案列的 worktree 下拉選單轉為橘色並標示「worktree 已刪除」（滑過看說明），頁首多一顆「N 個服務在已刪除的 worktree」膠囊，點開列出受影響的服務。暫時讀不到 worktree 來源（Orca 失敗、清單過期）時只認「目錄不存在」，不會誤報。按「切換並重啟…」先選要切到的 worktree（預設主 checkout）並確認，或按「停止」；專案列一次處理其中受影響的服務。被 agent 保留的服務要先確認覆寫，切換與停止都寫入[活動紀錄](#活動紀錄)並註明原 worktree 已刪除。agent 端 `devhub status` 與 SessionStart 提示也會點出，見 [agents.md](agents.md)。![worktree 已刪除的警示](worktree-gone.png)
 - 專案沒有任何 worktree 可選（沒有 worktree 來源，或該專案沒有 worktree）時，服務列與專案列顯示「—」而不是空的下拉選單。
 
   ![沒有 worktree 來源時的服務列](no-worktree.png)

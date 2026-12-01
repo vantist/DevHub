@@ -2,6 +2,14 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.16.0 — 2026-12-01
+
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are not affected.
+
+- **Active warning when a service runs from a deleted worktree**: when a service is still running but its worktree was deleted (or is no longer listed by Orca or `repos`), the worktree dropdown on the service and project rows turns orange and is tagged "Worktree deleted" (hover for details), and the header gains an "N service(s) on a deleted worktree" pill, so you no longer have to open the dropdown to find out. Nothing is reported while the worktree source is temporarily unreadable; a directory that no longer exists always counts as deleted. (#43)
+- **One-click switch or stop**: the warning offers "Switch and restart…", which asks which worktree to use (the main checkout by default) before restarting; the project row handles all affected services at once, and you can also just stop them. A service claimed by an agent still needs an explicit override. Both are written to the [activity log](docs/en/usage.md#activity-log) with a note that the old worktree was deleted. (#43)
+- **Agents see it too**: `devhub status` (text, and `worktreeMissing` in `--json`), the MCP `devhub_observe status` and the session-start hint all point it out and advise asking the user before switching with `devhub restart <service> --worktree <path>` or stopping with `devhub stop`; the skill explains what to do. (#43)
+
 ## 0.15.9 — 2026-12-01
 
 **Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are not affected.

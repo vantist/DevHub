@@ -10,7 +10,7 @@ import { ROOT } from './paths.mjs';
 import { decideRebuildRestart, staticResponse, ADMIN_ASSETS } from './lib.mjs';
 import { terminate } from './stop.mjs';
 import { plat } from './platform.mjs';
-import { gitWorktrees, normalizeRepos } from './worktrees.mjs';
+import { gitWorktrees, normalizeRepos, worktreeGone } from './worktrees.mjs';
 import { createSwr, expandStack, planStart, runStart, planRestart, runRestart, planStop, runStop, stackConcurrency, projectNameFromRemote, serviceLabel, fetchGitlabName, resolveProjectName, compareServices, groupServices, createSnapshotter, createListenerCache, createBackoff, applyStackEdit, deleteStack, writeJsonAtomic, selectLogLines } from './lib.mjs';
 import { validateService, isSafeRelPath, serviceReferrers, runPrestart, normalizePrestart, newestMtime } from './svc.mjs';
 import { normalizeEnvFile, loadEnvFiles, mergeServiceEnv, maskEnv, maskServiceConf, normalizeRequires, detectRequires, checkRequires } from './repro.mjs';
@@ -212,6 +212,7 @@ let orcaStale = null; // orca 這次失敗、沿用上次成功的清單時的�
 let lastOrca = null; // 上一次成功取得的 orca 清單 { groups, keys }
 let worktreeSource = 'none'; // worktree 來源：orca／orca+git（Orca 加上設定的 repos）／git（只有設定的 repos）／none（兩者都沒有）
 let repoErrors = []; // 設定的 repos 讀取失敗的原因
+let wtFreshAt = 0; // 最近一次「來源完整且是新的」（orca 成功、沒有 repos 錯誤）的取得時間；已刪除 worktree 的清單比對只採信這種清單
 const WT_TTL_MS = 30_000;
 const orcaBackoff = createBackoff({ baseMs: WT_TTL_MS }); // orca 失敗（例如繼承過期的 session 變數）：30s→60s→…上限 5 分鐘，期間沿用上次成功的清單，resolveWorktree 的強制重抓也受限
 const namesTried = new Set(); // 已查過 GitLab 名稱的 remote key；worktree 自動更新只查新出現的
@@ -254,6 +255,7 @@ async function fetchWorktrees() {
   const hasGit = Object.keys(git.groups).length > 0;
   worktreeSource = orca ? (hasGit ? 'orca+git' : 'orca') : hasGit ? 'git' : 'none';
   if (!orca && !hasGit) return wtSwr.peek() ?? {};
+  wtFreshAt = orcaStale || (!orca && repoErrors.length) ? 0 : Date.now(); // 沿用過期的 Orca 清單、或只靠 git 而有 repo 讀取失敗（會退回舊清單）時不採信；沒有 Orca、git 全部成功是新的清單
   repoKeys = { ...(orca?.keys ?? repoKeys), ...git.remotes }; // orca 失敗／退避中沿用上次的 remote 對照
   const groups = { ...(orca?.groups ?? (wtSwr.peek() ?? {})), ...git.groups };
   for (const g of Object.values(groups)) g.sort((a, b) => b.isMain - a.isMain || a.branch.localeCompare(b.branch));
@@ -861,11 +863,24 @@ async function machineInfo(cfg) {
   } catch (e) { return { engine: null, name: null, managed: false, running: false, busy: null, error: e.message, containers: [] }; }
 }
 
+/** 執行中的程序服務所在的 worktree 已被刪除時，標上 worktreeMissing（'dir'｜'source'）；偵測規則見 worktreeGone。 */
+function missingWorktreeOf(repo, wt, startedAt, groups = wtSwr.peek() ?? {}) {
+  return worktreeGone({ wt, list: groups[repo], trusted: wtFreshAt > 0 && wtFreshAt > (startedAt || 0), dirExists: fs.existsSync(wt), samePath: plat.samePath });
+}
+function markMissingWorktrees(services, groups) {
+  for (const s of services) {
+    if (s.kind !== 'process' || !s.runningWorktree || !['running', 'starting', 'building'].includes(s.status)) continue;
+    const why = missingWorktreeOf(s.repo, s.runningWorktree, s.startedAt, groups);
+    if (why) s.worktreeMissing = why;
+  }
+}
+
 async function computeState(refresh) {
   const cfg = loadConfig();
   const routes = loadRoutes(cfg);
   const [services, worktrees] = await Promise.all([timed('serviceStatuses', serviceStatuses(cfg, routes)), timed('loadWorktrees', loadWorktrees(refresh))]);
   if (refresh) await refreshGitlabNames();
+  markMissingWorktrees(services, worktrees);
   decorate(services, cfg);
   const projects = Object.fromEntries([...new Set(services.map((s) => s.repo).filter(Boolean))].map((r) => [r, serviceProject({ repo: r })]));
   const running = services.filter((s) => s.status === 'running' || s.status === 'starting').map((s) => s.key);
@@ -1630,6 +1645,7 @@ async function apiRoutes(req, res, url, op) {
     const st = stopping.get(key); if (!st) throw new HttpError(409, `${key} 不在停止中`); enforceClaims(op, [{ key, action: 'stop' }]); noteOp([key], 'forcestop', actor); st.ctl.force = true; return json({ ok: true });
   }
   if (post && a === 'services' && b && c === 'stop') { const key = knownService(b); await readJson(req); enforceClaims(op, [{ key, action: 'stop' }]); noteOp([key], 'stop', actor);
+    { const p = liveProc(key); if (p && missingWorktreeOf(loadConfig().services[key]?.repo, p.worktree, p.startedAt)) op.params = { reason: 'worktreeMissing', from: p.worktree }; }
     if (buildCtl.has(key)) { buildCtl.get(key).abort(); return json({ ok: true, cancelledBuild: true }); } // 建置中按「停止」＝取消建置（啟動流程隨即失敗、不啟動容器）
     await exclusive(key, () => stopService(key)); return json({ ok: true }); }
   if (post && a === 'services' && b && c === 'takeover' && isContainerKind(loadConfig().services[knownService(b)])) throw new HttpError(400, '容器服務沒有接管，請直接啟動');
@@ -1638,6 +1654,8 @@ async function apiRoutes(req, res, url, op) {
     const wt = body.worktree || state.selected[key];
     if (!wt && !isContainerKind(svc)) throw new HttpError(400, '請先選擇 worktree');
     op.worktree = wt;
+    const prev = liveProc(key); // 從已刪除的 worktree 切走：稽核記下原路徑，之後查得到為什麼切換
+    if (prev && !plat.samePath(prev.worktree, wt) && missingWorktreeOf(svc.repo, prev.worktree, prev.startedAt)) op.params = { reason: 'worktreeMissing', from: prev.worktree };
     enforceClaims(op, [{ key, action: c === 'start' ? 'start' : 'restart', wanted: wt }]);
     if (body.guardStack) guardStackSwitch(cfg, key, wt); // CLI 專用：不靜默切換執行中組合正在用的 worktree
     noteOp([key], c, actor);
