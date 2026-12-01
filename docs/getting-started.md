@@ -10,7 +10,7 @@
 |---|---|
 | Node.js | 20 以上。經公司 proxy 對外連線（`HTTPS_PROXY`）需 **Node 22.21 以上（或 24.5 以上）**，見 [https-proxy.md](https-proxy.md#公司-proxy)。CLI 的 `--no-wait`、`--no-claim` 用到 `util.parseArgs` 的 `allowNegative`，需 Node 20.16 以上（或 22.4 以上） |
 | 作業系統 | macOS、Linux（需要 `lsof`、`ps`、`sh`）；Windows 10／11 原生執行（不需 WSL，見 [windows.md](windows.md)）。Windows 用內建的 `netstat`、`tasklist`、`taskkill`、`icacls` |
-| Orca CLI | 優先用 `orca worktree list` 與 `orca repo list` 取得各專案的 worktree，需在 `PATH` 中，或以 `ORCA_CLI_COMMAND` 指定。**選用**：沒有 Orca 時改用設定檔的 `repos` 以 `git worktree list` 取得（見下）；兩者都沒有時管理介面仍能開啟與編輯設定，頁首會說明沒有 worktree 來源，服務無法啟動 |
+| Orca CLI | 優先用 `orca worktree list` 與 `orca repo list` 取得各專案的 worktree，需在 `PATH` 中，或以 `ORCA_CLI_COMMAND` 指定。**選用**：沒有 Orca 時改用設定檔的 `repos` 以 `git worktree list` 取得（見下）；兩者都沒有時管理介面仍能開啟與編輯設定，頁首的「worktree 來源」膠囊轉橘點、點開說明原因與解法（另跳一張可關閉的通知卡），服務無法啟動 |
 | glab | 選用。用來向 GitLab 查專案顯示名稱；沒有或查詢失敗時退回 origin 路徑名 |
 | 網域與 DNS 供應商 | 只在需要 HTTPS 代理時才要：沒有網域用免費的 DuckDNS，有網域（託管在 Cloudflare）用 Cloudflare；離線或公司網路擋外連才改用本機 CA，順序與比較見 [https-proxy.md](https-proxy.md#建議順序)。不設 `proxy.host` 就不啟用代理，其餘功能照常，`http://127.0.0.1:4999` 仍可使用 |
 
@@ -105,7 +105,11 @@ cp services.example.json ~/.config/devhub/services.json
 }
 ```
 
-名稱就是服務的 `repo` 欄位。有 Orca 時以 Orca 為準，`repos` 只補 Orca 沒有的專案；頁首會說明目前使用哪一種來源（「worktree 來源：git」不是錯誤）。新增 worktree 請用 `git worktree add`，30 秒內自動出現，或按「重新整理 worktree」。git 來源不含 Orca 的「封存」概念，`git worktree prune` 之後才會消失。
+名稱就是服務的 `repo` 欄位。有 Orca 時以 Orca 為準，`repos` 只補 Orca 沒有的專案；頁首的「worktree 來源」膠囊會說明目前使用哪一種來源（綠點「worktree：git」不是錯誤；用 Orca 且一切正常時不顯示）。新增 worktree 請用 `git worktree add`，30 秒內自動出現，或按「重新整理 worktree」。git 來源不含 Orca 的「封存」概念，`git worktree prune` 之後才會消失。
+
+沒有任何 worktree 來源（Orca 不可用，設定檔也沒有 `repos`）時，頁首的「worktree 來源」膠囊轉橘點，點開看原因與解法；首次出現時另跳一張可關閉的通知卡（記在該瀏覽器，原因改變時再顯示）。Windows 的 cmd 找不到指令時（「不是內部或外部命令」等各語系訊息）一律當成找不到 `orca`，顯示 devhub 自己的多語系說明，不顯示 cmd 原文。
+
+![worktree 來源膠囊與說明](worktree-source.png)
 
 ## 綁定 443 與 80
 

@@ -28,6 +28,25 @@ export function certPill(p) {
   return { text: t('pillt.certDays', { n: d }), level };
 }
 
+/**
+ * worktree 來源的狀況（純資料）：kind 為 none（沒有來源，服務無法啟動）、stale（Orca 這次失敗、沿用舊清單）、badRepos（repos 設定有問題）、
+ * git（Orca 不可用、改用設定的 repos；不是錯誤）；一切正常回 null。sig 是原因簽章，用來記住「已關閉的通知」，原因變了就再提示。
+ * @param {{worktreeSource?:string, orcaError?:string|null, orcaMissing?:string|null, orcaStale?:string|null, repoErrors?:string[]}} s /api/state
+ * @returns {{kind:string, level:'ok'|'warn', sig:string}|null}
+ */
+export function worktreeIssue(s) {
+  const bad = s.repoErrors || [];
+  const kind = s.worktreeSource === 'none' ? 'none' : s.orcaStale ? 'stale' : bad.length ? 'badRepos' : s.worktreeSource === 'git' ? 'git' : null;
+  if (!kind) return null;
+  return { kind, level: kind === 'git' ? 'ok' : 'warn', sig: JSON.stringify([kind, s.orcaMissing || s.orcaError || s.orcaStale || '', bad]) };
+}
+
+/** worktree 來源膠囊：正常（Orca 可用）不顯示；用 git 來源是綠點；沒有來源、清單過期、repos 有問題是橘點。 */
+export function worktreePill(s) {
+  const i = worktreeIssue(s);
+  return i && { text: t(`pillt.wt.${i.kind}`), level: i.level };
+}
+
 /** 沒有容器服務（machine 為 null）時回傳 null。 */
 export function machinePill(m) {
   if (!m) return null;

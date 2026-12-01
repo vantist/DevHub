@@ -163,7 +163,7 @@ DuckDNS 與 Cloudflare 的憑證是公開信任的，瀏覽器、Firefox、Node.
 - **逾時**：`timeout: 30`（秒）＝上游連續 30 秒沒有任何資料就回 504 並中斷。是「閒置」逾時，所以持續有資料的串流不受影響；但 SSE 若超過這段時間沒有心跳會被中斷。不適用於 WebSocket。沒設就不逾時。
 - **WebSocket 與 SSE**：WebSocket upgrade 原樣轉送（HMR 可用，路徑改寫與標頭設定同樣生效），SSE 與其他串流回應逐筆即時送達，不緩衝。
 - **HTTP/2**：同一個 443 依 ALPN 協商，瀏覽器用 `h2`，WebSocket 走 HTTP/1.1；後端永遠是 HTTP/1.1。`curl --http2` 可驗證。
-- **沒有對應的服務（404）**：瀏覽器（`Accept` 含 `text/html`）看到說明頁，列出目前設定的服務路徑與狀態（可點擊）、開啟管理介面的按鈕與「新增服務」的做法；只列路徑、服務名稱與狀態，不含 port 或設定值，宣告了 `host` 的服務只在該主機名稱上列出。`server.adminViaProxy` 關閉（`/devhub/` 回 404）時改為提示本機網址 `http://127.0.0.1:4999`。其他用戶端（API、curl）仍是 `<host> dev proxy: no route` 純文字與 404。把 `/` 配給服務時，`/` 一律由該服務回應，這頁不會出現；沒有服務佔用 `/` 時，首頁就顯示這頁（不轉址到管理介面，避免把 `/` 讓給服務的人被轉走）。
+- **沒有對應的服務（404）**：瀏覽器（`Accept` 含 `text/html`）看到說明頁，列出目前設定的服務路徑與狀態（可點擊）、開啟管理介面的按鈕與「新增服務」的做法；只列路徑、服務名稱與狀態，不含 port 或設定值，宣告了 `host` 的服務只在該主機名稱上列出。`server.adminViaProxy` 關閉（`/devhub/` 回 404）時改為提示本機網址 `http://127.0.0.1:4999`。其他用戶端（API、curl）仍是 `<host> dev proxy: no route` 純文字與 404。**根路徑 `/`**：把 `/` 配給服務時，`/` 一律由該服務回應，這頁不會出現；沒有服務佔用 `/` 時，瀏覽器開網域首頁（`https://<proxy.host>/`）會 302 導向管理介面 `/devhub/`（`server.adminViaProxy` 預設開啟）；已關閉時改顯示這頁，說明管理介面在 `/devhub/`、需先在「設定」勾選「允許經代理網域（/devhub/）開啟管理介面」（或 `devhub server proxy-admin on`），目前可用 `http://127.0.0.1:4999`。導向是 302 且不快取，之後把 `/` 配給服務立即生效；curl 等非瀏覽器請求與 `/` 以外的路徑不導向。
 
 ![沒有對應服務時的說明頁](no-route.png)
 
@@ -181,6 +181,10 @@ DuckDNS 與 Cloudflare 的憑證是公開信任的，瀏覽器、Firefox、Node.
 頁首右側的「設定」圖示按鈕開啟面板，不用手改 `services.json` 就能調整憑證模式（Let's Encrypt／本機 CA／自備憑證）、`proxy.host`、`tls.dnsProvider`、各供應商的 env 檔路徑、token、`tls.txtResolvers`、`tls.duckdnsSetIp` 與憑證目錄。TXT 解析器、A 紀錄與憑證目錄屬進階選項，收在可展開的區塊。
 
 ![設定面板](tls-panel.png)
+
+HTTPS 代理設定完成、可以用時（監聽中、憑證有效），從 `http://127.0.0.1:4999` 開啟的管理介面會提示「現在可以改用 `https://<proxy.host>/devhub/` 開啟管理介面」並附按鈕；若 `server.adminViaProxy` 已關閉，提示會先說明風險（開啟後知道這個網域的人在本機也能從該網址管理 devhub，仍只接受本機連線，可隨時關閉），按「允許並開啟」才寫入設定。提示可按「不用了」關閉，記在該瀏覽器（`localStorage`，換網域會再提示一次）；憑證失敗、代理異常、或已經從代理網域開啟時不顯示。
+
+![代理可用時的提示](proxy-note.png)
 
 面板最上方有兩個獨立開關，勾選即寫入設定，不屬於「套用」流程：「agent session 開始時自動啟動 devhub」（預設關閉，`server.autoStart`，見 [agents.md](agents.md#啟動伺服器與自動啟動)）與「允許經代理網域（/devhub/）開啟管理介面」（預設開啟，`server.adminViaProxy`；取消勾選後代理網域的 `/devhub/` 回 404，只能用 `http://127.0.0.1:4999`，見 [development.md](development.md#關閉代理入口serveradminviaproxy)）。管理 API 啟用 token 時面板會顯示 token 檔位置。
 
