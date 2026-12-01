@@ -192,7 +192,7 @@ export default {
   'wtp.fix1': "Orca를 설치하고 {cmd} 명령이 PATH에 있는지 확인하거나(또는 환경 변수 <code>ORCA_CLI_COMMAND</code> 설정) “worktree 새로 고침”을 누르세요.",
   'wtp.fix2': "또는 설정 파일({file})에 <code>repos</code>(이름 → 메인 checkout 경로)를 추가해 git으로 worktree를 가져오세요.",
   'wtp.docs': "가이드 보기",
-  'wtp.docUrl': "https://github.com/vantist/DevHub/blob/main/docs/en/getting-started.md#using-repos-without-orca",
+  'wtp.docUrl': "https://devhub.vantist.dev/docs/ko/getting-started/#orca-없이-repos-사용하기",
   'wtn.none': "worktree 소스를 사용할 수 없어 서비스를 시작할 수 없습니다.",
   'wtn.stale': "worktree 목록이 오래되었을 수 있습니다.",
   'wtn.badRepos': "repos 설정에 문제가 있습니다.",

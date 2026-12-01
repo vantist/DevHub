@@ -2,6 +2,14 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.18.1 — 2026-12-01
+
+**Upgrade notes**: only adds the docs site and updates documentation links, so updating **does not require restarting the devhub server**. An already open admin UI picks it up after a page reload; managed services, your config and agent sessions that are already open are not affected.
+
+- **New docs site**: <https://devhub.vantist.dev/docs/> offers the documentation in Traditional Chinese, English, Japanese and Korean, from the same `docs/` you can read on GitHub, with full-text search, dark mode and an "Edit this page" link on every page; the intro page's navigation gains a "Docs" entry. (#49)
+- **Japanese and Korean docs are complete**: all 12 documents (installation, using the UI, configuration reference, HTTPS reverse proxy, using devhub with agents, CLI parity, Windows, troubleshooting and more) now exist in Japanese and Korean, with technical terms, commands and code kept in the original; the Japanese and Korean pages share the English UI screenshots with the English pages. (#49)
+- **Documentation links in the UI and on the intro page point to the docs site**: the documentation link in the admin UI's "no worktree source" explanation now opens the page in the matching language on the docs site (the Japanese and Korean UI used to link to the English docs); the links in the README, the intro page and the "what to tell your agent" page now use docs site URLs too. (#49)
+
 ## 0.18.0 — 2026-12-01
 
 **Upgrade notes**: only agent guidance, the CLI, MCP and the SessionStart hint changed, so updating **does not require restarting the devhub server**. Agent sessions that are already open see the new hint and guidance after they are reopened.

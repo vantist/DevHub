@@ -106,7 +106,7 @@ devhub logs demoapi --tail 100</code></pre>
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h10l4 4v12H5z"/><path d="M9 13l2 2 4-4"/></svg></span><span>再現できる実行環境</span></h3>
       <p>サービスは <code>envFile</code> で <code>.env</code> を読み（worktree からの相対パス。<code>env</code> とマージされ、<code>env</code> が優先）、<code>requires</code> でツールのバージョンを宣言できます（例：<code>{"node": ">=22"}</code>）。バージョンは起動前に確認され、合わなければサービスは起動せず、nvm、fnm、mise、asdf での切り替え方を提案します。<strong>何もインストールしません。</strong><code>requires</code> がなくても、devhub は <code>.nvmrc</code>、<code>global.json</code>、<code>.tool-versions</code>、<code>mise.toml</code> を読み、そこでの不一致はログに警告するだけです。<code>devhub env &lt;service&gt;</code>（UI の「環境スナップショット」と MCP でも）は、サービスの実際の cwd、環境変数（機密値はマスクし、出どころも表示）、ツールのバージョンを表示するので、問題の再現やエージェントへの引き渡しが簡単です。devhub は確認するだけでツールチェーンを固定しません。コンパイラやシステムパッケージまで固定したいなら devenv（Nix）を使ってください。サービス設定の env の値は、API と <code>devhub service show</code> では既定でマスクされ、元の値が必要なときだけ <code>--reveal</code> を付けます。</p>
       <p class="tags" data-tags="tools"><code>node</code><code>dotnet</code><code>python</code><code>go</code><code>java</code><code>ruby</code><code>rust</code><code>deno</code><code>bun</code><code>pnpm</code><code>yarn</code><code>npm</code><code>php</code></p>
-      <p class="tags" data-tags="files"><code>mise.toml</code><code>.mise.toml</code><code>.tool-versions</code><code>.nvmrc</code><code>.node-version</code><code>global.json</code><a href="/docs/ja/configuration/#supported-tools-and-version-files">ドキュメント（英語）：詳しい一覧</a></p>
+      <p class="tags" data-tags="files"><code>mise.toml</code><code>.mise.toml</code><code>.tool-versions</code><code>.nvmrc</code><code>.node-version</code><code>global.json</code><a href="/docs/ja/configuration/#サポートされるツールとバージョンファイル">ドキュメント：詳しい一覧</a></p>
       <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="../img/en/env-repro.png" width="980" height="1346" loading="lazy" alt="サービスエディター下部の環境スナップショット：worktree、cwd、envFile、node と go のバージョン確認（go の不一致は赤字で説明と提案つき）、.env、.env.local と設定の env からの環境変数。パスワードと token は *** でマスクされています。"></figure>
     </article>
     <article class="card">
@@ -203,7 +203,7 @@ codex plugin add devhub@devhub</code></pre></div></div>
       <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>agy plugin install https://github.com/vantist/DevHub</code></pre></div></div>
       </div>
       <p>更新は<a href="#update">アップデート</a>を、旧ソース（社内の GitLab）からインストールした場合は<a href="#migrate">旧ソースからの移行</a>を参照してください。サーバー、CLI、MCP サーバー、skill はまとめてインストールされ、<code>npm link</code> は不要です。</p>
-      <p class="go"><a href="/docs/ja/agents/#automatic-updates">ドキュメント（英語）：エージェントで devhub を使う</a></p></div></li>
+      <p class="go"><a href="/docs/ja/agents/#自動更新">ドキュメント：エージェントで devhub を使う</a></p></div></li>
     <li class="qs"><h3>起動と初回セットアップ</h3><div class="qb">
       <div class="code"><pre><code>devhub server start</code></pre></div>
       <p><code>http://127.0.0.1:4999</code> を開きます。初回の起動で、サンプルが設定ファイルにコピーされます：</p>
@@ -215,16 +215,16 @@ cd DevHub
 npm ci
 node devhub.mjs</code></pre></div>
       <p>社内プロキシ経由で接続するには Node 22.21（または 24.5）以上が必要です。Orca CLI は任意で、なければ devhub は設定ファイルの <code>repos</code> を使います。</p>
-      <p class="go"><a href="/docs/ja/getting-started/#install-and-start">ドキュメント（英語）：インストールと初回セットアップ</a></p></div></li>
+      <p class="go"><a href="/docs/ja/getting-started/#インストールと起動">ドキュメント：インストールと初回セットアップ</a></p></div></li>
     <li class="qs"><h3>エージェントにサービスを再起動させる</h3><div class="qb">
       <div class="code"><pre><code>devhub restart --here --json
 devhub restart 5411
 devhub restart /webApi --here</code></pre></div>
-      <p class="go"><a href="/docs/ja/agents/">ドキュメント（英語）：CLI コマンド</a></p></div></li>
+      <p class="go"><a href="/docs/ja/agents/">ドキュメント：CLI コマンド</a></p></div></li>
     <li class="qs"><h3>HTTPS（任意）</h3><div class="qb">
       <ol><li>ドメインがない場合は無料の DuckDNS（<code>name.duckdns.org</code>）を、ある場合は Cloudflare を使い、その A レコードを <code>127.0.0.1</code> に向けます</li><li>そのプロバイダーの token を取得します</li><li>ヘッダーの「設定」にドメインと token を入力します</li><li>証明書が発行されたら <code>https://ドメイン/パス</code> を開きます</li></ol>
       <p>オフライン、または社内ネットワークが外向き通信を遮断している場合は、「設定」で「ローカル CA」（代替手段）を選び、ホスト名を <code>dev.localhost</code> にして、<code>devhub ca trust</code> が表示するコマンドでルート CA を 1 回信頼させます。Linux では、証明書のモードにかかわらず、443/80 へのバインドに 1 回だけ <code>setcap</code> が必要か、高い番号の port を使います。</p>
-      <p class="go"><a href="/docs/ja/https-proxy/">ドキュメント（英語）：HTTPS の設定</a></p></div></li>
+      <p class="go"><a href="/docs/ja/https-proxy/">ドキュメント：HTTPS の設定</a></p></div></li>
   </ol>
 </section>
 
@@ -257,7 +257,7 @@ codex plugin add devhub@devhub</code></pre></div></div>
       <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>agy plugin install https://github.com/vantist/DevHub</code></pre></div></div>
       </div>
       <p>0.7.0 以降は、登録されているソースが <code>vantist/DevHub</code> でないとき、<code>devhub plugin check</code> と SessionStart フックがこれらのコマンドを表示します。</p>
-      <p class="go"><a href="/docs/ja/agents/#migrating-from-the-old-source">ドキュメント（英語）：旧ソースからの移行</a></p></div></li>
+      <p class="go"><a href="/docs/ja/agents/#旧ソースからの移行">ドキュメント：旧ソースからの移行</a></p></div></li>
     <li class="qs"><h3>自動更新</h3><div class="qb">
       <p>Claude Code では既定でオフです。どちらかを実行するとオンになります：</p>
       <div class="code"><pre><code>/devhub:update
@@ -266,14 +266,14 @@ devhub plugin autoupdate on</code></pre></div>
     <li class="qs"><h3>アップデートに再起動は必要？</h3><div class="qb">
       <p>ほとんどの更新では devhub サーバーの再起動は不要です。サーバーが管理画面をその場で入れ替えるので、ページを再読み込みすれば足ります。CLI、MCP、フック、skill は毎回新しいプロセスです。再起動が必要なのはコアの変更（プロセス管理、プロキシ、TLS、管理 API）だけです。</p>
       <p>再起動しても管理中のプロセスやコンテナは止まりません。新しいサーバーが <code>state.json</code> から引き継ぎ（同じ pid）、その間プロキシと管理画面は数秒間つながらなくなります。通知には「再起動は不要、ページを再読み込みするだけ」または「devhub サーバーの再起動が必要です（サービスには影響しません）」と表示され、更新で設定の形式が自動変換されるときもそう書かれます（先にバックアップします）。</p>
-      <p class="go"><a href="/docs/ja/agents/#does-an-update-need-a-restart">ドキュメント（英語）：アップデートに再起動は必要？</a></p></div></li>
+      <p class="go"><a href="/docs/ja/agents/#更新後に再起動は必要か">ドキュメント：アップデートに再起動は必要？</a></p></div></li>
     <li class="qs"><h3>新バージョンの確認</h3><div class="qb">
       <p>SessionStart フックと、管理画面のヘッダーにある「新版 x.y.z」のピルがどちらも通知します。通知するだけで、更新はしません。ネットワークに触れるのは 1 時間に 1 回までで、clone も確認の対象です（フックを除く）。</p>
       <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="../img/en/update-pill.png" width="1027" height="770" loading="lazy" alt="管理画面のヘッダーに「新版」のピルがあり、そのポップオーバーでインストール方法に応じた更新手順と「今すぐ確認」ボタンを表示します。"></figure>
       <div class="code"><pre><code>devhub plugin check</code></pre></div>
       <p>手動で確認するには次を実行します。確認をオフにするには環境変数を設定します：</p>
       <div class="code"><pre><code>DEVHUB_NO_UPDATE_CHECK=1</code></pre></div>
-      <p class="go"><a href="/docs/ja/agents/#automatic-updates">ドキュメント（英語）：自動更新</a></p></div></li>
+      <p class="go"><a href="/docs/ja/agents/#自動更新">ドキュメント：自動更新</a></p></div></li>
   </ol>
 </section>
 

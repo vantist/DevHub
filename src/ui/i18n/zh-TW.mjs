@@ -202,7 +202,7 @@ export default {
   'wtp.fix1': "安裝 Orca，並確認 {cmd} 指令在 PATH 中（或設定環境變數 <code>ORCA_CLI_COMMAND</code>），再按「重新整理 worktree」。",
   'wtp.fix2': "或在設定檔（{file}）加入 <code>repos</code>（名稱 → 主 checkout 路徑），改用 git 取得 worktree。",
   'wtp.docs': "看說明文件",
-  'wtp.docUrl': "https://github.com/vantist/DevHub/blob/main/docs/getting-started.md#沒有-orca-時使用-repos",
+  'wtp.docUrl': "https://devhub.vantist.dev/docs/getting-started/#沒有-orca-時使用-repos",
   'wtn.none': "沒有可用的 worktree 來源，服務無法啟動。",
   'wtn.stale': "worktree 清單可能過期。",
   'wtn.badRepos': "設定檔的 repos 有問題。",
