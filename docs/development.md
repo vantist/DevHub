@@ -183,7 +183,7 @@ plugin 使用者的自動更新與手動更新都以 **plugin 的 `version` 字�
 
 - **面向使用者**：每條用使用者看得懂的話說明「新增／改善／修正了什麼」、對使用者的影響與需要做的事（要不要重啟 devhub 伺服器、要不要重開 agent session、設定檔會不會轉換、行為有沒有變更）。**不寫實作細節**：檔名、函式與模組名稱、`coreVersion`／`schemaVersion`、內部資料結構、測試怎麼寫都不放。使用者要用到的指令、設定欄位與連到文件的連結可以留。
 - **版本標題帶發布日期**：`## 0.14.1 — 2026-12-01`（四語系一致，由新到舊）。日期是打 tag 發布的那天；PR 階段先填預定日期，**打 tag 前確認日期**，不同就改。舊格式（沒有日期）與 Keep a Changelog 的 `## [0.14.1] - 2026-12-01` 仍可解析。
-- **升級須知**：每版開頭一段，粗體寫清楚「**需要重啟 devhub 伺服器**」或「**不需重啟**」（`pluginupdate.mjs` 與管理介面依粗體的「需要重啟」判斷，英文為 `requires restarting`）。核心變更要升 `coreVersion`，但紀錄裡只寫「需要重啟」，不寫版本數字。
+- **升級須知**：每版開頭一段，粗體寫清楚「**需要重啟 devhub 伺服器**」或「**不需重啟**」（`pluginupdate.mjs` 與管理介面依粗體的「需要重啟」判斷，英文為 `requires restarting`，日、韓文為「…再起動が必要」「…재시작해야 합니다」）。核心變更要升 `coreVersion`，但紀錄裡只寫「需要重啟」，不寫版本數字。
 - **每一條附出處，寫 PR 編號**：條目以粗體標題開頭（管理介面與 CLI 的摘要取這段），結尾附 `(#PR編號)`，例如 `- **新增 X**：說明。 (#30)`。PR 合併前不知道 squash 後的 commit hash，所以不手寫 hash：網站建置（`scripts/build-site.mjs`）用 `git log` 對照 commit 標題結尾的 `(#N)`，轉成 `` ([`abc1234`](commit 連結)) ``；管理介面與 CLI 沒有 git，連到 PR 頁；查不到（PR 還沒合併、淺層 clone）時網站也退而連到 PR 頁。因此 PR 標題（squash 後即 commit 標題）必須保留 GitHub 自動加上的 `(#N)`。已發布的舊版本已寫成明確的 commit 連結，不必改。
 - **只允許 DevHub repo 的連結**：管理介面顯示更新內容時，連結只接受 `github.com/vantist/DevHub` 的 commit、PR、Release 與檔案，其他網址只顯示文字。
 - **四語系同步**：改 `CHANGELOG.md` 後，同步 `CHANGELOG.en.md`、`CHANGELOG.ja.md`、`CHANGELOG.ko.md`（版本標題、日期、條目數一致；`(#N)` 與連結原樣照抄，不翻）。`test/changelog.test.mjs` 檢查標題日期、每條都有出處、不出現 `coreVersion` 字樣。

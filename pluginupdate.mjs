@@ -125,8 +125,8 @@ export const changesBetween = (md, from, to = null) => changelogSections(md).fil
 /** 一版更新內容的摘要：每條列點取粗體標題（沒有粗體取前 60 字）；CLI 與 MCP 用。 */
 export const changeSummary = (body) => body.split('\n').filter((l) => l.startsWith('- ')).map((l) => (/^- \*\*(.+?)\*\*/.exec(l)?.[1] ?? l.slice(2, 62)).trim());
 
-/** 這一版的「升級須知」是否要求重啟 devhub 伺服器（CHANGELOG 慣例：粗體的「需要重啟」／「requires restarting」；「不需重啟」不算）。 */
-export const changeNeedsRestart = (body) => /\*\*(需要重啟|requires restarting)/.test(body);
+/** 這一版的「升級須知」是否要求重啟 devhub 伺服器（CHANGELOG 慣例：粗體的「需要重啟」／「requires restarting」，日、韓文為「…再起動が必要」「…재시작해야 합니다」；「不需重啟」不算）。 */
+export const changeNeedsRestart = (body) => /\*\*(需要重啟|requires restarting|[^*]*再起動が必要|[^*]*재시작해야 합니다)/.test(body);
 
 /** 一版更新內容的對外形狀：版本、發布日期（沒寫為 null）、完整 markdown、條列標題摘要、是否需重啟。 */
 export const describeChange = (c) => ({ version: c.version, date: c.date ?? null, body: c.body, titles: changeSummary(c.body), restart: changeNeedsRestart(c.body) });

@@ -78,10 +78,16 @@ const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<'
 const SAFE_LINK = /^https:\/\/github\.com\/vantist\/DevHub\/(commit\/[0-9a-f]{7,40}|pull\/\d+|releases\/tag\/v[\w.-]+|blob\/main\/[^\s"'<>&]+)$/;
 /** 站內相對路徑（docs/…）當作 repo 檔案；其餘原樣交給 SAFE_LINK 判斷。 */
 const linkTarget = (h) => (/^[^:]*$/.test(h) && !h.startsWith('#') ? `${REPO_URL}/blob/main/${h}` : h);
-const inline = (s) => escHtml(s)
-  .replace(/\[([^\]]+)\]\(([^)\s]*)\)/g, (_, t, h) => (SAFE_LINK.test(linkTarget(h)) ? `<a href="${linkTarget(h)}" target="_blank" rel="noopener noreferrer">${t}</a>` : t))
-  .replace(/\(#(\d+)\)/g, (_, n) => `(<a href="${REPO_URL}/pull/${n}" target="_blank" rel="noopener noreferrer">#${n}</a>)`)
-  .replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+const inline = (s) => {
+  // 先遮罩行內程式碼（比照 sitegen.mjs），程式碼裡的 [..](..)、(#N)、** 才不會被當成標記
+  const codes = [];
+  const masked = String(s).replace(/`([^`]+)`/g, (_, c) => `\u0000${codes.push(`<code>${escHtml(c)}</code>`) - 1}\u0000`);
+  return escHtml(masked)
+    .replace(/\[([^\]]+)\]\(([^)\s]*)\)/g, (_, t, h) => (SAFE_LINK.test(linkTarget(h)) ? `<a href="${linkTarget(h)}" target="_blank" rel="noopener noreferrer">${t}</a>` : t))
+    .replace(/\(#(\d+)\)/g, (_, n) => `(<a href="${REPO_URL}/pull/${n}" target="_blank" rel="noopener noreferrer">#${n}</a>)`)
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+    .replace(/\u0000(\d+)\u0000/g, (_, i) => codes[i]);
+};
 /**
  * CHANGELOG 一版的 markdown 轉成安全的 HTML（先跳脫再加標記）：列點、段落、粗體、行內程式碼、連結（只允許 DevHub repo 的 commit／PR／Release／檔案，其餘只留文字）、
  * 條目尾端的 `(#PR編號)`（執行期沒有 git，連到 PR 頁；網站建置時才解析成 commit）；程式碼區塊以 pre 呈現。

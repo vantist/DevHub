@@ -4,14 +4,14 @@ Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; thi
 
 ## 0.15.2 — 2026-12-01
 
-**Upgrade notes**: after updating you **must restart the devhub server** (managed services are unaffected). Config files are not converted. Until the restart, the running older server cannot read the new version heading format, so the "what changed" section of the new-version notice stays empty for a while and returns after the restart.
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted. Until the restart, the running older server cannot read the new version heading format, so the "what changed" section of the new-version notice stays empty for a while and returns after the restart.
 
 - **The changelog is now user-facing, with a source link on every entry**: each version heading carries its release date, each entry explains what it means for you and what to do (for example whether to restart), and links to its commit; new entries that are not merged yet link to the PR. (#33)
 - **The new-version notice and CLI show release dates and links**: "What changed" in the admin UI and `devhub plugin check` show each version's release date, and the commit and PR links inside can be clicked (only links into the DevHub repo are allowed); the website changelog page also shows the date and commit links. (#33)
 
 ## 0.15.1 — 2026-12-01
 
-**Upgrade notes**: after updating you **must restart the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are unaffected.
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are unaffected.
 
 - **Fixed garbled error messages from external commands on Windows**: without Orca installed, the header hint used to show garbled text (Traditional Chinese Windows reports errors in Big5, which was read as UTF-8). Output from external commands such as orca, git, podman, docker and glab is now shown correctly using the system encoding, and so are service logs and container logs; macOS and Linux are unaffected. ([`453f2b9`](https://github.com/vantist/DevHub/commit/453f2b9))
 - **A missing command now shows devhub's own localized hint**: when the orca command cannot be found, the header says "the orca command was not found; make sure it is installed and on PATH, or set the `ORCA_CLI_COMMAND` environment variable" (in all four languages) instead of the system's raw message. ([`453f2b9`](https://github.com/vantist/DevHub/commit/453f2b9))
@@ -19,7 +19,7 @@ Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; thi
 
 ## 0.15.0 — 2026-12-01
 
-**Upgrade notes**: after updating you **must restart the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are unaffected.
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are unaffected.
 
 - **Fixed: after entering a DNS token in the settings panel and pressing "Apply", the field was emptied and the label still said "not set"**: with the env file path left blank the whole apply was rejected, so the token was never written. Now a blank path means the default path (the default is shown under the field); after writing, the token is read back to confirm, and a failure (path not writable, permissions, unreadable) shows a clear error with the file path and keeps the token you typed so you can retry; on success the input is emptied (never echoed), the label switches to "set", the panel says the token was saved and stays open. ([`3a88782`](https://github.com/vantist/DevHub/commit/3a88782))
 - **The env file path can be picked**: a new "Browse…" button opens the system file dialog on the computer running devhub (macOS, Windows, `zenity`/`kdialog` on Linux). It gets only the path and never reads the file; with no desktop or no such program it says so and falls back to typing. ([`3a88782`](https://github.com/vantist/DevHub/commit/3a88782))
@@ -29,7 +29,7 @@ Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; thi
 
 ## 0.14.0 — 2026-12-01
 
-**Upgrade notes**: after updating you **must restart the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are unaffected.
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are unaffected.
 
 - **The admin UI is available in Traditional Chinese, English, Japanese and Korean**: a language menu in the header switches instantly without a reload. The default follows the browser language, and your choice is remembered in the browser. Error messages returned by the server are still in Traditional Chinese for now; CLI, MCP and API output is unchanged. ([`609c35d`](https://github.com/vantist/DevHub/commit/609c35d))
 
@@ -44,7 +44,7 @@ Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; thi
 
 ## 0.13.0 — 2026-12-01
 
-**Upgrade notes**: after updating you **must restart the devhub server** (managed services are unaffected). Config files are not converted; old config files keep working.
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted; old config files keep working.
 
 - **"Start / restart / stop all" for stacks and projects now runs in parallel**: services with no dependency on each other start at the same time, which is faster; stop and restart go in reverse dependency order (downstream first). **Behavior change**: services without `dependsOn` no longer wait for each other in order; set `dependsOn` when order matters, or set `stackConcurrency` to `1` to go back to one at a time. ([`ecd8c91`](https://github.com/vantist/DevHub/commit/ecd8c91))
 - **A failure only affects what depends on it**: when a service fails to start, the services that depend on it are not started and are marked `blocked` with the reason, while unrelated services finish as usual; CLI and MCP exit codes and output format are unchanged. ([`ecd8c91`](https://github.com/vantist/DevHub/commit/ecd8c91))
@@ -52,7 +52,7 @@ Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; thi
 
 ## 0.12.1 — 2026-12-01
 
-**Upgrade notes**: after updating you **must restart the devhub server** (managed services are unaffected). Config files are not converted; an already-open agent session sees the new MCP and CLI text after it is reopened.
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted; an already-open agent session sees the new MCP and CLI text after it is reopened.
 
 - **A version label always visible in the header**: the running version (for example `v0.12.1`) is shown next to the devhub title. Click it to see the installed version (with a note that a restart is needed when it differs from the running one) and links to that version's GitHub Release and changelog. The label stays when update checks are disabled (`DEVHUB_NO_UPDATE_CHECK=1`). ([`9aab6a7`](https://github.com/vantist/DevHub/commit/9aab6a7))
 - **The new-version notice lists what changed**: the "new version" and "restart the server" notices list the highlights of every version between yours and the new one, mark which versions need a restart, expand to the full text, and link to the changelog on the website. If the changelog cannot be fetched, that section is simply left out and nothing else is affected. ([`9aab6a7`](https://github.com/vantist/DevHub/commit/9aab6a7))
@@ -61,7 +61,7 @@ Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; thi
 
 ## 0.12.0 — 2026-11-30
 
-**Upgrade notes**: after updating you **must restart the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are unaffected.
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are unaffected.
 
 - **Restart the devhub server from the admin UI**: the "restart the server" notice has a new "Restart devhub server now" button. It asks for confirmation first (only the devhub server restarts, managed services are unaffected, the proxy and UI drop for a few seconds), then the page reloads by itself; after 90 seconds it suggests running `devhub server status` and checking `server.log`. A server that was not started with the `devhub server` command cannot use the button; stop it yourself and run `devhub server start`. CLI and MCP already had `server restart`; see the [CLI and UI parity table](docs/en/cli-parity.md). ([`55691bb`](https://github.com/vantist/DevHub/commit/55691bb))
 
@@ -73,7 +73,7 @@ Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; thi
 
 ## 0.11.1 — 2026-11-30
 
-**Upgrade notes**: after updating you **must restart the devhub server** (managed services are unaffected). Config files are not converted. Refresh the UI to see the new labels; an already-open agent session sees the new MCP and CLI text after it is reopened.
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted. Refresh the UI to see the new labels; an already-open agent session sees the new MCP and CLI text after it is reopened.
 
 - **DNS provider tokens are always entered by you in the UI, never handled by the agent**: the Cloudflare and DuckDNS token fields in the settings panel say "enter it only here; do not paste it into the chat", and MCP and the docs tell agents to ask you to enter a token in the admin UI (Settings → Certificates, Let's Encrypt → DNS provider) when one is needed. ([`5db62ff`](https://github.com/vantist/DevHub/commit/5db62ff))
 - **Missing or rejected tokens now tell you where to enter them**: when a token is not found, Cloudflare answers 401/403 or DuckDNS refuses, the error messages of certificate requests, `tls test` and `proxy status` include where to enter it; messages never contain the token. ([`5db62ff`](https://github.com/vantist/DevHub/commit/5db62ff))
@@ -82,13 +82,13 @@ Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; thi
 
 ## 0.11.0 — 2026-11-30
 
-**Upgrade notes**: after updating you **must restart the devhub server** (managed services are unaffected). The config file is converted automatically at startup (backed up first as `.bak-<time>`; only optional fields are added and data is unchanged); after conversion, older devhub versions can no longer open it. An already-open agent session sees the new MCP and CLI text after it is reopened.
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). The config file is converted automatically at startup (backed up first as `.bak-<time>`; only optional fields are added and data is unchanged); after conversion, older devhub versions can no longer open it. An already-open agent session sees the new MCP and CLI text after it is reopened.
 
 - **Worktree initialization can run commands after copying and dependencies (`run`)**: for local-only setup that cannot be copied, such as a file that git tracks but the main checkout has modified locally (a new worktree gets the git version, so the frontend renders blank). It is recorded and run once per worktree only after everything succeeds, and `worktree-init apply --force` reruns it; if any command fails the service does not start, the reason goes to the service log, and it retries on the next start. It can be set per project and per service, with a `run` field in both the worktree initialization page and the service editor. Rules and examples: [worktree initialization](docs/en/configuration.md#worktree-initialization). ([`209aee7`](https://github.com/vantist/DevHub/commit/209aee7))
 
 ## 0.10.0 — 2026-11-30
 
-**Upgrade notes**: after updating you **must restart the devhub server** (managed services are unaffected). The config file is converted automatically at startup (backed up first as `.bak-<time>`; only optional fields are added and data is unchanged); after conversion, older devhub versions can no longer open it. An already-open agent session sees the new MCP and CLI parameters after it is reopened.
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). The config file is converted automatically at startup (backed up first as `.bak-<time>`; only optional fields are added and data is unchanged); after conversion, older devhub versions can no longer open it. An already-open agent session sees the new MCP and CLI parameters after it is reopened.
 
 - **Scheduled service restarts**: services gain an optional `restartAt` field (fixed daily times such as `["04:00", "13:30"]`), handy for dev servers whose license expires every day. Only running services restart; services claimed by an agent are skipped, and times missed while the computer slept or devhub was not running are not made up. Every automatic restart and skip is written to the activity log, and the service row shows "next restart". Rules: [scheduled restarts](docs/en/configuration.md#scheduled-restart). ([`b5c5b4b`](https://github.com/vantist/DevHub/commit/b5c5b4b))
 - **Settable from the UI, CLI and MCP**: the service editor has a new "Scheduled restart" section; the CLI uses `devhub service restart-at <service> [list|add|remove|set|clear] [HH:MM ...]` and MCP uses `restart-at` on `devhub_service`; changes take effect immediately. For agents, see [for agents](docs/en/agents.md#scheduled-restart-for-agents). ([`b5c5b4b`](https://github.com/vantist/DevHub/commit/b5c5b4b))
@@ -101,14 +101,14 @@ Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; thi
 
 ## 0.9.2 — 2026-11-30
 
-**Upgrade notes**: after updating you **must restart the devhub server** (managed services are unaffected). Config files are not converted, and project-level settings you already saved keep working.
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and project-level settings you already saved keep working.
 
 - **"Apply suggestions" for worktree initialization now prefers the service level**: files that belong to a single service (for example `appsettings.Development.json` in that service's folder) and dependency folders are suggested at the service level, and the project level keeps only what several services share. On the settings page, "Apply suggestions" first puts the service-level suggestions on each service row (marked "unsaved"), and "Save" writes them together. ([`0b5ba3b`](https://github.com/vantist/DevHub/commit/0b5ba3b))
 - **API, CLI and MCP suggestion results include service-level entries**: `suggest` now returns `serviceProposals` (write them with `service update`), while `proposal`, `copy` and `deps` contain only project-level entries. ([`0b5ba3b`](https://github.com/vantist/DevHub/commit/0b5ba3b))
 
 ## 0.9.1 — 2026-11-30
 
-**Upgrade notes**: after updating you **must restart the devhub server** (managed services are unaffected). The config file is converted automatically at startup (backed up first as `.bak-<time>`; only optional fields are added and data is unchanged); after conversion, older devhub versions can no longer open it. An already-open agent session sees the new MCP and CLI parameters after it is reopened.
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). The config file is converted automatically at startup (backed up first as `.bak-<time>`; only optional fields are added and data is unchanged); after conversion, older devhub versions can no longer open it. An already-open agent session sees the new MCP and CLI parameters after it is reopened.
 
 - **Worktree initialization suggestions are now per service**: only projects that have services are considered, and the scope shrinks to each service's folder and its `envFile`, instead of scanning every ignored file in the repo, so there are far fewer candidates. For a single service use `devhub worktree-init suggest --service <service>`. ([`74151ac`](https://github.com/vantist/DevHub/commit/74151ac))
 - **Service-level worktree initialization settings**: a service can set an optional `worktreeInit`, merged with the project-level settings (copy lists are combined); the service editor gains a matching section with one-click "Apply suggestions". Existing settings and behavior are unchanged. Rules: [worktree initialization](docs/en/configuration.md#worktree-initialization). ([`74151ac`](https://github.com/vantist/DevHub/commit/74151ac))
@@ -116,7 +116,7 @@ Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; thi
 
 ## 0.9.0 — 2026-11-30
 
-**Upgrade notes**: after updating you **must restart the devhub server** (managed services are unaffected). The config and state files are converted automatically at startup (backed up first as `.bak-<time>`; only optional fields are added and data is unchanged); after conversion, older devhub versions can no longer open them. An already-open agent session sees the new MCP tool and CLI commands after it is reopened.
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). The config and state files are converted automatically at startup (backed up first as `.bak-<time>`; only optional fields are added and data is unchanged); after conversion, older devhub versions can no longer open them. An already-open agent session sees the new MCP tool and CLI commands after it is reopened.
 
 - **New worktrees are initialized automatically**: the first time you start a project's services in a worktree, devhub copies git-ignored config files from the main checkout (for example `.env*` and `appsettings*.json`; the scope comes from `worktreeInit.<project>.copy` and a `.worktreeinclude` file in the project root, and existing files are not overwritten) and handles `node_modules`: when the lockfile matches the main checkout it links to it (a junction on Windows, no developer mode needed), otherwise it installs for real, and it converts automatically after a branch switch. Each folder can be `auto`, `install` (for example Next.js/Turbopack do not accept links outside the worktree) or `off`; for dotnet, uv and go it only suggests commands. Projects with no setting behave exactly as before. See [worktree initialization](docs/en/configuration.md#worktree-initialization). ([`5bc7a70`](https://github.com/vantist/DevHub/commit/5bc7a70))
 - **`devhub worktree-init` and the admin UI panel**: the CLI and MCP `devhub_worktree_init` can generate suggestions for all projects at once (paths only, file contents are never read), write settings in bulk and redo an existing worktree by hand; "More → Worktree initialization" in the admin UI lists every project's suggestions so you can tick and apply them together, and already-configured projects are never overwritten. ([`0b796ee`](https://github.com/vantist/DevHub/commit/0b796ee))
@@ -125,7 +125,7 @@ Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; thi
 
 ## 0.8.0 — 2026-11-30
 
-**Upgrade notes**: after updating you **must restart the devhub server** (managed services are unaffected). Config files are not converted. An already-open agent session loads the new MCP and hook after it is reopened; Codex and Antigravity must be reinstalled (see [for agents](docs/en/agents.md)) to get automatic registration.
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted. An already-open agent session loads the new MCP and hook after it is reopened; Codex and Antigravity must be reinstalled (see [for agents](docs/en/agents.md)) to get automatic registration.
 
 - **Codex and Antigravity register the MCP server automatically**: after installing the plugin you no longer run `codex mcp add` or `agy mcp add` by hand. Codex supports this from about 0.147.0; older versions get only the skill and must register MCP by hand. Note: Codex does not load hooks, so it still has no SessionStart hint; both start the MCP server in the plugin folder, so pass the `cwd` parameter when you use `here`. ([`b9c70ab`](https://github.com/vantist/DevHub/commit/b9c70ab))
 - **Antigravity gets the SessionStart hint too**: it behaves like Claude Code (including autoStart), and Claude Code is unaffected. ([`b9c70ab`](https://github.com/vantist/DevHub/commit/b9c70ab))
@@ -136,7 +136,7 @@ Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; thi
 
 ## 0.7.0 — 2026-11-30
 
-**Upgrade notes**: after updating you **must restart the devhub server** (managed services are unaffected). Config files are not converted; an already-open agent session sees the new MCP parameters after it is reopened. **The release location changed**: from 0.7.0 on, releases are published only on GitHub and the old source is no longer updated, so **existing users must migrate themselves** (see "Releases move to GitHub" below).
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted; an already-open agent session sees the new MCP parameters after it is reopened. **The release location changed**: from 0.7.0 on, releases are published only on GitHub and the old source is no longer updated, so **existing users must migrate themselves** (see "Releases move to GitHub" below).
 
 - **Releases move to GitHub**: the repo moved to <https://github.com/vantist/DevHub> and the old code base is no longer updated. Install with the short form: `claude plugin marketplace add vantist/DevHub`, `codex plugin marketplace add vantist/DevHub`, `agy plugin install https://github.com/vantist/DevHub`. **If you installed from the old source**, the 0.6.x update check cannot reach the new version and will not prompt you; run the commands below: ([`66b44f6`](https://github.com/vantist/DevHub/commit/66b44f6))
 
@@ -171,7 +171,7 @@ agy plugin install https://github.com/vantist/DevHub
 
 ## 0.5.0 — 2026-11-28
 
-**Upgrade notes**: after updating you **must restart the devhub server** (managed services are unaffected). The config and state files are converted automatically at startup (backed up first as `<file>.bak-<time>`).
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). The config and state files are converted automatically at startup (backed up first as `<file>.bak-<time>`).
 
 - **Updates no longer need a restart; only core changes do**: the admin UI is served straight from the newest installed version, so after a plugin update the page shows "UI updated" and a refresh applies it; only core changes require restarting the devhub server, and a restart never stops managed services (same pids, connections stay up). Update notices now say separately "no restart needed", "restart required" and "UI updated". **This update requires a restart.** ([`a0e96ff`](https://github.com/vantist/DevHub/commit/a0e96ff))
 - **Config and state files have a format version and old formats convert automatically**: an old format is backed up and then converted when loaded; a format newer than the running version is refused with an upgrade hint. Update notices say "config will be converted at startup". **This update converts config and state files** (after a backup). ([`a0e96ff`](https://github.com/vantist/DevHub/commit/a0e96ff))

@@ -7,6 +7,7 @@ import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseChangelog, renderInline, loadPrRefs } from '../scripts/sitegen.mjs';
+import { changelogSections, describeChange } from '../pluginupdate.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
@@ -39,6 +40,13 @@ test('四語系 CHANGELOG：版本標題帶發布日期且各語系一致，每�
     }
     assert.ok(!/coreVersion|schemaVersion/.test(read(f)), `${lang} 更新紀錄不寫 coreVersion 等實作細節`);
   }
+});
+
+test('四語系各版本的「需要重啟」判斷一致（describeChange().restart），且與繁中的升級須知相符', () => {
+  const restarts = (f) => changelogSections(read(f)).map((s) => `${s.version}:${describeChange(s).restart}`);
+  const zh = restarts('CHANGELOG.md');
+  assert.ok(zh.some((x) => x.endsWith(':true')) && zh.some((x) => x.endsWith(':false')));
+  for (const [lang, [f]] of Object.entries(LANGS)) assert.deepEqual(restarts(f), zh, lang);
 });
 
 test('renderInline 的 (#PR)：查得到 commit 就連到短 hash，否則連到 PR 頁；loadPrRefs 從 git log 對照', () => {
