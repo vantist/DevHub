@@ -101,8 +101,11 @@ export function spawnSpec(cli, args, platform = process.platform) {
 /** 執行一個指令，輸出直接接到目前終端；回傳 exit code（啟動失敗回傳 null）。 */
 function runStep(cli, args, { spawnFn = spawn, platform = process.platform } = {}) {
   return new Promise((resolve) => {
-    const s = spawnSpec(cli, args, platform);
-    const child = spawnFn(s.cmd, s.args, { stdio: 'inherit', shell: s.shell, windowsHide: true });
+    let child;
+    try {
+      const s = spawnSpec(cli, args, platform);
+      child = spawnFn(s.cmd, s.args, { stdio: 'inherit', shell: s.shell, windowsHide: true });
+    } catch (e) { console.error(e.message); return resolve(null); } // 例如 Windows PATH 目錄含 cmd.exe 特殊字元：算這個 agent 失敗，不中斷其他 agent
     child.on('error', () => resolve(null));
     child.on('close', (code) => resolve(code));
   });
@@ -146,7 +149,7 @@ export async function main(argv, { env = process.env, platform = process.platfor
     }
   }
   if (!ran) {
-    log(`\nNo agent CLI found (claude, codex, agy). Install one first, or see ${REPO_URL}#installation`);
+    log(`\nNo agent CLI found (claude, codex, agy). Install one first, or see https://devhub.vantist.dev/docs/getting-started/`);
     return 1;
   }
   if (!o.dryRun && !failed && o.action !== 'uninstall') log('\nDone. Open a new agent session and ask it to start devhub (Claude Code: /devhub:start), then open http://127.0.0.1:4999');

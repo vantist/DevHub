@@ -153,3 +153,13 @@ test('npm 套件：版本與 plugin 同步、零依賴、無 install script、bi
     for (const [, spec] of fs.readFileSync(path.join(PKG_DIR, f), 'utf8').matchAll(/^import .* from '([^']+)'/gm)) assert.ok(spec.startsWith('node:') || spec.startsWith('.'), `${f} import ${spec}`);
   }
 });
+
+test('Windows：CLI 路徑含 cmd.exe 特殊字元時算該 agent 失敗，其他 agent 照跑', async () => {
+  const bad = fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-installer-a&b-')), ok = fakePath(['agy'], { win: true }), out = [], sp = fakeSpawn();
+  fs.writeFileSync(path.join(bad, 'claude.cmd'), '');
+  const code = await main([], { env: { PATH: [bad, ok].join(path.delimiter) }, platform: 'win32', spawnFn: sp.fn, log: (s) => out.push(s) });
+  fs.rmSync(bad, { recursive: true, force: true }); fs.rmSync(ok, { recursive: true, force: true });
+  assert.equal(code, 1);
+  assert.deepEqual(sp.calls.map((c) => c.cmd), [`${path.join(ok, 'agy.cmd')} plugin install https://github.com/vantist/DevHub`]);
+  assert.match(out.join('\n'), /Claude Code: command failed \(exit spawn error\)/);
+});
