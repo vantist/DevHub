@@ -1477,7 +1477,6 @@ function watchRestart({ pid, logOffset }, logFile, alive = plat.pidAlive) {
     if (!restartingServer) return clearInterval(timer);
     if (alive(pid)) { if (Date.now() - t0 >= RESTART_LOCK_MS) { clearInterval(timer); failRestart(`重啟程序在 ${RESTART_LOCK_MS / 1000} 秒內沒有完成（pid ${pid} 仍在執行）；${restartFailureReason(logFile, logOffset)}`, logFile); } return; }
     clearInterval(timer);
-    try { let ke = 'none'; try { process.kill(pid, 0); } catch (e) { ke = e.code; } fs.appendFileSync(logFile, `[diag] pid ${pid} dead after ${Date.now() - t0}ms kill0=${ke}\n`); } catch {}
     setTimeout(() => { if (restartingServer) failRestart(restartFailureReason(logFile, logOffset), logFile); }, 500).unref(); // 給剛結束的程序一點時間把輸出寫進 log
   }, RESTART_POLL_MS);
   timer.unref();
