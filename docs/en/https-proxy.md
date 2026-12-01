@@ -120,7 +120,7 @@ The fallback when you are offline or your company network blocks outbound access
    The commands are only printed, and **you run them yourself**: devhub never elevates privileges or changes the system trust on its own. macOS uses `security add-trusted-cert` (the System keychain needs sudo, the login keychain doesn't); Linux uses `update-ca-certificates`／`update-ca-trust` (needs sudo) or `certutil` to write to Chrome／Firefox's NSS database; Windows uses `certutil -addstore` (no administrator needed for the current user). Node.js programs don't read the system trust, so also set `NODE_EXTRA_CA_CERTS=<path of rootCA.pem>`. Choosing "Local CA" in the Settings panel also shows the same path, fingerprint and commands.
 4. Open `https://dev.localhost/<path>`.
 
-![Settings panel: local CA](../tls-local-ca.png)
+![Settings panel: local CA](../images/en/tls-local-ca.png)
 
 - **Certificate details**: ECDSA P-256; the server certificate is valid for 365 days and covers `proxy.host`, `*.<host>`, `localhost`, `*.localhost`, `127.0.0.1` and `::1`; it is re-signed and hot-reloaded 30 days before expiry (with the same 12-hour check as Let's Encrypt). When the root CA or the host name changes, the old server certificate is detected and re-signed.
 - **The root CA private key is the trust anchor**: whoever gets `rootCA-key.pem` can issue a certificate for any website that your machine will trust. It exists only in the CA directory and never appears in logs, the management API, CLI output or a repo; don't copy it to another machine, put it in a synced folder or back it up to the cloud. devhub sets no Name Constraints, so install the trust only on your own development machine and don't hand it out to colleagues.
@@ -152,7 +152,7 @@ All of this is optional and set on the service; a service without these settings
              "requestHeaders": { "X-Env": "dev", "Cookie": null }, "responseHeaders": { "X-Frame-Options": null } }
 ```
 
-![Advanced routing fields when editing a service](../route-options.png)
+![Advanced routing fields when editing a service](../images/en/route-options.png)
 
 - **Subdomain (`host`)**: `"host": "docs"` expands to `docs.<proxy.host>`, and you can also write the full name. It coexists with path prefixes: `path: "/"` means all paths under that host name, or you can write just a prefix such as `/docs`. A service with `host` takes effect only on that host name and takes priority; a service without `host` applies to all host names (as before). The same `path` can be reused under different `host` values.
   - **The certificate must cover the subdomain**: `local-ca` already includes `*.<proxy.host>` and needs nothing; `custom` needs your own certificate with a wildcard (`*.<host>`) or each subdomain; **in `letsencrypt` mode devhub requests only the single name `proxy.host`, with no wildcard, so subdomains give certificate errors**; use `local-ca` instead. Requesting wildcard certificates is deliberately not built in, since DuckDNS allows only one TXT record per domain, so validating `host` and `*.host` together would fail, and behavior other than Cloudflare's can't be guaranteed.
@@ -165,7 +165,7 @@ All of this is optional and set on the service; a service without these settings
 - **HTTP/2**: the same 443 negotiates by ALPN; browsers use `h2`, WebSocket uses HTTP/1.1, and the backend is always HTTP/1.1. You can verify with `curl --http2`.
 - **Backend not running**: browsers (`Accept` includes `text/html`) see an explanation page listing the service name, the state devhub sees (not started／starting／building／stopping) and a button to open devhub; other clients (APIs, curl) still get the original plain-text 502, and a timeout is a 504.
 
-![Explanation page when the backend isn't running](../proxy-error.png)
+![Explanation page when the backend isn't running (the page itself is shown in Traditional Chinese)](../proxy-error.png)
 
 The `proxy` rules in `proxy.rules` also accept `rewritePrefix`, `requestHeaders`, `responseHeaders`, `changeOrigin`, `xForwarded` and `timeout`.
 
@@ -175,7 +175,7 @@ The `proxy` rules in `proxy.rules` also accept `rewritePrefix`, `requestHeaders`
 
 The "Settings" icon button at the right of the header opens a panel where you can adjust the certificate mode (Let's Encrypt／local CA／your own certificate), `proxy.host`, `tls.dnsProvider`, each provider's env file path, the token, `tls.txtResolvers`, `tls.duckdnsSetIp` and the certificate directory without hand-editing `services.json`. The TXT resolvers, the A record and the certificate directory are advanced options in an expandable section.
 
-![Settings panel](../tls-panel.png)
+![Settings panel](../images/en/tls-panel.png)
 
 There are two separate switches at the top of the panel; ticking one writes the setting directly and it isn't part of the "Apply" flow: "Start devhub automatically when an agent session begins" (off by default, `server.autoStart`, see [agents.md](agents.md#starting-the-server-and-autostart)) and "Allow opening the admin UI through the proxy domain (/devhub/)" (on by default, `server.adminViaProxy`; when unticked, `/devhub/` on the proxy domain returns 404 and the admin UI is only at `http://127.0.0.1:4999`, see [development.md](development.md#disabling-the-proxy-entry-serveradminviaproxy)). When the management API has a token enabled, the panel also shows where the token file is.
 

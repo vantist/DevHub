@@ -159,7 +159,13 @@ devhub server token off          # 關閉並刪除 token 檔
 - **語言選擇**：預設依 `navigator.languages`（中文都歸 `zh-TW`，都不認得用 `en`），選擇記在 `localStorage` 的 `devhub.lang`；切換時整塊重畫並設定 `<html lang>`。
 - **伺服器訊息**：`HttpError` 的 `message` 維持繁體中文（CLI、MCP、API 與 agent 都讀它）；常見的使用者可見錯誤額外帶 `{ code, params }`（`HttpError(status, message, { code: 'svcNotFound', params: { key } })`），介面用 `err.<code>` 翻譯，沒有對應 key 就顯示原訊息。新增有 `code` 的錯誤時，四個語系都要補 `err.<code>`，`zh-TW` 的文字要與 `message` 同文。
 - **檢查**：`test/i18n-ui.test.mjs` 要求四個語系的 key 與 `{參數}` 一致、程式用到的 key 都存在、介面程式碼（註解除外）沒有寫死的中文（例外見該檔 `ALLOW`）、`HttpError` 的 `code` 都有翻譯。
-- **介面截圖兩套**：繁中介面圖給 `README.md` 與繁中首頁，英文介面圖（把介面切到 `en`）給 `README.en.md`、日韓 README 與英文、日文、韓文首頁共用；兩套用相同的示範資料、畫面與尺寸，英文版放 `docs/images/en/`。**介面有可見變化時兩套都要重拍。**
+- **介面截圖兩套**：只準備兩套，不為日文、韓文另拍。
+  - 繁中介面圖：`docs/*.png`、`site/img/*.png`（維持原路徑），給 `README.md`、`docs/*.md` 與繁中首頁。
+  - 英文介面圖（介面語言切到 `en`）：`docs/images/en/*.png`、`site/img/en/*.png`，給 `README.en.md`、`README.ja.md`、`README.ko.md`、`docs/en/*.md` 與英文、日文、韓文首頁共用；日韓頁的 alt 文字仍依各頁語系撰寫。
+  - 兩套用相同的示範資料、畫面、狀態、淺深色與尺寸（首頁圖的 `width`／`height` 屬性要與檔案一致）。示範資料用中性名稱（`acme-shop`、`Shop DB`），不放真實專案名稱、使用者路徑或網域。
+  - **例外**：代理錯誤說明頁（`proxy-error.png`）由伺服器輸出、文字固定為繁體中文，只有繁中版；`test/i18n.test.mjs` 的 `ZH_ONLY` 列出這類例外，頁面多語系化後移除。
+  - **重拍流程**：介面有可見變化時兩套都要重拍。以暫存設定（`DEVHUB_CONFIG`、`DEVHUB_STATE_DIR`、`DEVHUB_PORT`、`DEVHUB_PROXY=off`）另起一個 devhub，搭配 `testdata/fakepodman.mjs`（容器）與假的 `orca`／`npm`；`localStorage` 的 `devhub.lang` 設 `zh-TW` 或 `en` 切換介面語言；用瀏覽器自動化依原圖尺寸擷取，儲存對話框以對話框底部裁切。拍完用 `node --test test/i18n.test.mjs` 檢查。
+  - **檢查**：`test/i18n.test.mjs` 確認每張繁中截圖都有英文版、英日韓頁面與 README 不引用繁中截圖、繁中頁面不引用英文截圖。新增截圖時兩套一起加。
 
 ## 發布與升版
 

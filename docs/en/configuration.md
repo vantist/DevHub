@@ -119,7 +119,7 @@ Some development servers hold a license that lasts only one day in development m
 - **Where to set it**: the "Scheduled restart" section of the service editor (times separated by commas or spaces); CLI／MCP use `devhub service restart-at <service> add|remove|set|clear|list <HH:MM ...>` (several at once, see [agents.md](agents.md#scheduled-restart-for-agents)); `service update <service> --set 'restartAt=["04:00"]'` works too. `restart-at` changes only this one field without validating the whole service and takes effect immediately, with no need to restart the service or devhub; ordinary service edits (including `restartAt`) also take effect immediately for this field, while the other fields still apply on the next start.
 - **Backward compatible**: the field is optional and services without it behave exactly as before; the config format version goes to 4 (only an optional field is added, converted automatically at startup with a backup).
 
-![The "Scheduled restart" section of the service editor](../restart-at-editor.png)
+![The "Scheduled restart" section of the service editor](../images/en/restart-at-editor.png)
 
 ## worktree initialization
 
@@ -257,7 +257,7 @@ Both fields are optional, and without them behavior is exactly as in older versi
 - States: `starting` (before the first success) → `healthy` → `unhealthy` (consecutive failures reach `retries`); one success returns it to `healthy`. It is shown in the service matrix's state column (hover over unhealthy for the last error) and in `health` and `healthError` of `devhub status --json`. A process service without `healthcheck` has no `health` field. Probing is driven by the background snapshot (every 2.5 seconds while someone has the UI open or calls the API) and doesn't happen when nobody is querying; `unhealthy` is informational only, and **a service is never restarted automatically**.
 - Container services can also set `healthcheck` (`exec` runs inside the container, `http`／`tcp` connect from the host to the published port); a compose service's health check is written in the compose file and devhub reads the result the engine reports. See the next section and [containers.md](containers.md).
 
-![Service editor: dependency and health check fields](../service-editor.png)
+![Service editor: dependency and health check fields](../images/en/service-editor.png)
 
 ## Readiness model
 
@@ -293,7 +293,7 @@ The goal is that "a different machine, a different worktree or a different agent
 }
 ```
 
-![Environment snapshot](../env-repro.png)
+![Environment snapshot](../images/en/env-repro.png)
 
 **envFile** (process services): a string or a list; an item can be written as `{ "path": ".env.local", "required": false }` (the file may be missing). Paths are relative to the worktree (not `cwd`) and must not contain `..`.
 

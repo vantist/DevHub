@@ -16,7 +16,7 @@ One row per service, showing state (● running／● occupied／○ stopped), p
 - **Service editor**: add, edit and delete services, see [Managing stacks and services](#managing-stacks-and-services).
 - **Scheduled restart**: when a service has `restartAt` and is running, its state shows "Next restart 04:00" underneath; set the times in the "Scheduled restart" section of the service editor. The rules (only running services are restarted, skipped while an agent holds a claim, missed times are not made up) are in [configuration.md](configuration.md#scheduled-restart).
 
-  ![Next restart](../restart-at-row.png)
+  ![Next restart](../images/en/restart-at-row.png)
 
 ## Stop deadline and force stop
 
@@ -30,8 +30,8 @@ Each service picks which worktree to run from; after changing it, press "Restart
 - When the worktree a service selected has been deleted, the dropdown marks it "(no longer exists)" and keeps it selected rather than quietly choosing another; a running service is unaffected. When Orca fails temporarily, the previous list is kept and the header says so.
 - When a project has several services, the dropdown on the project row applies to all child services at once, and each child can still override it.
 - The worktree list comes from the Orca CLI, or from the config's `repos` without Orca, see [getting-started.md](getting-started.md#using-repos-without-orca); with neither, you can't pick a worktree or start services.
-- **The worktree initialization page**: the worktree initialization button in the header opens a dedicated settings page with one card per project. There you can view and edit the **project-level** copy list (gitignore patterns) and the dependency strategy of each directory (`auto`, `install`, `off`), see which services have their own settings ("Edit" opens that service's editor) and the **merged, effective** result of the two levels. "Fill in suggestions" works from each service's `cwd` and `envFile` (paths only, never file contents; projects without services are folded at the bottom and not suggested for) and fills the form: config files and dependencies that belong to a single service go into that service's service level (the service row shows "pending"), and the project level only gets items shared by several services or outside a service's `cwd`; nothing is written until you press "Save". "Fill in all suggestions" only fills projects that aren't configured yet, and "Save N changes" writes every changed project at once. ![worktree initialization page](../worktree-init-panel.png)
-- **Initialization for a single service**: the "worktree initialization" section of the service editor sets which files that service copies (gitignore patterns relative to the service's working directory; a leading `/` means the worktree root) and its dependency strategy (follow the project level, `auto`, `install`, `none`); "Fill in suggestions" uses the form's current project, `cwd` and `envFile` (unsaved is fine). It is merged with the project level, rules in [configuration.md](configuration.md#worktree-initialization). ![worktree initialization in the service editor](../service-editor-worktree-init.png)
+- **The worktree initialization page**: the worktree initialization button in the header opens a dedicated settings page with one card per project. There you can view and edit the **project-level** copy list (gitignore patterns) and the dependency strategy of each directory (`auto`, `install`, `off`), see which services have their own settings ("Edit" opens that service's editor) and the **merged, effective** result of the two levels. "Fill in suggestions" works from each service's `cwd` and `envFile` (paths only, never file contents; projects without services are folded at the bottom and not suggested for) and fills the form: config files and dependencies that belong to a single service go into that service's service level (the service row shows "pending"), and the project level only gets items shared by several services or outside a service's `cwd`; nothing is written until you press "Save". "Fill in all suggestions" only fills projects that aren't configured yet, and "Save N changes" writes every changed project at once. ![worktree initialization page](../images/en/worktree-init-panel.png)
+- **Initialization for a single service**: the "worktree initialization" section of the service editor sets which files that service copies (gitignore patterns relative to the service's working directory; a leading `/` means the worktree root) and its dependency strategy (follow the project level, `auto`, `install`, `none`); "Fill in suggestions" uses the form's current project, `cwd` and `envFile` (unsaved is fine). It is merged with the project level, rules in [configuration.md](configuration.md#worktree-initialization). ![worktree initialization in the service editor](../images/en/service-editor-worktree-init.png)
 - **Commands after initialization (`run`)**: the worktree initialization page (project level, runs in the worktree root) and the worktree initialization section of the service editor (service level, runs in the service `cwd`) each have a run field, one command per line; it runs once per worktree at initialization to supply local-only setup that can't be copied (for example a tracked file whose edits are hidden with `skip-worktree`); for the rules and environment variables see [configuration.md](configuration.md#worktree-initialization).
 - A new worktree lacks git-ignored config files and `node_modules`: when the project has `worktreeInit`, the first time a service starts in that worktree it is filled in from the main checkout automatically (config files copied, `node_modules` linked or installed), see [configuration.md](configuration.md#worktree-initialization); the log shows what was done (paths only).
 
@@ -39,13 +39,13 @@ Each service picks which worktree to run from; after changing it, press "Restart
 
 For a service with `healthcheck`, the state column shows `starting`／`healthy`／`unhealthy` after "Running" (unhealthy is orange; hover for the last error). The service editor's "Dependencies" and "Readiness probe" fields correspond to [configuration.md](configuration.md#dependencies-and-health-checks); processes and containers share one [readiness model](configuration.md#readiness-model). `ready` in `devhub status --json` is the unified readiness flag.
 
-![Health state](../health-status.png)
+![Health state](../images/en/health-status.png)
 
 ## Stacks
 
 On a stack card, "Start" starts the members in parallel along the dependency graph (members with no dependencies, or whose dependencies are ready, start together and each waits for its own port; at most `stackConcurrency` at once, default 4, see [configuration.md](configuration.md#format)). If a member times out or its process exits first, the services that depend on it don't start and the UI shows why they were blocked, while unrelated members finish as usual; set `dependsOn` where order matters, see [configuration.md](configuration.md#dependencies-and-health-checks). Several stacks can run at once and shared members run only once. When a member is in use by another running stack with a different worktree, the UI lists the conflict for you to choose: the default is "Switch to the new worktree and restart" (you already chose it on the card), or choose "Keep the current worktree, don't switch".
 
-![Stack conflict panel](../stack-conflict.png)
+![Stack conflict panel](../images/en/stack-conflict.png)
 
 Stopping, and the stop phase of a restart, run in parallel in reverse dependency order (downstream first), and members that still belong to other running stacks are kept. "Create from running services" saves the currently running services as a stack. Stack members can include other stacks; for the fields see [configuration.md](configuration.md#stacks).
 
@@ -63,17 +63,17 @@ The main button on a card changes with member state, and project rows and stack 
 
 On the page you can add, edit and delete services and stacks, and the changes are written straight back to the config file. The service editor shows only the required fields by default: for a process, the type, identifier (`key`), project, working directory (`cwd`), start command (`cmd`), `path` and `port`; for a container, the type, identifier, container name, image, `path` and `port`; for compose, the project, project name and compose file. The other optional fields are grouped by topic into expandable sections, with the number of set fields next to the title (for example "Readiness and dependencies · 2"); a section that already has values opens automatically when you edit, and with the keyboard you Tab to the title and press Enter or Space to expand it. The sections are "Environment" (environment variables, `envFile`, `requires`, see [Reproducible runtime environment](configuration.md#reproducible-runtime-environment)), "Readiness and dependencies" (`healthcheck`, `dependsOn`, stop timeout; empty = the default 10 seconds), "Advanced routing" (including response header rewriting), "Prestart", "Build" and "Container parameters" (containers), and "Display" (role and display name). Collapsing doesn't change what is saved. The stack editor lets you drag or use ↑↓ to reorder members, and a member can be a service or another stack (marked "Stack"). For the validation rules applied before saving see [configuration.md](configuration.md#field-reference). You can still edit while a service runs, and the change takes effect at the next start; a service referenced by a stack or currently running cannot be deleted.
 
-![Add a service: required fields only](../service-editor-new.png)
+![Add a service: required fields only](../images/en/service-editor-new.png)
 
-![Edit an existing service: sections with values open automatically](../service-editor.png)
+![Edit an existing service: sections with values open automatically](../images/en/service-editor.png)
 
 At the bottom of an existing service's editor, the "Environment snapshot" button shows the snapshot only when pressed (press again to hide it): the service's actual worktree, working directory, final environment variables with their source (sensitive values masked as `***`), tool version checks and readiness probe. Look here first when a service won't start. The CLI equivalent is `devhub env <service>`.
 
-![Stack editor](../stack-editor.png)
+![Stack editor](../images/en/stack-editor.png)
 
 The title and the bottom button bar of every dialog (service editor, stack editor, worktree initialization, settings and so on) stay fixed: with long content only the middle area scrolls. The height follows the viewport, and the button bar wraps on narrow widths.
 
-![Settings dialog: title and buttons stay fixed, only the middle scrolls](../modal-footer.png)
+![Settings dialog: title and buttons stay fixed, only the middle scrolls](../images/en/modal-footer.png)
 
 For adding container services see [containers.md](containers.md).
 
@@ -85,7 +85,7 @@ For the prestart fields see [configuration.md](configuration.md#prestart). "Rebu
 
 Child process output is written to `.devhub/logs/<key>.log` (overwritten on each start) and streamed live in the page's "Log". Because output goes to a file rather than a pipe, restarting devhub doesn't interrupt child processes. The proxy log is in `.devhub/proxy.log` and records only paths, not queries or headers. `.devhub/state.json` records the pids this tool started, the worktree selected for each service, running stacks and the prestart records.
 
-![Docked log](../log-dock.png)
+![Docked log](../images/en/log-dock.png)
 
 - The log docks at the bottom of the page without covering the list, defaulting to 45% of the window height (`45vh`); drag the handle at the top to resize between 120px and 80vh, and double-click the handle to return to the default. Each reopen starts at the default height.
 - The row you clicked stays in view and is marked with a colored bar on the left; when the log covers the row, the page scrolls automatically so the row stays visible.
@@ -111,7 +111,7 @@ A pill's state is always "shape plus text": a dot = normal, a diamond = attentio
 
 ## Browser notifications
 
-After turning on "More → Browser notifications", state changes are announced with system notifications **while the tab isn't in the foreground**; in the foreground the page's own toasts are used and nothing is notified twice. The browser permission is requested only the first time you turn it on, and the preferences (the switch and each item) are stored in that browser's localStorage, not in the config file. ![Notification switch](../notify-switch.png)
+After turning on "More → Browser notifications", state changes are announced with system notifications **while the tab isn't in the foreground**; in the foreground the page's own toasts are used and nothing is notified twice. The browser permission is requested only the first time you turn it on, and the preferences (the switch and each item) are stored in that browser's localStorage, not in the config file. ![Notification switch](../images/en/notify-switch.png)
 
 | Item | When it fires |
 |---|---|
@@ -126,14 +126,14 @@ After turning on "More → Browser notifications", state changes are announced w
 - Multiple changes to the same service within 10 seconds are merged into the last one (the notification tag is the service key, so a new notification replaces the old), which avoids flapping spam. Clicking a notification focuses the tab and scrolls to that service; unexpected stops and failures also open the log, and a new version opens the new-version pill.
 - The state comes from the page's existing 3-second polling; once notifications are on, the tab keeps polling in the background too (it doesn't poll in the background when they are off). Browsers throttle timers in background tabs (Chrome drops to once a minute after about 5 minutes hidden), so notifications can be delayed by up to a minute. When you need instant notification, use an agent／the CLI's `devhub status` instead.
 - Notifications are only sent while the page is open (no service worker, and no server push); close the tab and there are none.
-- Notifications need a secure origin: `https://<host>/devhub/` (the proxy domain) or `http://127.0.0.1`／`localhost`. When unsupported or blocked, the switch is disabled and shows why; when blocked, change "Notifications" to allow in the site settings next to the browser's address bar, then reload. ![Permission help](../notify-denied.png)
+- Notifications need a secure origin: `https://<host>/devhub/` (the proxy domain) or `http://127.0.0.1`／`localhost`. When unsupported or blocked, the switch is disabled and shows why; when blocked, change "Notifications" to allow in the site settings next to the browser's address bar, then reload. ![Permission help](../images/en/notify-denied.png)
 - "Send test notification" always reports its result in the panel instead of failing silently: a blocked permission, an insecure origin, the browser refusing to create the notification (with its error), or the browser not reporting the notification as shown each explain why. Environment problems the browser can't detect (the browser's notifications turned off in macOS system settings, Focus mode, full screen) come with a checklist. The panel re-reads the permission when you switch back to the page, so no reload is needed.
 
 ## Activity log
 
 Every state-changing operation (start, stop, restart, takeover, rebuild, creating／editing／deleting stacks and services, proxy settings, renewal, and claim creation／extension／release／expiry／override) is appended to `audit.jsonl` next to the config file; for the fields and rotation see [agents.md](agents.md#audit).
 
-![Activity log](../audit-panel.png)
+![Activity log](../images/en/audit-panel.png)
 
 Automatic restarts and skips appear here too (actor "System", "Scheduled restart" and "Scheduled restart skipped").
 
