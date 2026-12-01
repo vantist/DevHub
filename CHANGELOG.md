@@ -2,6 +2,14 @@
 
 每版標題帶發布日期；每一條最後附上對應的 commit 連結。
 
+## 0.16.1 — 2026-12-01
+
+**升級須知**：更新後**需要重啟 devhub 伺服器**（受管服務不受影響）。不會轉換設定檔，已開啟的 agent session 不受影響。
+
+- **「新版 x.y.z」膠囊新增「更新並重啟」**：popover 列出這台電腦各 agent 已安裝的 devhub（Claude Code、Codex、Antigravity，從 git clone 執行時含該 clone）與版本，標出「伺服器使用中」的那一個與「落後」的（例如還停在舊版的 Antigravity 現在看得到）。勾選後按「更新並重啟」，頁內確認會執行哪些指令，再顯示每個步驟的進度與輸出摘要；伺服器使用中的來源更新完成、新版就緒後，直接接上「立即重啟 devhub 伺服器」確認。 (#44)
+- **代為執行的是各 agent 官方的更新指令**：Claude Code 與 Codex 的 plugin 更新、Antigravity 重新安裝、git clone 的 `git pull --ff-only`；不修改任何 agent 的設定檔、不提權，只更新你勾選的。只裝 Claude App、沒有 `claude` 指令時改為提示在 App 內用 `/plugin` 更新。任何一步失敗都會顯示原因與手動步驟，其他 agent 不受影響，也不會卡住；操作寫入稽核紀錄。 (#44)
+- **CLI 與 MCP 同步提供**：`devhub plugin list` 看各 agent 的 plugin 狀態，`devhub plugin update <agent> --yes`（或 `--all`）代為更新；MCP 為 `devhub_plugin` 的 `list`、`update`（需使用者同意），agent 只在你要求更新 devhub 時才會使用。見[從管理介面更新 plugin](docs/agents.md#從管理介面更新-plugin)。 (#44)
+
 ## 0.16.0 — 2026-12-01
 
 **升級須知**：更新後**需要重啟 devhub 伺服器**（受管服務不受影響）。不會轉換設定檔，已開啟的 agent session 不受影響。

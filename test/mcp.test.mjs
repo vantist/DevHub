@@ -462,3 +462,18 @@ test('devhub_service restart-at：op 與 times 組成 CLI 參數（多個時間�
   const t = toolList().find((x) => x.name === 'devhub_service');
   assert.match(t.description, /restart-at.*op:"add".*times/s);
 });
+
+test('devhub_plugin list／update：參數對應 CLI、update 缺 confirm 被拒、dryRun 不需 confirm', async () => {
+  assert.deepEqual(buildArgv('devhub_plugin', { action: 'list' }), ['plugin', 'list', '--json']);
+  assert.deepEqual(buildArgv('devhub_plugin', { action: 'update', agents: ['claude', 'codex'], confirm: true }), ['plugin', 'update', '--json', '--yes', '--', 'claude', 'codex']);
+  assert.deepEqual(buildArgv('devhub_plugin', { action: 'update', all: true, confirm: true }), ['plugin', 'update', '--json', '--all', '--yes']);
+  assert.deepEqual(buildArgv('devhub_plugin', { action: 'update', all: true, dryRun: true }), ['plugin', 'update', '--json', '--all', '--dry-run']);
+  const r = await call('devhub_plugin', { action: 'update', agents: ['claude'] });
+  assert.equal(r.isError, true);
+  assert.equal(r.structuredContent.needsConfirm, true);
+  assert.equal(r.structuredContent.exitCode, 8);
+  assert.equal((await call('devhub_plugin', { action: 'list', confirm: true })).isError, true, 'list 不接受 confirm');
+  const l = await call('devhub_plugin', { action: 'list' });
+  assert.equal(l.isError, false, JSON.stringify(l.structuredContent));
+  assert.ok(Array.isArray(l.structuredContent.agents));
+});

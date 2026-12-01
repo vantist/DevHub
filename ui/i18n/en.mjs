@@ -220,8 +220,17 @@ export default {
   'act.schedule.restart': 'Scheduled restart', 'act.schedule.skip': 'Scheduled restart skipped (claimed)',
   'act.proxy.renew': 'Certificate renewal', 'act.proxy.rebind': 'Rebind', 'act.tls.apply': 'Proxy settings applied',
   'act.server.restart': 'devhub server restart', 'act.server.autostart': 'Auto-start setting', 'act.server.settings': 'Admin access setting',
+  'act.plugin.update': 'Agent plugin update',
   'act.claim': 'Claim', 'act.claim.renew': 'Claim extended', 'act.claim.release': 'Claim released', 'act.claim.override': 'Claim overridden', 'act.claim.expire': 'Claim expired',
   // 版本標籤與更新內容
+  // Detecting and updating each agent's plugin
+  'plg.title': 'Installed plugins', 'plg.source': 'used by the server', 'plg.behind': 'outdated',
+  'plg.hintApp': 'No claude command found (only the Claude app installed?): update in the Claude app with /plugin', 'plg.hintNoCli': 'The update command was not found; run it manually: {cmd}',
+  'plg.update': 'Update selected', 'plg.updateRestart': 'Update and restart', 'plg.manual': 'Manual update steps',
+  'plg.confirmTitle': 'Update plugins', 'plg.confirmNote': 'Only the official update commands below are run. No agent settings file is modified and nothing is elevated.', 'plg.confirmRestart': 'When done you will be asked to restart the devhub server (only devhub restarts; services are not affected).', 'plg.confirmOk': 'Update',
+  'plg.progTitle': 'Updating plugins', 'plg.doneOk': 'Update complete.', 'plg.doneFail': 'Some updates failed; the reason and manual steps are listed below. The others are not affected.', 'plg.ready': 'Checking that the new version is ready…', 'plg.noRestart': 'The source the server uses did not change; no restart needed.',
+  'plg.state.pending': 'waiting', 'plg.state.running': 'running', 'plg.state.ok': 'done', 'plg.state.fail': 'failed',
+  'plg.output': 'Output', 'plg.unchanged': 'The command succeeded but the version did not change: the source has no newer version yet. Try again later.', 'plg.failed': 'Failed: {err}', 'plg.manualSteps': 'Run manually:',
   'pop.version': "Version",
   'chg.title': "What's new ({n} versions)",
   'chg.title.one': "What's new ({n} version)",
@@ -238,6 +247,7 @@ export default {
   'err.svcRunning': "{key} is already running",
   'err.wtNotFound': "No worktree found for {repo}",
   'err.svcNotFound': "Service not found: {key}",
+  'err.pluginBusy': "A plugin update is already running", 'err.pluginBadAgents': "Choose the plugins to update", 'err.pluginUnknownAgent': "Unknown plugin: {agent}", 'err.pluginNotInstalled': "No devhub plugin for {agent} was found on this machine", 'err.pluginNoCli': "The update command for {agent} was not found, so it cannot be updated for you; run manually: {cmd}", 'err.pluginNothing': "Nothing to update (everything is current, or the update command is missing)",
   'err.repoNotFound': "Project not found: {repo}",
   'err.wtInvalid': "Not a valid worktree of {repo}: {path}",
   // 路徑選取

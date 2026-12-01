@@ -81,6 +81,30 @@ devhub plugin check --lang en            # the changes in English (default Tradi
 - A failed background update gives **no notice** (common causes: GitHub is unreachable (network or proxy), or the environment variable `DISABLE_AUTOUPDATER` or `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is set; both also disable plugin auto-update). A single offline remote check doesn't bother you, and after 3 consecutive failures the hook says why; you can always run `devhub plugin check` to see the actual error.
 - If devhub is already running after an update, run `devhub server restart` to switch to the new version (the SessionStart hint tells you).
 
+### Updating plugins from the admin UI
+
+The popover of the "New version x.y.z" pill lists the devhub installed for each agent on this computer (Claude Code, Codex, Antigravity, and the git clone when devhub runs from one): the version, whether it is "used by the server" (which plugin directory this devhub server was started from), and whether it is "outdated". Antigravity has no auto-update and often sits on an old version, so it shows up here too; the popover of the version tag in the header has the same list.
+
+1. Agents that are outdated and have an update command found are ticked by default; press "Update and restart" (the button reads "Update selected" when the source the server uses is not ticked).
+2. The page asks for confirmation first, listing the commands that will run; after you confirm it shows each step's progress and an output summary.
+3. Once the source the server uses is updated and the new version is ready, it goes straight into the existing "restart devhub server now" confirmation (only devhub restarts; managed services are not affected); if the source did not change no restart is needed and a page refresh is enough.
+
+| Agent | Commands run on your behalf |
+|---|---|
+| Claude Code | `claude plugin marketplace update devhub`, `claude plugin update devhub@devhub` |
+| Codex | `codex plugin marketplace upgrade devhub`, `codex plugin add devhub@devhub` |
+| Antigravity | `agy plugin install https://github.com/vantist/DevHub` (replaces the installation in place) |
+| git clone | `git -C <clone directory> pull --ff-only` (fails with the reason when there are local changes and it cannot fast-forward; nothing is merged or overwritten) |
+
+- The commands are located by absolute path (PATH plus common install locations). With only the Claude app installed there is no `claude` command: that row says "update in the Claude app with `/plugin`"; when `codex`, `agy` or `git` is missing, the commands to run by hand are listed.
+- **No agent settings file is modified and nothing is elevated**; only the agents you tick are updated, and only one update job runs at a time.
+- Each agent is independent: one failing does not affect the others. A failure shows the reason (exit code, or the 180-second timeout), an output summary and the manual steps, and leaves no lock behind; a command that succeeds but leaves the version unchanged (the source has no newer version yet) is called out.
+- Like the other admin operations it only accepts local origins (and the token when enabled), and is written to the audit log (`plugin.update`, with each agent's result).
+- CLI and MCP: `devhub plugin list` shows the list; `devhub plugin update claude --yes` (or `--all` for every outdated one; `--dry-run` only previews); in MCP, `devhub_plugin` `list` and `update` (needs `confirm: true`). The skill tells agents to use it only when the owner asks to update devhub, after saying which agents will be updated; when the result's `restartServer` is `true`, ask whether to run `devhub server restart`.
+
+![The new-version pill lists each agent's plugin](../images/en/plugin-update.png)
+![Update progress](../images/en/plugin-update-progress.png)
+
 ### Does an update need a restart?
 
 Most updates **don't need the devhub server restarted**; only core changes do. Each version declares `devhub.coreVersion` in `package.json`, and the update notices and `devhub server status` use it to tell you whether this update needs a restart and whether it will convert your config.

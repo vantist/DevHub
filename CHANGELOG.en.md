@@ -2,6 +2,14 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.16.1 — 2026-12-01
+
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are not affected.
+
+- **The "New version x.y.z" pill gets an "Update and restart" button**: the popover lists the devhub installed for each agent on this computer (Claude Code, Codex, Antigravity, and the git clone when devhub runs from one) with its version, marking the one the server uses and the ones that are "outdated" (for example an Antigravity still on an old version now shows up). Tick them and press "Update and restart"; the page confirms which commands will run, then shows each step's progress and an output summary. Once the source the server uses is updated and the new version is ready, it goes straight into the "restart devhub server now" confirmation. (#44)
+- **What runs on your behalf are each agent's official update commands**: the plugin update for Claude Code and Codex, a reinstall for Antigravity, and `git pull --ff-only` for a git clone; no agent settings file is modified, nothing is elevated, and only the agents you tick are updated. With only the Claude app installed and no `claude` command, it tells you to update in the app with `/plugin` instead. If any step fails it shows the reason and the manual steps, the other agents are not affected, and nothing is left stuck; the operation is written to the audit log. (#44)
+- **CLI and MCP get the same**: `devhub plugin list` shows each agent's plugin status and `devhub plugin update <agent> --yes` (or `--all`) updates them for you; in MCP, `devhub_plugin` has `list` and `update` (needs the user's consent), and agents only use it when you ask them to update devhub. See [Updating plugins from the admin UI](docs/en/agents.md#updating-plugins-from-the-admin-ui). (#44)
+
 ## 0.16.0 — 2026-12-01
 
 **Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are not affected.
