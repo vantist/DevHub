@@ -13,6 +13,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const loadDeps = () => import('../serverctl.mjs');
 
 /**
+ * 不依賴 PATH 的 CLI 寫法：目前這個 node 的絕對路徑加 root 下的 bin/devhub.mjs。
+ * 只裝 Claude 桌面 App 的機器沒有 node、devhub、claude 指令在 PATH 上，agent 只能用絕對路徑（或 MCP）。
+ */
+export const cliForm = (root = ROOT, execPath = process.execPath) => `"${execPath}" "${path.join(root, 'bin', 'devhub.mjs')}"`;
+
+/**
  * 產生要輸出的提示（一行）。所有相依可注入，測試不必起程序。
  * @param {object} [o]
  * @param {number} [o.waitMs] autoStart 啟動後最多等多久確認管理 API 可用（hook 總時間需小於 hooks.json 的 timeout）
@@ -27,10 +33,10 @@ export async function sessionHint({ env = process.env, root = ROOT, load = loadD
     if (st.occupied) return `devhub unavailable: port ${port} is held by a non-devhub process. Report this to the user.`;
     if (st.running) {
       const upd = d.updateHint(st, { root, version: d.readVersion(root), hash: d.hashSource?.(root) });
-      return `devhub is running. Use the devhub skill to run and test services.${upd ? `（${upd}）` : ''}`;
+      return `devhub is running. Use the devhub skill to run and test services. No devhub/node on PATH (e.g. only the Claude app installed)? CLI: ${cliForm(root)} <command>, or the MCP tools.${upd ? `（${upd}）` : ''}`;
     }
     if (!d.readAutoStart(paths.config)) {
-      return 'devhub is not running. If you need it, ask the user to run /devhub:start or `devhub server start` (or run it for them after they agree); do not start it on your own. To start it automatically at session start: `devhub server autostart on`.';
+      return 'devhub is not running. If you need it, ask the user to run /devhub:start or `devhub server start` (or run it for them after they agree, with the MCP tool devhub_server start or ' + cliForm(root) + ' server start when devhub is not on PATH); do not start it on your own. To start it automatically at session start: `devhub server autostart on`.';
     }
     const child = spawnFn(process.execPath, [path.join(root, 'bin', 'devhub.mjs'), 'server', 'start', '--json'], { detached: true, stdio: 'ignore', windowsHide: true, env: sanitizeEnv(env, { passthrough: SERVER_OWN }) });
     child.on?.('error', () => {}); // 啟動失敗交給 server.log，不影響 session

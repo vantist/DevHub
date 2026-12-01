@@ -167,7 +167,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 <div class="modal" id="claimDlg"><div class="dlg" role="alertdialog" aria-modal="true"><div id="cdMsg"></div><div class="foot"><button id="cdNo" data-i18n="btn.cancel"></button><button class="p d" id="cdYes" data-i18n="claim.proceed"></button></div></div></div>
 <div class="toast" id="toast"><button class="x" data-i18n-attr="aria-label:btn.close" onclick="this.parentNode.style.display='none'">✕</button><span id="toastMsg"></span><details id="toastDetail" hidden><summary data-i18n="toast.detail"></summary><div id="toastLines"></div></details></div>
 <div class="modal" id="sconfirm"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="scTitle"><h3 id="scTitle" data-i18n="srv.confirmTitle"></h3><div class="note" data-i18n="srv.confirmNote"></div><div class="foot"><button data-scc="cancel" data-i18n="btn.cancel"></button><button class="d" data-scc="ok" data-i18n="srv.confirmOk"></button></div></div></div>
-<div class="modal" id="srestarting"><div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="srTitle"><h3 id="srTitle" data-i18n="srv.restartingTitle"></h3><div class="note" id="srMsg"></div><div class="foot" id="srFoot" hidden><button data-src="reload" data-i18n="btn.reload"></button></div></div></div>
+<div class="modal" id="srestarting"><div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="srTitle"><h3 id="srTitle" data-i18n="srv.restartingTitle"></h3><div class="note" id="srMsg" style="white-space:pre-wrap"></div><div class="foot" id="srFoot" hidden><button data-src="reload" data-i18n="btn.reload"></button></div></div></div>
 <div class="modal" id="mconfirm"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="mcTitle"><h3 id="mcTitle" data-i18n="mc.title"></h3><div id="mcBody"></div></div></div>
 <div class="modal" id="wti"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="wtTitle"><h3 id="wtTitle" data-i18n="wti.title"></h3><div id="wtBody"></div></div></div>
 <div class="modal" id="tls"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="tlTitle"><h3 id="tlTitle" data-i18n="tls.title"></h3><div id="tlBody"></div></div></div>
@@ -709,7 +709,9 @@ async function restartServer() {
   const end = Date.now() + 90_000;
   for (;;) {
     await new Promise((r) => setTimeout(r, 1000));
-    if (serverRestarted(before, await serverInfo())) return location.reload();
+    const cur = await serverInfo();
+    if (serverRestarted(before, cur)) return location.reload();
+    if (cur?.restart?.state === 'failed') { $('#srMsg').textContent = t('srv.failed', { error: cur.restart.error }); $('#srFoot').hidden = false; restartLock = false; return; }
     if (Date.now() > end) { $('#srMsg').textContent = t('srv.timeout'); $('#srFoot').hidden = false; restartLock = false; return; }
   }
 }

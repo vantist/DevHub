@@ -10,11 +10,15 @@ devhub server stop       # stops devhub only; managed services keep running
 devhub server autostart [on|off]   # start on session start (default off); change only when the user asks
 ```
 
+## No `node`, `devhub` or `claude` on PATH
+
+A machine with only the Claude desktop app has none of them on PATH. Restart through the MCP tool `devhub_server {action: "restart", confirm: true}`, or run the CLI with absolute paths: `"<node executable>" "<plugin dir>/bin/devhub.mjs" server restart` (the session-start hint prints this exact form). The server itself always relaunches with its own node (`process.execPath`), so the admin UI's restart button works the same way. If the restart fails the UI shows the reason (from `server.log`); do not retry in a loop, report it to the user.
+
 ## `server start` result
 
 JSON fields: `already`, `pid`, `root`, `version`, `notes` (why proxy binding of 443/80 failed; the management API still works), `relation`, `hint`. `relation` and `hint` describe the version of this CLI against the running server: `same` is informational (different source directory), `older` is a warning; neither means restart.
 
-First start without `node_modules` runs `npm ci --omit=dev` (needs network, takes longer). On failure the message gives the reason; the log is `server.log` in the config directory.
+First start without `node_modules` runs `npm ci --omit=dev` (needs network, takes longer; uses the npm shipped next to node when `npm` is not on PATH, and fails with a clear message when neither exists). On failure the message gives the reason; the log is `server.log` in the config directory.
 
 ## `server status`
 

@@ -56,6 +56,7 @@ export default {
   'srv.confirmTitle': 'devhub サーバーを再起動', 'srv.confirmNote': 'devhub サーバーだけを再起動し、インストール済みの最新版に切り替えます。管理中のサービスとコンテナには影響しません。プロキシと管理画面は数秒間つながらなくなり、復帰するとこのページが自動で再読み込みされます。',
   'srv.confirmOk': '再起動する', 'srv.restartingTitle': 'devhub サーバーを再起動しています…', 'srv.restartingMsg': '新しいサーバーの準備を待っています。完了すると自動で再読み込みします。',
   'srv.noInfo': 'サーバー情報を取得できなかったため、再起動していません',
+  'srv.failed': '再起動に失敗しました。devhub サーバーは元のままです：{error}（詳細は server.log）',
   'srv.timeout': '時間内に準備が完了しませんでした。ターミナルで devhub server status を実行して確認し、server.log（macOS／Linux は ~/.config/devhub/server.log、Windows は %APPDATA%\\devhub\\server.log）を見るか、しばらくしてからこのページを再読み込みしてください。',
   'ntf.title': 'ブラウザー通知', 'ntf.kinds': '通知する項目', 'ntf.test': 'テスト通知を送る',
   'ntf.permFail': '通知の許可を取得できませんでした：{err}', 'ntf.notAllowed': '通知が許可されなかったため、オフのままです。',

@@ -56,6 +56,7 @@ export default {
   'srv.confirmTitle': 'Restart devhub server', 'srv.confirmNote': 'Restarts only the devhub server and switches to the latest installed version. The services and containers it manages are not affected. The proxy and this admin UI go down for a few seconds; the page reloads automatically when it is back.',
   'srv.confirmOk': 'Restart', 'srv.restartingTitle': 'Restarting devhub server…', 'srv.restartingMsg': 'Waiting for the new server to be ready. The page reloads automatically when it is.',
   'srv.noInfo': 'Could not read the server info. Nothing was restarted.',
+  'srv.failed': 'Restart failed; the devhub server was left as it was: {error} (see server.log for details)',
   'srv.timeout': 'Timed out waiting for the server. Run devhub server status in a terminal and check server.log (~/.config/devhub/server.log on macOS and Linux, %APPDATA%\\devhub\\server.log on Windows), or reload this page later.',
   'ntf.title': 'Browser notifications', 'ntf.kinds': 'Notify me about', 'ntf.test': 'Send test notification',
   'ntf.permFail': 'Could not get notification permission: {err}', 'ntf.notAllowed': 'Notifications were not allowed, so they stay off.',

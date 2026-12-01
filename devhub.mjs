@@ -31,7 +31,7 @@ import { createUpdateService } from './updatecheck.mjs';
 import { createAssets } from './assets.mjs';
 import { migrate, migrateFile, readVersioned, writeVersioned, SchemaTooNewError, CONFIG_SCHEMA, STATE_SCHEMA } from './migrate.mjs';
 import { readRelease, coreHash, API_VERSION, MIN_CLI_API, apiGate } from './release.mjs';
-import { autoStartOf, withAutoStart, readVersion, readServerInfo, serverPaths, launchRestart } from './serverctl.mjs';
+import { autoStartOf, withAutoStart, readVersion, readServerInfo, serverPaths, launchRestart, restartFailureReason } from './serverctl.mjs';
 import { requireTokenOf, adminViaProxyOf, withServerSetting, tokenFile, ensureToken, tokenAuth, authCookie, tokenHelp, stripTokenParam, sameToken } from './admintoken.mjs';
 import { normalizeWorktreeInit, normalizeServiceWorktreeInit, mergeInits, nearestDepDir, suggestService, suggestRepo, initWorktree, readIncludeFile } from './worktreeinit.mjs';
 import { editRestartAt, nextRestartAt, createScheduler, hhmmOf } from './schedule.mjs';
@@ -1428,7 +1428,28 @@ function tailLines(file, q) {
 
 /** 介面觸發的重啟進行中（成功後伺服器會被停止；RESTART_LOCK_MS 後仍在執行代表重啟沒成功，解除鎖定）。 */
 let restartingServer = false;
+/** 最近一次介面重啟的失敗原因（重啟程序結束或逾時，伺服器卻還在）；GET /api/server 回報給介面顯示，下一次重啟開始時清掉。 */
+let restartFailure = null;
 const RESTART_LOCK_MS = 2 * 60_000;
+const RESTART_POLL_MS = 1000;
+/** 重啟失敗：解除防重入鎖、寫 server.log 與稽核紀錄、留下原因給介面。 */
+function failRestart(reason, logFile, audit = true) {
+  restartingServer = false;
+  restartFailure = { error: reason, at: new Date().toISOString() };
+  try { fs.appendFileSync(logFile, `${restartFailure.at} 重啟 devhub 伺服器失敗：${reason}\n`); } catch { /* 寫不了 log 不影響回報 */ }
+  if (audit) AUDIT.append({ ts: restartFailure.at, actor: 'ui', source: 'ui', action: 'server.restart', target: 'devhub', params: {}, result: 'fail', error: reason.slice(0, 300), ms: 0 });
+}
+/** 盯著重啟程序：它先結束（或逾時）而我們還活著，代表重啟沒成功；成功時我們會被它停掉，不會走到這裡。 */
+function watchRestart({ pid, logOffset }, logFile, alive = plat.pidAlive) {
+  const t0 = Date.now();
+  const timer = setInterval(() => {
+    if (!restartingServer) return clearInterval(timer);
+    if (alive(pid)) { if (Date.now() - t0 >= RESTART_LOCK_MS) { clearInterval(timer); failRestart(`重啟程序在 ${RESTART_LOCK_MS / 1000} 秒內沒有完成（pid ${pid} 仍在執行）；${restartFailureReason(logFile, logOffset)}`, logFile); } return; }
+    clearInterval(timer);
+    setTimeout(() => { if (restartingServer) failRestart(restartFailureReason(logFile, logOffset), logFile); }, 500).unref(); // 給剛結束的程序一點時間把輸出寫進 log
+  }, RESTART_POLL_MS);
+  timer.unref();
+}
 async function apiRoutes(req, res, url, op) {
   const actor = op.actor;
   const [, , a, b, c] = url.pathname.split('/').map(decodeURIComponent); // /api/<a>/<b>/<c>（api() 已確認編碼有效）
@@ -1444,7 +1465,7 @@ async function apiRoutes(req, res, url, op) {
     return json({ entries: AUDIT.query({ limit, actor: q.get('actor') || undefined, target: q.get('target') || undefined, since: q.get('since') || undefined }) });
   }
   // devhub 本身：CLI 的 server 指令靠它辨識執行中的實例（pid、root、version）與讀寫 autoStart
-  if (req.method === 'GET' && a === 'server' && !b) return json({ devhub: true, pid: process.pid, root: ROOT, sourceRoot: process.env.DEVHUB_SOURCE_ROOT || ROOT, runtimeRoot: ROOT, version: VERSION, coreVersion: RELEASE.coreVersion, coreHash: RELEASE.coreHash, assetVersion: ASSETS.current().version, apiVersion: API_VERSION, minCliApi: MIN_CLI_API, configSchema: CONFIG_SCHEMA, stateSchema: STATE_SCHEMA, startedAt: STARTED_AT, autoStart: autoStartOf(loadConfig()), requireToken: requireTokenOf(loadConfig()), adminViaProxy: adminViaProxyOf(loadConfig()) });
+  if (req.method === 'GET' && a === 'server' && !b) return json({ devhub: true, pid: process.pid, root: ROOT, sourceRoot: process.env.DEVHUB_SOURCE_ROOT || ROOT, runtimeRoot: ROOT, version: VERSION, coreVersion: RELEASE.coreVersion, coreHash: RELEASE.coreHash, assetVersion: ASSETS.current().version, apiVersion: API_VERSION, minCliApi: MIN_CLI_API, configSchema: CONFIG_SCHEMA, stateSchema: STATE_SCHEMA, startedAt: STARTED_AT, autoStart: autoStartOf(loadConfig()), requireToken: requireTokenOf(loadConfig()), adminViaProxy: adminViaProxyOf(loadConfig()), restart: restartingServer ? { state: 'restarting' } : restartFailure ? { state: 'failed', ...restartFailure } : null });
   if (req.method === 'GET' && a === 'update' && !b) return json(UPDATES.status(url.searchParams.get('lang') === 'en' ? 'en' : 'zh'));
   if (post && a === 'update' && b === 'check') return json(await UPDATES.check(url.searchParams.get('lang') === 'en' ? 'en' : 'zh'));
   if (post && a === 'server' && b === 'restart') { // 介面的「立即重啟 devhub 伺服器」：另啟程序執行 devhub server restart，只重啟 devhub 本身，受管服務不受影響
@@ -1455,8 +1476,10 @@ async function apiRoutes(req, res, url, op) {
     const root = ASSETS.current().installed?.root ?? SOURCE_ROOT;
     let r;
     restartingServer = true; // 防重入：兩個重啟程序同時跑，後者會把剛啟動的新伺服器又停掉
-    try { r = await launchRestart({ root, paths: sp, port: PORT }); } catch (e) { restartingServer = false; throw new HttpError(500, `無法啟動重啟程序：${e.message}`); }
-    setTimeout(() => { restartingServer = false; }, RESTART_LOCK_MS).unref(); // 重啟程序沒接手而伺服器仍在時，一段時間後允許再試
+    restartFailure = null;
+    try { r = await launchRestart({ root, paths: sp, port: PORT }); } catch (e) { failRestart(`無法啟動重啟程序：${e.message}`, sp.log, false); // 這次 POST 本身會被記成失敗，不重複寫稽核
+       throw new HttpError(500, `無法啟動重啟程序：${e.message}`); }
+    watchRestart(r, sp.log);
     return json({ ok: true, restarting: true, pid: r.pid, root: r.root, from: VERSION }, 202);
   }
   if (post && a === 'server' && b === 'autostart') {

@@ -60,6 +60,7 @@ export default {
   'srv.confirmTitle': '重啟 devhub 伺服器', 'srv.confirmNote': '只重啟 devhub 伺服器，換成已安裝的最新版；它管理的服務與容器不受影響。代理與管理介面會中斷數秒，完成後本頁自動重新載入。',
   'srv.confirmOk': '確定重啟', 'srv.restartingTitle': 'devhub 伺服器重啟中…', 'srv.restartingMsg': '等待新的伺服器就緒，完成後會自動重新載入。',
   'srv.noInfo': '無法取得伺服器資訊，未重啟',
+  'srv.failed': '重啟失敗，devhub 伺服器維持原狀：{error}（完整紀錄見 server.log）',
   'srv.timeout': '逾時仍未就緒。請在終端機執行 devhub server status 確認，並查看 server.log（macOS／Linux 為 ~/.config/devhub/server.log，Windows 為 %APPDATA%\\devhub\\server.log），或稍後重新整理本頁。',
   // 瀏覽器通知
   'ntf.title': '瀏覽器通知', 'ntf.kinds': '通知項目', 'ntf.test': '傳送測試通知',

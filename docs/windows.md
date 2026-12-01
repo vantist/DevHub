@@ -29,6 +29,15 @@ npm link        # 選用：安裝 devhub 指令（會產生 devhub.cmd，從 cmd
 
 開啟 `http://127.0.0.1:4999`。服務的 `cmd` 以 `cmd.exe /d /s /c` 執行，請寫成 cmd 語法（例如 `npm run dev`、`set PORT=3000 && node server.js`）。
 
+## 只安裝 Claude 桌面 App 的機器
+
+沒有另外安裝 Node.js 時，PATH 上不會有 `node`、`devhub`、`claude` 指令（Claude 桌面 App 內建的執行環境不在 PATH）。devhub 不假設它們存在：
+
+- **伺服器自己的重啟**（管理介面的「立即重啟 devhub 伺服器」）一律用目前執行中的 node 的絕對路徑（`process.execPath`）與 plugin 目錄下 `bin\devhub.mjs` 的絕對路徑，並把 node 所在目錄補進 PATH。重啟失敗（例如缺少 npm 又需要安裝相依套件）時，介面會顯示原因（取自 `server.log`），並解除「重啟中」的鎖，可以再試；稽核紀錄也會留下 `server.restart` 失敗與原因。
+- **安裝相依套件**：`PATH` 上找不到 `npm` 時，改用 node 旁隨附的 `npm-cli.js`；兩者都沒有就明確說明原因與替代做法（在有 npm 的電腦上於該目錄執行 `npm ci --omit=dev`）。
+- **請 agent 操作 devhub**：優先用 MCP 工具（例如 `devhub_server {action: "restart", confirm: true}`）。要用 CLI 時，SessionStart 提示會印出可直接執行的絕對路徑寫法：`"<node.exe 的絕對路徑>" "<plugin 目錄>\bin\devhub.mjs" <指令>`（plugin 目錄通常在 `%USERPROFILE%\.claude\plugins\cache\devhub\devhub\<版本>`）。
+- **更新 plugin**：沒有 `claude` 指令時，新版提示會改說「在 Claude App 內用 `/plugin` 介面更新 marketplace 與 plugin」，不再要求執行 `claude plugin ...`。
+
 ## 設定檔位置
 
 `%APPDATA%\devhub\services.json`；憑證、稽核紀錄、claims、token 檔都在同一個目錄，可用 `DEVHUB_CONFIG` 覆寫。這個目錄與 token 檔會以 `icacls` 限制為只有目前使用者可讀；若失敗只顯示警告，不會中斷，請自行確認權限。路徑比對（worktree、`--here`）不分大小寫與磁碟代號大小寫。
