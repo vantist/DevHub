@@ -55,7 +55,7 @@ export function checkHomePath(p, home = os.homedir()) {
 }
 
 /** env 檔另外要求：所在目錄不能是家目錄本身（目錄會被設為 700）。 */
-function checkEnvFilePath(p, home) {
+export function checkEnvFilePath(p, home = os.homedir()) {
   const abs = checkHomePath(p, home);
   if (plat.samePath(plat.path.dirname(abs), home)) throw new PanelError(400, `env 檔不可直接放在家目錄（所在目錄會被設為 700），請放進子目錄：${p}`);
   return abs;
@@ -78,7 +78,12 @@ function checkResolvers(r) {
   return out;
 }
 
-/** 驗證並正規化面板送來的設定（不含 token）。 */
+/** 預設路徑（POSIX 為 ~/.config/devhub/…；Windows 為 %APPDATA%\devhub\…）：欄位留空時使用，介面也據此明示。 */
+export function defaultPaths(p = plat) {
+  return { cfEnvFile: p.userPath('cf.env'), duckdnsEnvFile: p.userPath('duckdns.env'), certDir: p.userPath('certs') };
+}
+
+/** 驗證並正規化面板送來的設定（不含 token）。路徑欄位留空＝預設路徑（預設值是 devhub 自己決定的，不套用家目錄限制）。 */
 export function parseSettings(s, home = os.homedir()) {
   if (!s || typeof s !== 'object') throw new PanelError(400, '缺少設定');
   const host = String(s.host ?? '').trim().toLowerCase();
@@ -89,9 +94,12 @@ export function parseSettings(s, home = os.homedir()) {
   if (!PROVIDERS.includes(dnsProvider)) throw new PanelError(400, `不支援的 DNS 供應商：${dnsProvider}`);
   if (mode === 'letsencrypt') { try { validateTls({ dnsProvider }, host, {}); } catch (e) { throw new PanelError(400, e.message); } }
   if (mode === 'custom') { checkHomePath(s.certFile, home); checkHomePath(s.keyFile, home); }
-  checkEnvFilePath(s.cfEnvFile, home); checkEnvFilePath(s.duckdnsEnvFile, home); checkHomePath(s.certDir, home);
+  const dflt = defaultPaths(), blank = (v) => typeof v !== 'string' || !v.trim();
+  const cfEnvFile = blank(s.cfEnvFile) ? dflt.cfEnvFile : (checkEnvFilePath(s.cfEnvFile, home), s.cfEnvFile.trim());
+  const duckdnsEnvFile = blank(s.duckdnsEnvFile) ? dflt.duckdnsEnvFile : (checkEnvFilePath(s.duckdnsEnvFile, home), s.duckdnsEnvFile.trim());
+  const certDir = blank(s.certDir) ? dflt.certDir : (checkHomePath(s.certDir, home), s.certDir.trim());
   return {
-    host, mode, dnsProvider, certFile: mode === 'custom' ? s.certFile.trim() : '', keyFile: mode === 'custom' ? s.keyFile.trim() : '', cfEnvFile: s.cfEnvFile.trim(), duckdnsEnvFile: s.duckdnsEnvFile.trim(), certDir: s.certDir.trim(),
+    host, mode, dnsProvider, certFile: mode === 'custom' ? s.certFile.trim() : '', keyFile: mode === 'custom' ? s.keyFile.trim() : '', cfEnvFile, duckdnsEnvFile, certDir,
     duckdnsSetIp: !!s.duckdnsSetIp, txtResolvers: checkResolvers(s.txtResolvers),
   };
 }
@@ -256,9 +264,14 @@ export async function applyTlsChange({ rt, raw, input, env = process.env, home =
   const fileOf = (p) => (p === 'duckdns' ? newRt.duckdnsEnvFile : newRt.cfEnvFile);
   const ops = [...Object.entries(tokens).filter(([, v]) => v).map(([p, v]) => [p, v]), ...clear.map((p) => [p, null])];
   const snaps = new Map(ops.map(([p]) => [fileOf(p), null]));
-  for (const f of snaps.keys()) snaps.set(f, snapshot(f));
+  for (const f of snaps.keys()) { try { snaps.set(f, snapshot(f)); } catch (e) { throw new PanelError(500, `無法讀取 token 檔 ${f}：${e.code || e.message}`); } }
   try {
-    for (const [p, v] of ops) updateEnvVar(fileOf(p), TOKEN_KEY[p], v);
+    for (const [p, v] of ops) {
+      const file = fileOf(p);
+      try { updateEnvVar(file, TOKEN_KEY[p], v); } catch (e) { throw new PanelError(500, `無法寫入 ${p} token 檔 ${file}：${e.code || e.message}`); }
+      // 寫完讀回確認：任何寫入失敗或被截斷都明確回報，不讓介面誤以為已存
+      if (tokenStatus(p, file, {}).set !== (v !== null)) throw new PanelError(500, `${p} token 檔寫入後無法讀回，請檢查 ${file} 的權限與所在磁碟`);
+    }
     let cert = null;
     if (plan) cert = await deps.issue(newRt, plan.force);
     else if (rt.certRoot !== newRt.certRoot) deps.copyCerts?.(rt, newRt);

@@ -129,7 +129,7 @@ devhub logs demoapi --tail 100</code></pre>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><span>內建反向代理與 Let's Encrypt</span></h3>
       <p>agent 驗證用的是與正式環境一致的 HTTPS 路徑。同一程序監聽 443／80，依路徑前綴轉送到各服務，憑證三選一，建議 Let's Encrypt（DNS-01 自動申請與續期；沒有網域用 DuckDNS，有網域用 Cloudflare，macOS、Windows 不需 sudo）；離線或公司網路擋外連時用 devhub 自己產生的本機 CA（不需網域與 token，根 CA 要自己安裝信任一次）；也可自備憑證檔。不必另裝 Caddy 或 nginx。每條路由可選：子網域（如 <code>api.dev.localhost</code>，與路徑前綴並存）、去前綴或前綴改寫、加／移除請求與回應標頭、逾時；瀏覽器端支援 HTTP/2，WebSocket（含 HMR）與 SSE 正確轉送；後端沒啟動時顯示說明頁而不是裸 502。沒設定的路由行為不變。</p>
-      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/tls-panel.png" width="980" height="799" loading="lazy" alt="代理與憑證設定面板：可選憑證模式（Let's Encrypt、本機 CA、自備憑證）、DNS 供應商、token 與測試連線。"></figure>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/tls-panel.png" width="980" height="954" loading="lazy" alt="代理與憑證設定面板：可選憑證模式（Let's Encrypt、本機 CA、自備憑證）、DNS 供應商、token 與測試連線。"></figure>
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/></svg></span><span>介面編輯服務與組合</span></h3>

@@ -143,3 +143,12 @@ test('伺服器 HttpError 帶的 code 都有 err.<code> 翻譯，且 message 仍
     assert.equal(tpl, msg, m[2]);
   }
 });
+
+test('設定面板套用：主機變更（newUrl）與 token、本機 CA 走同一個收尾（清 token、重抓 /api/tls、設 ok），不提早 return', () => {
+  const html = read('index.html');
+  const apply = html.slice(html.indexOf("const r = await tlRun('/api/tls/apply'"), html.indexOf('closeTls();', html.indexOf("const r = await tlRun('/api/tls/apply'")));
+  assert.doesNotMatch(apply, /newUrl\)[^\n]*return renderTls/); // 舊寫法：newUrl 直接 return，跳過收尾
+  assert.match(apply, /if \(r\.newUrl\) tl\.checks = /);
+  assert.match(apply, /if \(touched \|\| r\.newUrl \|\| tl\.f\.mode === 'local-ca'\)/);
+  for (const need of ["call('GET', '/api/tls')", 'tl.tok = {}', 'tl.clear = {}', 'tl.ok =', 'render.force = true; load()']) assert.ok(apply.includes(need), need);
+});

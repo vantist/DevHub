@@ -127,7 +127,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 /* 對話框與表單 */
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:120;display:none;align-items:center;justify-content:center;padding:16px}.modal.open{display:flex}
 .dlg{background:var(--surface);border-radius:var(--radius-lg);width:min(560px,100%);max-height:min(90vh,calc(100dvh - 32px));overflow:auto;overscroll-behavior:contain;padding:16px;box-shadow:var(--shadow-3),inset 0 0 0 1px var(--line)}.dlg.wide{width:min(720px,100%)}.dlg textarea{width:100%;font:12px/1.4 var(--font-mono);padding:5px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg);color:var(--ink);resize:vertical}.dlg select{max-width:100%}.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g3{display:grid;grid-template-columns:1fr 110px auto;gap:8px;align-items:end}@media(max-width:520px){.g2,.g3{grid-template-columns:1fr}}.kv{display:grid;grid-template-columns:1fr 2fr auto;gap:6px;margin:4px 0}.dlg .step{font-size:inherit;color:inherit;border-radius:var(--radius-sm);padding:8px;margin:6px 0;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}.step .g2{margin-bottom:6px}.dlg h4{margin:14px 0 4px;font-size:13px;color:var(--ink-3)}.dlg details summary{margin-top:10px}.dlg h3{margin:0 0 10px;font-size:15px}.dlg pre.code{margin:2px 0 6px;padding:6px 8px;font:12px/1.4 var(--font-mono);background:var(--bg);border-radius:var(--radius-sm);box-shadow:inset 0 0 0 1px var(--line);white-space:pre-wrap;word-break:break-all;user-select:all}
-.dlg input[type=text],.dlg input[type=password]{width:100%;font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg);color:var(--ink)}
+.pl{border:0;background:none;box-shadow:none;padding:0;min-height:0;font:12px var(--font-mono);color:var(--accent);text-decoration:underline;cursor:pointer;text-align:left;overflow-wrap:anywhere}.dlg input[type=text],.dlg input[type=password]{width:100%;font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg);color:var(--ink)}
 .mem{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:var(--radius-sm);margin:4px 0;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}.mem.over{box-shadow:inset 0 0 0 1px var(--accent)}.mem .gr{cursor:grab;color:var(--ink-3)}.mem .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mem .ix{color:var(--ink-3);width:1.6em;text-align:right}.mem .tagx{font-size:11px;color:var(--accent);border-radius:var(--radius-pill);padding:0 6px;box-shadow:inset 0 0 0 1px var(--accent)}
 .dlg table.snap{width:100%;border-collapse:collapse;font-size:12px}.dlg table.snap th{text-align:left;font-weight:500;color:var(--ink-3);padding:3px 10px 3px 0;vertical-align:top;white-space:nowrap;width:120px}.dlg table.snap td{padding:3px 0;word-break:break-all}.dlg table.snap .src{color:var(--ink-3);margin-left:8px}.dlg .src{color:var(--ink-3);font-size:12px}.dlg .foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:12px}
 /* 標題與按鈕列固定：內容多時只有中間捲動（sticky 貼著 .dlg 的捲動邊緣，負 margin 蓋住 .dlg 的內距） */
@@ -1070,10 +1070,17 @@ const caGuide = (ca) => {
 };
 function renderTls() {
   const { info, f } = tl, lock = (k) => (info.envLocked[k] ? `disabled title="${esc(t('tls.envLocked', { name: info.envLocked[k] }))}"` : '');
-  const field = (k, label, ph = '') => `<label class="l" for="tl-${k}">${label}</label><input type="text" id="tl-${k}" data-f="${k}" value="${esc(f[k])}" placeholder="${esc(ph)}" ${lock(k)}>`;
+  const field = (k, label, ph = '') => `<label class="l" for="tl-${k}">${label}</label><input type="text" id="tl-${k}" data-f="${k}" value="${esc(f[k])}" placeholder="${esc(ph)}" autocomplete="off" ${lock(k)}>`;
+  // 路徑欄位留空＝預設路徑（明示在欄位下方）；「選取…」由 devhub 伺服器所在的電腦開原生對話框（瀏覽器拿不到完整路徑）
+  const pathField = (k, label) => `<label class="l" for="tl-${k}">${label}</label>
+    <div class="row"><input type="text" id="tl-${k}" data-f="${k}" value="${esc(f[k])}" placeholder="${esc(info.defaults[k])}" autocomplete="off" style="flex:1" ${lock(k)}>
+    <button data-tl="pick" data-k="${k}" ${tl.busy || info.envLocked[k] ? 'disabled' : ''}>${t('tls.pick')}</button></div>
+    <div class="note">${tl.picking === k ? `${t('tls.pickWait')} ` : ''}${t('tls.blankIsDefault', { path: info.defaults[k] })}</div>`;
+  const revealBtn = (k, path) => `<button class="pl" data-tl="reveal" data-k="${k}" title="${esc(t('tls.revealTitle'))}">${esc(path)}</button>`;
   const tokenBox = (p, label) => {
     const st = info.tokens[p], arm = tl.clear[p];
-    return `<label class="l" for="tl-tok-${p}">${label} token <b>${st.set ? t('tls.set') : t('tls.unset')}</b>${st.fromEnv ? t('tls.envFirst') : ''} <code>${esc(st.file)}</code></label>
+    return `<label class="l" for="tl-tok-${p}">${label} token <b>${st.set ? t('tls.set') : t('tls.unset')}</b>${st.fromEnv ? t('tls.envFirst') : ''}</label>
+      <div class="note">${revealBtn(p === 'duckdns' ? 'duckdnsEnvFile' : 'cfEnvFile', st.file)}</div>
       <div class="row"><input type="password" id="tl-tok-${p}" data-tok="${p}" autocomplete="new-password" placeholder="${esc(arm ? t('tls.clearOnApply') : t('tls.keepBlank'))}" style="flex:1;font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)" ${arm ? 'disabled' : ''}>
       <button data-tl="clear" data-p="${p}" ${st.set || arm ? '' : 'disabled'}>${arm ? t('tls.cancelClear') : t('tls.clearToken')}</button></div>
       <div class="note" data-tl-note>${t('tls.tokenNote')}${st.set || st.fromEnv ? '' : t('tls.tokenUnsetNote')}</div>`;
@@ -1081,12 +1088,12 @@ function renderTls() {
   const duck = f.dnsProvider === 'duckdns', mode = f.mode;
   const MODE_NAMES = { letsencrypt: "Let's Encrypt", 'local-ca': t('tls.modeLocalCa'), custom: t('tls.modeCustom') };
   const letsencrypt = `<label class="l" for="tl-dnsProvider">${t('tls.dnsProvider')}</label><select id="tl-dnsProvider" data-f="dnsProvider" ${lock('dnsProvider')}><option value="cloudflare" ${duck ? '' : 'selected'}>cloudflare</option><option value="duckdns" ${duck ? 'selected' : ''}>duckdns</option></select>
-    ${duck ? `${field('duckdnsEnvFile', t('tls.duckEnvFile'))}${tokenBox('duckdns', 'DuckDNS')}
+    ${duck ? `${pathField('duckdnsEnvFile', t('tls.duckEnvFile'))}${tokenBox('duckdns', 'DuckDNS')}
       <details class="grp" ${f.doh || f.udp || f.duckdnsSetIp ? 'open' : ''}><summary>${t('tls.txtResolvers')}${f.doh || f.udp || f.duckdnsSetIp ? ` · ${unlines(f.doh).length + unlines(f.udp).length + (f.duckdnsSetIp ? 1 : 0)}` : ''}</summary>
       <label class="l"><input type="checkbox" data-f="duckdnsSetIp" ${f.duckdnsSetIp ? 'checked' : ''}> ${t('tls.duckSetIp')}</label>
       <div class="g2"><div><label class="l" for="tl-doh">DoH</label><textarea id="tl-doh" data-f="doh" rows="3" placeholder="https://cloudflare-dns.com/dns-query">${esc(f.doh)}</textarea></div>
       <div><label class="l" for="tl-udp">UDP</label><textarea id="tl-udp" data-f="udp" rows="3" placeholder="1.1.1.1">${esc(f.udp)}</textarea></div></div></details>`
-    : `${field('cfEnvFile', t('tls.cfEnvFile'))}${tokenBox('cloudflare', 'Cloudflare')}`}`;
+    : `${pathField('cfEnvFile', t('tls.cfEnvFile'))}${tokenBox('cloudflare', 'Cloudflare')}`}`;
   const body = mode === 'local-ca' ? caGuide(info.ca) : mode === 'custom' ? `${field('certFile', t('tls.certFile'), '~/certs/dev.crt')}${field('keyFile', t('tls.keyFile'), '~/certs/dev.key')}` : letsencrypt;
   $('#tlBody').innerHTML = `
     <label class="l"><input type="checkbox" data-as ${info.autoStart ? 'checked' : ''}> ${t('tls.autostart')}</label>
@@ -1095,13 +1102,16 @@ function renderTls() {
     <label class="l" for="tl-mode">${t('tls.cert')}</label><select id="tl-mode" data-f="mode">${Object.entries(MODE_NAMES).map(([k, v]) => `<option value="${k}" ${k === mode ? 'selected' : ''}>${v}</option>`).join('')}</select>
     ${field('host', t('tls.host'), mode === 'letsencrypt' ? 'dev.example.com' : 'dev.localhost')}
     ${body}
-    ${mode === 'custom' ? '' : `<details class="grp"><summary>${t('tls.certDir')}</summary>${field('certDir', t('tls.path'))}</details>`}
+    ${mode === 'custom' ? '' : `<details class="grp"><summary>${t('tls.certDir')}</summary>${field('certDir', t('tls.path'), info.defaults.certDir)}<div class="note">${t('tls.blankIsDefault', { path: info.defaults.certDir })}</div><div class="note">${t('tls.actualPath')} ${revealBtn('certDir', info.resolved.certDir)}</div></details>`}
     <div class="note">${t('tls.pathNote')}${mode === 'letsencrypt' ? t('tls.reissueNote') : ''}</div>
     ${tl.error ? `<div class="note">${esc(tl.error)}</div>` : ''}
+    ${tl.ok ? `<div class="note" style="color:var(--ok)">✓ ${esc(tl.ok)}</div>` : ''}
     ${tl.checks ? `<div>${tl.checks.map((c) => `<div class="note" style="color:var(--${c.ok === false ? 'danger' : 'ok'})">${c.ok === false ? '✗' : '✓'} <b>${esc(c.name)}</b>${t('colon')}${esc(c.detail)}</div>`).join('')}</div>` : ''}
     ${tl.confirm ? `<div class="step"><b>${t('tls.confirmTitle')}</b><div class="note">${esc(tl.confirm)}${t('tls.confirmNote')}</div>
       <button class="p" data-tl="confirm" ${tl.busy ? 'disabled' : ''}>${tl.busy ? t('cert.renewing') : t('tls.confirmApply')}</button> <button data-tl="back" ${tl.busy ? 'disabled' : ''}>${t('btn.back')}</button></div>` : ''}
     <div class="foot"><button data-tl="test" ${tl.busy ? 'disabled' : ''}>${t('tls.test')}</button><button class="p" data-tl="apply" ${tl.busy || tl.confirm ? 'disabled' : ''}>${t('tls.apply')}</button><button data-tl="close" ${tl.busy ? 'disabled' : ''}>${t('btn.close')}</button></div>`;
+  // token 只存在記憶體：失敗時保留使用者輸入、重畫不清空；成功後 tl.tok 會被清掉
+  for (const el of $('#tlBody').querySelectorAll('[data-tok]')) el.value = tl.tok[el.dataset.tok] || '';
 }
 $('#tlBody').addEventListener('input', (e) => {
   const d = e.target.dataset; if (!tl) return;
@@ -1121,7 +1131,7 @@ $('#tlBody').addEventListener('change', async (e) => {
 async function tlRun(path, extra) {
   const tokens = {}, p = tl.f.dnsProvider;
   if (tl.tok[p]) tokens[p] = tl.tok[p];
-  tl.error = ''; tl.busy = true; renderTls();
+  tl.error = ''; tl.ok = ''; tl.busy = true; renderTls();
   try { return await call('POST', path, { settings: tlPayload(), tokens, clearTokens: Object.keys(tl.clear).filter((k) => tl.clear[k]), token: tokens[p], ...extra }); }
   finally { if (tl) { tl.busy = false; } }
 }
@@ -1130,6 +1140,14 @@ $('#tlBody').addEventListener('click', async (e) => {
   const a = b.dataset.tl;
   if (a === 'close') return closeTls();
   if (a === 'back') { tl.confirm = null; return renderTls(); }
+  if (a === 'pick') {
+    const k = b.dataset.k; tl.error = ''; tl.ok = ''; tl.busy = true; tl.picking = k; renderTls();
+    try { const r = await call('POST', '/api/tls/pick-file', { target: k, current: tl.f[k] }); if (r.path) tl.f[k] = r.path; }
+    catch (err) { if (tl) tl.error = err.message; }
+    if (tl) { tl.busy = false; tl.picking = null; renderTls(); }
+    return;
+  }
+  if (a === 'reveal') { try { await call('POST', '/api/tls/reveal', { target: b.dataset.k }); } catch (err) { if (tl) { tl.error = err.message; renderTls(); } } return; }
   if (a === 'clear') { tl.clear[b.dataset.p] = !tl.clear[b.dataset.p]; tl.tok[b.dataset.p] = ''; return renderTls(); }
   if (a === 'test') {
     try { tl.checks = (await tlRun('/api/tls/test')).checks; } catch (err) { tl.checks = null; tl.error = err.message; }
@@ -1141,9 +1159,15 @@ $('#tlBody').addEventListener('click', async (e) => {
     try {
       const r = await tlRun('/api/tls/apply', { confirmReissue: a === 'confirm' });
       toast(r.reissued ? t('tls.appliedReissued') : t('tls.applied'), true);
-      if (r.newUrl) { tl.error = ''; tl.checks = [{ name: t('tls.hostChanged'), ok: true, detail: t('tls.hostChangedDetail', { url: r.newUrl }) }]; tl.confirm = null; tl.busy = false; return renderTls(); }
+      // 主機名稱變更：提示記進 checks，與其他情況走同一個收尾（不提早 return，否則 token 會被填回、標籤與主機不更新）
+      if (r.newUrl) tl.checks = [{ name: t('tls.hostChanged'), ok: true, detail: t('tls.hostChangedDetail', { url: r.newUrl }) }];
       render.force = true; load();
-      if (tl.f.mode === 'local-ca') { tl.info = await call('GET', '/api/tls'); tl.tok = {}; tl.clear = {}; tl.busy = false; return renderTls(); } // 留在面板上顯示根 CA 與信任指引
+      // 寫入或清除了 token、主機變更：重新讀取狀態並留在面板上，讓標籤顯示「已設定」（絕不回顯 token）；本機 CA 也留著顯示根 CA 與信任指引
+      const touched = Object.values(tl.tok).some(Boolean) || Object.values(tl.clear).some(Boolean);
+      if (touched || r.newUrl || tl.f.mode === 'local-ca') {
+        tl.info = await call('GET', '/api/tls'); const f = tl.info.settings; tl.f = { ...f, doh: lines(f.txtResolvers.doh), udp: lines(f.txtResolvers.udp) };
+        tl.error = ''; tl.ok = touched ? t('tls.tokenUpdated') : ''; tl.tok = {}; tl.clear = {}; tl.confirm = null; tl.busy = false; return renderTls();
+      }
       closeTls();
     } catch (err) {
       if (!tl) return;

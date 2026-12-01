@@ -24,7 +24,9 @@ test('ensureConfig：找不到設定時從範例建立（目錄 700、檔案 600
   const dir = tmp();
   const file = path.join(dir, 'sub', 'services.json');
   assert.deepEqual(ensureConfig({ file, example }), { created: true });
-  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), JSON.parse(fs.readFileSync(example, 'utf8')));
+  const want = JSON.parse(fs.readFileSync(example, 'utf8'));
+  if (process.platform === 'win32') { delete want.proxy.cfEnvFile; delete want.proxy.certDir; } // Windows 不寫死 POSIX 的 ~/.config/devhub，改用 %APPDATA%\\devhub 預設
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), want);
   assertMode(fs.statSync(file).mode & 0o777, 0o600);
   assertMode(fs.statSync(path.dirname(file)).mode & 0o777, 0o700);
   fs.writeFileSync(file, '{"mine":true}');
