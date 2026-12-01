@@ -1,4 +1,4 @@
-// CLI 測試：對真實的 devhub.mjs 跑（替代 port、暫存設定與狀態、假 orca、testdata/fakesvc.mjs），
+// CLI 測試：對真實的 devhub.mjs 跑（替代 port、暫存設定與狀態、假 orca、test/testdata/fakesvc.mjs），
 // 不碰擁有者正在執行的 devhub（443/80/4999）或真實服務。
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +15,7 @@ import { writeFakeBin, assertMode } from './platform-helpers.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BIN = path.join(ROOT, 'bin/devhub.mjs');
-const FAKE = path.join(ROOT, 'testdata/fakesvc.mjs');
+const FAKE = path.join(ROOT, 'test/testdata/fakesvc.mjs');
 
 // ---------- 純函式 ----------
 test('findWorktree：cwd 在 worktree 本身或子目錄都對得到；巢狀取最深；不屬於任何 worktree 回傳 null', () => {

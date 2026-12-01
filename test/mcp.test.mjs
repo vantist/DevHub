@@ -18,7 +18,7 @@ import { writeFakeBin } from './platform-helpers.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BIN = path.join(ROOT, 'bin/devhub.mjs');
-const FAKE = path.join(ROOT, 'testdata/fakesvc.mjs');
+const FAKE = path.join(ROOT, 'test/testdata/fakesvc.mjs');
 
 // ---------- 純函式 ----------
 test('buildArgv：選項在前、位置參數與服務名稱在 `--` 之後（不會被當成旗標）；舊名與分組名產生相同參數', () => {

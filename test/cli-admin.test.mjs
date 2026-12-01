@@ -19,7 +19,7 @@ const NO_PODMAN = { skip: process.platform === 'win32' && '需要可被 execFile
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BIN = path.join(ROOT, 'bin/devhub.mjs');
-const FAKE = path.join(ROOT, 'testdata/fakesvc.mjs');
+const FAKE = path.join(ROOT, 'test/testdata/fakesvc.mjs');
 const SECRET = 'test-token-a';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const freePort = () => new Promise((resolve) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });
@@ -101,7 +101,7 @@ before(async () => {
   let orca = path.join(tmp, 'fake-orca');
   orca = writeFakeBin(orca, `#!/usr/bin/env node\nconst d = ${JSON.stringify(data)};\nconst a = process.argv.slice(2).join(' ');\nprocess.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { worktrees: d.worktrees } : { repos: d.repos } }));\n`);
   fs.mkdirSync(path.join(tmp, 'bin'));
-  fs.symlinkSync(path.join(ROOT, 'testdata/fakepodman.mjs'), path.join(tmp, 'bin/podman'));
+  fs.symlinkSync(path.join(ROOT, 'test/testdata/fakepodman.mjs'), path.join(tmp, 'bin/podman'));
   podState = path.join(tmp, 'fake-podman.json');
   fs.writeFileSync(podState, JSON.stringify({ machine: true, containers: { 'ext-db': { state: 'running', startedAt: Date.now(), image: 'postgres:16' }, 'ext-cache': { state: 'exited', startedAt: 0, image: 'redis:7' } }, calls: [] }));
   env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: path.join(home, '.config'), PATH: `${path.join(tmp, 'bin')}${path.delimiter}${process.env.PATH}`, FAKE_PODMAN_STATE: podState, DEVHUB_URL: `http://127.0.0.1:${port}`, DEVHUB_ACTOR: 'tester', DEVHUB_SESSION: 'sess-main', DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), ORCA_CLI_COMMAND: orca };

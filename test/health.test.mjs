@@ -1,4 +1,4 @@
-// 服務依賴與健康檢查：純函式單元測試＋對真實 devhub.mjs 的整合測試（替代 port、暫存設定、testdata/fakesvc.mjs）。
+// 服務依賴與健康檢查：純函式單元測試＋對真實 devhub.mjs 的整合測試（替代 port、暫存設定、test/testdata/fakesvc.mjs）。
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -15,7 +15,7 @@ import { waitFor, hasWorktrees } from './wait.mjs';
 import { writeFakeBin } from './platform-helpers.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const FAKE = path.join(ROOT, 'testdata/fakesvc.mjs');
+const FAKE = path.join(ROOT, 'test/testdata/fakesvc.mjs');
 const BIN = path.join(ROOT, 'bin/devhub.mjs');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const freePort = () => new Promise((resolve) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });

@@ -1,4 +1,4 @@
-// 容器服務「由 Containerfile 建置」端到端：真實 devhub.mjs＋bin/devhub.mjs，PATH 上放假 podman（testdata/fakepodman.mjs）。
+// 容器服務「由 Containerfile 建置」端到端：真實 devhub.mjs＋bin/devhub.mjs，PATH 上放假 podman（test/testdata/fakepodman.mjs）。
 // 假 podman 不拉映像、不碰擁有者的 machine；真引擎的實測見 docs/containers.md 與回報。
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,7 +50,7 @@ before(async () => {
   port = await freePort();
   stateFile = path.join(tmp, 'fake-podman.json');
   fs.mkdirSync(path.join(tmp, 'bin'));
-  fs.symlinkSync(path.join(ROOT, 'testdata/fakepodman.mjs'), path.join(tmp, 'bin/podman'));
+  fs.symlinkSync(path.join(ROOT, 'test/testdata/fakepodman.mjs'), path.join(tmp, 'bin/podman'));
   fs.writeFileSync(stateFile, JSON.stringify({ machine: true, containers: {}, calls: [] }));
   const apiPort = await freePort();
   writeConfig({ api: { kind: 'container', container: 'app-api', repo: 'app', build: './api', port: apiPort, stopTimeoutSec: 3 } });

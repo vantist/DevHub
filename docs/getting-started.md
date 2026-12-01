@@ -75,7 +75,7 @@ node devhub.mjs
   | macOS／Linux | `~/.config/devhub/runtime/<version>-<短雜湊>/` |
   | Windows | `%APPDATA%\devhub\runtime\<version>-<短雜湊>\` |
 
-  內容是根目錄的 `devhub.mjs`、`src/`、`config/`、`package.json`、`node_modules`；不含 test、docs、site、design-system、.git。雜湊相同就沿用、不重複複製；複製在暫存資料夾完成後才改名，不會啟動到半成品；舊複本只保留使用中與前一版。
+  內容是根目錄的 `devhub.mjs`、`src/`、`config/`、`package.json`、`node_modules`；不含 test、docs、site、.git。雜湊相同就沿用、不重複複製；複製在暫存資料夾完成後才改名，不會啟動到半成品；舊複本只保留使用中與前一版。
 - **核心有變更的 plugin 更新才要執行 `devhub server restart`**：執行中的伺服器仍是舊複本，`devhub server status` 與 session 開始時的提示會告訴你；只改介面、CLI 的更新不必重啟，詳見[更新要不要重啟](agents.md#更新要不要重啟)。
 - **開發 devhub 本身**：在 clone 內直接 `node devhub.mjs` 不建立複本；用 `devhub server start --no-copy` 也是直接從該目錄執行。
 

@@ -1,5 +1,5 @@
 // 可重現環境整合測試：envFile 合併、requires 擋下啟動、版本檔偵測警告、環境快照（API 與 CLI）。
-// 對真實 devhub.mjs 跑（替代 port、暫存設定、假 orca、testdata/fakesvc.mjs）。
+// 對真實 devhub.mjs 跑（替代 port、暫存設定、假 orca、test/testdata/fakesvc.mjs）。
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,7 +13,7 @@ import { waitFor, hasWorktrees } from './wait.mjs';
 import { writeFakeBin, dumpEnvThen } from './platform-helpers.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const FAKE = path.join(ROOT, 'testdata/fakesvc.mjs');
+const FAKE = path.join(ROOT, 'test/testdata/fakesvc.mjs');
 const BIN = path.join(ROOT, 'bin/devhub.mjs');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const freePort = () => new Promise((resolve) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });

@@ -81,6 +81,8 @@ for (const page of ['site/index.html', 'site/en/index.html', 'site/ja/index.html
     for (const m of html.matchAll(/\s(?:href|src)="([^"]+)"/g)) {
       // 更新紀錄與入門指南頁由 build:site 產生（test/changelog.test.mjs 檢查建置結果的連結），原始碼裡沒有對應檔案
       if (['changelog/', 'agents/'].includes(m[1])) continue;
+      // ui/tokens.css 是 build:site 從 src/ui/tokens.css 複製出來的，site/ 底下沒有副本
+      if (/(^|\/)ui\/tokens\.css$/.test(m[1])) { if (!fs.existsSync(path.join(ROOT, 'src/ui/tokens.css'))) errors.push('src/ui/tokens.css 不存在'); continue; }
       const e = check(f, m[1]);
       if (e) errors.push(e);
     }

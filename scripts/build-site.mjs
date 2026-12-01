@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// 把 site/ 展開成可發佈的靜態目錄並檢查（GitHub Pages workflow 與本機預覽共用）：site/ui 是指向 ../src/ui 的 symlink，
-// 展開成實體檔案後確認沒有 symlink、不該發佈的檔案與敏感資訊，且四個語系頁面都在。
+// 把 site/ 展開成可發佈的靜態目錄並檢查（GitHub Pages workflow 與本機預覽共用）：建置時把 src/ui/tokens.css 複製成 ui/tokens.css，
+// 再確認沒有 symlink、不該發佈的檔案與敏感資訊，且四個語系頁面都在。
 // 用法：npm run build:site [-- <輸出目錄>]（預設 public/，已列在 .gitignore）；輸出目錄會先被清空。
 import { cpSync, readdirSync, readFileSync, lstatSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -14,8 +14,10 @@ const fail = (msg) => { console.error(`✗ ${msg}`); process.exit(1); };
 if (out === root || out === join(root, 'site') || !relative(root, out) || relative(root, out).startsWith('..')) fail(`輸出目錄必須是 repo 內的子目錄（且不是 site/）：${out}`);
 
 rmSync(out, { recursive: true, force: true });
-// src/ui/ 只有 tokens.css 給介紹站用；其餘（管理介面的 index.html、前端模組、語系檔、圖示）不發佈
-cpSync(join(root, 'site'), out, { recursive: true, dereference: true, filter: (src) => !/[\\/]ui[\\/](?!tokens\.css$)/.test(src) });
+cpSync(join(root, 'site'), out, { recursive: true });
+// 介紹站與管理介面共用的設計 tokens：只複製 src/ui/tokens.css（管理介面的 index.html、前端模組、語系檔、圖示不發佈）
+mkdirSync(join(out, 'ui'), { recursive: true });
+cpSync(join(root, 'src', 'ui', 'tokens.css'), join(out, 'ui', 'tokens.css'));
 
 // 版本號取自 package.json、更新紀錄頁取自 CHANGELOG*.md：發版時跟著更新，不必手改 site/
 const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;

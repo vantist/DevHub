@@ -1,4 +1,4 @@
-// 容器服務端到端：真實的 devhub.mjs＋bin/devhub.mjs，PATH 上放假 podman（testdata/fakepodman.mjs）。
+// 容器服務端到端：真實的 devhub.mjs＋bin/devhub.mjs，PATH 上放假 podman（test/testdata/fakepodman.mjs）。
 // 不碰擁有者的 podman machine 與容器，也不需要安裝 podman。
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,7 +19,7 @@ const freePort = () => new Promise((resolve) => { const s = net.createServer().l
 
 let tmp, devhub, port, env, stateFile, dbListener;
 const fake = () => JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-// 假 podman 在背景輪詢時會讀—改—寫這個檔（以目錄鎖序列化，見 testdata/fakepodman.mjs）；測試改狀態也要拿同一把鎖，
+// 假 podman 在背景輪詢時會讀—改—寫這個檔（以目錄鎖序列化，見 test/testdata/fakepodman.mjs）；測試改狀態也要拿同一把鎖，
 // 並先寫暫存檔再換名，否則會讀到寫到一半的內容，或被假 podman 用舊狀態蓋掉（高負載下偶發失敗）。
 const setFake = (f) => {
   const lock = `${stateFile}.lock`;
@@ -49,7 +49,7 @@ before(async () => {
   port = await freePort();
   stateFile = path.join(tmp, 'fake-podman.json');
   fs.mkdirSync(path.join(tmp, 'bin'));
-  fs.symlinkSync(path.join(ROOT, 'testdata/fakepodman.mjs'), path.join(tmp, 'bin/podman'));
+  fs.symlinkSync(path.join(ROOT, 'test/testdata/fakepodman.mjs'), path.join(tmp, 'bin/podman'));
   fs.writeFileSync(stateFile, JSON.stringify({ machine: true, containers: { 'ext-db': { state: 'exited', startedAt: 0 } }, calls: [] }));
   const dbPort = await freePort(); // 假裝容器發布的 port；測試中才開始監聽，模擬「容器起來後 port 才通」
   fs.writeFileSync(path.join(tmp, 'services.json'), JSON.stringify({
