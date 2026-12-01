@@ -2,6 +2,13 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.15.5 — 2026-12-01
+
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are not affected.
+
+- **Author and website now show on each agent's plugin page**: the Claude Code plugin page no longer says "unknown developer" and shows the author vantist; the Codex plugin page's "Website" is no longer "unavailable" and links to https://devhub.vantist.dev; Antigravity also gains the author, website, source and license. Existing installs see this only after updating to this version. (#38)
+- **The update check now finds its source from the repository field**: with the plugin's website pointing at devhub.vantist.dev, version checks still read new versions from the DevHub repo on GitHub. (#38)
+
 ## 0.15.4 — 2026-12-01
 
 **Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are not affected.
