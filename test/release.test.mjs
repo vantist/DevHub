@@ -11,7 +11,7 @@ import { createAssets, hashAssets, ASSET_FILES } from '../src/server/assets.mjs'
 import { updateInfo } from '../src/shared/serverctl.mjs';
 import { noticeFrom, restartText } from '../src/cli/pluginupdate.mjs';
 import { createUpdateService } from '../src/server/updatecheck.mjs';
-import { updatePill, updateNote } from '../src/ui/headerstate.mjs';
+import { updatePill, updateNote, canRestartServer } from '../src/ui/headerstate.mjs';
 import { createPlatform } from '../src/shared/platform.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -169,10 +169,19 @@ test('/api/update 狀態與膠囊：不需重啟的新版、需重啟的新版�
   assert.deepEqual(updatePill(s), { text: '需重啟伺服器', level: 'warn' });
   assert.match(updateNote(s).title, /需要重啟 devhub 伺服器/);
 
-  installed = { version: '1.1.0', coreVersion: 1, root: '/x' }; // 新版已下載、核心相同：介面已即時換上，沒有東西要做
+  // 新版已下載、核心相同：介面已即時換上，但執行中的伺服器仍是舊版，照樣提示重啟（回歸：執行 0.17.0、已安裝 0.19.0 時頁首找不到重啟鈕）
+  installed = { version: '1.1.0', coreVersion: 1, root: '/x' };
   put({ remote: '1.1.0', remoteRelease: { coreVersion: 1, configSchema: 1, stateSchema: 1 } });
   s = svc.status();
-  assert.deepEqual([s.updateAvailable, s.restartNeeded], [false, false]);
+  assert.deepEqual([s.updateAvailable, s.restartNeeded, s.installed, s.local], [false, false, '1.1.0', '1.0.0']);
+  assert.equal(canRestartServer(s), true);
+  assert.deepEqual(updatePill(s, true), { text: '需重啟伺服器', level: 'warn' });
+  assert.match(updateNote(s).note, /執行中的仍是舊版/);
+
+  installed = { version: '1.0.0', coreVersion: 1, root: '/x' }; // 已安裝的就是執行中的：沒有東西要做，只剩介面換新的提示
+  put({ remote: '1.0.0', remoteRelease: { coreVersion: 1, configSchema: 1, stateSchema: 1 } });
+  s = svc.status();
+  assert.equal(canRestartServer(s), false);
   assert.equal(updatePill(s), null);
   assert.deepEqual(updatePill(s, true), { text: '介面已更新', level: 'ok' });
   assert.equal(updateNote(s, true).reload, true);

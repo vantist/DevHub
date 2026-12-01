@@ -2,6 +2,13 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.19.1 — 2026-12-01
+
+**Upgrade notes**: only the admin UI changes, so updating **does not require restarting the devhub server**. After updating the plugin, reload the admin page and the header shows "Restart server" with a "Restart devhub server now" button. If it still doesn't appear after reloading (for example, the running server is an older version with a different core), run `devhub server restart` once in a terminal; from then on you can restart straight from the UI. Managed services, your config and agent sessions that are already open are not affected.
+
+- **The restart button is always there once a newer version is installed**: when the plugin was already updated to the latest version but the running devhub server was still an older one (for example running 0.17.0 with 0.19.0 installed), the header showed no "Restart server" pill because both versions had the same core, and the version tag said a restart was needed without offering any button. Now, whenever the installed version differs from the running one, the header shows "Restart server", and both its popover and the version tag's popover offer "Restart devhub server now". (#51)
+- **Update other agents from the version tag**: when the Codex or Antigravity plugin is outdated, tick it in the version tag's popover and press "Update and restart" ("Update selected" when no restart is needed); after the update you're asked whether to restart the devhub server. (#51)
+
 ## 0.19.0 — 2026-12-01
 
 **Upgrade notes**: only adds the npm installer and documentation, so updating **does not require restarting the devhub server**. Installed plugins keep working; managed services, your config and agent sessions that are already open are not affected.

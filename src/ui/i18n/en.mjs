@@ -24,6 +24,7 @@ export default {
   'pillt.starting': 'Starting', 'pillt.stopping': 'Stopping',
   'pillt.needRestart': 'Restart server', 'pillt.newVersion': 'New {v}', 'pillt.uiUpdated': 'UI updated', 'pillt.checkFailed': 'Update check failed',
   'note.restartTitle': 'The devhub server needs a restart', 'note.restartBody': 'The installed version contains core changes. Restarting replaces only the devhub server; the services and containers it manages stay as they are, and the proxy drops for a few seconds.',
+  'note.restartVerBody': 'A newer version is installed, but the running devhub server is still the old one. Restarting replaces only the devhub server; the services and containers it manages stay as they are, and the proxy drops for a few seconds.',
   'note.noRestart': 'No restart needed: after updating the plugin, reload this page to apply it.', 'note.needsRestart': 'The devhub server must be restarted after updating (services are not affected).',
   'note.uiUpdated': 'The server now ships a newer UI. No restart needed; reload this page to apply it.',
   'ui.updated': 'The UI was updated. Reload this page to apply it (no restart needed).',

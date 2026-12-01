@@ -24,6 +24,7 @@ export default {
   'pillt.starting': '起動中', 'pillt.stopping': '停止中',
   'pillt.needRestart': 'サーバー再起動が必要', 'pillt.newVersion': '新版 {v}', 'pillt.uiUpdated': '画面を更新済み', 'pillt.checkFailed': '更新確認に失敗',
   'note.restartTitle': 'devhub サーバーの再起動が必要です', 'note.restartBody': 'インストール済みの新版にコアの変更が含まれています。再起動で入れ替わるのは devhub サーバーだけで、管理中のサービスとコンテナはそのまま動き続けます。プロキシは数秒間つながらなくなります。',
+  'note.restartVerBody': '新しいバージョンがインストール済みですが、実行中の devhub サーバーは古いままです。再起動で入れ替わるのは devhub サーバーだけで、管理中のサービスとコンテナはそのまま動き続けます。プロキシは数秒間つながらなくなります。',
   'note.noRestart': '再起動は不要です。plugin を更新したら、このページを再読み込みすれば反映されます。', 'note.needsRestart': '更新後に devhub サーバーの再起動が必要です（サービスには影響しません）。',
   'note.uiUpdated': 'サーバーが新しい画面に切り替わりました。再起動は不要で、このページを再読み込みすれば反映されます。',
   'ui.updated': '画面が更新されました。このページを再読み込みすると反映されます（再起動は不要）。',
