@@ -431,13 +431,17 @@ test('整合：server start／status／restart／stop 與單一實例（暫存 D
   const env = { DEVHUB_CONFIG: path.join(d, 'cfg', 'services.json'), DEVHUB_URL: `http://127.0.0.1:${port}`, DEVHUB_STATE_DIR: path.join(d, 'state') };
   const paths = serverPaths(env);
   t.after(async () => { const i = readServerInfo(paths.file); if (i) { try { process.kill(i.pid, 'SIGKILL'); } catch { /* 已結束 */ } } });
+  // 啟動逾時：CI 的 Windows runner 在多個測試檔平行執行（CPU、Defender 掃描新複製的執行期複本）時，一次啟動正常約 10 秒、偶爾逾 30 秒，
+  // 所以起停都放寬到 120 秒；失敗時把輸出與 server.log 尾端帶進訊息，才看得到伺服器卡在哪
+  const T = ['--timeout', '120'];
+  const why = (x) => `exit ${x.code}\nstdout: ${x.out}\nstderr: ${x.err}\nserver.log:\n${(() => { try { return fs.readFileSync(paths.log, 'utf8').slice(-2000); } catch { return '（無）'; } })()}`;
   let r = await cli(['server', 'status', '--json'], env);
   assert.equal(r.code, 4); assert.equal(JSON.parse(r.out).running, false);
-  r = await cli(['server', 'start', '--json'], env);
-  assert.equal(r.code, 0, r.err); const first = JSON.parse(r.out);
+  r = await cli(['server', 'start', '--json', ...T], env);
+  assert.equal(r.code, 0, why(r)); const first = JSON.parse(r.out);
   assert.equal(first.already, false);
   assert.equal(readServerInfo(paths.file).pid, first.pid);
-  r = await cli(['server', 'start', '--json'], env); // 單一實例
+  r = await cli(['server', 'start', '--json', ...T], env); // 單一實例
   assert.equal(JSON.parse(r.out).already, true); assert.equal(JSON.parse(r.out).pid, first.pid);
   r = await cli(['server', 'status', '--json'], env);
   const st = JSON.parse(r.out);
@@ -446,8 +450,8 @@ test('整合：server start／status／restart／stop 與單一實例（暫存 D
   assert.equal(st.root, st.runtimeRoot);
   assert.equal((await cli(['server', 'autostart', 'on', '--json'], env)).code, 0);
   assert.equal(JSON.parse((await cli(['server', 'status', '--json'], env)).out).autoStart, true); // 伺服器與 CLI 讀到同一個設定
-  r = await cli(['server', 'restart', '--json'], env);
-  assert.equal(r.code, 0, r.err); const second = JSON.parse(r.out);
+  r = await cli(['server', 'restart', '--json', ...T], env);
+  assert.equal(r.code, 0, why(r)); const second = JSON.parse(r.out);
   assert.notEqual(second.pid, first.pid);
   assert.equal(JSON.parse((await cli(['server', 'status', '--json'], env)).out).pid, second.pid);
   r = await cli(['server', 'stop', '--json'], env);

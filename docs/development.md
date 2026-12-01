@@ -174,7 +174,7 @@ plugin 使用者的自動更新與手動更新都以 **plugin 的 `version` 字�
 1. 同步修改 `package.json`、根目錄 `plugin.json`、`.claude-plugin/plugin.json`、`.codex-plugin/plugin.json`、`.antigravity-plugin/plugin.json` 的 `version`；測試（`test/plugin.test.mjs`）會檢查五者一致。
 2. `.claude-plugin/marketplace.json` 的 plugin 項目不寫 `version`，以免與 `plugin.json` 兩處不一致而互相蓋掉。
 3. 遠端版本檢查（`pluginupdate.mjs`）以 `main` 上的 `.claude-plugin/plugin.json` 與 `package.json` 為準（用 `fetch` 讀 `raw.githubusercontent.com`，失敗退回 git shallow fetch），所以 `main` 上的 `version` 必須等於已釋出的版本：只在準備釋出時才升版。升版時一併在 `CHANGELOG.md` 與 `CHANGELOG.en.md` 補上條目，推上 `main` 使用者才會收到提示。
-4. 釋出：打 tag `vX.Y.Z` 並推送，`.github/workflows/release.yml` 會檢查 tag 等於五處版本、跑測試，並以 `CHANGELOG.md` 該版段落建立 GitHub Release。Claude Code 不要求 tag，tag 只用來 pin（`vantist/DevHub#v0.7.0`）與 Release 紀錄。
+4. 釋出：合併到 `main` 後不必手動打 tag。`test` workflow 在 `main` 的 push 上三平台全綠，且 `package.json` 版號還沒有 `v<版本>` tag 時，`.github/workflows/release.yml`（`workflow_run` 觸發）會檢查五處版本一致、`CHANGELOG.md` 有該版段落、`npm test`，再在同一個 workflow 內建立 tag 與 GitHub Release（說明取 `CHANGELOG.md` 該版段落；用 `GITHUB_TOKEN` 建的 tag 不會再觸發其他 workflow，所以不能分成兩個 workflow）。同版號已有 tag、或該次提交只改 `site/` 時略過；`contents: write` 只給最後的 publish job。失敗（測試紅、版本不一致、CHANGELOG 缺段落）就不發布，修好後重新跑 `test` 即可。仍可手動打 tag `vX.Y.Z` 並推送，走同一組檢查。Claude Code 不要求 tag，tag 只用來 pin（`vantist/DevHub#v0.7.0`）與 Release 紀錄。
 5. 使用者端的更新機制見[自動更新](agents.md#自動更新)。
 
 ### 發布前相容與 migration 檢查清單
