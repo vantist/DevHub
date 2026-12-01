@@ -20,11 +20,22 @@ const CP_LABELS = { 950: 'big5', 936: 'gbk', 932: 'shift_jis', 949: 'euc-kr', 86
 const U8 = new TextDecoder('utf-8', { fatal: true });
 const U8LOOSE = new TextDecoder('utf-8');
 
-/** 是否為合法 UTF-8；head／tail 為 true 時容許該端的多位元組字元被切斷（Log 分段讀取會切在邊界，最多 3 byte）。 */
+/** b 是否為「未寫完的 UTF-8 多位元組字元前綴」：前導 0xC2..0xF4、其後皆 0x80..0xBF，且長度小於前導位元組預期的長度。 */
+function utf8Prefix(b) {
+  const n = b[0] >= 0xf0 && b[0] <= 0xf4 ? 4 : b[0] >= 0xe0 ? 3 : b[0] >= 0xc2 && b[0] < 0xe0 ? 2 : 0;
+  return n > 0 && b[0] <= 0xf4 && b.length < n && b.subarray(1).every((x) => (x & 0xc0) === 0x80);
+}
+
+/** 是否為合法 UTF-8；head／tail 為 true 時容許該端的多位元組字元被切斷（Log 分段讀取會切在邊界）：頭端只略過 0x80..0xBF 的延續位元組，尾端只截掉確實是未寫完 UTF-8 前綴的位元組。 */
 function utf8Ish(b, head, tail) {
   let s = 0;
   if (head) while (s < 3 && s < b.length && (b[s] & 0xc0) === 0x80) s++;
-  for (let e = b.length; e >= Math.max(s, tail ? b.length - 3 : b.length); e--) { try { U8.decode(b.subarray(s, e)); return true; } catch { /* 試較短的結尾 */ } }
+  try { U8.decode(b.subarray(s)); return true; } catch { /* 試截掉未寫完的結尾 */ }
+  if (!tail) return false;
+  for (let e = b.length - 1; e > s && e >= b.length - 3; e--) {
+    if (!utf8Prefix(b.subarray(e))) continue;
+    try { U8.decode(b.subarray(s, e)); return true; } catch { return false; }
+  }
   return false;
 }
 

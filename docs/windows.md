@@ -79,8 +79,8 @@ Windows 沒有 SIGTERM。devhub 停止服務時先對根程序執行 `taskkill /
 ## 已知差異
 
 - **worktree 初始化的 `node_modules` 連結**用 junction（不需要開發者模式或系統管理員權限）；建立失敗時退回實際安裝。見 [configuration.md](configuration.md#worktree-初始化)。
+- **外部指令的輸出編碼**：cmd.exe 與原生程式的錯誤訊息用系統的 OEM code page 輸出（繁中是 CP950），devhub 依 `chcp` 取得的 code page 解碼（支援 CP950／936／932／949 等）；合法的 UTF-8 輸出照原樣，不會被誤轉。指令不存在（例如沒裝 Orca）時，頁首與錯誤訊息改顯示 devhub 自己的多語系提示，不再顯示系統的原始訊息。
 
-服務程序沒有獨立- **外部指令的輸出編碼**：cmd.exe 與原生程式的錯誤訊息用系統的 OEM code page 輸出（繁中是 CP950），devhub 依 `chcp` 取得的 code page 解碼（支援 CP950／936／932／949 等）；合法的 UTF-8 輸出照原樣，不會被誤轉。指令不存在（例如沒裝 Orca）時，頁首與錯誤訊息改顯示 devhub 自己的多語系提示，不再顯示系統的原始訊息。
-的程序群組，devhub 記錄根程序 pid 並以程序樹處理；若服務自行脫離程序樹（例如 `start` 另開視窗），停止時只能靠 port 監聽者補殺。`stopTimeoutSec` 在 Windows 只對「優雅停止成功送達」的情況有意義。
+服務程序沒有獨立的程序群組，devhub 記錄根程序 pid 並以程序樹處理；若服務自行脫離程序樹（例如 `start` 另開視窗），停止時只能靠 port 監聽者補殺。`stopTimeoutSec` 在 Windows 只對「優雅停止成功送達」的情況有意義。
 
 驗收清單見 [windows-acceptance.md](windows-acceptance.md)。

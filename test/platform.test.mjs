@@ -246,6 +246,10 @@ test('decodeOutput：合法 UTF-8 照原樣；非 UTF-8 的行依 legacy 編碼�
   // 分段讀取切在 UTF-8 多位元組字元中間：不可誤當 Big5
   const cut = Buffer.from('啟動服務').subarray(1, 8);
   assert.equal(decodeOutput(cut, 'big5', true), new TextDecoder().decode(cut));
+  // 片段（partial）無結尾換行的 Big5 短輸出不可被當成截斷的 UTF-8
+  assert.equal(decodeOutput(Buffer.from('6f6b3a20bff9', 'hex'), 'big5', true), 'ok: 錯');
+  assert.equal(decodeOutput(Buffer.from('bff9', 'hex'), 'big5', true), '錯');
+  assert.equal(decodeOutput(Buffer.from('啟動').subarray(0, 4), 'big5', true), '啟\u{fffd}'); // 真正切斷的 UTF-8 仍照 UTF-8
   assert.equal(decodeOutput(Buffer.from('é'), null), 'é'); // POSIX：不做 legacy 回退
   assert.equal(decodeOutput('已是字串', 'big5'), '已是字串');
 });
