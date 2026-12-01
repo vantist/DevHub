@@ -401,7 +401,7 @@ export async function launchRestart({ root, paths, port, env = process.env, p = 
   try {
     fs.writeSync(fd, `--- ${new Date().toISOString()} 管理介面要求重啟 devhub 伺服器（換成 ${root}）---\n`);
     if (p.isWin && p.launchBreakaway) {
-      try { return { pid: (await p.launchBreakaway({ node: process.execPath, args, cwd: root, env: winLaunchEnv(childEnv, [...userPass, ...SERVER_OWN]), logFile: paths.log })).pid, root, logOffset }; }
+      try { const r = { pid: (await p.launchBreakaway({ node: process.execPath, args, cwd: root, env: winLaunchEnv(childEnv, [...userPass, ...SERVER_OWN]), logFile: paths.log })).pid, root, logOffset }; fs.writeSync(fd, `[diag] wmi pid ${r.pid} at ${Date.now()}\n`); return r; }
       catch (e) { fs.writeSync(fd, `WMI 脫離啟動失敗，改用 detached spawn：${e.message}\n`); }
     }
     const child = spawnFn(process.execPath, args, { cwd: root, detached: true, windowsHide: true, stdio: ['ignore', fd, fd], env: childEnv });
