@@ -1,0 +1,11 @@
+/* 與介紹首頁同一組 tokens（../src/ui/tokens.css）：主色一致，深淺色隨 Starlight 的 data-theme */
+:root {
+  --sl-color-accent: #3347d6;
+  --sl-color-accent-high: #1f2fa6;
+  --sl-color-accent-low: #dde1fb;
+}
+:root[data-theme='dark'] {
+  --sl-color-accent: #6f80ff;
+  --sl-color-accent-high: #b9c2ff;
+  --sl-color-accent-low: #1c2255;
+}

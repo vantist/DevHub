@@ -1,0 +1,18 @@
+{
+  "name": "devhub-docs-site",
+  "private": true,
+  "license": "MIT",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "DevHub 文件站（Astro Starlight）。獨立套件，不屬於 plugin 執行期；內容直接讀 ../docs",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "check": "node scripts/check-dist.mjs"
+  },
+  "dependencies": {
+    "@astrojs/markdown-remark": "7.3.10",
+    "@astrojs/starlight": "0.43.2",
+    "astro": "7.4.13"
+  }
+}

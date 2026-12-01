@@ -54,7 +54,7 @@ test('四份 README 頂端都列出四種語言，日韓 README 的 docs 連結�
   }
   for (const f of ['README.ja.md', 'README.ko.md']) {
     const md = read(f);
-    assert.equal(/\]\(docs\/(?!en\/|[^)]*\.png)/.test(md), false, `${f} 的 docs 連結應指向 docs/en/`);
+    assert.equal(/\]\(docs\/(?![^)]*\.png)/.test(md), false, `${f} 的文件連結應是文件站網址（/docs/${f.includes('.ja') ? 'ja' : 'ko'}/）`);
     assert.deepEqual([...md.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)].map((m) => m[1]), [...read('README.en.md').matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)].map((m) => m[1]), `${f} 截圖與英文版相同`);
   }
 });
@@ -106,8 +106,10 @@ test('四語系入門指南頁的區塊 id、範例句數、連結數一致，�
   }
   assert.equal(/[　-鿿]/.test(pages.en), false, '英文入門指南不應殘留中日韓文字');
   for (const l of ['ja', 'ko']) {
-    // 日韓版的文件連結指向英文文件（沒有 docs/ja、docs/ko）
-    assert.equal(/\/docs\/(?!en\/)/.test(pages[l]), false, `${l} 文件連結應指向 docs/en/`);
+    // 日韓版的文件連結指向同語系的文件站（/docs/ja/、/docs/ko/），不是 GitHub 上的檔案
+    assert.equal(/blob\/main\/docs\//.test(pages[l]), false, `${l} 文件連結應指向文件站`);
+    assert.equal(/\/docs\/(?!(ja|ko)\/)/.test(pages[l]), false, `${l} 文件連結應是 /docs/${l}/`);
+    assert.ok(pages[l].includes(`/docs/${l}/`), l);
   }
   assert.equal(/[\u3040-\u30ff]/.test(pages.ko), false, '韓文版不應殘留日文假名');
   assert.equal(/[\uac00-\ud7af]/.test(pages.ja), false, '日文版不應殘留韓文');

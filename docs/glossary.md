@@ -1,3 +1,7 @@
+---
+title: "術語表"
+---
+
 [← 回 README](../README.md)｜[文件導覽](README.md)｜[English](en/glossary.md)
 
 # 術語表

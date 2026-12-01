@@ -1,3 +1,7 @@
+---
+title: "設定檔參考"
+---
+
 [← 回 README](../README.md)｜[文件導覽](README.md)｜[English](en/configuration.md)
 
 # 設定檔參考

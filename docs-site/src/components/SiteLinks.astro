@@ -1,0 +1,22 @@
+---
+// 頁首右上角：回介紹首頁、更新紀錄與 GitHub（介紹站與文件站同一網域，語系目錄一致）
+const locale = Astro.locals.starlightRoute.locale;
+const prefix = locale && locale !== 'root' ? `/${locale}` : '';
+const L = {
+  root: ['首頁', '更新紀錄'],
+  en: ['Home', 'Changelog'],
+  ja: ['ホーム', '更新履歴'],
+  ko: ['홈', '변경 기록'],
+}[locale ?? 'root'];
+---
+<nav class="site-links" aria-label="devhub">
+  <a href={`${prefix}/`}>{L[0]}</a>
+  <a href={`${prefix}/changelog/`}>{L[1]}</a>
+  <a href="https://github.com/vantist/DevHub" aria-label="GitHub">GitHub</a>
+</nav>
+<style>
+  .site-links { display: flex; gap: 1rem; font-size: var(--sl-text-sm); }
+  .site-links a { color: var(--sl-color-gray-2); text-decoration: none; }
+  .site-links a:hover { color: var(--sl-color-white); }
+  @media (max-width: 50rem) { .site-links { display: none; } }
+</style>

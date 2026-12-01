@@ -25,3 +25,21 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+
+  # 文件站（docs-site/）與介紹首頁一起建置並檢查站內連結、四語系頁面一致；只在 Linux 跑一次
+  docs-site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # 更新紀錄的 (#PR) 要用 git log 對照成 commit hash
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: docs-site/package-lock.json
+      - run: npm ci --prefix docs-site
+      - run: npm run build:pages
+        env:
+          ASTRO_TELEMETRY_DISABLED: '1'

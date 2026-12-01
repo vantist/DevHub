@@ -1,3 +1,7 @@
+---
+title: "Installation and first-time setup"
+---
+
 [← Back to README](../../README.en.md)｜[Docs index](README.md)｜[繁體中文](../getting-started.md)
 
 # Installation and first-time setup

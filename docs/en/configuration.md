@@ -1,3 +1,7 @@
+---
+title: "Configuration reference"
+---
+
 [← Back to README](../../README.en.md)｜[Docs index](README.md)｜[繁體中文](../configuration.md)
 
 # Configuration reference

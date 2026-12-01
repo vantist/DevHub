@@ -1,3 +1,7 @@
+---
+title: "給 agent 使用"
+---
+
 [← 回 README](../README.md)｜[文件導覽](README.md)｜[English](en/agents.md)
 
 # 給 agent 使用

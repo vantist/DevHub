@@ -1,3 +1,7 @@
+---
+title: "疑難排解"
+---
+
 [← 回 README](../README.md)｜[文件導覽](README.md)｜[English](en/troubleshooting.md)
 
 # 疑難排解

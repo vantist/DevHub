@@ -1,3 +1,7 @@
+---
+title: "Docs index"
+---
+
 [← Back to README](../../README.en.md)｜[繁體中文](../README.md)
 
 # Docs index

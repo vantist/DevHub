@@ -1,3 +1,7 @@
+---
+title: "CLI and UI feature parity"
+---
+
 [← Back to README](../../README.en.md)｜[Docs index](README.md)｜[繁體中文](../cli-parity.md)
 
 # CLI and UI feature parity
