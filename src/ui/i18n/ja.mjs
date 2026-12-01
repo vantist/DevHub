@@ -192,7 +192,7 @@ export default {
   'wtp.fix1': "Orca をインストールし、{cmd} コマンドが PATH にあることを確認して（または環境変数 <code>ORCA_CLI_COMMAND</code> を設定して）、「worktree を再取得」を押してください。",
   'wtp.fix2': "または設定ファイル（{file}）に <code>repos</code>（名前 → メイン checkout のパス）を追加し、git で worktree を取得します。",
   'wtp.docs': "ガイドを読む",
-  'wtp.docUrl': "https://github.com/vantist/DevHub/blob/main/docs/en/getting-started.md#using-repos-without-orca",
+  'wtp.docUrl': "https://devhub.vantist.dev/docs/ja/getting-started/#orca-なしで-repos-を使う",
   'wtn.none': "worktree ソースを利用できないため、サービスを起動できません。",
   'wtn.stale': "worktree 一覧が古い可能性があります。",
   'wtn.badRepos': "repos の設定に問題があります。",

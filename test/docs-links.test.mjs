@@ -117,6 +117,14 @@ const LANGS = {
     head: (n) => (n === 'README.md' ? '[← Back to README](../../README.en.md)｜[繁體中文](../README.md)' : `[← Back to README](../../README.en.md)｜[Docs index](README.md)｜[繁體中文](../${n})`),
   },
 };
+LANGS.ja = {
+  dir: path.join(ROOT, 'docs/ja'), readme: path.join(ROOT, 'README.ja.md'), upPrefix: 'docs/ja/',
+  head: (n) => (n === 'README.md' ? '[← README に戻る](../../README.ja.md)｜[繁體中文](../README.md)｜[English](../en/README.md)' : `[← README に戻る](../../README.ja.md)｜[ドキュメント一覧](README.md)｜[繁體中文](../${n})｜[English](../en/${n})`),
+};
+LANGS.ko = {
+  dir: path.join(ROOT, 'docs/ko'), readme: path.join(ROOT, 'README.ko.md'), upPrefix: 'docs/ko/',
+  head: (n) => (n === 'README.md' ? '[← README로 돌아가기](../../README.ko.md)｜[繁體中文](../README.md)｜[English](../en/README.md)' : `[← README로 돌아가기](../../README.ko.md)｜[문서 목차](README.md)｜[繁體中文](../${n})｜[English](../en/${n})`),
+};
 const pagesOf = (dir) => fs.readdirSync(dir).filter((n) => n.endsWith('.md'));
 
 for (const [lang, L] of Object.entries(LANGS)) {

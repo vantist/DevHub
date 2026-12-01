@@ -11,8 +11,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 /** 各語系的文件目錄：繁中在 docs/（根語系），其餘在 docs/{en,ja,ko}/。 */
 const DIRS = { zh: 'docs', en: 'docs/en', ja: 'docs/ja', ko: 'docs/ko' };
-// 日、韓翻譯尚未完成的語系（完成後清空，四語系頁數必須一致）
-const PENDING = ['ja', 'ko'];
+// 尚未完成翻譯的語系（目前四語系都齊全；新增語系或大幅改版時可暫列於此）
+const PENDING = [];
 const pagesOf = (lang) => (fs.existsSync(path.join(ROOT, DIRS[lang])) ? fs.readdirSync(path.join(ROOT, DIRS[lang])).filter((n) => n.endsWith('.md')).sort() : []);
 
 test('四語系文件頁面齊全：頁數與檔名和繁中一致', () => {

@@ -192,7 +192,7 @@ export default {
   'wtp.fix1': "Install Orca and make sure the {cmd} command is on PATH (or set the <code>ORCA_CLI_COMMAND</code> environment variable), then choose “Refresh worktrees”.",
   'wtp.fix2': "Or add <code>repos</code> (name → main checkout path) to the config file ({file}) so worktrees come from git.",
   'wtp.docs': "Read the guide",
-  'wtp.docUrl': "https://github.com/vantist/DevHub/blob/main/docs/en/getting-started.md#using-repos-without-orca",
+  'wtp.docUrl': "https://devhub.vantist.dev/docs/en/getting-started/#using-repos-without-orca",
   'wtn.none': "No worktree source is available, so services cannot start.",
   'wtn.stale': "The worktree list may be out of date.",
   'wtn.badRepos': "There is a problem with the repos setting.",

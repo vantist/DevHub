@@ -174,7 +174,7 @@ const imageRefs = (file) => {
 };
 const EN_DIRS = ['docs/images/en/', 'site/img/en/'];
 const ZH_PAGES = ['README.md', 'site/index.html', ...mdNames('docs').map((n) => `docs/${n}`)];
-const NON_ZH_PAGES = [...['en', 'ja', 'ko'].map((l) => `site/${l}/index.html`), 'README.en.md', 'README.ja.md', 'README.ko.md', ...mdNames('docs/en').map((n) => `docs/en/${n}`)];
+const NON_ZH_PAGES = [...['en', 'ja', 'ko'].map((l) => `site/${l}/index.html`), 'README.en.md', 'README.ja.md', 'README.ko.md', ...['en', 'ja', 'ko'].flatMap((l) => mdNames(`docs/${l}`).map((n) => `docs/${l}/${n}`))];
 
 test('截圖：每張繁中截圖都有對應的英文版', () => {
   const missing = [];
@@ -202,4 +202,11 @@ test('截圖：繁中頁面與 README.md 不引用英文截圖，英文截圖都
   // 沒人引用的英文圖代表漏改或殘留（site/img/en 是首頁圖庫，與 docs/images/en 一一對應，不在此檢查）
   const unused = pngsIn('docs/images/en').map((n) => `docs/images/en/${n}`).filter((p) => !used.has(p));
   assert.deepEqual(unused, []);
+});
+
+test('日文、韓文文件沒有彼此的文字混雜（日文版無諺文、韓文版無假名），術語表除外', () => {
+  // 例外：語系名稱、更新紀錄格式說明裡並列的各語系範例字串、目錄的「・」分隔符
+  const strip = (t) => t.replace(/한국어|繁體中文|…재시작해야 합니다/g, '');
+  for (const n of mdNames('docs/ja').filter((x) => x !== 'glossary.md')) assert.equal(/[\uac00-\ud7af]/.test(strip(read(`docs/ja/${n}`))), false, `docs/ja/${n} 不應有韓文`);
+  for (const n of mdNames('docs/ko').filter((x) => x !== 'glossary.md')) assert.equal(/[\u3040-\u30ff]/.test(read(`docs/ko/${n}`).replace(/[・…再起動が必要]/g, '')), false, `docs/ko/${n} 不應有日文假名`);
 });
