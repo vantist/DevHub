@@ -36,8 +36,8 @@ import { requireTokenOf, adminViaProxyOf, withServerSetting, tokenFile, ensureTo
 import { normalizeWorktreeInit, normalizeServiceWorktreeInit, mergeInits, nearestDepDir, suggestService, suggestRepo, initWorktree, readIncludeFile } from './worktreeinit.mjs';
 import { editRestartAt, nextRestartAt, createScheduler, hhmmOf } from './schedule.mjs';
 import { tokenGuide } from './tokenguide.mjs';
-import { resolveRuntime, currentSettings, tokenStatus, testConnection, applyTlsChange, defaultPaths, checkEnvFilePath, PanelError } from './tlspanel.mjs';
-import { pickFile, revealPath, DialogUnavailable } from './pathpick.mjs';
+import { resolveRuntime, currentSettings, tokenStatus, testConnection, applyTlsChange, defaultPaths, checkEnvFilePath, checkHomePath, PanelError } from './tlspanel.mjs';
+import { pickFile, pickFolder, pickInRoot, revealPath, OutsideRoot, DialogUnavailable } from './pathpick.mjs';
 
 const PORT = Number(process.env.DEVHUB_PORT || 4999);
 const VERSION = readVersion(ROOT);
@@ -1263,30 +1263,55 @@ function tlsInfo() {
     tokenGuide: tokenGuide({ provider: settings.dnsProvider, host: settings.host }),
     tokens: { cloudflare: tokenStatus('cloudflare', RT.cfEnvFile), duckdns: tokenStatus('duckdns', RT.duckdnsEnvFile) },
     defaults: defaultPaths(),
-    resolved: { cfEnvFile: RT.cfEnvFile, duckdnsEnvFile: RT.duckdnsEnvFile, certDir: RT.certRoot }, // 實際使用中的絕對路徑（顯示值可能是 ~/ 寫法）
+    resolved: { cfEnvFile: RT.cfEnvFile, duckdnsEnvFile: RT.duckdnsEnvFile, certDir: RT.certRoot, certFile: RT.mode === 'custom' ? RT.certFile : '', keyFile: RT.mode === 'custom' ? RT.keyFile : '' }, // 實際使用中的絕對路徑（顯示值可能是 ~/ 寫法）
     envLocked: Object.fromEntries(Object.entries(LOCK_ENVS).filter(([, v]) => process.env[v]).map(([k, v]) => [k, v])),
     acmeEnv: ACME_ENV, ca: caStatus(), busy: tlsBusy || !!certBusy, autoStart: autoStartOf(raw), adminViaProxy: adminViaProxyOf(raw), requireToken: requireTokenOf(raw), tokenFile: requireTokenOf(raw) ? TOKEN_FILE : null,
   };
 }
 
 let pickBusy = false;
-/** 介面的「選取…」：在伺服器所在的本機開原生選檔對話框，只回傳路徑（不讀檔案內容），且路徑須通過與設定相同的驗證。 */
+// 設定面板的路徑欄位：選取模式與驗證（與設定儲存時相同）；標題只用來辨識是哪個欄位
+const PICK_TARGETS = { cfEnvFile: ['file', checkEnvFilePath, 'Cloudflare env'], duckdnsEnvFile: ['file', checkEnvFilePath, 'DuckDNS env'], certFile: ['file', checkHomePath, 'Certificate'], keyFile: ['file', checkHomePath, 'Private key'], certDir: ['dir', checkHomePath, 'Certificate folder'] };
+/** 介面的「選取…」：在伺服器所在的本機開原生選檔／選資料夾對話框，只回傳路徑（不讀檔案內容），且路徑須通過與設定相同的驗證。 */
 async function pickEnvFile(body) {
-  if (!['cfEnvFile', 'duckdnsEnvFile'].includes(body.target)) throw new HttpError(400, 'target 必須是 cfEnvFile 或 duckdnsEnvFile');
+  if (!Object.hasOwn(PICK_TARGETS, body.target)) throw new HttpError(400, `target 必須是 ${Object.keys(PICK_TARGETS).join('、')} 其中之一`);
+  if (pickBusy) throw new HttpError(409, '選檔對話框已開啟，請先在執行 devhub 的那台電腦上完成或取消');
+  const [mode, check, title] = PICK_TARGETS[body.target];
+  pickBusy = true;
+  try {
+    const start = expandHome(typeof body.current === 'string' && body.current.trim() ? body.current.trim() : ({ ...RT, certDir: RT.certRoot })[body.target] || os.homedir());
+    const dialog = mode === 'dir' ? pickFolder({ start, title }) : pickFile({ start, title });
+    const picked = await dialog.catch((e) => { throw e instanceof DialogUnavailable ? new HttpError(501, `這台電腦無法開啟選檔對話框，請手動輸入路徑（${e.message}）`, { code: 'pickUnavailable', params: { reason: e.message } }) : new HttpError(502, e.message); });
+    if (!picked) return { cancelled: true };
+    try { return { path: check(picked) }; } catch (e) { throw asHttp(e); }
+  } finally { pickBusy = false; }
+}
+
+/**
+ * 服務編輯器路徑欄位的「選取…」：起始於專案（repo）目前選定的 worktree（沒給就用主 checkout）根目錄，
+ * 開原生選檔／選資料夾對話框，只回傳路徑；選到專案外拒絕。給 base（服務 cwd）時依欄位語意轉成相對 cwd。
+ */
+async function pickProjectPath(body) {
+  const { repo, worktree, mode, current, base } = body;
+  if (!['file', 'dir'].includes(mode)) throw new HttpError(400, 'mode 必須是 file 或 dir');
+  const absolute = body.absolute === true; // 沒有專案可依據的欄位（例如沒選專案的 compose 檔）：回傳絕對路徑
+  if (!absolute && (typeof repo !== 'string' || !repo)) throw new HttpError(400, '請先選擇專案，才能從專案目錄選取路徑', { code: 'pickNoRepo' });
+  const wt = absolute ? { path: null } : worktree ? await resolveWorktree(repo, worktree) : (await loadWorktrees())[repo]?.find((w) => w.isMain);
+  if (!wt) throw new HttpError(400, `找不到專案 ${repo} 的 worktree，無法選取`, { code: 'pickNoRoot', params: { repo } });
   if (pickBusy) throw new HttpError(409, '選檔對話框已開啟，請先在執行 devhub 的那台電腦上完成或取消');
   pickBusy = true;
   try {
-    const start = expandHome(typeof body.current === 'string' && body.current.trim() ? body.current.trim() : RT[body.target]);
-    const picked = await pickFile({ start, title: body.target === 'cfEnvFile' ? 'Cloudflare env' : 'DuckDNS env' })
-      .catch((e) => { throw e instanceof DialogUnavailable ? new HttpError(501, `這台電腦無法開啟選檔對話框，請手動輸入路徑（${e.message}）`) : new HttpError(502, e.message); });
-    if (!picked) return { cancelled: true };
-    try { return { path: checkEnvFilePath(picked) }; } catch (e) { throw asHttp(e); }
+    return { ...(await pickInRoot({ root: wt.path, mode, current: typeof current === 'string' ? current : '', base: typeof base === 'string' ? base : '' })), root: wt.path };
+  } catch (e) {
+    if (e instanceof OutsideRoot) throw new HttpError(400, `選到的路徑不在專案目錄內：${e.message}（專案根目錄 ${wt.path}）。請選專案目錄底下的項目`, { code: 'pickOutside', params: { path: e.message, root: wt.path } });
+    if (e instanceof DialogUnavailable) throw new HttpError(501, `這台電腦無法開啟選檔對話框，請手動輸入路徑（${e.message}）`, { code: 'pickUnavailable', params: { reason: e.message } });
+    throw e instanceof HttpError ? e : new HttpError(502, e.message);
   } finally { pickBusy = false; }
 }
 
 /** 介面的路徑連結：只接受固定的名稱，對應到目前生效設定中的 env 檔與憑證目錄；絕不接受任意路徑。 */
 async function revealKnown(body) {
-  const known = { cfEnvFile: RT.cfEnvFile, duckdnsEnvFile: RT.duckdnsEnvFile, certDir: RT.certRoot };
+  const known = { cfEnvFile: RT.cfEnvFile, duckdnsEnvFile: RT.duckdnsEnvFile, certDir: RT.certRoot, ...(RT.certFile ? { certFile: RT.certFile } : {}), ...(RT.keyFile ? { keyFile: RT.keyFile } : {}) };
   if (!Object.hasOwn(known, body.target)) throw new HttpError(400, `target 必須是 ${Object.keys(known).join('、')} 其中之一`);
   const r = await revealPath(known[body.target]).catch((e) => { throw new HttpError(502, e.message); });
   return { ok: true, ...r };
@@ -1580,6 +1605,7 @@ async function apiRoutes(req, res, url, op) {
     const body = await readJson(req);
     return json({ checks: await testConnection({ settings: body.settings, token: body.token || null, setIp: body.setIp === true }).catch((e) => { throw asHttp(e); }) });
   }
+  if (post && a === 'pick-path' && !b) return json(await pickProjectPath(await readJson(req)));
   if (post && a === 'tls' && b === 'pick-file') return json(await pickEnvFile(await readJson(req)));
   if (post && a === 'tls' && b === 'reveal') return json(await revealKnown(await readJson(req)));
   if (post && a === 'tls' && b === 'apply') return json(await applyTlsSettings(await readJson(req)));
