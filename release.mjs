@@ -5,18 +5,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 
-const IMPORT_RE = /(?:from|import)\s*\(?\s*['"]\.\/([\w.-]+\.mjs)['"]/g;
+const IMPORT_RE = /(?:from|import)\s*\(?\s*['"](\.{1,2}\/[\w./-]+\.mjs)['"]/g;
 
-/** 核心檔案（相對路徑、已排序）：從 devhub.mjs 靜態追蹤 `./x.mjs` 的 import；讀不到的檔案略過。 */
+/** 核心檔案（相對路徑、POSIX 分隔、已排序）：從 devhub.mjs 靜態追蹤相對 import（`./x.mjs`、`./sub/x.mjs`、`../x.mjs`），以 importer 所在目錄解析；跑出 root 的、讀不到的檔案略過。 */
 export function coreFiles(root) {
   const seen = new Set(), todo = ['devhub.mjs'];
   while (todo.length) {
     const f = todo.pop();
     if (seen.has(f)) continue;
     let text;
-    try { text = fs.readFileSync(path.join(root, f), 'utf8'); } catch { continue; }
+    try { text = fs.readFileSync(path.join(root, ...f.split('/')), 'utf8'); } catch { continue; }
     seen.add(f);
-    for (const m of text.matchAll(IMPORT_RE)) todo.push(m[1]);
+    for (const m of text.matchAll(IMPORT_RE)) { const t = path.posix.join(path.posix.dirname(f), m[1]); if (!t.startsWith('../')) todo.push(t); }
   }
   return [...seen].sort();
 }
@@ -24,7 +24,7 @@ export function coreFiles(root) {
 /** 核心檔案內容的 8 位十六進位雜湊（路徑加內容，與執行期複本的雜湊同一做法，但只含核心）。 */
 export function coreHash(root) {
   const h = createHash('sha256');
-  for (const f of coreFiles(root)) h.update(`${f}\0${createHash('sha256').update(fs.readFileSync(path.join(root, f))).digest('hex')}\n`);
+  for (const f of coreFiles(root)) h.update(`${f}\0${createHash('sha256').update(fs.readFileSync(path.join(root, ...f.split('/')))).digest('hex')}\n`);
   return h.digest('hex').slice(0, 8);
 }
 

@@ -6,10 +6,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { ROOT } from './paths.mjs';
 import { compareSemver, serverPaths } from './serverctl.mjs';
 import { coreDiffers, readRelease, parseRelease, needsMigration } from './release.mjs';
 
-export const PLUGIN_ROOT = path.dirname(fileURLToPath(import.meta.url));
+export const PLUGIN_ROOT = ROOT;
 /** marketplace 與 plugin 名稱（見 .claude-plugin/marketplace.json）。 */
 export const MARKETPLACE = 'devhub';
 /** 正式發佈的 GitHub repo（owner/repo）；Claude Code、Codex 的 marketplace add 都可直接用這個簡寫。 */

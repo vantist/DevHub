@@ -13,10 +13,23 @@ export const ASSET_TTL_MS = 3000;
 /** 介面資產：index.html 加上 ADMIN_ASSETS 列的檔案（相對路徑）。 */
 export const ASSET_FILES = ['index.html', ...new Set(Object.values(ADMIN_ASSETS).map(([f]) => f))].sort();
 
+/**
+ * 介面檔案在新版目錄結構（src/ui/）的位置：index.html、前端模組在 src/ui/，ui/ 下的整個搬進 src/ui/，圖示在 src/ui/assets/。
+ * ADMIN_ASSETS 與 ASSET_FILES 的相對路徑是舊結構；讀檔、雜湊時兩個位置都認，這樣新舊版本目錄互相掃描都找得到介面。
+ */
+export const altAssetPath = (rel) => (/^(icon\.svg|apple-touch-icon\.png)$/.test(rel) ? `src/ui/assets/${rel}` : rel.startsWith('ui/') ? `src/${rel}` : `src/ui/${rel}`);
+/** 目錄內介面檔案的實際路徑：先找 rel，沒有就找新位置；都沒有回傳 rel 的路徑（讓呼叫端得到一致的 ENOENT）。 */
+export function assetPath(root, rel) {
+  const a = path.join(root, ...rel.split('/'));
+  if (fs.existsSync(a)) return a;
+  const b = path.join(root, ...altAssetPath(rel).split('/'));
+  return fs.existsSync(b) ? b : a;
+}
+
 function inspectDir(dir) {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
-    if (pkg.name !== 'devhub' || !pkg.version || !fs.existsSync(path.join(dir, 'index.html'))) return null;
+    if (pkg.name !== 'devhub' || !pkg.version || !fs.existsSync(assetPath(dir, 'index.html'))) return null;
     return { root: dir, version: pkg.version, coreVersion: readRelease(dir).coreVersion };
   } catch { return null; }
 }
@@ -24,7 +37,7 @@ function inspectDir(dir) {
 /** 一組介面檔案的短雜湊（頁面用它判斷「我載入的是不是現在這版」）；缺檔略過。 */
 export function hashAssets(root) {
   const h = createHash('sha256');
-  for (const f of ASSET_FILES) { try { h.update(`${f}\0${createHash('sha256').update(fs.readFileSync(path.join(root, f))).digest('hex')}\n`); } catch { /* 缺檔：雜湊不含它 */ } }
+  for (const f of ASSET_FILES) { try { h.update(`${f}\0${createHash('sha256').update(fs.readFileSync(assetPath(root, f))).digest('hex')}\n`); } catch { /* 缺檔：雜湊不含它 */ } }
   return h.digest('hex').slice(0, 8);
 }
 
@@ -52,6 +65,6 @@ export function createAssets({ runtimeRoot, sourceRoot, version, coreVersion, no
   }
   const current = () => { if (!cache || now() - at >= ASSET_TTL_MS) { cache = scan(); at = now(); } return cache; };
   /** 讀一個介面檔案：先讀選中的目錄，讀不到（例如舊版目錄剛被清掉）退回執行期複本。 */
-  const read = (rel) => { try { return fs.readFileSync(path.join(current().root, rel)); } catch { return fs.readFileSync(path.join(runtimeRoot, rel)); } };
+  const read = (rel) => { try { return fs.readFileSync(assetPath(current().root, rel)); } catch { return fs.readFileSync(assetPath(runtimeRoot, rel)); } };
   return { current, read };
 }

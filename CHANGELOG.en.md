@@ -2,6 +2,12 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.15.3 — 2026-12-01
+
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted. This release has no functional changes; it prepares for a later source-directory reorganization.
+
+- **Preparation for the source-directory reorganization, no change in use**: the server, the update check and the admin page no longer assume all program files sit in the root directory, so installed versions can upgrade smoothly and the admin page keeps working when the directory layout is reorganized later. (#36)
+
 ## 0.15.2 — 2026-12-01
 
 **Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted. Until the restart, the running older server cannot read the new version heading format, so the "what changed" section of the new-version notice stays empty for a while and returns after the restart.
