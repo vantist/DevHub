@@ -167,7 +167,7 @@ test('MCP 的每個 tool／action 都列在對照表；每個 CLI 指令（含�
 });
 
 test('MCP 設計規則：需 --yes 的操作都要求 confirm；唯讀與破壞性標註一致；沒有 token、follow、reveal', () => {
-  const need = { service: ['delete'], stack: ['delete'], proxy: ['renew'], tls: ['apply'], machine: ['stop'], server: ['restart'], claim: ['release'] };
+  const need = { service: ['delete'], stack: ['delete'], proxy: ['renew'], tls: ['apply'], machine: ['stop'], server: ['restart'], claim: ['release'], plugin: ['update'] };
   for (const [short, actions] of Object.entries(need)) {
     const t = TOOLS.find((x) => x.name === `devhub_${short}`);
     for (const a of actions) assert.ok(t.actions[a].params.includes('confirm') && t.actions[a].consent, `devhub_${short} ${a} 必須要求 confirm`);

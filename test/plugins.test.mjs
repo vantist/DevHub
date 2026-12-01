@@ -1,0 +1,287 @@
+// 各 agent 的 devhub plugin 偵測與代為更新：偵測（假的 agent 目錄）、來源判斷、CLI 搜尋、更新工作（假的執行器）、
+// 與真實 devhub.mjs 的整合（假的 claude CLI，不碰擁有者本機的 plugin）。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { shellLine, detectPlugins, installedPlugins, sourceAgent, findCli, stepsFor, createPluginService, runStep, cleanOutput, PluginError, REPO_URL } from '../plugins.mjs';
+import { waitFor } from './wait.mjs';
+import { writeFakeBin } from './platform-helpers.mjs';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const tmpDir = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-plg-')));
+const put = (file, data) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data)); };
+const pkg = (dir, version) => put(path.join(dir, 'package.json'), { name: 'devhub', version });
+
+/** 假的家目錄：Claude Code（登記 0.15.7，快取另有 0.15.8）、Codex 0.15.0、Antigravity 0.8.0。 */
+function fakeHome() {
+  const home = tmpDir();
+  const c7 = path.join(home, '.claude/plugins/cache/devhub/devhub/0.15.7'), c8 = path.join(home, '.claude/plugins/cache/devhub/devhub/0.15.8');
+  pkg(c7, '0.15.7'); pkg(c8, '0.15.8');
+  put(path.join(home, '.claude/plugins/installed_plugins.json'), { version: 2, plugins: { 'devhub@devhub': [{ scope: 'user', installPath: c7, version: '0.15.7' }] }, other: 1 });
+  pkg(path.join(home, '.codex/plugins/cache/devhub/devhub/0.15.0'), '0.15.0');
+  pkg(path.join(home, '.gemini/config/plugins/devhub'), '0.8.0');
+  return { home, c7, c8 };
+}
+
+test('detectPlugins：列出 Claude Code、Codex、Antigravity 的版本，伺服器來源與落後標記', () => {
+  const { home, c7 } = fakeHome();
+  const r = detectPlugins({ sourceRoot: c7, running: '0.15.7', remote: '0.15.9', env: { PATH: '' }, system: false, home });
+  assert.deepEqual(r.agents.map((a) => [a.id, a.version, a.current, a.behind]), [['claude', '0.15.7', true, true], ['codex', '0.15.0', false, true], ['antigravity', '0.8.0', false, true]]);
+  assert.equal(r.source, 'claude');
+  assert.equal(r.latest, '0.15.9');
+  assert.deepEqual(r.agents[0].cmds, ['claude plugin marketplace update devhub', 'claude plugin update devhub@devhub']);
+  assert.deepEqual(r.agents[2].cmds, [`agy plugin install ${REPO_URL}`]);
+});
+
+test('detectPlugins：沒有遠端版本時以執行中版本為準；沒裝的 agent 不列；已是最新不標落後', () => {
+  const home = tmpDir();
+  pkg(path.join(home, '.gemini/config/plugins/devhub'), '0.15.7');
+  const r = detectPlugins({ sourceRoot: path.join(home, '.gemini/config/plugins/devhub'), running: '0.15.7', remote: null, env: { PATH: '' }, system: false, home });
+  assert.deepEqual(r.agents.map((a) => [a.id, a.behind, a.current]), [['antigravity', false, true]]);
+  assert.deepEqual(detectPlugins({ running: '1.0.0', env: { PATH: '' }, system: false, home: tmpDir() }).agents, []);
+});
+
+test('installedPlugins：Claude Code 以安裝目錄內的版本為準，登記缺漏時掃快取目錄；CLAUDE_CONFIG_DIR 與 CODEX_HOME 優先', () => {
+  const { home, c7 } = fakeHome();
+  assert.equal(installedPlugins({ env: {}, home }).claude.version, '0.15.7');
+  fs.rmSync(path.join(home, '.claude/plugins/installed_plugins.json'));
+  assert.equal(installedPlugins({ env: {}, home }).claude.version, '0.15.8', '沒有登記檔：取快取目錄最高版本');
+  const alt = tmpDir(), codex = tmpDir();
+  pkg(path.join(alt, 'plugins/cache/devhub/devhub/1.2.3'), '1.2.3'); pkg(path.join(codex, 'plugins/cache/devhub/devhub/2.0.0'), '2.0.0');
+  const r = installedPlugins({ env: { CLAUDE_CONFIG_DIR: alt, CODEX_HOME: codex }, home });
+  assert.equal(r.claude.version, '1.2.3'); assert.equal(r.codex.version, '2.0.0');
+  assert.ok(c7);
+});
+
+test('installedPlugins：壞掉的登記檔與沒有版本的目錄都略過，不丟例外', () => {
+  const home = tmpDir();
+  put(path.join(home, '.claude/plugins/installed_plugins.json'), '{壞掉');
+  fs.mkdirSync(path.join(home, '.codex/plugins/cache/devhub/devhub/x'), { recursive: true });
+  assert.deepEqual(installedPlugins({ env: {}, home }), { claude: null, codex: null, antigravity: null });
+});
+
+test('sourceAgent：由 sourceRoot 判斷伺服器來自哪個 agent，clone 看 .git，其他回傳 null', () => {
+  const { home, c7 } = fakeHome();
+  const env = {};
+  assert.equal(sourceAgent(c7, { env, home }), 'claude');
+  assert.equal(sourceAgent(path.join(home, '.codex/plugins/cache/devhub/devhub/0.15.0'), { env, home }), 'codex');
+  assert.equal(sourceAgent(path.join(home, '.gemini/config/plugins/devhub'), { env, home }), 'antigravity');
+  const clone = tmpDir(); fs.mkdirSync(path.join(clone, '.git'));
+  assert.equal(sourceAgent(clone, { env, home }), 'clone');
+  assert.equal(sourceAgent(tmpDir(), { env, home }), null);
+  assert.equal(sourceAgent(null, { env, home }), null);
+  assert.equal(sourceAgent(`${c7}-evil`, { env, home }), 'claude', '同在 plugins 目錄底下仍算 Claude Code（只比目錄邊界，不比前綴字串）');
+  assert.equal(sourceAgent(path.join(home, '.claudeX/plugins'), { env, home }), null);
+});
+
+test('detectPlugins：伺服器從 git clone 執行時列出 clone，版本取自該目錄', () => {
+  const clone = tmpDir(); fs.mkdirSync(path.join(clone, '.git')); pkg(clone, '0.16.0');
+  const r = detectPlugins({ sourceRoot: clone, running: '0.16.0', remote: '0.16.1', env: { PATH: '' }, system: false, home: tmpDir() });
+  assert.deepEqual(r.agents.map((a) => [a.id, a.version, a.current, a.behind]), [['clone', '0.16.0', true, true]]);
+  assert.deepEqual(r.agents[0].cmds, [`git -C ${clone.includes(' ') ? `"${clone}"` : clone} pull --ff-only`]);
+});
+
+test('findCli：PATH 與家目錄的常見位置；找不到回傳 null；沒有 claude 指令時提示改用 Claude App', () => {
+  const bin = tmpDir(), home = tmpDir();
+  const exe = writeFakeBin(path.join(bin, 'claude'), '#!/usr/bin/env node\n');
+  assert.equal(findCli('claude', { env: { PATH: bin }, home }), exe);
+  const localBin = path.join(home, '.local', 'bin'); fs.mkdirSync(localBin, { recursive: true });
+  const exe2 = writeFakeBin(path.join(localBin, 'zz-devhub-fake-cli'), '#!/usr/bin/env node\n');
+  assert.equal(findCli('zz-devhub-fake-cli', { env: { PATH: '' }, system: false, home }), exe2, 'PATH 精簡時仍找得到 ~/.local/bin');
+  assert.equal(findCli('zz-devhub-not-installed', { env: { PATH: bin }, home }), null);
+  const { home: h2, c7 } = fakeHome();
+  const noCli = detectPlugins({ sourceRoot: c7, running: '0.15.8', env: { PATH: '' }, system: false, home: h2 }).agents.find((a) => a.id === 'claude');
+  assert.equal(noCli.canUpdate, false);
+  assert.equal(noCli.hint, 'app');
+});
+
+test('stepsFor：各 agent 的官方更新指令', () => {
+  const l = (id, o) => stepsFor(id, o).map((s) => s.label);
+  assert.deepEqual(l('claude'), ['claude plugin marketplace update devhub', 'claude plugin update devhub@devhub']);
+  assert.deepEqual(l('codex'), ['codex plugin marketplace upgrade devhub', 'codex plugin add devhub@devhub']);
+  assert.deepEqual(l('antigravity'), [`agy plugin install ${REPO_URL}`]);
+  assert.deepEqual(l('clone', { root: '/a b' }), ['git -C "/a b" pull --ff-only']);
+  assert.deepEqual(l('nope'), []);
+  assert.equal(stepsFor('claude', { cli: '/x/claude' })[0].cmd, '/x/claude', '實際執行用絕對路徑，label 維持指令名稱');
+});
+
+test('cleanOutput：去 ANSI 色碼、遮蔽網址內的帳密', () => {
+  assert.equal(cleanOutput('\u001b[32mok\u001b[0m clone https://user:pw@github.com/x\r\n'), 'ok clone https://github.com/x');
+});
+
+/** 假的執行器：依指令回傳預先排好的結果，並記錄呼叫。 */
+const fakeRun = (results = []) => { const calls = []; const run = async (o) => { calls.push(o); return results.shift() ?? { ok: true, code: 0, output: 'ok' }; }; return Object.assign(run, { calls }); };
+const waitDone = (svc) => waitFor(() => { const j = svc.status().job; return j?.state === 'done' ? j : null; }, { what: '更新工作完成' });
+
+function service({ run, remote = '0.15.9' }) {
+  const { home, c7 } = fakeHome();
+  const bin = tmpDir(); writeFakeBin(path.join(bin, 'claude'), '#!/usr/bin/env node\n'); writeFakeBin(path.join(bin, 'codex'), '#!/usr/bin/env node\n');
+  const env = { PATH: bin };
+  const svc = createPluginService({ env, home, system: false, run, snapshot: () => ({ sourceRoot: c7, running: '0.15.7', remote }) });
+  return { svc, home, c7 };
+}
+
+test('更新工作：依序執行勾選 agent 的每個步驟，完成後回報新版本與逐步輸出', async () => {
+  const run = fakeRun();
+  const { svc, home } = service({ run });
+  let done;
+  const job = svc.start(['claude'], { onDone: (j) => { done = j; } });
+  assert.equal(job.state, 'running');
+  // 模擬官方指令的效果：claude 更新後新版本目錄登記進 installed_plugins.json
+  const c8 = path.join(home, '.claude/plugins/cache/devhub/devhub/0.15.8');
+  put(path.join(home, '.claude/plugins/installed_plugins.json'), { plugins: { 'devhub@devhub': [{ installPath: c8, version: '0.15.8' }] } });
+  const j = await waitDone(svc);
+  assert.equal(j.ok, true);
+  assert.deepEqual(run.calls.map((c) => c.args.join(' ')), ['plugin marketplace update devhub', 'plugin update devhub@devhub']);
+  assert.equal(j.agents[0].state, 'ok');
+  assert.deepEqual([j.agents[0].from, j.agents[0].to], ['0.15.7', '0.15.8']);
+  assert.deepEqual(j.agents[0].steps.map((s) => [s.state, s.output]), [['ok', 'ok'], ['ok', 'ok']]);
+  assert.equal(done.ok, true, '完成時呼叫 onDone（稽核用）');
+});
+
+test('更新工作：失敗的 agent 標示原因並停止該 agent 的後續步驟，其餘 agent 照常；不留鎖', async () => {
+  const run = fakeRun([{ ok: false, code: 1, output: 'boom', error: '結束碼 1' }]);
+  const { svc } = service({ run });
+  svc.start(['claude', 'codex']);
+  const j = await waitDone(svc);
+  assert.equal(j.ok, false);
+  const [c, x] = j.agents;
+  assert.deepEqual([c.state, c.error, c.steps.length, c.steps[0].output], ['fail', '結束碼 1', 1, 'boom'], 'claude 第一步失敗就不再跑第二步');
+  assert.equal(x.state, 'ok', 'codex 不受 claude 失敗影響');
+  assert.equal(run.calls.length, 3);
+  assert.doesNotThrow(() => svc.start(['claude']), '工作結束後可以再開新工作');
+  await waitDone(svc);
+});
+
+test('更新工作：指令成功但版本沒變（來源還沒有新版）會標示 unchanged', async () => {
+  const { svc } = service({ run: fakeRun() });
+  svc.start(['codex']);
+  const j = await waitDone(svc);
+  assert.equal(j.ok, true);
+  assert.equal(j.agents[0].unchanged, true);
+});
+
+test('更新工作：進行中再啟動得到 409；參數錯誤、未偵測到、沒有 CLI 都是明確的錯誤', async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const { svc } = service({ run: async () => { await gate; return { ok: true, code: 0, output: '' }; } });
+  svc.start(['claude']);
+  assert.throws(() => svc.start(['codex']), (e) => e instanceof PluginError && e.status === 409 && e.code === 'pluginBusy');
+  release(); await waitDone(svc);
+  for (const [ids, status, code] of [[[], 400, 'pluginBadAgents'], [undefined, 400, 'pluginBadAgents'], [[1], 400, 'pluginBadAgents'], [['nope'], 400, 'pluginUnknownAgent'], [['clone'], 404, 'pluginNotInstalled']]) {
+    assert.throws(() => svc.start(ids), (e) => e instanceof PluginError && e.status === status && e.code === code, `${JSON.stringify(ids)}`);
+  }
+  // antigravity 已安裝但 PATH 上沒有 agy（測試的 PATH 只有假的 claude、codex，且不掃系統位置）
+  assert.throws(() => svc.start(['antigravity']), (e) => e.status === 409 && e.code === 'pluginNoCli' && /agy plugin install/.test(e.message));
+});
+
+test('runStep：成功、非 0 結束碼、找不到指令、逾時都回傳結果而不丟例外，輸出只留尾端並遮蔽帳密', async () => {
+  const node = process.execPath;
+  const ok = await runStep({ cmd: node, args: ['-e', "console.log('https://u:p@h/x'); console.error('warn')"], env: process.env });
+  assert.deepEqual([ok.ok, ok.code, ok.output], [true, 0, 'https://h/x\nwarn']);
+  const bad = await runStep({ cmd: node, args: ['-e', "console.error('nope'); process.exit(3)"], env: process.env });
+  assert.deepEqual([bad.ok, bad.code, bad.error, bad.output], [false, 3, '結束碼 3', 'nope']);
+  const missing = await runStep({ cmd: path.join(tmpDir(), 'no-such-cli'), args: [], env: process.env });
+  assert.equal(missing.ok, false); assert.match(missing.error, /找不到指令/);
+  const slow = await runStep({ cmd: node, args: ['-e', 'setTimeout(() => {}, 30000)'], env: process.env, timeoutMs: 300 });
+  assert.equal(slow.ok, false); assert.match(slow.error, /逾時/);
+  const big = await runStep({ cmd: node, args: ['-e', "process.stdout.write('x'.repeat(50000) + 'END')"], env: process.env });
+  assert.ok(big.output.length <= 2001 && big.output.endsWith('END'));
+});
+
+// ---------- 整合：真實 devhub.mjs ----------
+const freePort = () => new Promise((resolve) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });
+const raw = (port, method, p, { headers = {}, body } = {}) => new Promise((resolve, reject) => {
+  const data = body === undefined ? '' : JSON.stringify(body);
+  const r = http.request({ hostname: '127.0.0.1', port, path: p, method, headers: { host: `127.0.0.1:${port}`, 'X-Devhub': '1', 'X-Devhub-Actor': 'agent:test', ...(method === 'GET' ? {} : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) }), ...headers } }, (res) => { let b = ''; res.setEncoding('utf8'); res.on('data', (c) => { b += c; }); res.on('end', () => { let json = null; try { json = JSON.parse(b); } catch { /* 非 JSON */ } resolve({ status: res.statusCode, json, body: b }); }); });
+  r.on('error', reject); r.end(data);
+});
+
+test('整合：GET /api/plugins 偵測、POST /api/plugins/update 代為執行（假的 claude），結果與稽核都記錄，失敗不卡鎖，跨站請求被擋', async (t) => {
+  const { home, c7 } = fakeHome();
+  const bin = path.join(home, 'bin'), log = path.join(home, 'calls.log'), failFlag = path.join(home, 'fail');
+  fs.mkdirSync(bin);
+  // 假的 claude：記錄參數；marketplace update 之後 plugin update 把 0.15.8 登記成已安裝；有 fail 檔時 plugin update 失敗
+  const script = `#!/usr/bin/env node
+const fs = require('fs'), a = process.argv.slice(2).join(' ');
+fs.appendFileSync(${JSON.stringify(log)}, a + '\\n');
+if (a === 'plugin update devhub@devhub') {
+  if (fs.existsSync(${JSON.stringify(failFlag)})) { console.error('network down https://user:secret@github.com/x'); process.exit(1); }
+  const dir = ${JSON.stringify(path.join(home, '.claude/plugins/cache/devhub/devhub/99.0.0'))};
+  fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(dir + '/package.json', JSON.stringify({ name: 'devhub', version: '99.0.0' }));
+  fs.writeFileSync(${JSON.stringify(path.join(home, '.claude/plugins/installed_plugins.json'))}, JSON.stringify({ plugins: { 'devhub@devhub': [{ installPath: dir, version: '99.0.0' }] } }));
+}
+console.log('done ' + a);
+`;
+  writeFakeBin(path.join(bin, 'claude'), script);
+  const port = await freePort();
+  const cfg = path.join(home, 'services.json'); fs.writeFileSync(cfg, JSON.stringify({ services: {} }));
+  const env = { ...process.env, HOME: home, USERPROFILE: home, DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: cfg, DEVHUB_STATE_DIR: path.join(home, 'state'), DEVHUB_SOURCE_ROOT: c7, DEVHUB_NO_UPDATE_CHECK: '1', ORCA_CLI_COMMAND: 'false' };
+  delete env.CLAUDE_CONFIG_DIR; delete env.CODEX_HOME;
+  const pk = Object.keys(env).find((k) => k.toLowerCase() === 'path') ?? 'PATH'; // Windows 的鍵是 Path
+  env[pk] = `${bin}${path.delimiter}${env[pk] ?? ''}`;
+  const child = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
+  t.after(() => { child.kill(); fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); });
+  await waitFor(() => raw(port, 'GET', '/api/server'), { what: 'devhub 啟動' });
+
+  const list = (await raw(port, 'GET', '/api/plugins')).json;
+  assert.equal(list.source, 'claude');
+  assert.deepEqual(list.agents.map((a) => [a.id, a.version, a.current]), [['claude', '0.15.7', true], ['codex', '0.15.0', false], ['antigravity', '0.8.0', false]]);
+  assert.equal(list.job, null);
+
+  // 參數錯誤與跨站請求：不啟動工作
+  assert.equal((await raw(port, 'POST', '/api/plugins/update', { body: { agents: [] } })).status, 400);
+  assert.equal((await raw(port, 'POST', '/api/plugins/update', { body: { agents: ['nope'] } })).json.code, 'pluginUnknownAgent');
+  assert.equal((await raw(port, 'POST', '/api/plugins/update', { body: { agents: ['claude'] }, headers: { origin: 'https://evil.example' } })).status, 403);
+  assert.equal((await raw(port, 'POST', '/api/plugins/update', { body: { agents: ['claude'] }, headers: { 'X-Devhub': '' } })).status, 403);
+  assert.equal((await raw(port, 'GET', '/api/plugins')).json.job, null);
+  assert.ok(!fs.existsSync(log), '被擋的請求沒有執行任何指令');
+
+  // 成功
+  const started = await raw(port, 'POST', '/api/plugins/update', { body: { agents: ['claude'] } });
+  assert.equal(started.status, 202);
+  const job = await waitFor(async () => { const j = (await raw(port, 'GET', '/api/plugins')).json.job; return j?.state === 'done' ? j : null; }, { what: '更新完成' });
+  assert.equal(job.ok, true);
+  assert.deepEqual([job.agents[0].from, job.agents[0].to], ['0.15.7', '99.0.0']);
+  assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['plugin marketplace update devhub', 'plugin update devhub@devhub']);
+  const after = (await raw(port, 'GET', '/api/plugins')).json;
+  assert.equal(after.agents[0].version, '99.0.0');
+  const audit1 = await waitFor(async () => (await raw(port, 'GET', '/api/audit')).json.entries.find((e) => e.action === 'plugin.update'), { what: '稽核紀錄' });
+  assert.deepEqual([audit1.actor, audit1.result, audit1.params.agents, audit1.params.results], ['agent:test', 'ok', ['claude'], { claude: 'ok' }]);
+
+  // 失敗：原因與（遮蔽後的）輸出進結果與稽核，鎖已釋放可再試
+  fs.writeFileSync(failFlag, '1');
+  fs.rmSync(path.join(home, '.codex'), { recursive: true }); fs.rmSync(path.join(home, '.gemini'), { recursive: true }); // 只剩 claude：--all 不會碰到本機真實存在的 codex／agy
+  put(path.join(home, '.claude/plugins/installed_plugins.json'), { plugins: { 'devhub@devhub': [{ installPath: c7, version: '0.15.7' }] } });
+  assert.equal((await raw(port, 'POST', '/api/plugins/update', { body: { all: true } })).status, 202);
+  const failed = await waitFor(async () => { const j = (await raw(port, 'GET', '/api/plugins')).json.job; return j?.state === 'done' && j.id !== job.id ? j : null; }, { what: '失敗的更新完成' });
+  assert.equal(failed.ok, false);
+  const step = failed.agents[0].steps.at(-1);
+  assert.deepEqual([step.state, step.code], ['fail', 1]);
+  assert.match(step.output, /network down https:\/\/github\.com\/x/);
+  assert.ok(!JSON.stringify(failed).includes('secret'), '輸出內的帳密已遮蔽');
+  const entries = (await raw(port, 'GET', '/api/audit')).json.entries.filter((e) => e.action === 'plugin.update');
+  assert.deepEqual([entries[0].result, entries[0].params.all, entries[0].params.results], ['fail', true, { claude: 'fail' }]);
+  assert.match(entries[0].error, /claude：結束碼 1/);
+  fs.rmSync(failFlag);
+  assert.equal((await raw(port, 'POST', '/api/plugins/update', { body: { agents: ['claude'] } })).status, 202, '失敗後沒有留下鎖');
+  await waitFor(async () => (await raw(port, 'GET', '/api/plugins')).json.job?.state === 'done', { what: '最後一次更新完成' });
+  // 都已是最新：--all 回明確的 400
+  assert.equal((await raw(port, 'POST', '/api/plugins/update', { body: { all: true } })).json.code, 'pluginNothing');
+});
+
+test('shellLine：Windows .cmd 拼成單一命令字串，空白加引號，cmd.exe 特殊字元拒絕', () => {
+  assert.equal(shellLine('C:\\a b\\claude.cmd', ['plugin', 'update', 'devhub@devhub']), '"C:\\a b\\claude.cmd" plugin update devhub@devhub');
+  for (const bad of ['a&b', 'a|b', '%PATH%', 'a"b', 'a^b']) assert.throws(() => shellLine('x.cmd', [bad]), /不允許的字元/);
+});
+
+test('runStep：輸出以 UTF-8 解碼，多位元組字元被切在兩個 chunk 也不亂碼', async () => {
+  const r = await runStep({ cmd: process.execPath, args: ['-e', "const b = Buffer.from('更新完成'); process.stdout.write(b.subarray(0, 4)); setTimeout(() => process.stdout.write(b.subarray(4)), 100)"], env: process.env });
+  assert.equal(r.output, '更新完成');
+});

@@ -881,8 +881,47 @@ async function cmdServer(ctx, [sub, ...rest]) {
   return subs[sub](ctx);
 }
 
+const PLUGIN_NAMES = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', clone: 'git clone' };
+
+/** devhub plugin list：各 agent 已安裝的 devhub plugin（版本、是否為伺服器使用中的來源、是否落後、能不能代為更新）。 */
+async function pluginList(ctx) {
+  const r = await ctx.client.get('/api/plugins');
+  const text = r.agents.length ? table(r.agents, [['agent', (a) => a.id], ['版本', (a) => a.version], ['狀態', (a) => [a.current ? '伺服器使用中' : '', a.behind ? `落後（最新 ${r.latest}）` : '最新'].filter(Boolean).join('、')], ['更新方式', (a) => (a.canUpdate ? a.cmds.join(' && ') : a.hint === 'app' ? '在 Claude App 用 /plugin 更新（沒有 claude 指令）' : `找不到指令，請手動：${a.cmds.join(' && ')}`)]]) : '沒有偵測到任何 devhub plugin。';
+  return { ok: true, json: { ok: true, ...r }, text };
+}
+
+/**
+ * devhub plugin update：代為執行各 agent 的官方更新指令（需 --yes 或互動確認）。agent 名稱省略時要加 --all（所有落後且能更新的）。
+ * 完成後若伺服器使用的來源已更新，提示 devhub server restart；失敗時列出原因與手動步驟（exit 1）。
+ */
+async function pluginUpdate(ctx, ids) {
+  const all = !!ctx.opts.all;
+  if (!all && !ids.length) throw usage('用法：devhub plugin update <claude|codex|antigravity|clone ...> | --all [--yes]');
+  const st = await ctx.client.get('/api/plugins');
+  const unknown = all ? [] : ids.filter((i) => !st.agents.some((a) => a.id === i));
+  if (unknown.length) throw new CliError(`沒有偵測到 ${unknown.join('、')} 的 devhub plugin（已偵測：${st.agents.map((a) => a.id).join('、') || '無'}；見 devhub plugin list）`, EXIT.FAIL);
+  const targets = all ? st.agents.filter((a) => a.behind && a.canUpdate) : ids.map((i) => st.agents.find((a) => a.id === i));
+  if (all && !targets.length) return { ok: true, json: { ok: true, updated: [], nothing: true }, text: '沒有需要更新的 plugin（都已是最新，或缺少更新用的指令）。' };
+  const what = `將代為執行官方更新指令（不修改任何 agent 的設定檔）：\n${targets.map((a) => `  ${PLUGIN_NAMES[a.id] ?? a.id}：${a.cmds.join(' && ')}`).join('\n')}\n`;
+  if (ctx.opts['dry-run']) return { ok: true, json: { ok: true, dryRun: true, targets: targets.map((a) => ({ id: a.id, cmds: a.cmds })) }, text: `（dry-run）${what}未執行。` };
+  await confirm(ctx, what.trimEnd());
+  await ctx.client.request('POST', '/api/plugins/update', all ? { all: true } : { agents: ids });
+  let job = null;
+  for (const t0 = Date.now(); job?.state !== 'done';) {
+    if (Date.now() - t0 > 20 * 60_000) throw new CliError('等待更新逾時（20 分鐘）；用 devhub plugin list 確認狀態', EXIT.FAIL);
+    await new Promise((r) => setTimeout(r, 1000));
+    job = (await ctx.client.get('/api/plugins')).job;
+  }
+  const fails = job.agents.filter((a) => a.state === 'fail'), srcOk = job.agents.some((a) => a.id === st.source && a.state === 'ok' && !a.unchanged); // 指令成功但版本沒變：沒有新版可換，不提示重啟
+  const lines = job.agents.map((a) => [`${a.state === 'ok' ? '✔' : '✘'} ${PLUGIN_NAMES[a.id]}：${a.from}${a.to && a.to !== a.from ? ` → ${a.to}` : ''}${a.unchanged ? '（指令成功但版本沒變：來源還沒有新版，稍後再試）' : ''}`, ...a.steps.map((s) => `    ${s.state === 'ok' ? '✔' : '✘'} ${s.cmd}${s.state === 'fail' && s.output ? `\n${s.output.split('\n').slice(-6).map((l) => `      ${l}`).join('\n')}` : ''}`), ...(a.state === 'fail' ? [`    失敗：${a.error}；請手動執行：${(st.agents.find((x) => x.id === a.id)?.cmds ?? []).join(' && ')}`] : [])].join('\n'));
+  const tailMsg = srcOk ? '伺服器使用的來源已更新：執行 devhub server restart 換上新版（只重啟 devhub，服務不受影響）。' : fails.length ? '' : '伺服器使用的來源沒有變，不需重啟。';
+  return { ok: !fails.length, ...(fails.length ? { code: EXIT.FAIL } : {}), json: { ok: !fails.length, job, restartServer: srcOk }, text: [...lines, tailMsg].filter(Boolean).join('\n') };
+}
+
 /** devhub plugin：自動更新設定與遠端版本檢查（只動 Claude Code 使用者設定與 devhub 設定目錄的快取）。 */
-async function cmdPlugin(ctx, [sub, v]) {
+async function cmdPlugin(ctx, [sub, v, ...more]) {
+  if (sub === 'list') return pluginList(ctx);
+  if (sub === 'update') return pluginUpdate(ctx, [v, ...more].filter(Boolean));
   let info;
   try { info = localInfo(PLUGIN_ROOT); } catch (e) { throw new CliError(`讀不到 plugin manifest：${e.message}`, EXIT.FAIL); }
   if (sub === 'check') {
@@ -910,7 +949,7 @@ async function cmdPlugin(ctx, [sub, v]) {
       : `✔ 已在 ${file} 設定 extraKnownMarketplaces.devhub.autoUpdate = ${v === 'on'}${r.backup ? `\n  備份：${r.backup}` : ''}\n  下次啟動 Claude Code 生效；若已用 marketplace add 加入過，只改了 autoUpdate，其餘設定保留。`;
     return { ok: true, json: { ok: true, file, changed: r.changed, applied: r.applied, backup: r.backup, autoUpdate: v === 'on' }, text };
   }
-  throw usage('用法：devhub plugin check [--lang zh|en] | devhub plugin autoupdate [on|off] [--dry-run]');
+  throw usage('用法：devhub plugin check [--lang zh|en] | list | update [claude|codex|antigravity|clone ...] [--all] [--yes] | autoupdate [on|off] [--dry-run]');
 }
 
 const COMMANDS = {

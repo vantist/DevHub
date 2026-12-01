@@ -220,8 +220,17 @@ export default {
   'act.schedule.restart': '정시 재시작', 'act.schedule.skip': '정시 재시작 건너뜀(예약 중)',
   'act.proxy.renew': '인증서 갱신', 'act.proxy.rebind': '다시 바인딩', 'act.tls.apply': '프록시 설정 적용',
   'act.server.restart': 'devhub 서버 재시작', 'act.server.autostart': '자동 시작 설정', 'act.server.settings': '관리 화면 공개 설정',
+  'act.plugin.update': '에이전트 플러그인 업데이트',
   'act.claim': '예약', 'act.claim.renew': '예약 연장', 'act.claim.release': '예약 해제', 'act.claim.override': '예약 덮어쓰기', 'act.claim.expire': '예약 만료',
   // 版本標籤與更新內容
+  // 에이전트별 플러그인 감지와 업데이트
+  'plg.title': '설치된 플러그인', 'plg.source': '서버가 사용 중', 'plg.behind': '오래됨',
+  'plg.hintApp': 'claude 명령을 찾지 못했습니다(Claude 앱만 설치?): Claude 앱에서 /plugin으로 업데이트하세요', 'plg.hintNoCli': '업데이트 명령을 찾지 못했습니다. 직접 실행하세요: {cmd}',
+  'plg.update': '선택 항목 업데이트', 'plg.updateRestart': '업데이트 후 재시작', 'plg.manual': '수동 업데이트 방법',
+  'plg.confirmTitle': '플러그인 업데이트', 'plg.confirmNote': '아래의 공식 업데이트 명령만 실행합니다. 에이전트 설정 파일은 수정하지 않으며 권한도 상승시키지 않습니다.', 'plg.confirmRestart': '완료되면 devhub 서버 재시작을 안내합니다(devhub만 재시작되며 서비스는 영향받지 않습니다).', 'plg.confirmOk': '업데이트',
+  'plg.progTitle': '플러그인 업데이트', 'plg.doneOk': '업데이트를 마쳤습니다.', 'plg.doneFail': '업데이트에 실패한 항목이 있습니다. 원인과 수동 방법을 아래에 표시합니다. 다른 항목에는 영향이 없습니다.', 'plg.ready': '새 버전이 준비되었는지 확인 중…', 'plg.noRestart': '서버가 사용하는 소스는 바뀌지 않았으므로 재시작이 필요 없습니다.',
+  'plg.state.pending': '대기', 'plg.state.running': '실행 중', 'plg.state.ok': '완료', 'plg.state.fail': '실패',
+  'plg.output': '출력', 'plg.unchanged': '명령은 성공했지만 버전이 바뀌지 않았습니다: 소스에 아직 새 버전이 없습니다. 나중에 다시 시도하세요.', 'plg.failed': '실패: {err}', 'plg.manualSteps': '직접 실행:',
   'pop.version': "버전",
   'chg.title': "업데이트 내용({n}개 버전)",
   'chg.needRestart': "재시작 필요",
@@ -237,6 +246,7 @@ export default {
   'err.svcRunning': "{key}은(는) 이미 실행 중입니다",
   'err.wtNotFound': "{repo}의 worktree를 찾을 수 없습니다",
   'err.svcNotFound': "서비스를 찾을 수 없습니다: {key}",
+  'err.pluginBusy': "플러그인 업데이트가 이미 진행 중입니다", 'err.pluginBadAgents': "업데이트할 플러그인을 선택하세요", 'err.pluginUnknownAgent': "알 수 없는 플러그인: {agent}", 'err.pluginNotInstalled': "이 컴퓨터에서 {agent}의 devhub 플러그인을 찾지 못했습니다", 'err.pluginNoCli': "{agent}의 업데이트 명령을 찾지 못해 대신 실행할 수 없습니다. 직접 실행하세요: {cmd}", 'err.pluginNothing': "업데이트할 플러그인이 없습니다(모두 최신이거나 업데이트 명령이 없습니다)",
   'err.repoNotFound': "프로젝트를 찾을 수 없습니다: {repo}",
   'err.wtInvalid': "{repo}의 올바른 worktree가 아닙니다: {path}",
   // 路徑選取

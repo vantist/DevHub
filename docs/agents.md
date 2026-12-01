@@ -81,6 +81,30 @@ devhub plugin check --lang en            # 更新內容用英文版（預設繁�
 - 背景更新失敗**不會有提示**（常見原因：連不上 GitHub（網路或 proxy）、環境變數設了 `DISABLE_AUTOUPDATER` 或 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`，兩者都會一併停用 plugin 自動更新）。遠端檢查單次離線不打擾，連續失敗 3 次 hook 會提示原因；隨時可用 `devhub plugin check` 看實際錯誤。
 - 更新後若 devhub 已在執行：只改介面、CLI、MCP、hook、skill 的更新**不必重啟**；核心有變更才要 `devhub server restart`（SessionStart 提示與管理介面膠囊會明說，見[更新要不要重啟](#更新要不要重啟)）。
 
+### 從管理介面更新 plugin
+
+「新版 x.y.z」膠囊的 popover 會列出這台電腦各 agent 已安裝的 devhub（Claude Code、Codex、Antigravity，以及 devhub 若從 git clone 執行則含該 clone）：版本、是否為「伺服器使用中」（目前這個 devhub 伺服器是從哪個 plugin 目錄啟動的）、是否「落後」最新版。Antigravity 沒有自動更新，常常停在很舊的版本，也會列在這裡；頁首版本標籤的 popover 同樣有這份清單。
+
+1. 落後且找得到更新指令的 agent 預設勾選；按「更新並重啟」（沒勾到伺服器使用中的來源時按鈕是「更新所選」）。
+2. 頁內先確認，列出將執行的指令；確認後顯示每個步驟的進度與輸出摘要。
+3. 伺服器使用中的來源更新完成、新版就緒後，直接接上既有的「立即重啟 devhub 伺服器」確認（只重啟 devhub，受管服務不受影響）；來源沒變就不需重啟，頁面重新整理即可。
+
+| agent | 代為執行的指令 |
+|---|---|
+| Claude Code | `claude plugin marketplace update devhub`、`claude plugin update devhub@devhub` |
+| Codex | `codex plugin marketplace upgrade devhub`、`codex plugin add devhub@devhub` |
+| Antigravity | `agy plugin install https://github.com/vantist/DevHub`（原地覆蓋安裝） |
+| git clone | `git -C <clone 目錄> pull --ff-only`（有本機修改、無法快轉時會失敗並說明原因，不會合併或覆蓋） |
+
+- 指令用絕對路徑找（PATH 之外再找常見安裝位置）。只裝 Claude App、沒有 `claude` 指令時，該列顯示「在 Claude App 用 `/plugin` 更新」；找不到 `codex`、`agy`、`git` 時列出要手動執行的指令。
+- **不修改任何 agent 的設定檔、不提權**；只更新你勾選的 agent，一次只跑一個更新工作。
+- 每個 agent 各自獨立：一個失敗不影響其他。失敗時顯示原因（結束碼、或 180 秒逾時）、輸出摘要與手動步驟，不會留下鎖；指令成功但版本沒變（來源還沒有新版）會明說。
+- 這個操作與其他管理操作一樣只接受本機來源（啟用 token 時需 token），並寫入稽核紀錄（`plugin.update`，記錄各 agent 的結果）。
+- CLI 與 MCP：`devhub plugin list` 看清單；`devhub plugin update claude --yes`（或 `--all` 更新所有落後的，`--dry-run` 只預覽）；MCP 為 `devhub_plugin` 的 `list`、`update`（需 `confirm: true`）。skill 規定 agent 只在擁有者要求更新 devhub 時使用，且先說明要更新哪些 agent；完成後結果的 `restartServer` 為 `true` 時再詢問是否 `devhub server restart`。
+
+![新版膠囊列出各 agent 的 plugin](plugin-update.png)
+![更新進度](plugin-update-progress.png)
+
 ### 更新要不要重啟
 
 多數更新**不必重啟 devhub 伺服器**，只有核心變更才要；每個版本在 `package.json` 宣告 `devhub.coreVersion`，更新提示與 `devhub server status` 據此告訴你這次要不要重啟、會不會轉換設定。

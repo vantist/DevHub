@@ -46,6 +46,7 @@ node --test test/    # 執行測試
 | `notify.mjs` | 瀏覽器通知的純邏輯（瀏覽器與測試共用）：`diffState` 由前後狀態產生事件、`createNotifier` 依偏好／分頁可見性／去抖動決定是否發送、`notifySupport` 判斷可用性；Notification 呼叫與偏好儲存在 `index.html` |
 | `updatecheck.mjs` | 管理介面的新版檢查服務：以子程序執行 `pluginupdate.mjs --refresh`（不阻塞事件迴圈），提供 `GET /api/update`、`POST /api/update/check`；自動檢查每小時一次、手動 10 秒間隔，`DEVHUB_NO_UPDATE_CHECK=1` 停用 |
 | `pluginupdate.mjs` | plugin 自動更新：Claude Code `settings.json` 的 autoUpdate 開關（冪等、備份）與遠端版本檢查（快取、背景執行）；CLI `devhub plugin` 與 SessionStart hook 共用，零依賴 |
+| `plugins.mjs` | 各 agent（Claude Code、Codex、Antigravity、git clone）的 devhub plugin 偵測與代為更新：只讀檔偵測版本與伺服器來源，更新時執行官方 CLI（`claude`、`codex`、`agy`、`git`），不改任何 agent 設定檔；提供 `GET /api/plugins`、`POST /api/plugins/update`，CLI `devhub plugin list／update` 與 MCP `devhub_plugin` 共用，零依賴 |
 | `scripts/session-hint.mjs` | Claude Code 的 SessionStart hook：提示 devhub 狀態，autoStart 開啟時啟動它 |
 | `audit.mjs`、`claims.mjs` | 操作稽核紀錄、agent 保留 |
 | `skills/devhub/SKILL.md`、`skills/devhub/references/` | 給 agent 的 skill：主檔只放每次都要的流程與規則，其餘拆到 references（英文） |

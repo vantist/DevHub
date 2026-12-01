@@ -73,6 +73,8 @@ header.top.logging{box-shadow:inset 4px 0 var(--accent),0 1px 0 var(--line)}
 .pop .vn{font:600 12px var(--font-mono)}.pop .vd{margin-left:6px;font-size:11px;color:var(--ink-3)}.pop .sum{margin:6px 0 4px;padding:0;list-style:none}.pop .sum li{position:relative;margin:0;padding:2px 0 2px 14px;font-size:12px;color:var(--ink-2)}.pop .sum li::before{content:"";position:absolute;left:3px;top:.85em;width:4px;height:4px;border-radius:50%;background:var(--ink-3)}
 .pop details.full>summary{cursor:pointer;font-size:12px;color:var(--ink-3);margin:2px 0}.pop details.full[open]{padding:4px 8px;margin-top:2px;border-radius:var(--radius-sm);background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}.pop details.full ul{margin:0;padding-left:16px}.pop details.full li,.pop details.full p{margin:0 0 3px;font-size:12px}.pop details.full pre{margin:0 0 3px;font-size:11px;overflow:auto}
 .pop .acts{display:flex;gap:8px;flex-wrap:wrap}
+.plg{margin:0 0 10px}.plg h4{margin:0 0 4px;font-size:12px;color:var(--ink-3);font-weight:500}.plg ul{margin:0;padding:0;list-style:none}.plg li{padding:5px 0;border-top:1px solid var(--line)}.plg li:first-child{border-top:0}.plg label,.plg .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.plg .pn{font-weight:600}.plg .nt{margin:2px 0 0;font-size:12px}.badge.ok{color:var(--ok)}.dlg .foot[hidden]{display:none}
+.plp .ag{padding:8px 0;border-top:1px solid var(--line)}.plp .ag:first-child{border-top:0}.plp .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.plp .pn{font-weight:600}.plp .vn{font:600 12px var(--font-mono)}.plp .st{margin-left:auto;font-size:12px;color:var(--ink-3)}.plp .st.ok{color:var(--ok)}.plp .st.fail{color:var(--warn)}.plp .cmd{margin:4px 0 0;font-size:12px}.plp details{margin:2px 0 0;font-size:12px}.plp pre{margin:4px 0 0;max-height:160px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}.plp .nt{margin:4px 0 0;color:var(--warn);font-size:12px}.plp .sum{margin:0 0 6px}
 .ntf{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}.ntf label{display:flex;gap:8px;align-items:center;margin:0 0 6px}.ntf .na{margin:0 0 8px;white-space:pre-line}.ntf details{margin:0 0 8px}.ntf summary{cursor:pointer;color:var(--ink-3)}.ntf .kinds{margin-top:6px}
 @keyframes flash{from{background:var(--warn-bg,#fd53)}to{background:transparent}}tr.flash td{animation:flash 1.8s ease-out}@media(prefers-reduced-motion:reduce){tr.flash td{animation:none}}
 @media(max-width:640px){
@@ -169,6 +171,8 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 <div class="modal" id="claimDlg"><div class="dlg" role="alertdialog" aria-modal="true"><div id="cdMsg"></div><div class="foot"><button id="cdNo" data-i18n="btn.cancel"></button><button class="p d" id="cdYes" data-i18n="claim.proceed"></button></div></div></div>
 <div class="toast" id="toast"><button class="x" data-i18n-attr="aria-label:btn.close" onclick="this.parentNode.style.display='none'">✕</button><span id="toastMsg"></span><details id="toastDetail" hidden><summary data-i18n="toast.detail"></summary><div id="toastLines"></div></details></div>
 <div class="modal" id="sconfirm"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="scTitle"><h3 id="scTitle" data-i18n="srv.confirmTitle"></h3><div class="note" data-i18n="srv.confirmNote"></div><div class="foot"><button data-scc="cancel" data-i18n="btn.cancel"></button><button class="d" data-scc="ok" data-i18n="srv.confirmOk"></button></div></div></div>
+<div class="modal" id="pconfirm"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="pcTitle"><h3 id="pcTitle" data-i18n="plg.confirmTitle"></h3><div id="pcBody"></div><div class="foot"><button data-pcc="cancel" data-i18n="btn.cancel"></button><button class="p" data-pcc="ok" data-i18n="plg.confirmOk"></button></div></div></div>
+<div class="modal" id="pprog"><div class="dlg wide plp" role="alertdialog" aria-modal="true" aria-labelledby="ppTitle"><h3 id="ppTitle" data-i18n="plg.progTitle"></h3><div id="ppBody"></div><div class="foot" id="ppFoot" hidden><button data-ppc="close" data-i18n="btn.close"></button></div></div></div>
 <div class="modal" id="srestarting"><div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="srTitle"><h3 id="srTitle" data-i18n="srv.restartingTitle"></h3><div class="note" id="srMsg" style="white-space:pre-wrap"></div><div class="foot" id="srFoot" hidden><button data-src="reload" data-i18n="btn.reload"></button></div></div></div>
 <div class="modal" id="mconfirm"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="mcTitle"><h3 id="mcTitle" data-i18n="mc.title"></h3><div id="mcBody"></div></div></div>
 <div class="modal" id="wti"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="wtTitle"><h3 id="wtTitle" data-i18n="wti.title"></h3><div id="wtBody"></div></div></div>
@@ -379,17 +383,88 @@ function updatePop(u) {
   const err = u.error ? `<dt>${t('mc.error')}</dt><dd><span class="stale" style="margin:0">${esc(u.error)}${u.failures > 1 ? t('upd.failures', { n: u.failures }) : ''}</span></dd>` : '';
   const ver = u.restartNeeded && u.installed ? `<dt>${t('upd.running')}</dt><dd>${esc(u.local)}</dd><dt>${t('upd.installed')}</dt><dd>${esc(u.installed)}</dd>` : u.updateAvailable ? `<dt>${t('upd.current')}</dt><dd>${esc(u.local)}</dd><dt>${t('upd.latest')}</dt><dd>${esc(u.remote)}</dd>` : `<dt>${t('upd.current')}</dt><dd>${esc(u.local)}</dd>`;
   const chg = u.changes?.length ? `<div class="chg"><h4>${t('chg.title', { n: u.changes.length })}</h4><div class="chgs">${u.changes.map((c, i) => `<details class="v"${i === 0 ? ' open' : ''}><summary><span class="vn">${esc(c.version)}</span>${c.date ? `<span class="vd">${esc(c.date)}</span>` : ''}${c.restart ? `<span class="badge">${t('chg.needRestart')}</span>` : ''}</summary><ul class="sum">${c.titles.map((t) => `<li>${esc(t)}</li>`).join('')}</ul><details class="full"><summary>${t('chg.full')}</summary>${changeHtml(c.body)}</details></details>`).join('')}</div><a href="${changelogUrl(uiLang())}" target="_blank" rel="noopener">${t('chg.fullLog')}</a></div>` : '';
-  return `${head}<dl>${ver}${when}${err}</dl>${u.updateAvailable || u.restartNeeded ? chg + how : ''}<div class="acts">${reload}${canRestartServer(u) ? `<button class="d" data-srv>${t('upd.restartNow')}</button>` : ''}<button data-upd ${u.checking ? 'disabled' : ''}>${u.checking ? t('upd.checking') : t('upd.checkNow')}</button></div>`;
+  const act = u.updateAvailable || u.restartNeeded, plist = act ? plgList(true) : '';
+  const manual = plist && how ? `<details class="full"><summary>${t('plg.manual')}</summary>${how}</details>` : how;
+  return `${head}<dl>${ver}${when}${err}</dl>${act ? chg + plist + manual : ''}<div class="acts">${reload}${plgSelected().size && act ? `<button class="p" data-plgupd>${t(plgSourceSelected() ? 'plg.updateRestart' : 'plg.update')}</button>` : ''}${canRestartServer(u) ? `<button class="d" data-srv>${t('upd.restartNow')}</button>` : ''}<button data-upd ${u.checking ? 'disabled' : ''}>${u.checking ? t('upd.checking') : t('upd.checkNow')}</button></div>`;
 }
 async function loadUpdate() {
   try { U = await call('GET', `/api/update?lang=${uiLang()}`); } catch { return; } // 暫時連不上 server：保留上次結果
+  try { PL = await call('GET', '/api/plugins'); } catch { /* 舊版伺服器沒有這支 API：不列 plugin */ }
   $('#chkUpdate').hidden = !U.enabled; renderUpdate(); notifyTick();
 }
 // 執行中的版本永遠看得到：頁首標題旁的小標籤，點開看執行中／已安裝／核心版本與 Release、更新紀錄連結
 function versionPop(u) {
   const inst = u.installed && u.installed !== u.local ? `<dt>${t('upd.installed')}</dt><dd>${esc(t('ver.installedNote', { v: u.installed }))}</dd>` : '';
-  return `<h3>devhub</h3><dl><dt>${t('upd.running')}</dt><dd>${esc(u.local)}</dd>${inst}${u.core != null ? `<dt>${t('ver.core')}</dt><dd>${esc(u.core)}</dd>` : ''}</dl><p class="nt"><a href="${releaseUrl(u.local)}" target="_blank" rel="noopener">Release</a> · <a href="${changelogUrl(uiLang(), u.local)}" target="_blank" rel="noopener">${t('ver.changelog')}</a></p>`;
+  return `<h3>devhub</h3><dl><dt>${t('upd.running')}</dt><dd>${esc(u.local)}</dd>${inst}${u.core != null ? `<dt>${t('ver.core')}</dt><dd>${esc(u.core)}</dd>` : ''}</dl>${plgList(false)}<p class="nt"><a href="${releaseUrl(u.local)}" target="_blank" rel="noopener">Release</a> · <a href="${changelogUrl(uiLang(), u.local)}" target="_blank" rel="noopener">${t('ver.changelog')}</a></p>`;
 }
+// ---------- 各 agent 的 plugin：偵測、勾選、代為更新 ----------
+let PL = null, plgSel = null; // PL＝GET /api/plugins；plgSel＝使用者勾選（null＝沿用預設：落後且能更新的全選）
+const PLG_NAME = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', clone: 'git clone' };
+const plgPick = (a) => a.canUpdate && a.behind;
+const plgSelected = () => new Set((PL?.agents || []).filter((a) => plgPick(a) && (plgSel ? plgSel.has(a.id) : true)).map((a) => a.id));
+const plgSourceSelected = () => !!PL?.source && plgSelected().has(PL.source);
+function plgList(edit) {
+  if (!PL?.agents?.length) return '';
+  const sel = plgSelected();
+  const row = (a) => {
+    const body = `<span class="pn">${PLG_NAME[a.id]}</span><span class="vn">${esc(a.version)}</span>${a.current ? `<span class="badge ok">${t('plg.source')}</span>` : ''}${a.behind ? `<span class="badge">${t('plg.behind')}</span>` : ''}`;
+    const hint = a.behind && !a.canUpdate ? `<div class="nt">${a.hint === 'app' ? t('plg.hintApp') : t('plg.hintNoCli', { cmd: `<code>${esc(a.cmds.join(' && '))}</code>` })}</div>` : '';
+    return `<li>${edit && plgPick(a) ? `<label><input type="checkbox" data-plg="${a.id}"${sel.has(a.id) ? ' checked' : ''}>${body}</label>` : `<span class="row">${body}</span>`}${hint}</li>`;
+  };
+  return `<div class="plg"><h4>${t('plg.title')}</h4><ul>${PL.agents.map(row).join('')}</ul></div>`;
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function plgProgress(job, note = '') {
+  const icon = { pending: '○', running: '…', ok: '✔', fail: '✘' };
+  const ag = (a) => `<div class="ag"><div class="hd"><span class="pn">${PLG_NAME[a.id]}</span><span class="vn">${esc(a.from)}${a.to && a.to !== a.from ? ` → ${esc(a.to)}` : ''}</span><span class="st ${a.state}">${icon[a.state]} ${t(`plg.state.${a.state}`)}</span></div>`
+    + a.steps.map((s) => `<div class="cmd"><code>${esc(s.cmd)}</code> <span class="st ${s.state}">${icon[s.state]}</span>${s.output ? `<details><summary>${t('plg.output')}</summary><pre>${esc(s.output)}</pre></details>` : ''}</div>`).join('')
+    + (a.state === 'fail' ? `<div class="nt">${t('plg.failed', { err: esc(a.error) })}<br>${t('plg.manualSteps')} <code>${esc((PL?.agents.find((x) => x.id === a.id)?.cmds || a.steps.map((s) => s.cmd)).join(' && '))}</code></div>` : a.unchanged ? `<div class="nt">${t('plg.unchanged')}</div>` : '') + '</div>';
+  const head = job?.state === 'done' ? `<p class="nt" style="color:var(--${job.ok ? 'ok' : 'warn'})">${t(job.ok ? 'plg.doneOk' : 'plg.doneFail')}</p>` : '';
+  $('#ppBody').innerHTML = head + (job?.agents || []).map(ag).join('') + (note ? `<p class="nt" style="color:var(--ink-3)">${esc(note)}</p>` : '');
+}
+let plgBusy = false;
+async function runPluginUpdate(ids) {
+  if (plgBusy) return;
+  plgBusy = true;
+  const src = PL?.source && ids.includes(PL.source) ? PL.source : null;
+  $('#ppBody').innerHTML = ''; $('#ppFoot').hidden = true; $('#pprog').classList.add('open');
+  const fail = (msg) => { $('#ppBody').innerHTML += `<p class="nt">${esc(msg)}</p>`; $('#ppFoot').hidden = false; plgBusy = false; $('[data-ppc]').focus(); };
+  let job = null;
+  try { job = (await call('POST', '/api/plugins/update', { agents: ids })).job; plgProgress(job); } catch (e) { return fail(e.message); } // 202 已含初始 job：先顯示進度，不空白等第一次輪詢
+  job = null;
+  for (let bad = 0; bad < 20 && job?.state !== 'done'; ) { // 連續讀不到狀態 20 次才放棄（伺服器忙碌時不當成失敗）
+    await sleep(1000);
+    try { PL = await call('GET', '/api/plugins'); job = PL.job; bad = 0; plgProgress(job); } catch { bad++; }
+  }
+  if (job?.state !== 'done') return fail(t('srv.timeout'));
+  // 來源的新版就緒（介面資產掃描有數秒快取）才接著走既有的重啟流程；來源沒變、或失敗，就停在結果頁
+  const srcJob = job.agents.find((a) => a.id === src);
+  if (srcJob?.state === 'ok' && !srcJob.unchanged) { // 版本沒變（來源還沒有新版）時沒有新版可換，不等也不提示重啟
+    plgProgress(job, t('plg.ready'));
+    for (let i = 0; i < 6 && !canRestartServer(U); i++) { await sleep(1000); await loadUpdate(); }
+    if (canRestartServer(U)) { $('#pprog').classList.remove('open'); plgBusy = false; $('#sconfirm').classList.add('open'); $('[data-scc="cancel"]').focus(); return; }
+  } else await loadUpdate();
+  plgProgress(job, job.ok ? t('plg.noRestart') : ''); // 走到這裡＝沒有接上重啟：來源沒變、新版沒就緒或沒勾來源
+  $('#ppFoot').hidden = false; plgBusy = false; $('[data-ppc]').focus();
+}
+function openPluginConfirm() {
+  const ids = [...plgSelected()]; if (!ids.length) return;
+  const items = ids.map((id) => { const a = PL.agents.find((x) => x.id === id); return `<li><b>${PLG_NAME[id]}</b> <span class="vn">${esc(a.version)}</span><br>${a.cmds.map((c) => `<code>${esc(c)}</code>`).join('<br>')}</li>`; }).join('');
+  $('#pcBody').innerHTML = `<div class="note">${t('plg.confirmNote')}</div><ul class="steps">${items}</ul>${plgSourceSelected() ? `<div class="nt">${t('plg.confirmRestart')}</div>` : ''}`;
+  $('#pconfirm').classList.add('open'); $('[data-pcc="cancel"]').focus();
+}
+$('#pconfirm').addEventListener('click', (e) => {
+  if (e.target.id === 'pconfirm') { $('#pconfirm').classList.remove('open'); return $('#pillUpdate').focus(); }
+  const b = e.target.closest('button[data-pcc]'); if (!b) return;
+  $('#pconfirm').classList.remove('open');
+  if (b.dataset.pcc === 'ok') runPluginUpdate([...plgSelected()]); else $('#pillUpdate').focus();
+});
+$('#pprog').addEventListener('click', (e) => { if (e.target.closest('[data-ppc]')) { $('#pprog').classList.remove('open'); $('#pillUpdate').focus(); } });
+document.addEventListener('change', (e) => {
+  const c = e.target.closest?.('input[data-plg]'); if (!c) return;
+  plgSel = new Set([...(plgSel ?? plgSelected())].filter((x) => x !== c.dataset.plg)); if (c.checked) plgSel.add(c.dataset.plg);
+  renderUpdate(); document.querySelector(`input[data-plg="${c.dataset.plg}"]`)?.focus();
+});
 function renderUpdate() {
   setPill('Update', updatePill(U, uiStale)); setPopHtml('Update', updatePop(U));
   $('#paVer').hidden = !U?.local;
@@ -397,6 +472,7 @@ function renderUpdate() {
 }
 async function checkUpdate() {
   try { U = await call('POST', `/api/update/check?lang=${uiLang()}`); } catch (e) { return toast(e.message); }
+  try { PL = await call('GET', '/api/plugins'); } catch { /* 舊版伺服器沒有這支 API */ }
   $('#chkUpdate').hidden = !U.enabled; renderUpdate();
   toast(U.updateAvailable ? t('upd.newVersion', { v: U.remote }) : U.error ? t('upd.checkFailed', { err: U.error }) : t('upd.upToDate', { v: U.local }), !U.error);
 }
@@ -758,6 +834,7 @@ document.querySelector('header').addEventListener('click', (e) => {
   if ('audit' in b.dataset) openAudit();
   if ('upd' in b.dataset) checkUpdate();
   if ('reload' in b.dataset) location.reload();
+  if ('plgupd' in b.dataset) { setPop(null, true); openPluginConfirm(); }
   if ('srv' in b.dataset) { setPop(null, true); $('#sconfirm').classList.add('open'); $('[data-scc="cancel"]').focus(); }
   if (b.id === 'chkUpdate') { setPop(null, true); checkUpdate(); }
   if (b.id === 'refresh') { setPop(null, true); load(true); }
@@ -846,7 +923,7 @@ $('#editor').addEventListener('dragover', (e) => { const m = e.target.closest('.
 $('#editor').addEventListener('drop', (e) => { const m = e.target.closest('.mem'); if (!m || !ed || ed.dragFrom === null) return; e.preventDefault(); edMove(ed.dragFrom, Number(m.dataset.i)); ed.dragFrom = null; renderEditor(); });
 $('#editor').addEventListener('dragend', () => { if (ed) { ed.dragFrom = null; $('#edList')?.querySelectorAll('.over').forEach((x) => x.classList.remove('over')); } });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && ed) closeEditor(); });
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#sconfirm').classList.contains('open')) { $('#sconfirm').classList.remove('open'); $('#pillUpdate').focus(); } });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#sconfirm').classList.contains('open')) { $('#sconfirm').classList.remove('open'); $('#pillUpdate').focus(); } if (e.key === 'Escape' && $('#pconfirm').classList.contains('open')) { $('#pconfirm').classList.remove('open'); $('#pillUpdate').focus(); } });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#mconfirm').classList.contains('open')) { $('#mconfirm').classList.remove('open'); $('#pillMachine').focus(); } });
 
 // ---------- 服務編輯器與 prestart ----------
