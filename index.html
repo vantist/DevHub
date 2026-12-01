@@ -141,7 +141,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 <header class="top">
   <h1 class="brand"><img src="favicon.svg" width="22" height="22" alt=""><span>devhub</span></h1>
   <span class="pa" id="paVer" hidden><button class="verb" id="pillVer" data-pop="Ver" aria-expanded="false" aria-haspopup="dialog" aria-controls="popVer"></button><div class="pop" id="popVer" role="dialog" data-i18n-attr="aria-label:pop.version" tabindex="-1" hidden></div></span>
-  <div class="pills"><span class="pa" id="paProxy" hidden><button class="pill" id="pillProxy" data-pop="Proxy" aria-expanded="false" aria-haspopup="dialog" aria-controls="popProxy"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popProxy" role="dialog" aria-label="Proxy" tabindex="-1" hidden></div></span><span class="pa" id="paCert" hidden><button class="pill" id="pillCert" data-pop="Cert" aria-expanded="false" aria-haspopup="dialog" aria-controls="popCert"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popCert" role="dialog" data-i18n-attr="aria-label:pop.cert" tabindex="-1" hidden></div></span><span class="pa" id="paMachine" hidden><button class="pill" id="pillMachine" data-pop="Machine" aria-expanded="false" aria-haspopup="dialog" aria-controls="popMachine"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popMachine" role="dialog" data-i18n-attr="aria-label:pop.machine" tabindex="-1" hidden></div></span><span class="pa" id="paUpdate" hidden><button class="pill" id="pillUpdate" data-pop="Update" aria-expanded="false" aria-haspopup="dialog" aria-controls="popUpdate"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popUpdate" role="dialog" data-i18n-attr="aria-label:pop.update" tabindex="-1" hidden></div></span></div>
+  <div class="pills"><span class="pa" id="paProxy" hidden><button class="pill" id="pillProxy" data-pop="Proxy" aria-expanded="false" aria-haspopup="dialog" aria-controls="popProxy"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popProxy" role="dialog" aria-label="Proxy" tabindex="-1" hidden></div></span><span class="pa" id="paCert" hidden><button class="pill" id="pillCert" data-pop="Cert" aria-expanded="false" aria-haspopup="dialog" aria-controls="popCert"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popCert" role="dialog" data-i18n-attr="aria-label:pop.cert" tabindex="-1" hidden></div></span><span class="pa" id="paWt" hidden><button class="pill" id="pillWt" data-pop="Wt" aria-expanded="false" aria-haspopup="dialog" aria-controls="popWt"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popWt" role="dialog" data-i18n-attr="aria-label:wtp.title" tabindex="-1" hidden></div></span><span class="pa" id="paMachine" hidden><button class="pill" id="pillMachine" data-pop="Machine" aria-expanded="false" aria-haspopup="dialog" aria-controls="popMachine"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popMachine" role="dialog" data-i18n-attr="aria-label:pop.machine" tabindex="-1" hidden></div></span><span class="pa" id="paUpdate" hidden><button class="pill" id="pillUpdate" data-pop="Update" aria-expanded="false" aria-haspopup="dialog" aria-controls="popUpdate"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popUpdate" role="dialog" data-i18n-attr="aria-label:pop.update" tabindex="-1" hidden></div></span></div>
   <div class="tools">
     <select id="lang" aria-label="Language"></select>
     <button class="ib" data-audit data-i18n-attr="aria-label:hdr.audit,data-tip:hdr.audit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg></button>
@@ -152,6 +152,8 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 </header>
 
 <div id="cfgNote" class="note" hidden></div>
+<div id="wtNote" class="note" hidden></div>
+<div id="proxyNote" class="note" hidden></div>
 <h2 data-i18n="sec.stacks"></h2>
 <div class="stacks" id="stacks"></div>
 
@@ -175,7 +177,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 <script type="module">
 import { stackStatus, startButton, jobSummary, groupButtons, wtOptionList, shouldToggleRow, conflictOptions } from './stackstate.mjs';
 import { tickElapsed, formatSeconds, formatElapsed } from './uptime.mjs';
-import { proxyPill, certPill, machinePill, updatePill, updateNote, popReduce, canRestartServer, serverRestarted, releaseUrl, changelogUrl, changeHtml } from './headerstate.mjs';
+import { proxyPill, certPill, machinePill, worktreeIssue, worktreePill, updatePill, updateNote, popReduce, canRestartServer, serverRestarted, releaseUrl, changelogUrl, changeHtml } from './headerstate.mjs';
 import { parsePrefs, notifySupport, notifyTestMessage, createNotifier, diffState, KINDS } from './notify.mjs';
 import { clampLogHeight, defaultLogHeight, dockScrollDelta, isAtBottom } from './logdock.mjs';
 import { t, num, setLang, getLang, detectLang, isLang, has, LANGS, locale } from './ui/i18n.mjs';
@@ -266,15 +268,55 @@ const selectedWt = (s) => s.selected || s.runningWorktree || S.worktrees[s.repo]
 function renderConfigNote() {
   const el = $('#cfgNote'); let dismissed = false;
   try { dismissed = localStorage.getItem('devhub.cfgNoteDismissed') === S.config.file; } catch { /* 不影響功能 */ }
-  const bad = (S.repoErrors || []).map((e) => `<br>${esc(e)}`).join('');
-  // orca 指令不存在時顯示多語系提示，不顯示系統原始訊息（Windows 的非 UTF-8 訊息、各語系文字不一）
-  const orcaWhy = S.orcaMissing ? t('cfg.orcaMissing', { cmd: `<code>${esc(S.orcaMissing)}</code>` }) : S.orcaError ? `<code>${esc(S.orcaError)}</code>` : '';
-  const errPart = orcaWhy ? `${t('colon')}${orcaWhy}` : '';
-  if (S.worktreeSource === 'none') { el.hidden = false; el.innerHTML = t('cfg.noSource', { err: errPart, bad }); return; }
-  if (S.orcaStale) { el.hidden = false; el.innerHTML = t('cfg.stale', { v: S.orcaMissing ? orcaWhy : `<code>${esc(S.orcaStale)}</code>`, bad }); return; }
-  if (S.worktreeSource === 'git' || S.repoErrors?.length) { el.hidden = false; el.innerHTML = S.worktreeSource === 'git' ? t('cfg.gitSource', { err: errPart, bad }) : t('cfg.badRepos', { bad }); return; }
   el.hidden = !S.config.createdFromExample || dismissed;
   if (!el.hidden) el.innerHTML = `${t('cfg.first', { file: `<code>${esc(S.config.file)}</code>` })} <button id="cfgDismiss">${t('btn.gotIt')}</button>`;
+}
+/** worktree 來源異常時的原因（orca 指令不存在顯示多語系提示，不顯示系統原始訊息；其餘是 orca 或 git 的錯誤原文）。 */
+function wtReason() {
+  if (S.orcaMissing) return t('cfg.orcaMissing', { cmd: `<code>${esc(S.orcaMissing)}</code>` });
+  const raw = S.orcaStale || S.orcaError;
+  return raw ? `<code>${esc(raw)}</code>` : '';
+}
+/** worktree 來源膠囊的 popover：目前狀況、原因、解法與文件連結。正常時回空字串。 */
+function wtPop() {
+  const i = worktreeIssue(S); if (!i) return '';
+  const why = i.kind === 'badRepos' ? '' : wtReason();
+  const bad = (S.repoErrors || []).map((e) => `<div><code>${esc(e)}</code></div>`).join('');
+  const fix = i.kind === 'none' || i.kind === 'stale'
+    ? `<h3>${t('wtp.fixTitle')}</h3><ol class="steps"><li>${t('wtp.fix1', { cmd: `<code>${esc(S.orcaMissing || 'orca')}</code>` })}</li>${i.kind === 'none' ? `<li>${t('wtp.fix2', { file: `<code>${esc(S.config.file)}</code>` })}</li>` : ''}</ol>` : '';
+  return `<h3>${t('wtp.title')}</h3><div class="note">${t(`wtp.${i.kind}`)}</div>${i.kind === 'badRepos' ? bad : ''}
+    ${why ? `<dl><dt>${t('wtp.why')}</dt><dd>${why}</dd></dl>` : ''}${fix}
+    <div class="acts"><button data-wtrefresh>${t('more.refresh')}</button><a href="${esc(t('wtp.docUrl'))}" target="_blank" rel="noopener">${t('wtp.docs')}</a></div>`;
+}
+/** 首次出現（或原因改變）時的可關閉通知卡；關閉狀態記在 localStorage（per-browser，以原因簽章比對）。git 來源不是錯誤，不跳。 */
+function renderWtNote() {
+  const el = $('#wtNote'), i = worktreeIssue(S);
+  let dismissed = false;
+  try { dismissed = !!i && localStorage.getItem('devhub.wtNoteDismissed') === i.sig; } catch { /* 不影響功能 */ }
+  el.hidden = !i || i.level !== 'warn' || dismissed;
+  if (!el.hidden) el.innerHTML = `${t(`wtn.${i.kind}`)} <button id="wtnView">${t('wtn.view')}</button> <button id="wtnDismiss">${t('btn.gotIt')}</button>`;
+}
+document.addEventListener('click', (e) => {
+  const id = e.target.id;
+  if (id === 'wtnView') setPop('Wt');
+  if (id === 'wtnDismiss') { try { localStorage.setItem('devhub.wtNoteDismissed', worktreeIssue(S)?.sig || ''); } catch { /* 不影響功能 */ } $('#wtNote').hidden = true; }
+  if (e.target.closest?.('[data-wtrefresh]')) { setPop(null); $('#refresh').click(); }
+});
+/** 代理網域上的管理介面網址（含非 443 的 port）。 */
+const proxyAdminUrl = (p) => `https://${p.host}${p.httpsPort === 443 ? '' : ':' + p.httpsPort}/devhub/`;
+/**
+ * HTTPS 代理可用時提示「改用代理網域開啟管理介面」。只在代理運作正常（監聽中、憑證有效）、目前不是從代理網域開啟、
+ * 且使用者沒關閉過（per-browser，記在 localStorage，換網域會再提示一次）時顯示；尚未允許經代理開啟時，說明後提供一鍵開啟該選項。
+ */
+function renderProxyNote() {
+  const el = $('#proxyNote'), p = S.proxy;
+  let dismissed = false;
+  try { dismissed = localStorage.getItem('devhub.proxyNoteDismissed') === p?.host; } catch { /* 不影響功能 */ }
+  const ok = p?.enabled && p.phase === 'running' && p.https.listening && !p.https.error && !p.certError && p.cert && p.cert.daysLeft >= 0;
+  el.hidden = !ok || dismissed || location.hostname.toLowerCase() === String(p.host).toLowerCase();
+  if (el.hidden) return;
+  const url = `<code>${esc(proxyAdminUrl(p))}</code>`;
+  el.innerHTML = `${t(p.adminViaProxy ? 'pxn.msg' : 'pxn.off', { url })} <button class="p" id="pxnGo">${t(p.adminViaProxy ? 'pxn.open' : 'pxn.enableOpen')}</button> <button id="pxnDismiss">${t('pxn.dismiss')}</button>`;
 }
 /** 頁首：狀態膠囊（精簡）＋ popover（詳細資訊與動作）。膠囊與 popover 內容在狀態沒變時不重寫，避免焦點與兩段式確認被重畫打斷。 */
 const LV_DOT = { ok: 'running', warn: 'starting', bad: 'bad', off: 'stopped' };
@@ -352,13 +394,13 @@ async function checkUpdate() {
 }
 function renderHeader() {
   const p = S.proxy, m = S.machine;
-  setPill('Proxy', proxyPill(p)); setPill('Cert', certPill(p)); setPill('Machine', machinePill(m));
-  renderNotify(); setPopHtml('Proxy', proxyPop(p)); setPopHtml('Cert', certPop(p)); setPopHtml('Machine', machinePop(m));
+  setPill('Proxy', proxyPill(p)); setPill('Cert', certPill(p)); setPill('Wt', worktreePill(S)); setPill('Machine', machinePill(m));
+  renderNotify(); setPopHtml('Proxy', proxyPop(p)); setPopHtml('Cert', certPop(p)); setPopHtml('Wt', wtPop()); setPopHtml('Machine', machinePop(m));
   if (m && $('#mconfirm').classList.contains('open')) renderMachineConfirm();
 }
 // popover：Esc 關閉並把焦點還給觸發鈕、點外面關閉、aria-expanded 同步；一次只開一個
 let popOpen = null;
-const POPS = ['Proxy', 'Cert', 'Machine', 'Update', 'Ver', 'More'];
+const POPS = ['Proxy', 'Cert', 'Wt', 'Machine', 'Update', 'Ver', 'More'];
 function setPop(next, restoreFocus = false) {
   const prev = popOpen; popOpen = next;
   for (const id of POPS) { const on = id === next; $(`#pop${id}`).hidden = !on; $(`#pill${id}`).setAttribute('aria-expanded', String(on)); }
@@ -512,7 +554,7 @@ function render() {
   const ae = document.activeElement;
   if (!render.force && ae && (ae.tagName === 'SELECT' || ae.tagName === 'INPUT')) return;
   last = sig; render.force = false;
-  renderConfigNote(); renderHeader(); renderRows(); renderStacks(); markLogRow();
+  renderConfigNote(); renderWtNote(); renderProxyNote(); renderHeader(); renderRows(); renderStacks(); markLogRow();
 }
 
 // ---------- 瀏覽器通知 ----------
@@ -666,6 +708,16 @@ $('#stacks').addEventListener('click', (e) => {
   if (a === 'delcancel') { delete ui.del[name]; render.force = true; return render(); }
   if (a === 'delok') return guard(async () => { await call('DELETE', `/api/stacks/${encodeURIComponent(name)}`); delete ui.del[name]; render.force = true; })();
   if (a === 'save') guard(async () => { const n = $('#newStack').value.trim(); if (!n) throw new Error(t('stack.nameRequired')); await call('POST', '/api/stacks', { name: n }); })();
+});
+document.addEventListener('click', async (e) => {
+  const id = e.target.id;
+  if (id === 'pxnDismiss') { try { localStorage.setItem('devhub.proxyNoteDismissed', S.proxy.host); } catch { /* 不影響功能 */ } $('#proxyNote').hidden = true; }
+  if (id !== 'pxnGo') return;
+  try {
+    if (!S.proxy.adminViaProxy) { await call('POST', '/api/server/settings', { adminViaProxy: true }); S.proxy.adminViaProxy = true; toast(t('tls.viaProxyOn'), true); }
+    window.open(proxyAdminUrl(S.proxy), '_blank', 'noopener');
+    renderProxyNote();
+  } catch (err) { toast(err.message); }
 });
 document.addEventListener('click', (e) => { if (e.target.id === 'cfgDismiss') { try { localStorage.setItem('devhub.cfgNoteDismissed', S.config.file); } catch { /* 不影響功能 */ } $('#cfgNote').hidden = true; } });
 document.querySelector('header').addEventListener('click', (e) => {

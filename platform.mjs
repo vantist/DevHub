@@ -145,6 +145,8 @@ export function createPlatform({
     return { file: all.map(q).join(' '), args: [], shell: true };
   }
 
+  /** cmd.exe「不是內部或外部命令」的各語系訊息；只在經 shell 執行時用來補判 exit code 不是 9009 的情況。 */
+  const NOT_FOUND_TEXT = /is not recognized as an internal or external command|不是內部或外部命令|不是内部或外部命令|内部コマンドまたは外部コマンド|내부 또는 외부 명령|n.est pas reconnu en tant que commande interne|wird nicht als interner oder externer Befehl|no se reconoce como un comando interno o externo/i;
   /** 執行外部指令（一律設 timeout），失敗時丟出含 stderr 的錯誤。 */
   function run(cmd, args, { timeout = 15_000, cwd, env: e } = {}) {
     return new Promise((resolve, reject) => {
@@ -153,8 +155,8 @@ export function createPlatform({
       ef(spec.file, spec.args, { timeout, cwd, env: e, maxBuffer: 16 * 1024 * 1024, windowsHide: true, encoding: 'buffer', ...(spec.shell ? { shell: true } : {}) }, (err, stdoutB, stderrB) => {
         const stdout = decode(stdoutB ?? ''), stderr = decode(stderrB ?? '');
         if (!err) return resolve({ stdout, stderr });
-        // 指令不存在：直接 execFile 為 ENOENT；經 cmd.exe 為 exit 9009（訊息是系統語系的亂碼來源）。改用 devhub 自己的訊息，呼叫端可依 notFound 顯示多語系文字
-        if (err.code === 'ENOENT' || err.code === 9009) { err.notFound = true; err.message = `找不到 ${cmd} 指令，請確認已安裝並在 PATH 中`; } else err.message = `${cmd} ${args.join(' ')} 失敗：${(stderr || err.message).trim()}`;
+        // 指令不存在：直接 execFile 為 ENOENT；經 cmd.exe 為 exit 9009，部分環境（cmd /c）只回 exit 1，所以再以 cmd 的訊息文字補判（訊息是系統語系的亂碼來源）。改用 devhub 自己的訊息，呼叫端可依 notFound 顯示多語系文字
+        if (err.code === 'ENOENT' || err.code === 9009 || (spec.shell && NOT_FOUND_TEXT.test(stderr))) { err.notFound = true; err.message = `找不到 ${cmd} 指令，請確認已安裝並在 PATH 中`; } else err.message = `${cmd} ${args.join(' ')} 失敗：${(stderr || err.message).trim()}`;
         err.stdout = stdout; err.stderr = stderr; reject(err);
       });
     });

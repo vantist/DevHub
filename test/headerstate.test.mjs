@@ -83,3 +83,18 @@ test('changeHtml：commit 與 (#PR) 連結可點，只允許 DevHub repo 的網�
   assert.ok(!li('[a](https://github.com/vantist/DevHub/blob/main/x"onmouseover="y)').includes('<a '));
   assert.equal(li('[<img src=x onerror=1>](docs/a.md)'), '<ul><li><a href="https://github.com/vantist/DevHub/blob/main/docs/a.md" target="_blank" rel="noopener noreferrer">&lt;img src=x onerror=1&gt;</a></li></ul>');
 });
+
+test('worktreeIssue／worktreePill：Orca 正常不顯示、git 來源綠點、沒有來源／過期／repos 有問題橘點；原因變了簽章就變', async () => {
+  const { worktreeIssue, worktreePill } = await import('../headerstate.mjs');
+  assert.equal(worktreeIssue({ worktreeSource: 'orca', repoErrors: [] }), null);
+  assert.equal(worktreePill({ worktreeSource: 'orca+git' }), null);
+  assert.deepEqual(worktreePill({ worktreeSource: 'git', orcaMissing: 'orca' }), { text: 'worktree：git', level: 'ok' });
+  assert.deepEqual(worktreePill({ worktreeSource: 'none', orcaMissing: 'orca' }), { text: '沒有 worktree 來源', level: 'warn' });
+  assert.equal(worktreePill({ worktreeSource: 'orca', orcaStale: 'session expired' }).level, 'warn');
+  assert.equal(worktreePill({ worktreeSource: 'orca', repoErrors: ['x'] }).text, 'repos 設定有問題');
+  // 沒有來源的優先序最高；原因（缺指令 → 別的錯誤）改變時簽章不同，已關閉的通知才會再出現
+  assert.equal(worktreeIssue({ worktreeSource: 'none', orcaStale: 'x', repoErrors: ['y'] }).kind, 'none');
+  const a = worktreeIssue({ worktreeSource: 'none', orcaMissing: 'orca' }).sig, b = worktreeIssue({ worktreeSource: 'none', orcaError: 'boom' }).sig;
+  assert.notEqual(a, b);
+  assert.equal(a, worktreeIssue({ worktreeSource: 'none', orcaMissing: 'orca' }).sig);
+});

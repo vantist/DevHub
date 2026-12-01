@@ -28,6 +28,7 @@ node --test test/    # 執行測試
 | `worktreeinit.mjs` | 新 worktree 自動初始化（零依賴，git、檔案系統與安裝指令可注入）：樣式驗證、以 git 比對「忽略且符合樣式」的檔案、安全複製、自動推敲、`node_modules` 連結／安裝切換；API 與 CLI（`worktree-init`）在 `devhub.mjs`、`cli.mjs` |
 | `worktrees.mjs` | 沒有 Orca 時，以設定的 `repos` 經 `git worktree list --porcelain` 取得 worktree |
 | `proxy.mjs` | 內建反向代理：路由比對、HTTP／WebSocket 轉送 |
+| `proxypages.mjs` | 代理說明頁（沒有對應路由、後端連不上）：四語系最小字典、Accept-Language 挑選、自含 HTML |
 | `certs.mjs` | Let's Encrypt（DNS-01）憑證申請、儲存與續期；Cloudflare 供應商 |
 | `dnsproviders.mjs` | DNS 供應商選擇與 DuckDNS 實作（設定／清除 TXT 與 A 紀錄、等傳播）、以公開 DoH 查 A 紀錄 |
 | `dnswire.mjs` | 最小的 DNS 封包查詢：直接問本機 DNS 解析器，取得 rcode 與 SOA，用來分辨負面快取與 rebinding 防護 |
@@ -165,7 +166,7 @@ devhub server token off          # 關閉並刪除 token 檔
   - 繁中介面圖：`docs/*.png`、`site/img/*.png`（維持原路徑），給 `README.md`、`docs/*.md` 與繁中首頁。
   - 英文介面圖（介面語言切到 `en`）：`docs/images/en/*.png`、`site/img/en/*.png`，給 `README.en.md`、`README.ja.md`、`README.ko.md`、`docs/en/*.md` 與英文、日文、韓文首頁共用；日韓頁的 alt 文字仍依各頁語系撰寫。
   - 兩套用相同的示範資料、畫面、狀態、淺深色與尺寸（首頁圖的 `width`／`height` 屬性要與檔案一致）。示範資料用中性名稱（`acme-shop`、`Shop DB`），不放真實專案名稱、使用者路徑或網域。
-  - **例外**：代理錯誤說明頁（`proxy-error.png`）由伺服器輸出、文字固定為繁體中文，只有繁中版；`test/i18n.test.mjs` 的 `ZH_ONLY` 列出這類例外，頁面多語系化後移除。
+  - 代理說明頁（`no-route.png`、`proxy-error.png`）由伺服器依瀏覽器語言輸出四語系，截圖同樣只拍繁中與英文兩套（以 `Accept-Language` 或 `proxypages.mjs` 直接產生頁面後擷取）。
   - **重拍流程**：介面有可見變化時兩套都要重拍。以暫存設定（`DEVHUB_CONFIG`、`DEVHUB_STATE_DIR`、`DEVHUB_PORT`、`DEVHUB_PROXY=off`）另起一個 devhub，搭配 `testdata/fakepodman.mjs`（容器）與假的 `orca`／`npm`；`localStorage` 的 `devhub.lang` 設 `zh-TW` 或 `en` 切換介面語言；用瀏覽器自動化依原圖尺寸擷取，儲存對話框以對話框底部裁切。拍完用 `node --test test/i18n.test.mjs` 檢查。
   - **檢查**：`test/i18n.test.mjs` 確認每張繁中截圖都有英文版、英日韓頁面與 README 不引用繁中截圖、繁中頁面不引用英文截圖。新增截圖時兩套一起加。
 

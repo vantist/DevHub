@@ -279,3 +279,13 @@ test('Windows code page：日文 932、UTF-8 65001 的處理', async () => {
   const utf8 = withChcp(65001, (f, a, o, cb) => cb(Object.assign(new Error('x'), { code: 1 }), Buffer.alloc(0), Buffer.from('錯誤')));
   await assert.rejects(utf8.run('git', ['x']), (e) => e.stderr === '錯誤');
 });
+
+test('Windows run：cmd /c 找不到指令只回 exit 1 時，改看訊息文字（各語系）判定 notFound；一般失敗與 .exe 不受影響', async () => {
+  const fail = (stderr, code = 1) => (f, a, o, cb) => cb(Object.assign(new Error('Command failed'), { code }), Buffer.alloc(0), Buffer.from(stderr, 'utf8'));
+  for (const msg of ["'orca' 不是內部或外部命令、可執行的程式或批次檔。", "'orca' is not recognized as an internal or external command,\r\noperable program or batch file.", "'orca' は、内部コマンドまたは外部コマンド、操作可能なプログラムまたはバッチ ファイルとして認識されていません。", "'orca'은(는) 내부 또는 외부 명령, 실행할 수 있는 프로그램, 또는 배치 파일이 아닙니다."]) {
+    await assert.rejects(withChcp(65001, fail(msg)).run('orca', ['worktree', 'list', '--json']), (e) => e.notFound === true && e.message === '找不到 orca 指令，請確認已安裝並在 PATH 中', msg);
+  }
+  await assert.rejects(withChcp(65001, fail('session expired')).run('orca', ['worktree', 'list']), (e) => !e.notFound && /失敗：session expired/.test(e.message));
+  // .exe 直接 execFile（不經 shell）時，輸出裡碰巧有這段文字不算找不到指令
+  await assert.rejects(withChcp(65001, fail("is not recognized as an internal or external command")).run('git', ['x']), (e) => !e.notFound);
+});

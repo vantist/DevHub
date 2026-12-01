@@ -163,9 +163,14 @@ All of this is optional and set on the service; a service without these settings
 - **Timeout**: `timeout: 30` (seconds) = if the upstream sends no data for 30 seconds in a row, respond 504 and abort. It is an idle timeout, so a stream that keeps delivering data is unaffected; but SSE without a heartbeat for longer than that is cut. It doesn't apply to WebSocket. Without it there is no timeout.
 - **WebSocket and SSE**: WebSocket upgrades are forwarded as they are (HMR works, and path rewriting and header settings apply as well), while SSE and other streaming responses arrive chunk by chunk without buffering.
 - **HTTP/2**: the same 443 negotiates by ALPN; browsers use `h2`, WebSocket uses HTTP/1.1, and the backend is always HTTP/1.1. You can verify with `curl --http2`.
-- **Backend not running**: browsers (`Accept` includes `text/html`) see an explanation page listing the service name, the state devhub sees (not started／starting／building／stopping) and a button to open devhub; other clients (APIs, curl) still get the original plain-text 502, and a timeout is a 504.
+- **No matching service (404)**: browsers (`Accept` includes `text/html`) see an explanation page that lists the service paths configured now with their state (clickable), a button to open the admin UI and how to add a service. It lists only paths, service names and states, never ports or settings, and a service that declares `host` is listed only on that hostname. When `server.adminViaProxy` is off (`/devhub/` returns 404) it shows the local address `http://127.0.0.1:4999` instead. Other clients (APIs, curl) still get the plain-text `<host> dev proxy: no route` and a 404. **The root path `/`**: when you assign `/` to a service, that service always answers `/` and this page never appears. When no service holds `/`, opening the domain's home page (`https://<proxy.host>/`) in a browser redirects (302) to the admin UI at `/devhub/` (`server.adminViaProxy` is on by default). When it is off, the page explains that the admin UI lives at `/devhub/`, that you first tick “Allow opening the admin UI through the proxy host (/devhub/)” under Settings (or run `devhub server proxy-admin on`), and that `http://127.0.0.1:4999` works meanwhile. The redirect is a 302 and not cached, so giving `/` to a service later takes effect at once; curl and other non-browser requests, and paths other than `/`, are not redirected.
 
-![Explanation page when the backend isn't running (the page itself is shown in Traditional Chinese)](../proxy-error.png)
+![Explanation page when no service matches](../images/en/no-route.png)
+
+- **Backend not running**: browsers see an explanation page listing the service name, the state devhub sees (not started／starting／building／stopping) and a button to open devhub; other clients (APIs, curl) still get the original plain-text 502, and a timeout is a 504.
+- **Page language and style**: the pages follow the browser's `Accept-Language` in Traditional Chinese, English, Japanese or Korean (any Chinese maps to Traditional Chinese, anything else to English); they match the admin UI's look and are self-contained (no external resources or scripts).
+
+![Explanation page when the backend isn't running](../images/en/proxy-error.png)
 
 The `proxy` rules in `proxy.rules` also accept `rewritePrefix`, `requestHeaders`, `responseHeaders`, `changeOrigin`, `xForwarded` and `timeout`.
 
@@ -176,6 +181,10 @@ The `proxy` rules in `proxy.rules` also accept `rewritePrefix`, `requestHeaders`
 The "Settings" icon button at the right of the header opens a panel where you can adjust the certificate mode (Let's Encrypt／local CA／your own certificate), `proxy.host`, `tls.dnsProvider`, each provider's env file path, the token, `tls.txtResolvers`, `tls.duckdnsSetIp` and the certificate directory without hand-editing `services.json`. The TXT resolvers, "set the A record to 127.0.0.1 automatically" (on by default) and the certificate directory are advanced options in an expandable section.
 
 ![Settings panel](../images/en/tls-panel.png)
+
+Once the HTTPS proxy is set up and usable (listening, certificate valid), the admin UI opened from `http://127.0.0.1:4999` suggests “you can now open the admin UI at `https://<proxy.host>/devhub/`” with a button. If `server.adminViaProxy` is off, the suggestion first explains the trade-off (once allowed, anyone on this machine who knows the domain can manage devhub at that address; it still accepts local connections only and you can turn it off any time), and only “Allow and open” writes the setting. “No thanks” dismisses it and is remembered per browser (`localStorage`; a different domain asks again); it isn't shown when the certificate failed, the proxy is unhealthy, or you already opened the UI from the proxy domain.
+
+![Suggestion when the proxy is ready](../images/en/proxy-note.png)
 
 There are two separate switches at the top of the panel; ticking one writes the setting directly and it isn't part of the "Apply" flow: "Start devhub automatically when an agent session begins" (off by default, `server.autoStart`, see [agents.md](agents.md#starting-the-server-and-autostart)) and "Allow opening the admin UI through the proxy domain (/devhub/)" (on by default, `server.adminViaProxy`; when unticked, `/devhub/` on the proxy domain returns 404 and the admin UI is only at `http://127.0.0.1:4999`, see [development.md](development.md#disabling-the-proxy-entry-serveradminviaproxy)). When the management API has a token enabled, the panel also shows where the token file is.
 

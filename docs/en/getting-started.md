@@ -10,7 +10,7 @@ Contents: [Requirements](#requirements)・[Install and start](#install-and-start
 |---|---|
 | Node.js | 20 or later. Outbound connections through a corporate proxy (`HTTPS_PROXY`) need **Node 22.21 or later (or 24.5 or later)**, see [https-proxy.md](https-proxy.md#corporate-proxy). The CLI's `--no-wait` and `--no-claim` use `allowNegative` from `util.parseArgs`, which needs Node 20.16 or later (or 22.4 or later) |
 | Operating system | macOS, Linux (needs `lsof`, `ps`, `sh`); Windows 10／11 natively (no WSL needed, see [windows.md](windows.md)). On Windows devhub uses the built-in `netstat`, `tasklist`, `taskkill` and `icacls` |
-| Orca CLI | devhub prefers `orca worktree list` and `orca repo list` to get each project's worktrees; it must be on `PATH`, or set via `ORCA_CLI_COMMAND`. **Optional**: without Orca, devhub uses `git worktree list` for the config's `repos` (see below). With neither, the admin UI still opens and lets you edit the config, the header explains that there is no worktree source, and services cannot start |
+| Orca CLI | devhub prefers `orca worktree list` and `orca repo list` to get each project's worktrees; it must be on `PATH`, or set via `ORCA_CLI_COMMAND`. **Optional**: without Orca, devhub uses `git worktree list` for the config's `repos` (see below). With neither, the admin UI still opens and lets you edit the config, the header's “worktree source” pill turns orange and opens an explanation with the fix (plus a dismissible notice card), and services cannot start |
 | glab | Optional. Used to look up project display names from GitLab; if it is missing or the lookup fails, devhub falls back to the origin path name |
 | Domain and DNS provider | Needed only for the HTTPS proxy: the free DuckDNS if you have no domain, or Cloudflare if you have one hosted there; use the local CA only when you're offline or your company network blocks outbound access. For the order and a comparison see [https-proxy.md](https-proxy.md#recommended-order). Without `proxy.host` the proxy is off, everything else works as usual, and `http://127.0.0.1:4999` stays available |
 
@@ -105,7 +105,11 @@ Add each project's main checkout to the config, and devhub gets all worktrees wi
 }
 ```
 
-The name is the service's `repo` field. When Orca is present it takes precedence, and `repos` only fills in projects Orca doesn't have; the header says which source is in use ("worktree source: git" is not an error). Add worktrees with `git worktree add`; they appear within 30 seconds, or press "Refresh worktrees". The git source has no Orca notion of "archived", so a worktree disappears only after `git worktree prune`.
+The name is the service's `repo` field. When Orca is present it takes precedence, and `repos` only fills in projects Orca doesn't have; the header's “worktree source” pill says which source is in use (the green “worktree: git” is not an error). Add worktrees with `git worktree add`; they appear within 30 seconds, or press "Refresh worktrees". The git source has no Orca notion of "archived", so a worktree disappears only after `git worktree prune`.
+
+When there is no worktree source at all (Orca unavailable and no `repos` in the config), the header's “worktree source” pill turns orange; open it for the reason and the fix. A dismissible notice card also appears the first time (remembered per browser, shown again when the reason changes). On Windows, a cmd “is not recognized as an internal or external command” message (in any language) is treated as the command being missing, and devhub shows its own localized explanation instead of the cmd text.
+
+![The worktree source pill and its explanation](../images/en/worktree-source.png)
 
 ## Binding 443 and 80
 
