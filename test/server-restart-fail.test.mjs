@@ -28,7 +28,10 @@ test('重啟程序失敗：鎖解除、server.log 與稽核紀錄有原因、/ap
   const config = path.join(dir, 'services.json'); fs.writeFileSync(config, JSON.stringify({ services: {} }));
   const env = { ...process.env, HOME: dir, USERPROFILE: dir, DEVHUB_PROXY: 'off', DEVHUB_CONFIG: config, DEVHUB_STATE_DIR: path.join(dir, 'state'), DEVHUB_PORT: String(port), DEVHUB_SOURCE_ROOT: fake, ORCA_CLI_COMMAND: 'false' };
   const child = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
-  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(async () => {
+    child.kill(); await new Promise((r) => (child.exitCode !== null ? r() : child.once('exit', r)));
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch { /* Windows 上檔案可能仍被剛結束的程序占用；暫存目錄留給系統清理 */ }
+  });
   await waitFor(() => raw(port, 'GET', '/api/server'), { what: 'devhub 啟動' });
   // 讓這個實例看起來是由 devhub server 啟動的（restart API 只接受有對應 server.json 的實例）
   fs.writeFileSync(path.join(dir, 'server.json'), JSON.stringify({ pid: child.pid, root: ROOT, version: '0.0.0', startedAt: Date.now() }));

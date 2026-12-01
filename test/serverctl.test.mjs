@@ -527,7 +527,7 @@ test('launchRestart：PATH 沒有 node 時，用 process.execPath 與 bin/devhub
   assert.equal(Object.keys(wmi.env).filter((k) => k.toLowerCase() === 'path').length, 1, 'PATH 鍵不分大小寫、不重複');
   let call;
   await launchRestart({ root, paths, port: 1, env: { PATH: '/nonexistent' }, p: fakePlat({ isWin: false }), spawnFn: (c, a, o) => { call = { c, o }; return fakeChild(1); } });
-  assert.ok(call.o.env.PATH.startsWith(nodeDir + path.delimiter));
+  assert.ok(call.o.env.PATH.startsWith(nodeDir + path.delimiter), 'PATH 鍵在 POSIX 區分大小寫，沿用傳入的 PATH');
 });
 
 test('withNodeOnPath：已在 PATH 內不重複加；沒有 PATH 時建立', () => {
@@ -552,7 +552,8 @@ test('startServer：沒有 node_modules 且 PATH 找不到 npm 時，npm 以補�
   const calls = [];
   await assert.rejects(startServer({ port: 4999, paths, root, copy: false, get, p: fakePlat({ run: async (cmd, args, o) => { calls.push({ cmd, args, o }); throw notFound; } }) }), (e) => e instanceof ServerError && /npm/.test(e.message));
   assert.equal(calls[0].cmd, 'npm');
-  assert.ok(calls[0].o.env.PATH.split(path.delimiter).includes(path.dirname(process.execPath)));
+  const pk = Object.keys(calls[0].o.env).find((k) => k.toLowerCase() === 'path');
+  assert.ok(calls[0].o.env[pk].split(path.delimiter).includes(path.dirname(process.execPath)));
 });
 
 test('restartFailureReason：取 offset 之後 log 的最後幾行，不含標記行；沒有輸出給通用訊息', () => {
