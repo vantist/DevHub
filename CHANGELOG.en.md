@@ -13,6 +13,13 @@ Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; thi
 - **The “no worktree source” notice is now a header pill**: the long orange text below the header became a “worktree source” pill in the header (orange when something is wrong, green for the git source, hidden when Orca works) that opens the reason and the fix, including the config file location and a link to the guide; a dismissible notice card also appears the first time and again when the reason changes. (#40)
 - **Fixed: on Windows a missing `orca` still showed the raw cmd text**: when cmd says the command is “not recognized as an internal or external command” (in any language), devhub now treats it as a missing command and shows its own four-language explanation. (#40)
 
+## 0.15.5 — 2026-12-01
+
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are not affected.
+
+- **Author and website now show on each agent's plugin page**: the Claude Code plugin page no longer says "unknown developer" and shows the author vantist; the Codex plugin page's "Website" is no longer "unavailable" and links to https://devhub.vantist.dev; Antigravity also gains the author, website, source and license. Existing installs see this only after updating to this version. (#38)
+- **The update check now finds its source from the repository field**: with the plugin's website pointing at devhub.vantist.dev, version checks still read new versions from the DevHub repo on GitHub. (#38)
+
 ## 0.15.4 — 2026-12-01
 
 **Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are not affected.
