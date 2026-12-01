@@ -66,12 +66,12 @@ jobs:
           echo "publish=true" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-      - name: tag 必須等於五處版本
+      - name: tag 必須等於六處版本
         if: steps.plan.outputs.publish == 'true'
         env:
           TAG: ${{ steps.plan.outputs.tag }}
         run: |
-          for f in package.json plugin.json .claude-plugin/plugin.json .codex-plugin/plugin.json .antigravity-plugin/plugin.json; do
+          for f in package.json plugin.json .claude-plugin/plugin.json .codex-plugin/plugin.json .antigravity-plugin/plugin.json packages/installer/package.json; do
             v=$(node -p "require('./$f').version")
             [ "v$v" = "$TAG" ] || { echo "::error::$f 的版本 $v 與 tag $TAG 不一致"; exit 1; }
           done
@@ -110,3 +110,33 @@ jobs:
           TAG: ${{ needs.check.outputs.tag }}
           SHA: ${{ needs.check.outputs.sha }}
         run: gh release create "$TAG" --title "$TAG" --notes-file notes.md --target "$SHA"
+
+  # npm 安裝器 @vantist/devhub（packages/installer）：用 npm Trusted Publishing（OIDC）發佈並附 provenance，不用長期 NPM_TOKEN。
+  # 擁有者在 npm 設定好 trusted publisher 後，把 repo 變數 NPM_PUBLISH 設為 true 才會執行；未設定時整個 job 略過。
+  # continue-on-error：npm 發佈失敗不影響已建立的 tag 與 GitHub Release（plugin 使用者不依賴 npm），修好後重跑此 job 即可。
+  npm:
+    needs: [check, publish]
+    if: needs.check.outputs.publish == 'true' && vars.NPM_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: lts/*
+          registry-url: https://registry.npmjs.org
+      - name: 發佈 @vantist/devhub
+        working-directory: packages/installer
+        run: |
+          name=$(node -p "require('./package.json').name"); version=$(node -p "require('./package.json').version")
+          if npm view "$name@$version" version >/dev/null 2>&1; then echo "$name@$version 已發佈，略過"; exit 0; fi
+          # Trusted Publishing 需要 npm 11.5.1 以上
+          node -e "const [a,b,c]=process.argv[1].split('.').map(Number);process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)" "$(npm -v)" || npm install -g npm@11
+          npm publish --provenance --access public

@@ -2,7 +2,7 @@
   "name": "devhub",
   "private": true,
   "license": "MIT",
-  "version": "0.18.1",
+  "version": "0.19.0",
   "type": "module",
   "description": "給 AI agent 驅動開發用的本機開發工具（Dev Server 啟動器與內建反向代理）",
   "scripts": {

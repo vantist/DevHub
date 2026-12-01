@@ -22,6 +22,14 @@ AI 에이전트가 이끄는 개발을 위한 로컬 개발 도구입니다. Cla
 
 요구 사항: Node.js 20 이상. macOS, Linux 또는 Windows 10／11. plugin에는 서버, CLI, skill이 모두 들어 있어 clone이 필요 없습니다.
 
+**한 줄 설치**(설치된 agent 자동 감지):
+
+```sh
+npx @vantist/devhub install
+```
+
+PATH에서 찾은 `claude`, `codex`, `agy` 각각에 아래 공식 명령을 실행하며 설정 파일은 전혀 수정하지 않습니다. `--claude`／`--codex`／`--agy`로 대상 agent를 지정하고, `--dry-run`은 명령만 보여 주며, `update`, `uninstall`은 업데이트와 제거를 실행합니다. 직접 실행할 수도 있습니다:
+
 <details open>
 <summary>Claude Code</summary>
 

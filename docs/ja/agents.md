@@ -14,6 +14,8 @@ Claude Code や Codex などの agent は、実装中にテストのためサー
 
 推奨：repo からインストールします。skill と CLI が一緒に入るので、`npm link` は不要です。repo は GitHub で公開されています。
 
+ワンコマンドでのインストール：`npx @vantist/devhub install` は PATH 上の `claude`、`codex`、`agy` を探し、見つかったそれぞれに下の表のインストールコマンドを実行し、見つからないものはスキップします。`--claude`／`--codex`／`--agy` で対象のエージェントを指定、`--dry-run` はコマンドを表示するだけ、`update`、`uninstall` は表の更新・削除コマンドを実行します。エージェントの設定ファイルは一切読み書きせず、公式コマンドを代わりに実行するだけです。ソースは [`packages/installer/`](https://github.com/vantist/DevHub/tree/main/packages/installer) にあり、plugin と同じバージョンで npm provenance 付きで公開されます。
+
 | | Claude Code | Codex | Antigravity |
 |---|---|---|---|
 | インストール | `claude plugin marketplace add vantist/DevHub`<br>`claude plugin install devhub@devhub` | `codex plugin marketplace add vantist/DevHub`<br>`codex plugin add devhub@devhub` | `agy plugin install https://github.com/vantist/DevHub` |

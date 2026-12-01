@@ -54,6 +54,7 @@ node --test test/    # 執行測試
 | `src/server/updatecheck.mjs` | 管理介面的新版檢查服務：以子程序執行 `src/cli/pluginupdate.mjs --refresh`（不阻塞事件迴圈），提供 `GET /api/update`、`POST /api/update/check`；自動檢查每小時一次、手動 10 秒間隔，`DEVHUB_NO_UPDATE_CHECK=1` 停用 |
 | `src/cli/pluginupdate.mjs` | plugin 自動更新：Claude Code `settings.json` 的 autoUpdate 開關（冪等、備份）與遠端版本檢查（快取、背景執行）；CLI `devhub plugin` 與 SessionStart hook 共用，零依賴 |
 | `src/server/plugins.mjs` | 各 agent（Claude Code、Codex、Antigravity、git clone）的 devhub plugin 偵測與代為更新：只讀檔偵測版本與伺服器來源，更新時執行官方 CLI（`claude`、`codex`、`agy`、`git`），不改任何 agent 設定檔；提供 `GET /api/plugins`、`POST /api/plugins/update`，CLI `devhub plugin list／update` 與 MCP `devhub_plugin` 共用，零依賴 |
+| `packages/installer/` | npm 套件 `@vantist/devhub`（`npx @vantist/devhub install`）：偵測 PATH 上的 `claude`、`codex`、`agy`，代跑官方的 plugin 安裝、更新、移除指令，不改任何設定檔；獨立的 `package.json`，零依賴，不依賴 repo 其他檔案（發佈時只含 `bin/`、`src/`），測試在 `test/installer.test.mjs` |
 | `scripts/session-hint.mjs` | Claude Code 的 SessionStart hook：提示 devhub 狀態，autoStart 開啟時啟動它 |
 | `src/server/audit.mjs`、`src/server/claims.mjs` | 操作稽核紀錄、agent 保留 |
 | `skills/devhub/SKILL.md`、`skills/devhub/references/` | 給 agent 的 skill：主檔只放每次都要的流程與規則，其餘拆到 references（英文） |
@@ -197,10 +198,12 @@ devhub server token off          # 關閉並刪除 token 檔
 
 plugin 使用者的自動更新與手動更新都以 **plugin 的 `version` 字串**判斷有沒有新版，版本沒變就不更新（實測：只改內容不升版，`claude plugin update` 回報 already at the latest version）。所以任何要讓使用者拿到的異動（程式、skill、指令、hook）都要升版：
 
-1. 同步修改 `package.json`、根目錄 `plugin.json`、`.claude-plugin/plugin.json`、`.codex-plugin/plugin.json`、`.antigravity-plugin/plugin.json` 的 `version`；測試（`test/plugin.test.mjs`）會檢查五者一致。
+1. 同步修改 `package.json`、根目錄 `plugin.json`、`.claude-plugin/plugin.json`、`.codex-plugin/plugin.json`、`.antigravity-plugin/plugin.json`、`packages/installer/package.json`（npm 安裝器）的 `version`；測試（`test/plugin.test.mjs`、`test/installer.test.mjs`）會檢查六者一致。
 2. `.claude-plugin/marketplace.json` 的 plugin 項目不寫 `version`，以免與 `plugin.json` 兩處不一致而互相蓋掉。
 3. 遠端版本檢查（`src/cli/pluginupdate.mjs`）以 `main` 上的 `.claude-plugin/plugin.json` 與 `package.json` 為準（用 `fetch` 讀 `raw.githubusercontent.com`，失敗退回 git shallow fetch），所以 `main` 上的 `version` 必須等於已釋出的版本：只在準備釋出時才升版。升版時一併在 `CHANGELOG.md` 與 `CHANGELOG.en.md` 補上條目，推上 `main` 使用者才會收到提示。
-4. 釋出：合併到 `main` 後不必手動打 tag。`test` workflow 在 `main` 的 push 上三平台全綠，且 `package.json` 版號還沒有 `v<版本>` tag 時，`.github/workflows/release.yml`（`workflow_run` 觸發）會檢查五處版本一致、`CHANGELOG.md` 有該版段落、`npm test`，再在同一個 workflow 內建立 tag 與 GitHub Release（說明取 `CHANGELOG.md` 該版段落；用 `GITHUB_TOKEN` 建的 tag 不會再觸發其他 workflow，所以不能分成兩個 workflow）。同版號已有 tag、或該次提交只改 `site/` 時略過；`contents: write` 只給最後的 publish job。失敗（測試紅、版本不一致、CHANGELOG 缺段落）就不發布，修好後重新跑 `test` 即可。仍可手動打 tag `vX.Y.Z` 並推送，走同一組檢查。Claude Code 不要求 tag，tag 只用來 pin（`vantist/DevHub#v0.7.0`）與 Release 紀錄。
+4. 釋出：合併到 `main` 後不必手動打 tag。`test` workflow 在 `main` 的 push 上三平台全綠，且 `package.json` 版號還沒有 `v<版本>` tag 時，`.github/workflows/release.yml`（`workflow_run` 觸發）會檢查六處版本一致、`CHANGELOG.md` 有該版段落、`npm test`，再在同一個 workflow 內建立 tag 與 GitHub Release（說明取 `CHANGELOG.md` 該版段落；用 `GITHUB_TOKEN` 建的 tag 不會再觸發其他 workflow，所以不能分成兩個 workflow）。同版號已有 tag、或該次提交只改 `site/` 時略過；`contents: write` 只給最後的 publish job。失敗（測試紅、版本不一致、CHANGELOG 缺段落）就不發布，修好後重新跑 `test` 即可。仍可手動打 tag `vX.Y.Z` 並推送，走同一組檢查。Claude Code 不要求 tag，tag 只用來 pin（`vantist/DevHub#v0.7.0`）與 Release 紀錄。
+   - **npm 安裝器**：建立 Release 後，同一個 workflow 的 `npm` job 以 npm Trusted Publishing（OIDC，`id-token: write`）發佈 `packages/installer` 為 `@vantist/devhub`，自動附 provenance，不使用長期 `NPM_TOKEN`。repo 變數 `NPM_PUBLISH` 不是 `true` 時整個 job 略過；job 設 `continue-on-error`，npm 失敗不影響 tag 與 Release，修好後重跑該 job。該版本已在 npm 上時略過，所以重跑是安全的。
+   - **啟用 npm 發佈（擁有者一次性設定）**：① 在 npm 建立或確認 `vantist` 帳號擁有 `@vantist` scope，帳號開 2FA；② trusted publisher 只能設在已存在的套件上，所以先在 `packages/installer` 手動 `npm publish --access public` 一次（2FA 驗證）；③ npm 套件設定 → Trusted Publisher → GitHub Actions：Organization or user `vantist`、Repository `DevHub`、Workflow filename `release.yml`、Environment 留空；④ 同頁 Publishing access 改為「Require two-factor authentication and disallow tokens」；⑤ GitHub repo → Settings → Secrets and variables → Actions → Variables 新增 `NPM_PUBLISH` = `true`。
 5. 使用者端的更新機制見[自動更新](agents.md#自動更新)。
 
 ### 撰寫更新紀錄

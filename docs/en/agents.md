@@ -14,6 +14,8 @@ Contents: [Install as an agent plugin](#install-as-an-agent-plugin)・[Migrating
 
 Recommended: install from the repo, so the skill and CLI arrive together and you don't need `npm link`. The repo is public on GitHub.
 
+One-command install: `npx @vantist/devhub install` looks for `claude`, `codex` and `agy` on PATH and runs the install commands in the table below for each one it finds, skipping the rest; `--claude`／`--codex`／`--agy` limits it to those agents, `--dry-run` only lists the commands, and `update` and `uninstall` run the update and removal commands from the table. It reads and writes no agent config file, it only runs the official commands; the source is in [`packages/installer/`](https://github.com/vantist/DevHub/tree/main/packages/installer), published at the same version as the plugin with npm provenance.
+
 | | Claude Code | Codex | Antigravity |
 |---|---|---|---|
 | Install | `claude plugin marketplace add vantist/DevHub`<br>`claude plugin install devhub@devhub` | `codex plugin marketplace add vantist/DevHub`<br>`codex plugin add devhub@devhub` | `agy plugin install https://github.com/vantist/DevHub` |

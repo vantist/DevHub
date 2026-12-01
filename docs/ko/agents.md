@@ -14,6 +14,8 @@ Claude Code나 Codex 같은 agent는 구현 중에 테스트를 위해 서버를
 
 권장: repo에서 설치합니다. skill과 CLI가 함께 설치되므로 `npm link`가 필요 없습니다. repo는 GitHub에 공개되어 있습니다.
 
+명령 한 번으로 설치: `npx @vantist/devhub install`은 PATH에서 `claude`, `codex`, `agy`를 찾아, 찾은 각 agent에 아래 표의 설치 명령을 실행하고 찾지 못한 것은 건너뜁니다. `--claude`／`--codex`／`--agy`로 대상 agent를 지정하고, `--dry-run`은 명령만 보여 주며, `update`, `uninstall`은 표의 업데이트·제거 명령을 실행합니다. agent 설정 파일은 전혀 읽거나 쓰지 않고 공식 명령을 대신 실행할 뿐입니다. 소스는 [`packages/installer/`](https://github.com/vantist/DevHub/tree/main/packages/installer)에 있으며, plugin과 같은 버전으로 npm provenance와 함께 배포됩니다.
+
 | | Claude Code | Codex | Antigravity |
 |---|---|---|---|
 | 설치 | `claude plugin marketplace add vantist/DevHub`<br>`claude plugin install devhub@devhub` | `codex plugin marketplace add vantist/DevHub`<br>`codex plugin add devhub@devhub` | `agy plugin install https://github.com/vantist/DevHub` |

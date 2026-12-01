@@ -22,6 +22,14 @@ AI エージェント駆動開発のためのローカル開発ツールです�
 
 必要なもの：Node.js 20 以上。macOS、Linux、Windows 10／11。plugin にはサーバー、CLI、skill がすべて入っているので clone は不要です。
 
+**1 行でインストール**（インストール済みのエージェントを自動検出）：
+
+```sh
+npx @vantist/devhub install
+```
+
+PATH 上で見つかった `claude`、`codex`、`agy` それぞれに下の公式コマンドを実行し、設定ファイルは一切変更しません。`--claude`／`--codex`／`--agy` で対象のエージェントを指定、`--dry-run` はコマンドを表示するだけ、`update`、`uninstall` は更新と削除を実行します。自分で実行することもできます：
+
 <details open>
 <summary>Claude Code</summary>
 

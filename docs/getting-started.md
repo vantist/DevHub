@@ -26,7 +26,7 @@ title: "安裝與首次設定"
 
 ### A. 安裝 plugin 後啟動（推薦，免 clone）
 
-plugin 就是一份完整的 devhub（伺服器、CLI、skill）。安裝方式見 [agents.md](agents.md#安裝成-agent-plugin)，之後在任何目錄執行：
+plugin 就是一份完整的 devhub（伺服器、CLI、skill）。最快的方式是 `npx @vantist/devhub install`：替 PATH 上找到的 Claude Code、Codex、Antigravity 執行官方的 plugin 安裝指令（`--dry-run` 只列出指令）；手動安裝與各指令見 [agents.md](agents.md#安裝成-agent-plugin)。之後在任何目錄執行：
 
 ```sh
 devhub server start      # 全域 devhub 不存在時，用 plugin 內的 CLI：node "<plugin 目錄>/bin/devhub.mjs" server start
