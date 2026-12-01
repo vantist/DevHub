@@ -24,6 +24,7 @@ export default {
   'pillt.starting': '시작 중', 'pillt.stopping': '중지 중',
   'pillt.needRestart': '서버 재시작 필요', 'pillt.newVersion': '새 버전 {v}', 'pillt.uiUpdated': '화면 업데이트됨', 'pillt.checkFailed': '버전 확인 실패',
   'note.restartTitle': 'devhub 서버를 재시작해야 합니다', 'note.restartBody': '설치된 새 버전에 코어 변경이 들어 있습니다. 재시작하면 devhub 서버만 교체되며, 서버가 관리하는 서비스와 컨테이너는 그대로 유지됩니다. 프록시는 몇 초 동안 끊깁니다.',
+  'note.restartVerBody': '더 새로운 버전이 설치되어 있지만 실행 중인 devhub 서버는 아직 이전 버전입니다. 재시작하면 devhub 서버만 교체되며, 서버가 관리하는 서비스와 컨테이너는 그대로 유지됩니다. 프록시는 몇 초 동안 끊깁니다.',
   'note.noRestart': '재시작은 필요 없습니다. plugin을 업데이트한 뒤 이 페이지를 새로고침하면 적용됩니다.', 'note.needsRestart': '업데이트 후 devhub 서버를 재시작해야 합니다(서비스에는 영향이 없습니다).',
   'note.uiUpdated': '서버가 새 화면으로 바뀌었습니다. 재시작은 필요 없으며, 이 페이지를 새로고침하면 적용됩니다.',
   'ui.updated': '화면이 업데이트되었습니다. 이 페이지를 새로고침하면 적용됩니다(재시작 불필요).',

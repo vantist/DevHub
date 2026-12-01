@@ -50,6 +50,10 @@ test('canRestartServer：只在需要重啟（核心有變更，或來源已更�
   assert.equal(canRestartServer({ enabled: true, restartNeeded: true }), true);
   assert.equal(canRestartServer({ enabled: true, restartOnly: true }), true);
   for (const u of [null, {}, { enabled: false, restartNeeded: true }, { enabled: true }, { enabled: true, updateAvailable: true, restart: 'server' }]) assert.equal(canRestartServer(u), false);
+  // 核心相同、版本不同（執行 0.17.0、已安裝 0.19.0）：伺服器不標 restartNeeded，仍要能重啟
+  assert.equal(canRestartServer({ enabled: true, local: '0.17.0', installed: '0.19.0', restartNeeded: false, restartOnly: false }), true);
+  assert.equal(canRestartServer({ enabled: true, local: '0.19.0', installed: '0.19.0' }), false);
+  assert.equal(canRestartServer({ enabled: false, local: '0.17.0', installed: '0.19.0' }), false);
 });
 
 test('serverRestarted：startedAt 變了才算新伺服器就緒；舊的還在、沒回應、缺欄位都不算', () => {

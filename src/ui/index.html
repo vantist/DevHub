@@ -373,19 +373,19 @@ const uiLang = () => (getLang() === 'zh-TW' ? 'zh' : 'en');
 function updatePop(u) {
   const note = updateNote(u, uiStale), reload = note?.reload ? `<button data-reload>${t('btn.reload')}</button>` : '';
   if (!u?.enabled) return note ? `<h3>${esc(note.title)}</h3><p class="nt">${esc(note.note)}</p><div class="acts">${reload}</div>` : '';
-  const restart = u.restartNeeded || u.restart === 'server', restartStep = restart ? `<li>${t('upd.stepRestart')}</li>` : `<li>${t('upd.stepReload')}</li>`;
+  const need = canRestartServer(u), restart = need || u.restart === 'server', restartStep = restart ? `<li>${t('upd.stepRestart')}</li>` : `<li>${t('upd.stepReload')}</li>`;
   const how = u.kind === 'clone'
     ? `<ol class="steps"><li>${t('upd.stepPull')}</li>${restartStep}</ol>`
-    : u.restartOnly || u.restartNeeded ? `<ol class="steps"><li>${t('upd.stepDownloaded')}</li></ol>`
+    : need ? `<ol class="steps"><li>${t('upd.stepDownloaded')}</li></ol>`
     : `<ol class="steps"><li>${t('upd.stepPlugin', { cmd: `<code>${esc(u.updateCmd)}</code>` })}</li><li>${t('upd.stepReopen')}</li>${restartStep}</ol>`;
   const head = note ? `<h3>${esc(note.title)}</h3><p class="nt">${esc(note.note)}</p>` : `<h3>${t('upd.check')}</h3>`;
   const when = u.checkedAt ? `<dt>${t('upd.lastCheck')}</dt><dd>${esc(new Date(u.checkedAt).toLocaleString(locale(), { hour12: false }))}</dd>` : '';
   const err = u.error ? `<dt>${t('mc.error')}</dt><dd><span class="stale" style="margin:0">${esc(u.error)}${u.failures > 1 ? t('upd.failures', { n: u.failures }) : ''}</span></dd>` : '';
-  const ver = u.restartNeeded && u.installed ? `<dt>${t('upd.running')}</dt><dd>${esc(u.local)}</dd><dt>${t('upd.installed')}</dt><dd>${esc(u.installed)}</dd>` : u.updateAvailable ? `<dt>${t('upd.current')}</dt><dd>${esc(u.local)}</dd><dt>${t('upd.latest')}</dt><dd>${esc(u.remote)}</dd>` : `<dt>${t('upd.current')}</dt><dd>${esc(u.local)}</dd>`;
+  const ver = need && u.installed ? `<dt>${t('upd.running')}</dt><dd>${esc(u.local)}</dd><dt>${t('upd.installed')}</dt><dd>${esc(u.installed)}</dd>` : u.updateAvailable ? `<dt>${t('upd.current')}</dt><dd>${esc(u.local)}</dd><dt>${t('upd.latest')}</dt><dd>${esc(u.remote)}</dd>` : `<dt>${t('upd.current')}</dt><dd>${esc(u.local)}</dd>`;
   const chg = u.changes?.length ? `<div class="chg"><h4>${t('chg.title', { n: u.changes.length })}</h4><div class="chgs">${u.changes.map((c, i) => `<details class="v"${i === 0 ? ' open' : ''}><summary><span class="vn">${esc(c.version)}</span>${c.date ? `<span class="vd">${esc(c.date)}</span>` : ''}${c.restart ? `<span class="badge">${t('chg.needRestart')}</span>` : ''}</summary><ul class="sum">${c.titles.map((t) => `<li>${esc(t)}</li>`).join('')}</ul><details class="full"><summary>${t('chg.full')}</summary>${changeHtml(c.body)}</details></details>`).join('')}</div><a href="${changelogUrl(uiLang())}" target="_blank" rel="noopener">${t('chg.fullLog')}</a></div>` : '';
-  const act = u.updateAvailable || u.restartNeeded, plist = act ? plgList(true) : '';
+  const act = u.updateAvailable || need, plist = act ? plgList(true) : '';
   const manual = plist && how ? `<details class="full"><summary>${t('plg.manual')}</summary>${how}</details>` : how;
-  return `${head}<dl>${ver}${when}${err}</dl>${act ? chg + plist + manual : ''}<div class="acts">${reload}${plgSelected().size && act ? `<button class="p" data-plgupd>${t(plgSourceSelected() ? 'plg.updateRestart' : 'plg.update')}</button>` : ''}${canRestartServer(u) ? `<button class="d" data-srv>${t('upd.restartNow')}</button>` : ''}<button data-upd ${u.checking ? 'disabled' : ''}>${u.checking ? t('upd.checking') : t('upd.checkNow')}</button></div>`;
+  return `${head}<dl>${ver}${when}${err}</dl>${act ? chg + plist + manual : ''}<div class="acts">${reload}${act ? plgActs(u) : ''}<button data-upd ${u.checking ? 'disabled' : ''}>${u.checking ? t('upd.checking') : t('upd.checkNow')}</button></div>`;
 }
 async function loadUpdate() {
   try { U = await call('GET', `/api/update?lang=${uiLang()}`); } catch { return; } // 暫時連不上 server：保留上次結果
@@ -395,7 +395,8 @@ async function loadUpdate() {
 // 執行中的版本永遠看得到：頁首標題旁的小標籤，點開看執行中／已安裝／核心版本與 Release、更新紀錄連結
 function versionPop(u) {
   const inst = u.installed && u.installed !== u.local ? `<dt>${t('upd.installed')}</dt><dd>${esc(t('ver.installedNote', { v: u.installed }))}</dd>` : '';
-  return `<h3>devhub</h3><dl><dt>${t('upd.running')}</dt><dd>${esc(u.local)}</dd>${inst}${u.core != null ? `<dt>${t('ver.core')}</dt><dd>${esc(u.core)}</dd>` : ''}</dl>${plgList(false)}<p class="nt"><a href="${releaseUrl(u.local)}" target="_blank" rel="noopener">Release</a> · <a href="${changelogUrl(uiLang(), u.local)}" target="_blank" rel="noopener">${t('ver.changelog')}</a></p>`;
+  const acts = plgActs(u);
+  return `<h3>devhub</h3><dl><dt>${t('upd.running')}</dt><dd>${esc(u.local)}</dd>${inst}${u.core != null ? `<dt>${t('ver.core')}</dt><dd>${esc(u.core)}</dd>` : ''}</dl>${plgList(true)}${acts ? `<div class="acts" style="margin:0 0 10px">${acts}</div>` : ''}<p class="nt"><a href="${releaseUrl(u.local)}" target="_blank" rel="noopener">Release</a> · <a href="${changelogUrl(uiLang(), u.local)}" target="_blank" rel="noopener">${t('ver.changelog')}</a></p>`;
 }
 // ---------- 各 agent 的 plugin：偵測、勾選、代為更新 ----------
 let PL = null, plgSel = null; // PL＝GET /api/plugins；plgSel＝使用者勾選（null＝沿用預設：落後且能更新的全選）
@@ -403,6 +404,13 @@ const PLG_NAME = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigrav
 const plgPick = (a) => a.canUpdate && a.behind;
 const plgSelected = () => new Set((PL?.agents || []).filter((a) => plgPick(a) && (plgSel ? plgSel.has(a.id) : true)).map((a) => a.id));
 const plgSourceSelected = () => !!PL?.source && plgSelected().has(PL.source);
+/** 版本與更新 popover 共用的動作鈕：更新勾選的 plugin（之後要重啟就標「更新並重啟」）、立即重啟 devhub 伺服器。 */
+function plgActs(u) {
+  const restart = canRestartServer(u);
+  return `${plgSelected().size ? `<button class="p" data-plgupd>${t(plgSourceSelected() || restart ? 'plg.updateRestart' : 'plg.update')}</button>` : ''}${restart ? `<button class="d" data-srv>${t('upd.restartNow')}</button>` : ''}`;
+}
+/** 對話框關閉後焦點回到看得到的膠囊：沒有更新膠囊時（例如只有其他 agent 的 plugin 落後）回版本膠囊。 */
+const updFocus = () => ($('#paUpdate').hidden ? $('#pillVer') : $('#pillUpdate')).focus();
 function plgList(edit) {
   if (!PL?.agents?.length) return '';
   const sel = plgSelected();
@@ -439,31 +447,33 @@ async function runPluginUpdate(ids) {
   if (job?.state !== 'done') return fail(t('srv.timeout'));
   // 來源的新版就緒（介面資產掃描有數秒快取）才接著走既有的重啟流程；來源沒變、或失敗，就停在結果頁
   const srcJob = job.agents.find((a) => a.id === src);
-  if (srcJob?.state === 'ok' && !srcJob.unchanged) { // 版本沒變（來源還沒有新版）時沒有新版可換，不等也不提示重啟
+  const srcNew = srcJob?.state === 'ok' && !srcJob.unchanged; // 版本沒變（來源還沒有新版）時沒有新版可換，不等新版就緒
+  if (srcNew) {
     plgProgress(job, t('plg.ready'));
     for (let i = 0; i < 6 && !canRestartServer(U); i++) { await sleep(1000); await loadUpdate(); }
-    if (canRestartServer(U)) { $('#pprog').classList.remove('open'); plgBusy = false; $('#sconfirm').classList.add('open'); $('[data-scc="cancel"]').focus(); return; }
   } else await loadUpdate();
-  plgProgress(job, job.ok ? t('plg.noRestart') : ''); // 走到這裡＝沒有接上重啟：來源沒變、新版沒就緒或沒勾來源
+  // 來源換了新版，或原本就需要重啟（例如只更新落後的 Codex／Antigravity，但伺服器仍是舊版）且全部成功：接著走既有的重啟確認
+  if ((srcNew || job.ok) && canRestartServer(U)) { $('#pprog').classList.remove('open'); plgBusy = false; $('#sconfirm').classList.add('open'); $('[data-scc="cancel"]').focus(); return; }
+  plgProgress(job, job.ok ? t('plg.noRestart') : ''); // 走到這裡＝沒有接上重啟：不需重啟、新版沒就緒，或有項目失敗
   $('#ppFoot').hidden = false; plgBusy = false; $('[data-ppc]').focus();
 }
 function openPluginConfirm() {
   const ids = [...plgSelected()]; if (!ids.length) return;
   const items = ids.map((id) => { const a = PL.agents.find((x) => x.id === id); return `<li><b>${PLG_NAME[id]}</b> <span class="vn">${esc(a.version)}</span><br>${a.cmds.map((c) => `<code>${esc(c)}</code>`).join('<br>')}</li>`; }).join('');
-  $('#pcBody').innerHTML = `<div class="note">${t('plg.confirmNote')}</div><ul class="steps">${items}</ul>${plgSourceSelected() ? `<div class="nt">${t('plg.confirmRestart')}</div>` : ''}`;
+  $('#pcBody').innerHTML = `<div class="note">${t('plg.confirmNote')}</div><ul class="steps">${items}</ul>${plgSourceSelected() || canRestartServer(U) ? `<div class="nt">${t('plg.confirmRestart')}</div>` : ''}`;
   $('#pconfirm').classList.add('open'); $('[data-pcc="cancel"]').focus();
 }
 $('#pconfirm').addEventListener('click', (e) => {
-  if (e.target.id === 'pconfirm') { $('#pconfirm').classList.remove('open'); return $('#pillUpdate').focus(); }
+  if (e.target.id === 'pconfirm') { $('#pconfirm').classList.remove('open'); return updFocus(); }
   const b = e.target.closest('button[data-pcc]'); if (!b) return;
   $('#pconfirm').classList.remove('open');
-  if (b.dataset.pcc === 'ok') runPluginUpdate([...plgSelected()]); else $('#pillUpdate').focus();
+  if (b.dataset.pcc === 'ok') runPluginUpdate([...plgSelected()]); else updFocus();
 });
-$('#pprog').addEventListener('click', (e) => { if (e.target.closest('[data-ppc]')) { $('#pprog').classList.remove('open'); $('#pillUpdate').focus(); } });
+$('#pprog').addEventListener('click', (e) => { if (e.target.closest('[data-ppc]')) { $('#pprog').classList.remove('open'); updFocus(); } });
 document.addEventListener('change', (e) => {
   const c = e.target.closest?.('input[data-plg]'); if (!c) return;
   plgSel = new Set([...(plgSel ?? plgSelected())].filter((x) => x !== c.dataset.plg)); if (c.checked) plgSel.add(c.dataset.plg);
-  renderUpdate(); document.querySelector(`input[data-plg="${c.dataset.plg}"]`)?.focus();
+  renderUpdate(); (popOpen && $(`#pop${popOpen}`) || document).querySelector(`input[data-plg="${c.dataset.plg}"]`)?.focus();
 });
 function renderUpdate() {
   setPill('Update', updatePill(U, uiStale)); setPopHtml('Update', updatePop(U));
@@ -843,10 +853,10 @@ document.querySelector('header').addEventListener('click', (e) => {
 // ---------- 重啟 devhub 伺服器 ----------
 const serverInfo = async () => { try { return await (await fetch('api/server', { headers: { 'X-Devhub': '1' } })).json(); } catch { return null; } };
 $('#sconfirm').addEventListener('click', (e) => {
-  if (e.target.id === 'sconfirm') { $('#sconfirm').classList.remove('open'); return $('#pillUpdate').focus(); }
+  if (e.target.id === 'sconfirm') { $('#sconfirm').classList.remove('open'); return updFocus(); }
   const b = e.target.closest('button[data-scc]'); if (!b) return;
   $('#sconfirm').classList.remove('open');
-  if (b.dataset.scc === 'ok') restartServer(); else $('#pillUpdate').focus();
+  if (b.dataset.scc === 'ok') restartServer(); else updFocus();
 });
 $('#srestarting').addEventListener('click', (e) => { if (e.target.closest('[data-src]')) location.reload(); });
 let restartLock = false; // 確認後到重啟結束前：鎖住重複觸發，並讓背景 load／loadUpdate 暫停（伺服器中斷期間不彈錯誤）
@@ -923,7 +933,7 @@ $('#editor').addEventListener('dragover', (e) => { const m = e.target.closest('.
 $('#editor').addEventListener('drop', (e) => { const m = e.target.closest('.mem'); if (!m || !ed || ed.dragFrom === null) return; e.preventDefault(); edMove(ed.dragFrom, Number(m.dataset.i)); ed.dragFrom = null; renderEditor(); });
 $('#editor').addEventListener('dragend', () => { if (ed) { ed.dragFrom = null; $('#edList')?.querySelectorAll('.over').forEach((x) => x.classList.remove('over')); } });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && ed) closeEditor(); });
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#sconfirm').classList.contains('open')) { $('#sconfirm').classList.remove('open'); $('#pillUpdate').focus(); } if (e.key === 'Escape' && $('#pconfirm').classList.contains('open')) { $('#pconfirm').classList.remove('open'); $('#pillUpdate').focus(); } });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#sconfirm').classList.contains('open')) { $('#sconfirm').classList.remove('open'); updFocus(); } if (e.key === 'Escape' && $('#pconfirm').classList.contains('open')) { $('#pconfirm').classList.remove('open'); updFocus(); } });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#mconfirm').classList.contains('open')) { $('#mconfirm').classList.remove('open'); $('#pillMachine').focus(); } });
 
 // ---------- 服務編輯器與 prestart ----------

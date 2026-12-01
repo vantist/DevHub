@@ -27,6 +27,7 @@ export default {
   'pillt.starting': '啟動中', 'pillt.stopping': '停止中',
   'pillt.needRestart': '需重啟伺服器', 'pillt.newVersion': '新版 {v}', 'pillt.uiUpdated': '介面已更新', 'pillt.checkFailed': '版本檢查失敗',
   'note.restartTitle': '需要重啟 devhub 伺服器', 'note.restartBody': '已安裝的新版含核心變更。重啟只會換掉 devhub 伺服器；它管理的服務與容器維持原狀，代理會短暫中斷數秒。',
+  'note.restartVerBody': '已安裝較新的版本，但執行中的仍是舊版 devhub 伺服器。重啟只會換掉 devhub 伺服器；它管理的服務與容器維持原狀，代理會短暫中斷數秒。',
   'note.noRestart': '不需重啟：更新 plugin 後，重新整理本頁即可套用。', 'note.needsRestart': '更新後需要重啟 devhub 伺服器（服務不受影響）。',
   'note.uiUpdated': '伺服器已換上新版介面，不需重啟；重新整理本頁即可套用。',
   'ui.updated': '介面已更新，重新整理本頁即可套用（不需重啟）',

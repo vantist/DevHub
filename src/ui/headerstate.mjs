@@ -70,7 +70,7 @@ export function machinePill(m) {
  * uiStale：頁面載入後伺服器的介面資產已換新（不需重啟，重新整理即可）；這項與版本檢查是否停用無關。
  */
 export function updatePill(u, uiStale = false) {
-  if (u?.enabled && u.restartNeeded) return { text: t('pillt.needRestart'), level: 'warn' };
+  if (canRestartServer(u)) return { text: t('pillt.needRestart'), level: 'warn' };
   if (u?.enabled && u.updateAvailable) return { text: t('pillt.newVersion', { v: u.remote }), level: 'warn' };
   if (uiStale) return { text: t('pillt.uiUpdated'), level: 'ok' };
   if (u?.enabled && u.showError) return { text: t('pillt.checkFailed'), level: 'off' };
@@ -83,14 +83,19 @@ export function updatePill(u, uiStale = false) {
  * @returns {{title:string, note:string, reload:boolean}|null}
  */
 export function updateNote(u, uiStale = false) {
-  if (u?.enabled && u.restartNeeded) return { title: t('note.restartTitle'), note: t('note.restartBody'), reload: false };
+  if (canRestartServer(u)) return { title: t('note.restartTitle'), note: t(u.restartNeeded ? 'note.restartBody' : 'note.restartVerBody'), reload: false };
   if (u?.enabled && u.updateAvailable) return { title: t('pillt.newVersion', { v: u.remote }), note: u.restart === 'none' ? t('note.noRestart') : t('note.needsRestart'), reload: false };
   if (uiStale) return { title: t('pillt.uiUpdated'), note: t('note.uiUpdated'), reload: true };
   return null;
 }
 
-/** 版本膠囊 popover 是否提供「立即重啟 devhub 伺服器」：只在需要重啟時（已安裝的新版含核心變更，或來源已更新但執行中的仍是舊版）。 */
-export const canRestartServer = (u) => !!(u?.enabled && (u.restartNeeded || u.restartOnly));
+/**
+ * 是否需要重啟 devhub 伺服器（頁首「需重啟伺服器」膠囊與 popover 的「立即重啟」都看這裡）：已安裝的新版含核心變更（restartNeeded）、
+ * 來源已更新但執行中的仍是舊版（restartOnly），或已安裝的版本與執行中的不同。
+ * 最後一項涵蓋「核心相同」：伺服器只把介面換成新版，不會標 restartNeeded，但執行中的伺服器仍是舊版（例如執行 0.17.0、已安裝 0.19.0）。
+ * 伺服器回報的 installed 不會比執行中的舊（assets.mjs 只看不舊於執行中版本的目錄），所以不同就是較新。
+ */
+export const canRestartServer = (u) => !!(u?.enabled && (u.restartNeeded || u.restartOnly || (u.installed && u.local && u.installed !== u.local)));
 
 /** 重啟後新伺服器是否就緒：GET /api/server 有回應且 startedAt 與重啟前不同（舊伺服器還在時 startedAt 相同）。 */
 export const serverRestarted = (before, cur) => !!(cur?.devhub && before?.startedAt != null && cur.startedAt != null && cur.startedAt !== before.startedAt);
