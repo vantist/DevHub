@@ -2,6 +2,12 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.15.9 — 2026-12-01
+
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are not affected.
+
+- **Fixed an occasional "nothing happened" on Windows after starting or restarting the devhub server**: when the devhub server is launched in the background (`devhub server start`, or Restart now in the UI), the parent process still held `server.log` open on Windows, so the cmd.exe created through WMI sometimes failed to open it because of a sharing violation and the whole command silently never ran — showing up as a start timeout, or a failed restart with no reason. The parent now writes its first message and closes the file before cmd.exe opens it. (#42)
+
 ## 0.15.8 — 2026-12-01
 
 **Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are not affected.

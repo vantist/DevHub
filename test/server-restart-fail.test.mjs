@@ -7,7 +7,7 @@ import os from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
 import http from 'node:http';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './wait.mjs';
 
@@ -36,14 +36,10 @@ test('重啟程序失敗：鎖解除、server.log 與稽核紀錄有原因、/ap
   // 讓這個實例看起來是由 devhub server 啟動的（restart API 只接受有對應 server.json 的實例）
   fs.writeFileSync(path.join(dir, 'server.json'), JSON.stringify({ pid: child.pid, root: ROOT, version: '0.0.0', startedAt: Date.now() }));
 
-  const tl = []; const t0 = Date.now();
-  const tick = setInterval(() => { try { const sz = fs.statSync(path.join(dir, 'server.log')).size; let pr = ''; if (process.platform === 'win32') { try { pr = execFileSync('tasklist', ['/FI', 'IMAGENAME eq cmd.exe', '/FO', 'CSV', '/NH'], { encoding: 'utf8', timeout: 5000 }).replace(/"/g, '').split('\n').map((l) => l.split(',')[1]).filter(Boolean).join(' '); } catch (e) { pr = 'ERR'; } } tl.push(`${Date.now() - t0}ms size=${sz} cmd=[${pr}]`); } catch (e) { tl.push(`${Date.now() - t0}ms ${e.message}`); } }, 250);
-  t.after(() => clearInterval(tick));
   const r1 = await raw(port, 'POST', '/api/server/restart', {});
   assert.equal(r1.status, 202);
   const failed = await waitFor(async () => { const s = (await raw(port, 'GET', '/api/server')).json; return s.restart?.state === 'failed' ? s : null; }, { what: '回報重啟失敗', timeout: 60_000 });
-  const logTxt = () => { try { return fs.readFileSync(path.join(dir, 'server.log'), 'utf8'); } catch (e) { return `（讀不到：${e.message}）`; } };
-  assert.match(failed.restart.error, /找不到 npm（模擬）/, `timeline:\n${tl.join('\n')}\nserver.log:\n${logTxt()}`);
+  assert.match(failed.restart.error, /找不到 npm（模擬）/);
   assert.match(fs.readFileSync(path.join(dir, 'server.log'), 'utf8'), /重啟 devhub 伺服器失敗：找不到 npm（模擬）/);
   const audit = (await raw(port, 'GET', '/api/audit?limit=20')).json.entries.filter((e) => e.action === 'server.restart');
   assert.ok(audit.some((e) => e.result === 'fail' && /找不到 npm/.test(e.error)), '稽核紀錄有失敗原因');

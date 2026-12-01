@@ -336,8 +336,8 @@ export async function startServer({ port, paths, root = ROOT, env = process.env,
     try { await install(root, p); } catch (e) { throw new ServerError(`${root} 沒有 node_modules，執行 npm ci --omit=dev 失敗，未啟動：${e.message}`); }
   }
   rotateLog(paths.log);
-  const fd = fs.openSync(paths.log, 'a', 0o600);
-  fs.writeSync(fd, `--- ${new Date().toISOString()} devhub server start（來源 ${root}${copied ? `，複本 ${runRoot}${copied.reused ? '（沿用）' : ''}` : '，直接執行'}）---\n`);
+  // 用 appendFileSync 寫完就關：WMI 啟動的 cmd.exe 以 >> 開啟同一個 log，父程序若還握著它，Windows 上 cmd 偶爾因共用衝突開不了檔，整條命令不執行也不留任何訊息
+  fs.appendFileSync(paths.log, `--- ${new Date().toISOString()} devhub server start（來源 ${root}${copied ? `，複本 ${runRoot}${copied.reused ? '（沿用）' : ''}` : '，直接執行'}）---\n`, { mode: 0o600 });
   // 複本與 plugin 目錄（沒有 .git）都會被換掉或清理，狀態目錄不能放在裡面：clone 維持 <clone>/.devhub，plugin 放設定目錄，換版後 restart 仍接得上已啟動的服務
   const hasGit = fs.existsSync(path.join(root, '.git'));
   const stateDir = env.DEVHUB_STATE_DIR ? null : copy ? (hasGit ? path.join(root, '.devhub') : paths.state) : hasGit ? null : paths.state;
@@ -348,19 +348,20 @@ export async function startServer({ port, paths, root = ROOT, env = process.env,
   const script = path.join(runRoot, 'devhub.mjs');
   const launchedAt = Date.now();
   let child = null, exited = null, viaWmi = null;
-  try {
-    if (p.isWin && p.launchBreakaway) {
-      // 讓伺服器的父程序不在 agent 的 Job Object 內；失敗（參數不安全、PowerShell／WMI 不可用）就退回 detached spawn
-      try { viaWmi = await p.launchBreakaway({ node: process.execPath, args: [script], cwd: runRoot, env: winLaunchEnv(childEnv, [...userPass, ...SERVER_OWN]), logFile: paths.log }); }
-      catch (e) { fs.writeSync(fd, `WMI 脫離啟動失敗，改用 detached spawn：${e.message}\n`); }
-    }
-    if (!viaWmi) {
+  if (p.isWin && p.launchBreakaway) {
+    // 讓伺服器的父程序不在 agent 的 Job Object 內；失敗（參數不安全、PowerShell／WMI 不可用）就退回 detached spawn
+    try { viaWmi = await p.launchBreakaway({ node: process.execPath, args: [script], cwd: runRoot, env: winLaunchEnv(childEnv, [...userPass, ...SERVER_OWN]), logFile: paths.log }); }
+    catch (e) { fs.appendFileSync(paths.log, `WMI 脫離啟動失敗，改用 detached spawn：${e.message}\n`); }
+  }
+  if (!viaWmi) {
+    const fd = fs.openSync(paths.log, 'a', 0o600);
+    try {
       child = spawnFn(process.execPath, [script], { cwd: runRoot, detached: true, windowsHide: true, stdio: ['ignore', fd, fd], env: childEnv });
       child.once('exit', (code, signal) => { exited = { code, signal }; });
       child.once('error', (e) => { exited = { error: e.message }; });
       child.unref?.();
-    }
-  } finally { fs.closeSync(fd); }
+    } finally { fs.closeSync(fd); }
+  }
 
   const end = Date.now() + timeoutMs;
   for (;;) {
@@ -396,14 +397,14 @@ export async function launchRestart({ root, paths, port, env = process.env, p = 
   fs.mkdirSync(paths.dir, { recursive: true, mode: 0o700 });
   rotateLog(paths.log); // 子程序會把輸出接到 server.log，先輪替；之後它自己的 start 在 Windows 無法改名被占用的檔案
   let logOffset = 0; try { logOffset = fs.statSync(paths.log).size; } catch { /* 還沒有 log */ }
-  const fd = fs.openSync(paths.log, 'a', 0o600);
+  fs.appendFileSync(paths.log, `--- ${new Date().toISOString()} 管理介面要求重啟 devhub 伺服器（換成 ${root}）---\n`, { mode: 0o600 }); // 寫完就關，原因同 startServer：不能在 WMI 啟動的 cmd.exe 開 log 時還握著它
   const userPass = readEnvPassthrough(paths.config, (f) => fs.readFileSync(f, 'utf8'));
+  if (p.isWin && p.launchBreakaway) {
+    try { return { pid: (await p.launchBreakaway({ node: process.execPath, args, cwd: root, env: winLaunchEnv(childEnv, [...userPass, ...SERVER_OWN]), logFile: paths.log })).pid, root, logOffset }; }
+    catch (e) { fs.appendFileSync(paths.log, `WMI 脫離啟動失敗，改用 detached spawn：${e.message}\n`); }
+  }
+  const fd = fs.openSync(paths.log, 'a', 0o600);
   try {
-    fs.writeSync(fd, `--- ${new Date().toISOString()} 管理介面要求重啟 devhub 伺服器（換成 ${root}）---\n`);
-    if (p.isWin && p.launchBreakaway) {
-      try { return { pid: (await p.launchBreakaway({ node: process.execPath, args, cwd: root, env: winLaunchEnv(childEnv, [...userPass, ...SERVER_OWN]), logFile: paths.log })).pid, root, logOffset }; }
-      catch (e) { fs.writeSync(fd, `WMI 脫離啟動失敗，改用 detached spawn：${e.message}\n`); }
-    }
     const child = spawnFn(process.execPath, args, { cwd: root, detached: true, windowsHide: true, stdio: ['ignore', fd, fd], env: childEnv });
     child.once?.('error', (e) => { try { fs.appendFileSync(paths.log, `重啟程序啟動失敗：${e.message}\n`); } catch { /* 寫不了 log 不影響 */ } });
     child.unref?.();
