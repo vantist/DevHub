@@ -77,6 +77,7 @@ test('需使用者同意的操作：缺 confirm:true 一律拒絕（needsConfirm
     ['devhub_stack', { action: 'delete', name: 'a' }, ['stack', 'delete', '--json', '--yes', '--', 'a']],
     ['devhub_proxy', { action: 'renew' }, ['proxy', 'renew', '--json', '--yes']],
     ['devhub_tls', { action: 'apply', set: ['host=x'] }, ['tls', 'apply', '--json', '--set=host=x', '--yes']],
+    ['devhub_tls', { action: 'test', setIp: true }, ['tls', 'test', '--json', '--set-ip', '--yes']],
     ['devhub_machine', { action: 'stop' }, ['machine', 'stop', '--json', '--yes']],
     ['devhub_claim', { action: 'release', services: ['a'], override: true }, ['release', '--json', '--override', '--yes', '--', 'a']],
     ['devhub_ops', { action: 'start', services: ['a'], switch: true }, ['start', '--json', '--switch', '--', 'a']],

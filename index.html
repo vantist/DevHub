@@ -1099,11 +1099,13 @@ function renderTls() {
   const MODE_NAMES = { letsencrypt: "Let's Encrypt", 'local-ca': t('tls.modeLocalCa'), custom: t('tls.modeCustom') };
   const letsencrypt = `<label class="l" for="tl-dnsProvider">${t('tls.dnsProvider')}</label><select id="tl-dnsProvider" data-f="dnsProvider" ${lock('dnsProvider')}><option value="cloudflare" ${duck ? '' : 'selected'}>cloudflare</option><option value="duckdns" ${duck ? 'selected' : ''}>duckdns</option></select>
     ${duck ? `${pathField('duckdnsEnvFile', t('tls.duckEnvFile'))}${tokenBox('duckdns', 'DuckDNS')}
-      <details class="grp" ${f.doh || f.udp || f.duckdnsSetIp ? 'open' : ''}><summary>${t('tls.txtResolvers')}${f.doh || f.udp || f.duckdnsSetIp ? ` · ${unlines(f.doh).length + unlines(f.udp).length + (f.duckdnsSetIp ? 1 : 0)}` : ''}</summary>
+      <details class="grp" ${f.doh || f.udp || !f.duckdnsSetIp ? 'open' : ''}><summary>${t('tls.txtResolvers')}${f.doh || f.udp ? ` · ${unlines(f.doh).length + unlines(f.udp).length}` : ''}</summary>
       <label class="l"><input type="checkbox" data-f="duckdnsSetIp" ${f.duckdnsSetIp ? 'checked' : ''}> ${t('tls.duckSetIp')}</label>
       <div class="g2"><div><label class="l" for="tl-doh">DoH</label><textarea id="tl-doh" data-f="doh" rows="3" placeholder="https://cloudflare-dns.com/dns-query">${esc(f.doh)}</textarea></div>
-      <div><label class="l" for="tl-udp">UDP</label><textarea id="tl-udp" data-f="udp" rows="3" placeholder="1.1.1.1">${esc(f.udp)}</textarea></div></div></details>`
-    : `${pathField('cfEnvFile', t('tls.cfEnvFile'))}${tokenBox('cloudflare', 'Cloudflare')}`}`;
+      <div><label class="l" for="tl-udp">UDP</label><textarea id="tl-udp" data-f="udp" rows="3" placeholder="1.1.1.1">${esc(f.udp)}</textarea></div></div></details>
+      <div class="note" data-dnsno style="color:var(--danger)" ${f.duckdnsSetIp ? 'hidden' : ''}>${t('tls.dnsNo.off', { host: f.host || '—' })}</div>`
+    : `${pathField('cfEnvFile', t('tls.cfEnvFile'))}${tokenBox('cloudflare', 'Cloudflare')}
+      <div class="note">${t('tls.dnsNo.cloudflare', { host: f.host || '—' })}</div>`}`;
   const body = mode === 'local-ca' ? caGuide(info.ca) : mode === 'custom' ? `${field('certFile', t('tls.certFile'), '~/certs/dev.crt')}${field('keyFile', t('tls.keyFile'), '~/certs/dev.key')}` : letsencrypt;
   $('#tlBody').innerHTML = `
     <label class="l"><input type="checkbox" data-as ${info.autoStart ? 'checked' : ''}> ${t('tls.autostart')}</label>
@@ -1116,17 +1118,26 @@ function renderTls() {
     <div class="note">${t('tls.pathNote')}${mode === 'letsencrypt' ? t('tls.reissueNote') : ''}</div>
     ${tl.error ? `<div class="note">${esc(tl.error)}</div>` : ''}
     ${tl.ok ? `<div class="note" style="color:var(--ok)">✓ ${esc(tl.ok)}</div>` : ''}
-    ${tl.checks ? `<div>${tl.checks.map((c) => `<div class="note" style="color:var(--${c.ok === false ? 'danger' : 'ok'})">${c.ok === false ? '✗' : '✓'} <b>${esc(c.name)}</b>${t('colon')}${esc(c.detail)}</div>`).join('')}</div>` : ''}
+    ${tl.checks ? `<div>${tl.checks.map((c) => { const v = tlCheckView(c); return `<div class="note" style="color:var(--${c.ok === false ? 'danger' : 'ok'})">${c.ok === false ? '✗' : '✓'} <b>${esc(v.name)}</b>${t('colon')}${esc(v.detail)}${c.fix === 'set-ip' ? ` <button data-tl="setip" ${tl.busy ? 'disabled' : ''}>${t('tls.setIpNow')}</button>` : ''}</div>`; }).join('')}</div>` : ''}
     ${tl.confirm ? `<div class="step"><b>${t('tls.confirmTitle')}</b><div class="note">${esc(tl.confirm)}${t('tls.confirmNote')}</div>
       <button class="p" data-tl="confirm" ${tl.busy ? 'disabled' : ''}>${tl.busy ? t('cert.renewing') : t('tls.confirmApply')}</button> <button data-tl="back" ${tl.busy ? 'disabled' : ''}>${t('btn.back')}</button></div>` : ''}
     <div class="foot"><button data-tl="test" ${tl.busy ? 'disabled' : ''}>${t('tls.test')}</button><button class="p" data-tl="apply" ${tl.busy || tl.confirm ? 'disabled' : ''}>${t('tls.apply')}</button><button data-tl="close" ${tl.busy ? 'disabled' : ''}>${t('btn.close')}</button></div>`;
   // token 只存在記憶體：失敗時保留使用者輸入、重畫不清空；成功後 tl.tok 會被清掉
   for (const el of $('#tlBody').querySelectorAll('[data-tok]')) el.value = tl.tok[el.dataset.tok] || '';
 }
+// 測試結果的 code 與 params 由伺服器給，依介面語系組句；沒有 code（或舊伺服器）就顯示伺服器的繁體中文 detail
+const TL_CHK = { localhost: 'tls.res.localhost', ok: 'tls.res.ok', blocked: 'tls.res.blocked', negCache: 'tls.res.negCache', noA: 'tls.res.noA', wrongA: 'tls.res.wrongA', unknown: 'tls.res.unknown', duckdnsToken: 'tls.chk.duckdnsToken', setIp: 'tls.chk.setIp', setIpFail: 'tls.chk.setIpFail' };
+const TL_CHK_NAME = { localhost: 'tls.chk.name.resolve', ok: 'tls.chk.name.resolve', blocked: 'tls.chk.name.resolve', negCache: 'tls.chk.name.resolve', noA: 'tls.chk.name.resolve', wrongA: 'tls.chk.name.resolve', unknown: 'tls.chk.name.resolve', duckdnsToken: 'tls.chk.name.duckdnsToken', setIp: 'tls.chk.name.setIp', setIpFail: 'tls.chk.name.setIp' };
+function tlCheckView(c) {
+  const key = TL_CHK[c.code]; if (!key || !has(key)) return c;
+  const p = c.params || {}, tail = c.code === 'setIp' ? ` ${t(p.live ? 'tls.chk.setIpLive' : 'tls.chk.setIpSlow', p)}` : p.hint ? ` ${t(`tls.hint.${p.hint}`, p)}` : '';
+  return { name: t(TL_CHK_NAME[c.code]), detail: t(key, p) + tail };
+}
 $('#tlBody').addEventListener('input', (e) => {
   const d = e.target.dataset; if (!tl) return;
   if (d.f) tl.f[d.f] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
   if (d.tok) tl.tok[d.tok] = e.target.value;
+  if (d.f === 'duckdnsSetIp') $('#tlBody').querySelector('[data-dnsno]').hidden = e.target.checked; // 關閉時立刻顯示「devhub 不會更新 DNS」說明
   if (d.f === 'dnsProvider' || d.f === 'mode') { tl.checks = null; renderTls(); }
 });
 // 自動啟動開關不屬於「套用」流程：勾選即寫入設定，失敗時還原勾選
@@ -1159,8 +1170,8 @@ $('#tlBody').addEventListener('click', async (e) => {
   }
   if (a === 'reveal') { try { await call('POST', '/api/tls/reveal', { target: b.dataset.k }); } catch (err) { if (tl) { tl.error = err.message; renderTls(); } } return; }
   if (a === 'clear') { tl.clear[b.dataset.p] = !tl.clear[b.dataset.p]; tl.tok[b.dataset.p] = ''; return renderTls(); }
-  if (a === 'test') {
-    try { tl.checks = (await tlRun('/api/tls/test')).checks; } catch (err) { tl.checks = null; tl.error = err.message; }
+  if (a === 'test' || a === 'setip') {
+    try { tl.checks = (await tlRun('/api/tls/test', a === 'setip' ? { setIp: true } : undefined)).checks; } catch (err) { tl.checks = null; tl.error = err.message; }
     return tl && renderTls();
   }
   if (a === 'apply' || a === 'confirm') {

@@ -65,7 +65,7 @@ For command usage see [Using devhub with agents](agents.md) or `devhub <command>
 | Rebind 443／80 | Proxy → "Rebind" | `POST /api/proxy/rebind` | `devhub proxy rebind` | `devhub_proxy rebind` | Aligned |
 | Certificate renewal | Certificate → "Renew" | `POST /api/proxy/renew` | `devhub proxy renew --yes` | `devhub_proxy renew` (needs confirm) | Aligned |
 | View proxy and certificate settings | Settings panel | `GET /api/tls` | `devhub tls show` | `devhub_tls show` | Aligned |
-| Test the connection | "Test connection" in the Settings panel | `POST /api/tls/test` | `devhub tls test` | `devhub_tls test` | Aligned |
+| Test the connection | "Test connection" in the Settings panel (incl. "Set A record now") | `POST /api/tls/test` | `devhub tls test` (`--set-ip --yes` = "Set A record now") | `devhub_tls test` (`setIp` + `confirm`) | Aligned |
 | Apply settings, write or clear the token | "Apply" and "Clear token" in the Settings panel | `POST /api/tls/apply` | `devhub tls apply --yes` | `devhub_tls apply` (needs confirm; no token, the user enters it in the UI) | Aligned |
 | View the local root CA path and trust instructions | Settings panel (when the certificate mode is local CA) | `GET /api/ca` | `devhub ca path`, `devhub ca trust` | `devhub_ca path`<br>`devhub_ca trust` | Aligned |
 | Podman machine state | Header Machine pill | `GET /api/state` | `devhub machine status` | `devhub_machine status` | Aligned |

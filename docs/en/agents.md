@@ -257,7 +257,7 @@ devhub release <service> --override --yes            # manually release someone 
 devhub proxy status|rebind|logs [--tail N] [--follow]
 devhub proxy renew --yes         # requests a certificate from Let's Encrypt; rate-limited
 devhub tls show                  # settings and whether a token is "set／not set" (never its content; adds where to enter it when not set)
-devhub tls test [--set key=value ...]
+devhub tls test [--set key=value ...] [--set-ip --yes]   # tells the cause apart when host name resolution fails; the DuckDNS A record is set automatically by default, --set-ip is a one-time set when automatic setting is off (changes public DNS, needs consent)
 devhub tls apply --yes [--set host=... --set dnsProvider=...] [--token-stdin | --token-file <path> | --clear-token] [--reissue]
 devhub tls apply --yes --set mode=local-ca --set host=dev.localhost   # local self-signed CA, no domain or token needed
 devhub ca path                   # root CA certificate path
