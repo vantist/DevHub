@@ -5,14 +5,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { coreFiles, coreHash, readRelease, coreDiffers, needsMigration, apiGate, API_VERSION, MIN_CLI_API } from '../release.mjs';
-import { CONFIG_SCHEMA, STATE_SCHEMA } from '../migrate.mjs';
-import { createAssets, hashAssets, ASSET_FILES } from '../assets.mjs';
-import { updateInfo } from '../serverctl.mjs';
-import { noticeFrom, restartText } from '../pluginupdate.mjs';
-import { createUpdateService } from '../updatecheck.mjs';
-import { updatePill, updateNote } from '../headerstate.mjs';
-import { createPlatform } from '../platform.mjs';
+import { coreFiles, coreHash, readRelease, coreDiffers, needsMigration, apiGate, API_VERSION, MIN_CLI_API } from '../src/shared/release.mjs';
+import { CONFIG_SCHEMA, STATE_SCHEMA } from '../src/server/migrate.mjs';
+import { createAssets, hashAssets, ASSET_FILES } from '../src/server/assets.mjs';
+import { updateInfo } from '../src/shared/serverctl.mjs';
+import { noticeFrom, restartText } from '../src/cli/pluginupdate.mjs';
+import { createUpdateService } from '../src/server/updatecheck.mjs';
+import { updatePill, updateNote } from '../src/ui/headerstate.mjs';
+import { createPlatform } from '../src/shared/platform.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -25,8 +25,8 @@ test('核心檔案雜湊與 package.json 的 devhub 宣告一致（改了核心�
 
 test('核心檔案清單：伺服器載入的 .mjs；CLI、MCP、前端模組、hook 不算', () => {
   const core = coreFiles(ROOT);
-  for (const f of ['devhub.mjs', 'migrate.mjs', 'release.mjs', 'assets.mjs', 'serverctl.mjs', 'proxy.mjs', 'lib.mjs']) assert.ok(core.includes(f), f);
-  for (const f of ['cli.mjs', 'cli-admin.mjs', 'cliutil.mjs', 'clihelp.mjs', 'mcp.mjs', 'headerstate.mjs', 'notify.mjs', 'logdock.mjs', 'stackstate.mjs', 'uptime.mjs']) assert.ok(!core.includes(f), `${f} 不是核心`);
+  for (const f of ['devhub.mjs', 'src/server/main.mjs', 'src/server/migrate.mjs', 'src/shared/release.mjs', 'src/server/assets.mjs', 'src/shared/serverctl.mjs', 'src/server/proxy.mjs', 'src/shared/lib.mjs']) assert.ok(core.includes(f), f);
+  for (const f of ['src/cli/cli.mjs', 'src/cli/cli-admin.mjs', 'src/cli/cliutil.mjs', 'src/cli/clihelp.mjs', 'src/cli/mcp.mjs', 'src/ui/headerstate.mjs', 'src/ui/notify.mjs', 'src/ui/logdock.mjs', 'src/ui/stackstate.mjs', 'src/ui/uptime.mjs']) assert.ok(!core.includes(f), `${f} 不是核心`);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-core-'));
   fs.writeFileSync(path.join(tmp, 'devhub.mjs'), "import './a.mjs'; const x = await import('./b.mjs');");
   fs.writeFileSync(path.join(tmp, 'a.mjs'), "import { y } from './c.mjs';"); fs.writeFileSync(path.join(tmp, 'b.mjs'), ''); fs.writeFileSync(path.join(tmp, 'c.mjs'), ''); fs.writeFileSync(path.join(tmp, 'other.mjs'), '');
@@ -67,10 +67,10 @@ test('apiGate：舊 CLI（沒有標頭但有 actor）視為協定 0、瀏覽器�
 
 // ---------- 介面資產來源 ----------
 function pluginDir(parent, name, { version, core = 1, name_ = 'devhub', ui = name } = {}) {
-  const d = path.join(parent, name); fs.mkdirSync(path.join(d, 'ui'), { recursive: true });
+  const d = path.join(parent, name); fs.mkdirSync(path.join(d, 'src', 'ui'), { recursive: true });
   fs.writeFileSync(path.join(d, 'package.json'), JSON.stringify({ name: name_, version, devhub: { coreVersion: core, coreHash: 'x' } }));
-  fs.writeFileSync(path.join(d, 'index.html'), `<html><head></head>${ui}</html>`);
-  for (const f of ASSET_FILES) if (f !== 'index.html') { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), `${f}:${ui}`); }
+  fs.writeFileSync(path.join(d, 'src', 'ui', 'index.html'), `<html><head></head>${ui}</html>`);
+  for (const f of ASSET_FILES) if (f !== 'src/ui/index.html') { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), `${f}:${ui}`); }
   return d;
 }
 const mkAssets = (root, run, o = {}) => { let t = 0; const a = createAssets({ runtimeRoot: run, sourceRoot: o.source ?? path.join(root, '1.0.0'), version: '1.0.0', coreVersion: 1, now: () => t, ...o }); return { a, tick: (ms) => { t += ms; } }; };
@@ -80,14 +80,14 @@ test('介面資產：新版本目錄（核心相同）出現後即時換上；�
   pluginDir(root, '1.0.0', { version: '1.0.0', ui: 'v100' });
   const { a, tick } = mkAssets(root, run);
   assert.equal(a.current().version, '1.0.0');
-  assert.match(a.read('index.html').toString(), /v100/);
+  assert.match(a.read('src/ui/index.html').toString(), /v100/);
   const h0 = a.current().hash;
 
   pluginDir(root, '1.1.0', { version: '1.1.0', ui: 'v110' }); pluginDir(root, 'stranger', { version: '9.9.9', name_: 'other', ui: 'x' });
   assert.equal(a.current().version, '1.0.0', 'TTL 內不重掃');
   tick(3000);
   assert.equal(a.current().version, '1.1.0');
-  assert.match(a.read('index.html').toString(), /v110/);
+  assert.match(a.read('src/ui/index.html').toString(), /v110/);
   assert.notEqual(a.current().hash, h0, '介面雜湊變了，頁面據此提示重新整理');
   assert.equal(a.current().installed.version, '1.1.0');
 
@@ -104,9 +104,9 @@ test('介面資產：選中的目錄讀不到時退回執行期複本；沒有�
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-assets-')), run = pluginDir(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-rt-')), 'runtime', { version: '1.0.0', ui: 'run' }); // 執行期複本在設定目錄，不與版本目錄同層
   const src = pluginDir(root, '1.0.0', { version: '1.0.0', ui: 'v100' });
   const { a, tick } = mkAssets(root, run);
-  assert.match(a.read('index.html').toString(), /v100/);
-  fs.rmSync(path.join(src, 'index.html')); fs.rmSync(path.join(src, 'ui', 'tokens.css'));
-  assert.match(a.read('ui/tokens.css').toString(), /run/, '讀不到退回複本');
+  assert.match(a.read('src/ui/index.html').toString(), /v100/);
+  fs.rmSync(path.join(src, 'src', 'ui', 'index.html')); fs.rmSync(path.join(src, 'src', 'ui', 'tokens.css'));
+  assert.match(a.read('src/ui/tokens.css').toString(), /run/, '讀不到退回複本');
   fs.rmSync(src, { recursive: true }); tick(3000);
   assert.equal(a.current().root, run); assert.equal(a.current().installed, null);
 

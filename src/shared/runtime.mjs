@@ -1,5 +1,5 @@
 // 執行期複本：devhub server start 不直接從 plugin／clone 目錄執行，而是先複製到設定目錄的 runtime/<version>-<短雜湊>/ 再啟動。
-// 原因：伺服器執行中仍會從自己的根目錄讀檔（index.html、ui/tokens.css、前端 .mjs、icon、憑證更新時才載入的 acme-client），
+// 原因：伺服器執行中仍會從自己的根目錄讀檔（src/ui/ 的 index.html、tokens.css、前端 .mjs、icon、憑證更新時才載入的 acme-client），
 // plugin 更新後舊版目錄會在 14 天後被 Claude Code 清除，clone 切分支也會換掉檔案；複本讓執行中的伺服器不受來源異動影響。零依賴。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,10 +9,10 @@ import { plat } from './platform.mjs';
 /** 複本資料夾名稱格式：<version>-<8 位十六進位雜湊>。清理只認這個格式，不碰其他東西。 */
 export const RUNTIME_NAME = /^.+-[0-9a-f]{8}$/;
 /**
- * 執行期複本的內容清單（單一來源）：相對於根目錄的檔案或目錄（目錄遞迴），不存在的略過，所以新舊目錄結構都適用。
- * 另外「根目錄所有 .mjs」也會收進來（根的 devhub.mjs 入口）。不含 node_modules，它另外處理。
+ * 執行期複本的內容清單（單一來源）：相對於根目錄的檔案或目錄（目錄遞迴），不存在的略過。
+ * 另外「根目錄所有 .mjs」也會收進來（根的 devhub.mjs 入口 shim）。不含 node_modules，它另外處理。
  */
-export const RUNTIME_PATHS = ['package.json', 'package-lock.json', 'src', 'config', 'ui', 'index.html', 'icon.svg', 'apple-touch-icon.png', 'services.example.json'];
+export const RUNTIME_PATHS = ['package.json', 'package-lock.json', 'src', 'config'];
 /** 暫存複本資料夾的前綴；複製完成才改名成正式名稱。 */
 const TMP_PREFIX = '.tmp-';
 const STALE_TMP_MS = 60 * 60_000;

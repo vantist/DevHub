@@ -2,9 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
-import { readinessOf, mergeHealth } from '../health.mjs';
-import { validateService } from '../svc.mjs';
-import { createContainerManager } from '../container.mjs';
+import { readinessOf, mergeHealth } from '../src/shared/health.mjs';
+import { validateService } from '../src/server/svc.mjs';
+import { createContainerManager } from '../src/server/container.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

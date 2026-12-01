@@ -10,8 +10,8 @@ import http from 'node:http';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { startServer, stopServer, serverPaths, inspect } from '../serverctl.mjs';
-import { createClient } from '../cli.mjs';
+import { startServer, stopServer, serverPaths, inspect } from '../src/shared/serverctl.mjs';
+import { createClient } from '../src/cli/cli.mjs';
 import { waitFor } from './wait.mjs';
 import { writeFakeBin } from './platform-helpers.mjs';
 
@@ -36,15 +36,16 @@ const installStub = async (d) => { fs.mkdirSync(path.join(d, 'node_modules'), { 
 /** 模擬 plugin 版本目錄（Claude Code 快取以版本號分資料夾）：複製執行需要的檔案，可指定版本、核心版本與介面標記。 */
 function makePlugin(name, { version, core, ui }) {
   const d = path.join(cache, name);
-  fs.mkdirSync(path.join(d, '.claude-plugin'), { recursive: true }); fs.mkdirSync(path.join(d, 'ui'), { recursive: true });
-  for (const f of fs.readdirSync(ROOT)) if (f.endsWith('.mjs')) fs.copyFileSync(path.join(ROOT, f), path.join(d, f));
-  for (const f of ['icon.svg', 'apple-touch-icon.png', 'services.example.json', 'package-lock.json', 'ui/tokens.css']) fs.copyFileSync(path.join(ROOT, f), path.join(d, f));
-  fs.writeFileSync(path.join(d, 'index.html'), fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8') + `\n<!-- ${ui} -->\n`);
+  fs.mkdirSync(path.join(d, '.claude-plugin'), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'devhub.mjs'), path.join(d, 'devhub.mjs'));
+  fs.cpSync(path.join(ROOT, 'src'), path.join(d, 'src'), { recursive: true }); fs.cpSync(path.join(ROOT, 'config'), path.join(d, 'config'), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'package-lock.json'), path.join(d, 'package-lock.json'));
+  fs.appendFileSync(path.join(d, 'src', 'ui', 'index.html'), `\n<!-- ${ui} -->\n`);
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   pkg.version = version; pkg.devhub = { ...pkg.devhub, coreVersion: core };
   fs.writeFileSync(path.join(d, 'package.json'), JSON.stringify(pkg));
   fs.writeFileSync(path.join(d, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'devhub', version, homepage: 'file:///nonexistent/devhub' }));
-  fs.appendFileSync(path.join(d, 'migrate.mjs'), `\n// core ${core}\n`); // 核心檔案內容也要不同，雜湊才會不同
+  fs.appendFileSync(path.join(d, 'src', 'server', 'migrate.mjs'), `\n// core ${core}\n`); // 核心檔案內容也要不同，雜湊才會不同
   return d;
 }
 
@@ -102,7 +103,7 @@ test('舊格式設定：伺服器啟動時備份並自動轉換，服務可以�
 test('(a) 只改介面：不重啟，頁面偵測到雜湊變化，重新整理後是新介面；不提示重啟', async () => {
   const before = (await get('/api/server')).json;
   makePlugin('9.0.1', { version: '9.0.1', core: 5, ui: 'UI-B' }); // 與 9.0.0 同核心（只有 index.html 不同；migrate.mjs 的核心附註也相同）
-  fs.writeFileSync(path.join(cache, '9.0.1', 'migrate.mjs'), fs.readFileSync(path.join(cache, '9.0.0', 'migrate.mjs')));
+  fs.writeFileSync(path.join(cache, '9.0.1', 'src', 'server', 'migrate.mjs'), fs.readFileSync(path.join(cache, '9.0.0', 'src', 'server', 'migrate.mjs')));
   await waitFor(async () => /UI-B/.test((await get('/')).body), { timeout: 15_000, what: '新介面生效（資產來源每 3 秒重掃）' });
   const stateAssets = (await get('/api/state')).json.assets;
   assert.notEqual(stateAssets, pageHash, '舊頁面比對到不同雜湊 → 提示重新整理');

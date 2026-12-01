@@ -1,8 +1,8 @@
 // 效能相關：一次查完全部監聽者（lsof／netstat 解析）、狀態快照不重疊與操作後立即更新、監聽者快取。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPlatform, parseLsofListeners, parseNetstatAll } from '../platform.mjs';
-import { createSnapshotter, createListenerCache } from '../lib.mjs';
+import { createPlatform, parseLsofListeners, parseNetstatAll } from '../src/shared/platform.mjs';
+import { createSnapshotter, createListenerCache } from '../src/shared/lib.mjs';
 
 const LSOF = 'p100\nn*:3000\nn*:3000\np200\nn127.0.0.1:5411\nn[::1]:5411\np300\nn*:80\n';
 const NETSTAT = `  Proto  Local Address          Foreign Address        State           PID

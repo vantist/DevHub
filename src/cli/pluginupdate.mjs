@@ -6,9 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { ROOT } from './paths.mjs';
-import { compareSemver, serverPaths } from './serverctl.mjs';
-import { coreDiffers, readRelease, parseRelease, needsMigration } from './release.mjs';
+import { ROOT } from '../shared/paths.mjs';
+import { compareSemver, serverPaths } from '../shared/serverctl.mjs';
+import { coreDiffers, readRelease, parseRelease, needsMigration } from '../shared/release.mjs';
 
 export const PLUGIN_ROOT = ROOT;
 /** marketplace 與 plugin 名稱（見 .claude-plugin/marketplace.json）。 */
@@ -276,7 +276,7 @@ export function updateNotice({ env = process.env, now = Date.now(), root = PLUGI
     const age = now - (cache?.checkedAt ?? 0);
     if (!cache || age >= CHECK_INTERVAL_MS) {
       writeCache(env, { ...(cache ?? {}), local: info.version, checkedAt: now - CHECK_INTERVAL_MS + LOCK_MS }); // 保護期：LOCK_MS 內不重複啟動
-      const child = spawnFn(process.execPath, [path.join(root, 'pluginupdate.mjs'), '--refresh'], { detached: true, stdio: 'ignore', windowsHide: true, env });
+      const child = spawnFn(process.execPath, [path.join(root, 'src', 'cli', 'pluginupdate.mjs'), '--refresh'], { detached: true, stdio: 'ignore', windowsHide: true, env });
       child.on?.('error', () => {});
       child.unref?.();
     }

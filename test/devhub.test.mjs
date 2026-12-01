@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ADMIN_ASSETS, staticResponse, parseCaddyfile, dedupeRoutes, expandStack, planStart, runStart, planStop, runStop, protectedHolder, projectNameFromRemote, serviceLabel, parseRemote, parseGitlabName, fetchGitlabName, resolveProjectName, compareServices, decideRebuildRestart, groupServices, applyStackEdit, deleteStack, writeJsonAtomic } from '../lib.mjs';
+import { ADMIN_ASSETS, staticResponse, parseCaddyfile, dedupeRoutes, expandStack, planStart, runStart, planStop, runStop, protectedHolder, projectNameFromRemote, serviceLabel, parseRemote, parseGitlabName, fetchGitlabName, resolveProjectName, compareServices, decideRebuildRestart, groupServices, applyStackEdit, deleteStack, writeJsonAtomic } from '../src/shared/lib.mjs';
 import { fileURLToPath } from 'node:url';
 
 const CADDY = `
@@ -256,8 +256,8 @@ test('writeJsonAtomic：寫入完整內容、不留暫存檔；失敗時保留�
 });
 
 // ---------- 啟動結果／按鈕狀態／全部重啟 ----------
-import { stackStatus, startButton, stepOutcome, jobSummary } from '../stackstate.mjs';
-import { planRestart, runRestart } from '../lib.mjs';
+import { stackStatus, startButton, stepOutcome, jobSummary } from '../src/ui/stackstate.mjs';
+import { planRestart, runRestart } from '../src/shared/lib.mjs';
 
 test('planStart：受保護占用者 reason=protected；keep-existing 帶目前 worktree', () => {
   const p = planStart({ keys: ['a', 'b'], want: { a: '/w' }, running: {}, occupied: ['a', 'b'], protectedKeys: ['b'] });
@@ -340,7 +340,7 @@ test('decideRebuildRestart：不重啟／devhub 啟動者停啟／外部佔用�
   assert.deepEqual(d({ listening: false }), { action: 'skip', reason: '服務已不在執行' });
 });
 
-import { clampLogHeight, defaultLogHeight, dockScrollDelta } from '../logdock.mjs';
+import { clampLogHeight, defaultLogHeight, dockScrollDelta } from '../src/ui/logdock.mjs';
 test('Log 高度：預設 45vh、限制 [120, 80vh]', () => {
   assert.equal(defaultLogHeight(1000), 450);
   assert.equal(clampLogHeight(50, 1000), 120);
@@ -356,10 +356,10 @@ test('Log 停靠捲動量：原位可見不捲，會被蓋到則捲到上方可�
 test('專案列計數與組合卡片同一套推導：佔用算執行中', () => {
   const m = [{ key: 'a', status: 'running' }, { key: 'b', status: 'occupied' }];
   assert.equal(stackStatus(m).running, 1 + 1);
-  assert.match(readFileSync(new URL('../index.html', import.meta.url), 'utf8'), /const running = stackStatus\(members\)\.running/);
+  assert.match(readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8'), /const running = stackStatus\(members\)\.running/);
 });
 test('Log 把手防止文字選取', () => {
-  const h = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const h = readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8');
   assert.match(h, /#grip\{user-select:none/);
   assert.match(h, /\$\('#grip'\)\.addEventListener\('mousedown', \(e\) => e\.preventDefault\(\)\)/);
   assert.match(h, /document\.body\.style\.userSelect = 'none'/);
@@ -381,7 +381,7 @@ test('staticResponse：程式碼類 no-cache + ETag，圖片長快取，If-None-
 });
 
 test('createSwr：TTL 內不重抓；過期立即回舊值並背景重抓，同時只有一個重抓', async () => {
-  const { createSwr } = await import('../lib.mjs');
+  const { createSwr } = await import('../src/shared/lib.mjs');
   let t = 0, calls = 0, release;
   const swr = createSwr({ ttlMs: 30000, now: () => t, fetch: () => { calls++; return new Promise((r) => { release = () => r(`v${calls}`); }); } });
   const first = swr.get(); release(); assert.equal(await first, 'v1');
@@ -397,7 +397,7 @@ test('createSwr：TTL 內不重抓；過期立即回舊值並背景重抓，同�
 });
 
 test('createSwr：重抓失敗沿用舊值，之後可再重抓', async () => {
-  const { createSwr } = await import('../lib.mjs');
+  const { createSwr } = await import('../src/shared/lib.mjs');
   let t = 0, fail = false;
   const swr = createSwr({ ttlMs: 10, now: () => t, fetch: async () => { if (fail) throw new Error('orca down'); return 'ok'; } });
   assert.equal(await swr.get(), 'ok');
@@ -409,7 +409,7 @@ test('createSwr：重抓失敗沿用舊值，之後可再重抓', async () => {
 
 test('ADMIN_ASSETS：每個對應檔案都存在，tokens.css 以 text/css 提供且走 no-cache + ETag（兩個入口共用同一張表）', async () => {
   const fs = await import('node:fs'), path = await import('node:path');
-  const root = path.dirname(fileURLToPath(new URL('../lib.mjs', import.meta.url)));
+  const root = path.dirname(fileURLToPath(new URL('../package.json', import.meta.url)));
   for (const [url, [file]] of Object.entries(ADMIN_ASSETS)) assert.ok(fs.existsSync(path.join(root, file)), `${url} → ${file}`);
   const [file, type] = ADMIN_ASSETS['/ui/tokens.css'];
   const body = fs.readFileSync(path.join(root, file));
@@ -421,7 +421,7 @@ test('ADMIN_ASSETS：每個對應檔案都存在，tokens.css 以 text/css 提�
 });
 
 test('服務編輯器：儲存錯誤自動展開收合區塊並聚焦，區塊數量隨輸入更新（headless Chrome 實測見 commit 說明）', () => {
-  const h = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const h = readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8');
   assert.match(h, /sv\.error = err\.message; sv\.errRaw = err\.raw; sv\.reveal = true/);
   assert.match(h, /function revealError\(\)[\s\S]*d\.open = true[\s\S]*el\.focus\(\)/);
   assert.match(h, /\$\('#sedit'\)\.addEventListener\('input', \(\) => \{ if \(sv\) updateCounts\(\); \}\)/);

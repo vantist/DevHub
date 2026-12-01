@@ -5,13 +5,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tokenGuide } from '../tokenguide.mjs';
-import { loadCloudflareToken, cloudflareDns } from '../certs.mjs';
-import { loadDuckdnsToken, duckdnsDns, createDnsProvider } from '../dnsproviders.mjs';
-import { testConnection } from '../tlspanel.mjs';
-import { proxyText } from '../cli-admin.mjs';
-import { TOOLS } from '../mcp.mjs';
-import { COMMAND_DOCS } from '../clihelp.mjs';
+import { tokenGuide } from '../src/server/tokenguide.mjs';
+import { loadCloudflareToken, cloudflareDns } from '../src/server/certs.mjs';
+import { loadDuckdnsToken, duckdnsDns, createDnsProvider } from '../src/server/dnsproviders.mjs';
+import { testConnection } from '../src/server/tlspanel.mjs';
+import { proxyText } from '../src/cli/cli-admin.mjs';
+import { TOOLS } from '../src/cli/mcp.mjs';
+import { COMMAND_DOCS } from '../src/cli/clihelp.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
@@ -64,8 +64,8 @@ test('CLI help：tls 說明 --token-stdin／--token-file 是使用者自己用�
 });
 
 test('介面：token 欄位旁標示只在這裡輸入；入門頁、skill、docs 中英都有位置與不經 agent 的說明', () => {
-  assert.match(read('ui/i18n/zh-TW.mjs'), /只在這裡輸入；agent 不會也不應經手，請勿貼進對話/); // 介面字串在語系檔
-  assert.match(read('index.html'), /t\('tls\.tokenNote'\)/);
+  assert.match(read('src/ui/i18n/zh-TW.mjs'), /只在這裡輸入；agent 不會也不應經手，請勿貼進對話/); // 介面字串在語系檔
+  assert.match(read('src/ui/index.html'), /t\('tls\.tokenNote'\)/);
   const skill = read('skills/devhub/references/proxy-and-certs.md');
   assert.match(skill, /## DNS provider tokens/);
   assert.match(skill, /127\.0\.0\.1:4999.*\n?.*token field/);

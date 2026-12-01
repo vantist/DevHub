@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { migrate, migrateFile, readVersioned, writeVersioned, assertNotNewer, schemaOf, SchemaTooNewError, CONFIG_SCHEMA, STATE_SCHEMA } from '../migrate.mjs';
-import { buildTable, matchRoute } from '../proxy.mjs';
-import { readinessOf } from '../health.mjs';
-import { validateService } from '../svc.mjs';
+import { migrate, migrateFile, readVersioned, writeVersioned, assertNotNewer, schemaOf, SchemaTooNewError, CONFIG_SCHEMA, STATE_SCHEMA } from '../src/server/migrate.mjs';
+import { buildTable, matchRoute } from '../src/server/proxy.mjs';
+import { readinessOf } from '../src/shared/health.mjs';
+import { validateService } from '../src/server/svc.mjs';
 
 const FX = new URL('./fixtures/legacy/', import.meta.url);
 const fx = (name) => JSON.parse(fs.readFileSync(new URL(name, FX), 'utf8'));

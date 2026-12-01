@@ -2,9 +2,9 @@
 
 # CLI and UI feature parity
 
-Every feature of the UI and the management API can be driven from the `devhub` CLI, so agents can manage devhub themselves. This table is the single source of truth: `test/cli-parity.test.mjs` parses the API routes in `devhub.mjs`, and every route must appear here with the status "Aligned" (the CLI command must really exist and the CLI source must really call that route) or "Excluded: reason". If you add an API without updating this table and the CLI, the test fails.
+Every feature of the UI and the management API can be driven from the `devhub` CLI, so agents can manage devhub themselves. This table is the single source of truth: `test/cli-parity.test.mjs` parses the API routes in `src/server/main.mjs`, and every route must appear here with the status "Aligned" (the CLI command must really exist and the CLI source must really call that route) or "Excluded: reason". If you add an API without updating this table and the CLI, the test fails.
 
-The "MCP" column is the mapping for `devhub mcp` (see [Using devhub with agents](agents.md#mcp-server)): `tool action`, or "Excluded: reason". The test parses the tool definitions in `mcp.mjs` and fails when a cell points to a tool or action that doesn't exist, when the mapped CLI subcommand doesn't match, when a CLI command is missing from the table, or when an MCP action isn't listed in the table.
+The "MCP" column is the mapping for `devhub mcp` (see [Using devhub with agents](agents.md#mcp-server)): `tool action`, or "Excluded: reason". The test parses the tool definitions in `src/cli/mcp.mjs` and fails when a cell points to a tool or action that doesn't exist, when the mapped CLI subcommand doesn't match, when a CLI command is missing from the table, or when an MCP action isn't listed in the table.
 
 For command usage see [Using devhub with agents](agents.md) or `devhub <command> --help`.
 

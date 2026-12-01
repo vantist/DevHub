@@ -9,7 +9,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { findWorktree, actorHeader, conflictLines, defaultSession, parseTtl, parseWaitClaim, resolveService } from '../cli.mjs';
+import { findWorktree, actorHeader, conflictLines, defaultSession, parseTtl, parseWaitClaim, resolveService } from '../src/cli/cli.mjs';
 import { waitFor, hasWorktrees } from './wait.mjs';
 import { writeFakeBin, assertMode } from './platform-helpers.mjs';
 

@@ -2,6 +2,14 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.17.0 — 2026-12-01
+
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected); the admin page shows "restart needed" and "Restart now" does it. Config files are not converted, and agent sessions that are already open are not affected.
+
+- **Source directory reorganized, behavior unchanged**: the 40-odd `.mjs` files that used to sit in the repository root are now grouped by purpose into `src/server/`, `src/cli/`, `src/shared/` and `src/ui/`, and `services.example.json` moved to `config/`. No feature changed; files only moved, which is why one restart is needed. (#45)
+- **Running from a clone works as before**: `devhub.mjs` stays in the root, so `node devhub.mjs`, `npm start`, the `devhub` command from `npm link`, and each agent's plugin, MCP and SessionStart hook settings keep working with no change to any command or document. (#45)
+- **Updating does not break a running older server**: a devhub server still running the old layout keeps using its own runtime copy and is unaffected until you restart it onto the new layout. (#45)
+
 ## 0.16.1 — 2026-12-01
 
 **Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are not affected.

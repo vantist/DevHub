@@ -1,7 +1,7 @@
 // agent 對服務的「保留」（claim）：防止多個 agent 在不同 worktree 互相切走同一服務。
 // 資料存 claims.json（原子寫入、600）；到期自動失效。這是 agent 之間的協作約定，不是授權機制（session 只是識別）。
 import fs from 'node:fs';
-import { writeJsonAtomic } from './lib.mjs';
+import { writeJsonAtomic } from '../shared/lib.mjs';
 
 export const CLAIM_DEFAULT_TTL_MS = 30 * 60_000;
 export const CLAIM_MAX_TTL_MS = 4 * 3600_000;

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createAudit, describeOp } from '../audit.mjs';
-import { parseActor } from '../security.mjs';
-import { selectLogLines } from '../lib.mjs';
+import { createAudit, describeOp } from '../src/server/audit.mjs';
+import { parseActor } from '../src/server/security.mjs';
+import { selectLogLines } from '../src/shared/lib.mjs';
 import { assertMode } from './platform-helpers.mjs';
 
 const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-audit-')), 'audit.jsonl');

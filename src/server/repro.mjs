@@ -2,7 +2,7 @@
 // 純邏輯：檔案系統與外部指令皆可注入。不安裝任何東西，只檢查並給出建議。
 import path from 'node:path';
 import { isSafeRelPath } from './svc.mjs';
-import { maskValue } from './config.mjs';
+import { maskValue } from '../shared/config.mjs';
 
 const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 

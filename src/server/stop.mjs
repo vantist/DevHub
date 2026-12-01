@@ -1,6 +1,6 @@
 // 停止服務：單一總期限，等「程序群組全數結束且 port 釋放」，逾時（或被要求強制）對群組與 port 監聽者一起強制結束
 // （POSIX：SIGKILL；Windows：taskkill /T /F）。作業系統差異全在 platform.mjs。
-import { plat as defaultPlat } from './platform.mjs';
+import { plat as defaultPlat } from '../shared/platform.mjs';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** 群組內是否還有存活程序（含 EPERM 視為存活）。 */

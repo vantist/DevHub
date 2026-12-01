@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupButtons, wtOptionList, conflictOptions } from '../stackstate.mjs';
+import { groupButtons, wtOptionList, conflictOptions } from '../src/ui/stackstate.mjs';
 
 const m = (key, status, configured = true) => ({ key, status, configured });
 
@@ -31,7 +31,7 @@ test('wtOptionList：選定的 worktree 已刪除 → 補「已不存在」選�
   assert.equal(wtOptionList(list, '').length, 2);
 });
 
-import { shouldToggleRow } from '../stackstate.mjs';
+import { shouldToggleRow } from '../src/ui/stackstate.mjs';
 test('shouldToggleRow：空白處切換；互動元素與選取文字不切換', () => {
   const el = (hit) => ({ closest: (sel) => (hit && sel.includes(hit) ? {} : null) });
   assert.equal(shouldToggleRow(el(null)), true);

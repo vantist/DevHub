@@ -2,9 +2,9 @@
 
 # CLI 與介面功能對照
 
-介面與管理 API 的每個功能都能從 `devhub` CLI 操作，讓 agent 能自行管理 devhub。這張表是唯一的來源：`test/cli-parity.test.mjs` 解析 `devhub.mjs` 的 API 路由，每條路由都必須出現在這裡，且狀態是「已對齊」（CLI 指令必須真的存在、CLI 原始碼真的呼叫該路由）或「排除：理由」。新增 API 卻沒更新這張表與 CLI，測試會失敗。
+介面與管理 API 的每個功能都能從 `devhub` CLI 操作，讓 agent 能自行管理 devhub。這張表是唯一的來源：`test/cli-parity.test.mjs` 解析 `src/server/main.mjs` 的 API 路由，每條路由都必須出現在這裡，且狀態是「已對齊」（CLI 指令必須真的存在、CLI 原始碼真的呼叫該路由）或「排除：理由」。新增 API 卻沒更新這張表與 CLI，測試會失敗。
 
-「MCP」欄是 `devhub mcp`（見 [給 agent 使用](agents.md#mcp-server)）的對應：`tool action`，或「排除：理由」；測試解析 `mcp.mjs` 的 tool 定義，欄位指到不存在的 tool 或 action、對應的 CLI 子指令不一致、每個 CLI 指令沒出現在表中、MCP 的 action 沒列在表中，都會失敗。
+「MCP」欄是 `devhub mcp`（見 [給 agent 使用](agents.md#mcp-server)）的對應：`tool action`，或「排除：理由」；測試解析 `src/cli/mcp.mjs` 的 tool 定義，欄位指到不存在的 tool 或 action、對應的 CLI 子指令不一致、每個 CLI 指令沒出現在表中、MCP 的 action 沒列在表中，都會失敗。
 
 指令用法見 [給 agent 使用](agents.md) 或 `devhub <指令> --help`。
 

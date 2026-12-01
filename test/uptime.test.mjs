@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatElapsed, elapsedText, tickElapsed } from '../uptime.mjs';
+import { formatElapsed, elapsedText, tickElapsed } from '../src/ui/uptime.mjs';
 
 test('formatElapsed：秒、分、時分格式與邊界', () => {
   assert.equal(formatElapsed(16_000), '16s');

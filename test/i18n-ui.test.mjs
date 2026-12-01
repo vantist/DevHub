@@ -4,14 +4,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DICTS, LANGS, t, setLang, getLang, detectLang, isLang, has } from '../ui/i18n.mjs';
+import { DICTS, LANGS, t, setLang, getLang, detectLang, isLang, has } from '../src/ui/i18n.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const base = (k) => k.replace(/\.one$/, '');
 const keysOf = (d) => [...new Set(Object.keys(d).map(base))].sort();
 const params = (s) => [...new Set([...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort();
-const UI_FILES = ['index.html', 'stackstate.mjs', 'headerstate.mjs', 'notify.mjs'];
+const UI_FILES = ['src/ui/index.html', 'src/ui/stackstate.mjs', 'src/ui/headerstate.mjs', 'src/ui/notify.mjs'];
 
 test('四個語系檔的 key 集合一致（缺 key 或多 key 都失敗）', () => {
   assert.deepEqual(LANGS.map((l) => l.code), ['zh-TW', 'en', 'ja', 'ko']);
@@ -55,7 +55,7 @@ test('動態組出來的 key（狀態、動作、步驟、通知檢查）都有�
     .concat(['macos', 'focus', 'site', 'fullscreen'].map((x) => `notify.check.${x}`))
     .concat(['localhost', 'ok', 'blocked', 'negCache', 'noA', 'wrongA', 'unknown'].map((x) => `tls.res.${x}`), ['hostsWin', 'hostsUnix', 'setIpOff', 'setIpWait', 'setIpFailed', 'addA'].map((x) => `tls.hint.${x}`), ['resolve', 'duckdnsToken', 'setIp'].map((x) => `tls.chk.name.${x}`), ['duckdnsToken', 'setIp', 'setIpFail', 'setIpLive', 'setIpSlow'].map((x) => `tls.chk.${x}`)); // 測試連線結果依 code 組句
   // 稽核動作：伺服器 AUDIT 與操作（devhub.mjs）用到的 action 名稱
-  const src = read('devhub.mjs');
+  const src = read('src/server/main.mjs');
   const actions = new Set([...src.matchAll(/action:\s*'([\w.-]+)'/g)].map((m) => m[1]));
   for (const a of actions) if (!['build-only', 'conflict'].includes(a)) need.push(`act.${a}`); // 這兩個是操作結果／衝突物件的 action，不是稽核動作
   assert.deepEqual(need.filter((k) => !(k in DICTS['zh-TW'])), []);
@@ -121,7 +121,7 @@ test('detectLang：依瀏覽器語言清單對應，中文歸 zh-TW，都不認�
 
 test('語言切換與 <html lang>：選單用各語言自己的名稱，頁面設定 lang 並記在 localStorage', () => {
   assert.deepEqual(LANGS.map((l) => l.label), ['繁體中文', 'English', '日本語', '한국어']);
-  const html = read('index.html');
+  const html = read('src/ui/index.html');
   assert.match(html, /<select id="lang"/);
   assert.match(html, /document\.documentElement\.lang = LANGS\.find/);
   assert.match(html, /localStorage\.setItem\(LANG_KEY/);
@@ -129,12 +129,12 @@ test('語言切換與 <html lang>：選單用各語言自己的名稱，頁面�
 });
 
 test('介面資產清單包含 i18n 模組與四個語系檔（伺服器才提供得出去）', async () => {
-  const { ADMIN_ASSETS } = await import('../lib.mjs');
-  for (const f of ['i18n.mjs', 'i18n/zh-TW.mjs', 'i18n/en.mjs', 'i18n/ja.mjs', 'i18n/ko.mjs']) assert.deepEqual(ADMIN_ASSETS[`/ui/${f}`]?.[0], `ui/${f}`);
+  const { ADMIN_ASSETS } = await import('../src/shared/lib.mjs');
+  for (const f of ['i18n.mjs', 'i18n/zh-TW.mjs', 'i18n/en.mjs', 'i18n/ja.mjs', 'i18n/ko.mjs']) assert.deepEqual(ADMIN_ASSETS[`/ui/${f}`]?.[0], `src/ui/${f}`);
 });
 
 test('伺服器 HttpError 帶的 code 都有 err.<code> 翻譯，且 message 仍是繁體中文（CLI／MCP 不受影響）', () => {
-  const src = read('devhub.mjs');
+  const src = read('src/server/main.mjs');
   const codes = [...src.matchAll(/new HttpError\([^;\n]*\{ code: '(\w+)'/g)].map((m) => m[1]);
   assert.ok(codes.length >= 8);
   assert.deepEqual([...new Set(codes)].filter((c) => !(`err.${c}` in DICTS['zh-TW'])), []);
@@ -146,7 +146,7 @@ test('伺服器 HttpError 帶的 code 都有 err.<code> 翻譯，且 message 仍
 });
 
 test('設定面板套用：主機變更（newUrl）與 token、本機 CA 走同一個收尾（清 token、重抓 /api/tls、設 ok），不提早 return', () => {
-  const html = read('index.html');
+  const html = read('src/ui/index.html');
   const apply = html.slice(html.indexOf("const r = await tlRun('/api/tls/apply'"), html.indexOf('closeTls();', html.indexOf("const r = await tlRun('/api/tls/apply'")));
   assert.doesNotMatch(apply, /newUrl\)[^\n]*return renderTls/); // 舊寫法：newUrl 直接 return，跳過收尾
   assert.match(apply, /if \(r\.newUrl\) tl\.checks = /);

@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { compareSemver } from './serverctl.mjs';
-import { coreDiffers, needsMigration } from './release.mjs';
-import { localInfo, readCache, changesBetween, describeChange, CHANGELOG_FILES, FAIL_NOTICE_AT, CHECK_INTERVAL_MS, GIT_TIMEOUT_MS, UPDATE_CMD } from './pluginupdate.mjs';
+import { compareSemver } from '../shared/serverctl.mjs';
+import { coreDiffers, needsMigration } from '../shared/release.mjs';
+import { localInfo, readCache, changesBetween, describeChange, CHANGELOG_FILES, FAIL_NOTICE_AT, CHECK_INTERVAL_MS, GIT_TIMEOUT_MS, UPDATE_CMD } from '../cli/pluginupdate.mjs';
 
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
 /** 手動「立即檢查」的最短間隔：避免連點把遠端打爆（自動檢查仍是每小時一次）。 */
@@ -19,7 +19,7 @@ export const maskCreds = (s) => (s == null ? s : String(s).replace(/\/\/[^/@\s]+
 /** 預設的檢查執行器：起子行程跑 pluginupdate.mjs --refresh，結果寫進快取；逾時或非 0 離開碼會 reject。 */
 export function refreshInChild({ root, env }) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [path.join(SELF_DIR, 'pluginupdate.mjs'), '--refresh', root], { stdio: 'ignore', windowsHide: true, env, timeout: CHILD_TIMEOUT_MS });
+    const child = spawn(process.execPath, [path.join(SELF_DIR, '..', 'cli', 'pluginupdate.mjs'), '--refresh', root], { stdio: 'ignore', windowsHide: true, env, timeout: CHILD_TIMEOUT_MS });
     child.on('error', reject);
     child.on('close', (code, sig) => (code === 0 ? resolve() : reject(new Error(sig ? `檢查行程逾時或被中止（${sig}）` : `檢查行程異常結束（${code}）`))));
   });

@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createPlatform } from '../platform.mjs';
-import { configPath, ensureConfig, expandHome } from '../config.mjs';
-import { writeJsonAtomic } from '../lib.mjs';
+import { createPlatform } from '../src/shared/platform.mjs';
+import { configPath, ensureConfig, expandHome } from '../src/shared/config.mjs';
+import { writeJsonAtomic } from '../src/shared/lib.mjs';
 import { assertMode } from './platform-helpers.mjs';
 import { fileURLToPath } from 'node:url';
 
-const example = fileURLToPath(new URL('../services.example.json', import.meta.url));
+const example = fileURLToPath(new URL('../config/services.example.json', import.meta.url));
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-cfg-'));
 
 test('configPath：預設 ~/.config/devhub/services.json；DEVHUB_CONFIG 覆寫（含 ~ 與相對路徑）', () => {

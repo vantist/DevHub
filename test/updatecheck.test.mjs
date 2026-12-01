@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createUpdateService, maskCreds, MANUAL_MIN_GAP_MS } from '../updatecheck.mjs';
-import { updatePill } from '../headerstate.mjs';
-import { CHECK_INTERVAL_MS, cacheFile } from '../pluginupdate.mjs';
+import { createUpdateService, maskCreds, MANUAL_MIN_GAP_MS } from '../src/server/updatecheck.mjs';
+import { updatePill } from '../src/ui/headerstate.mjs';
+import { CHECK_INTERVAL_MS, cacheFile } from '../src/cli/pluginupdate.mjs';
 
 function setup({ version = '0.3.3', manifest = '0.3.3', clone = false, env: extra = {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-uc-'));
@@ -137,7 +137,7 @@ test('maskCreds 與 updatePill', () => {
 
 // ---- 整合：真的起子行程、用本機 git 倉庫當假遠端 ----
 import { spawnSync } from 'node:child_process';
-import { refreshInChild } from '../updatecheck.mjs';
+import { refreshInChild } from '../src/server/updatecheck.mjs';
 
 function fakeRemote(version) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-ucr-'));

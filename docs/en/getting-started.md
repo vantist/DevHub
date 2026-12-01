@@ -68,14 +68,14 @@ node devhub.mjs
 ### The server is tied to neither the session nor the plugin directory
 
 - **Not tied to a session**: `server start` launches detached (a separate session on POSIX), so ending the agent session or closing the terminal does not stop the server; use `devhub server stop` to stop it. For Windows see [windows.md](windows.md#relationship-between-the-server-and-agent-sessions).
-- **Not tied to the plugin／clone directory**: while running, the server still reads files from its own root (`index.html`, `ui/tokens.css`, frontend `.mjs` files, the icon, and `acme-client` when certificates are renewed). After a plugin update, Claude Code removes the old directory after 14 days, so `server start` copies to the location below first and then starts:
+- **Not tied to the plugin／clone directory**: while running, the server still reads files from its own root (`src/ui/index.html`, `src/ui/tokens.css`, frontend `.mjs` files, the icon, and `acme-client` when certificates are renewed). After a plugin update, Claude Code removes the old directory after 14 days, so `server start` copies to the location below first and then starts:
 
   | Platform | Location |
   |---|---|
   | macOS／Linux | `~/.config/devhub/runtime/<version>-<short hash>/` |
   | Windows | `%APPDATA%\devhub\runtime\<version>-<short hash>\` |
 
-  The copy contains the server `.mjs` files, `index.html`, `ui/`, the icon, `package.json` and `node_modules`; it excludes test, docs, site, design-system and .git. If the hash is the same the copy is reused rather than copied again; copying finishes in a temporary folder and is then renamed, so a half-finished copy is never started; old copies are kept only for the one in use and the previous one.
+  The copy contains the root `devhub.mjs`, `src/`, `config/`, `package.json` and `node_modules`; it excludes test, docs, site, design-system and .git. If the hash is the same the copy is reused rather than copied again; copying finishes in a temporary folder and is then renamed, so a half-finished copy is never started; old copies are kept only for the one in use and the previous one.
 - **Run `devhub server restart` only for plugin updates that changed the core**: the running server is still the old copy, and `devhub server status` and the hint at session start tell you; updates touching only the UI or CLI need no restart, see [Does an update need a restart?](agents.md#does-an-update-need-a-restart).
 - **Working on devhub itself**: running `node devhub.mjs` inside a clone creates no copy; `devhub server start --no-copy` also runs straight from that directory.
 
@@ -83,7 +83,7 @@ node devhub.mjs
 
 Personal settings are not kept in the repo; the default is `~/.config/devhub/services.json` (`%APPDATA%\devhub\services.json` on Windows), and the environment variable `DEVHUB_CONFIG` can point to another path. Certificates, the audit log, claims, the token file and the server command's files all live in the same directory (`certs/`, `audit.jsonl`, `claims.json`, `cf.env`, `server.json`, `server.log`).
 
-On first start, if the config file does not exist, devhub copies the repo's `services.example.json` to it (directory 700, file 600; on Windows `icacls` limits access to the current user) and shows a notice at the top of the UI. You can also create it yourself first:
+On first start, if the config file does not exist, devhub copies the repo's `config/services.example.json` to it (directory 700, file 600; on Windows `icacls` limits access to the current user) and shows a notice at the top of the UI. You can also create it yourself first:
 
 ```sh
 mkdir -p ~/.config/devhub

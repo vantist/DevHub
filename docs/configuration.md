@@ -2,7 +2,7 @@
 
 # 設定檔參考
 
-設定檔位置與首次建立見 [getting-started.md](getting-started.md#設定檔位置)。完整範例見 repo 根目錄的 `services.example.json`。
+設定檔位置與首次建立見 [getting-started.md](getting-started.md#設定檔位置)。完整範例見 repo 根目錄的 `config/services.example.json`。
 
 目錄：[格式](#格式)・[欄位說明](#欄位說明)・[prestart](#prestart)・[定時重啟](#定時重啟)・[worktree 初始化](#worktree-初始化)・[組合 stacks](#組合-stacks)・[依賴與健康檢查](#依賴與健康檢查)・[容器服務](#容器服務)・[proxy.rules](#proxyrules)・[環境變數](#環境變數)・[設定檔格式版本](#設定檔格式版本)
 

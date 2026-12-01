@@ -2,7 +2,7 @@
 // 行為、exit code 與 claim 規則因此和 CLI 完全一致。協定只實作 tools（initialize、ping、tools/list、tools/call），逐行 JSON-RPC；零依賴，plugin 不必 npm install。
 // 用官方 @modelcontextprotocol/sdk 的 client 驗證（test/mcp.test.mjs，devDependency）。CLI 與 MCP 的對照見 docs/cli-parity.md（test/cli-parity.test.mjs 強制）。
 import readline from 'node:readline';
-import { readVersion, ROOT } from './serverctl.mjs';
+import { readVersion, ROOT } from '../shared/serverctl.mjs';
 import { parseDuration } from './cliutil.mjs';
 
 const LATEST = '2025-06-18';

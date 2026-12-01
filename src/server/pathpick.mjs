@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
-import { plat } from './platform.mjs';
+import { plat } from '../shared/platform.mjs';
 
 /** 這台機器沒有可用的原生對話框（沒有桌面或缺 zenity／kdialog），呼叫端應退回手填。 */
 export class DialogUnavailable extends Error {}

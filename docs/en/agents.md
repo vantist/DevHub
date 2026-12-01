@@ -111,7 +111,7 @@ Most updates **don't need the devhub server restarted**; only core changes do. E
 
 | Part | How it takes effect after an update | Restart? |
 |---|---|---|
-| Admin UI (`index.html`, `ui/`, front-end modules) | The server re-checks the installed plugin version directories every few seconds and serves from a newer one with the same core as soon as it appears; an open page notices and shows "UI updated" in the header, and a reload applies it | No |
+| Admin UI (`src/ui/` (`index.html`, front-end modules, locale files)) | The server re-checks the installed plugin version directories every few seconds and serves from a newer one with the same core as soon as it appears; an open page notices and shows "UI updated" in the header, and a reload applies it | No |
 | CLI, MCP server, SessionStart hook, skill, commands | Every call or session is a new process and uses the new plugin directory directly | No |
 | Server core (process management, proxy, TLS, management API, config and state formats) | Already loaded in the running process; switching needs `devhub server restart` (this restarts only the devhub server) | Yes |
 
@@ -415,7 +415,7 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:name] [--service <key>] [--since 
 
 ## MCP server
 
-`devhub mcp` is a stdio MCP server: it groups the CLI's operations by category into 14 tools, each with an `action` parameter that selects the sub-operation, for clients that support MCP to call directly. Each action just builds CLI arguments and calls `main` of the same `cli.mjs` (`--json`), so behavior, exit codes and claim rules are exactly those of the CLI, with no separate logic. For the item-by-item mapping between the CLI and MCP see [cli-parity.md](cli-parity.md) (enforced by tests).
+`devhub mcp` is a stdio MCP server: it groups the CLI's operations by category into 14 tools, each with an `action` parameter that selects the sub-operation, for clients that support MCP to call directly. Each action just builds CLI arguments and calls `main` of the same `src/cli/cli.mjs` (`--json`), so behavior, exit codes and claim rules are exactly those of the CLI, with no separate logic. For the item-by-item mapping between the CLI and MCP see [cli-parity.md](cli-parity.md) (enforced by tests).
 
 | tool | actions | Corresponding CLI | Notes |
 |---|---|---|---|

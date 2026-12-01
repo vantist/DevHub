@@ -113,7 +113,7 @@ export function parseTasklistName(text) {
  */
 export function createPlatform({
   platform = process.platform, env = process.env, home = os.homedir(), execFile: ef = execFile, execFileSync: efs = execFileSync,
-  spawn: sp = spawn, kill = process.kill.bind(process), stat = (p) => fs.statSync(p), warn = (m) => console.error(m),
+  spawn: sp = spawn, kill = process.kill.bind(process), stat = (p) => fs.statSync(p), warn = (m) => process.stderr.write(`${m}\n`),
   user = env.USERNAME || os.userInfo().username,
 } = {}) {
   const isWin = platform === 'win32';

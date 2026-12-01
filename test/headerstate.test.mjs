@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { proxyPill, certPill, machinePill, popReduce, canRestartServer, serverRestarted, changeHtml, releaseUrl, changelogUrl } from '../headerstate.mjs';
+import { proxyPill, certPill, machinePill, popReduce, canRestartServer, serverRestarted, changeHtml, releaseUrl, changelogUrl } from '../src/ui/headerstate.mjs';
 
 const ok = { enabled: true, phase: 'ready', https: { listening: true }, http: { listening: true }, cert: { daysLeft: 89, notAfter: '2027-02-23T00:00:00Z' } };
 
@@ -85,7 +85,7 @@ test('changeHtml：commit 與 (#PR) 連結可點，只允許 DevHub repo 的網�
 });
 
 test('worktreeIssue／worktreePill：Orca 正常不顯示、git 來源綠點、沒有來源／過期／repos 有問題橘點；原因變了簽章就變', async () => {
-  const { worktreeIssue, worktreePill } = await import('../headerstate.mjs');
+  const { worktreeIssue, worktreePill } = await import('../src/ui/headerstate.mjs');
   assert.equal(worktreeIssue({ worktreeSource: 'orca', repoErrors: [] }), null);
   assert.equal(worktreePill({ worktreeSource: 'orca+git' }), null);
   assert.deepEqual(worktreePill({ worktreeSource: 'git', orcaMissing: 'orca' }), { text: 'worktree：git', level: 'ok' });

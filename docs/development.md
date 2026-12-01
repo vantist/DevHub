@@ -19,39 +19,41 @@ node --test test/    # 執行測試
 
 ## 檔案結構
 
+原始碼按用途放在 `src/` 底下：`src/server/`（只有伺服器用）、`src/cli/`（CLI 與 MCP）、`src/shared/`（CLI 與伺服器共用）、`src/ui/`（管理介面，瀏覽器與測試共用的模組也在這裡）。根目錄只留各 agent 約定位置的檔案與 `devhub.mjs`。下表的 `.mjs` 都是 `src/` 下的路徑。
+
 | 檔案 | 說明 |
 |---|---|
-| `devhub.mjs` | 主程式：HTTP 服務、管理 API、程序管理、組合、Proxy 啟動順序 |
-| `index.html` | 管理介面（單檔，無建置步驟） |
-| `ui/i18n.mjs`、`ui/i18n/*.mjs` | 管理介面多語系：`t()`、語言偵測，與 zh-TW／en／ja／ko 語系檔（見[介面多語系](#介面多語系)） |
-| `platform.mjs` | 平台層：集中 port 監聽者、程序名稱、啟動／停止、路徑、檔案權限、綁定位址的作業系統差異（POSIX／Windows） |
-| `worktreeinit.mjs` | 新 worktree 自動初始化（零依賴，git、檔案系統與安裝指令可注入）：樣式驗證、以 git 比對「忽略且符合樣式」的檔案、安全複製、自動推敲、`node_modules` 連結／安裝切換；API 與 CLI（`worktree-init`）在 `devhub.mjs`、`cli.mjs` |
-| `worktrees.mjs` | 沒有 Orca 時，以設定的 `repos` 經 `git worktree list --porcelain` 取得 worktree |
-| `proxy.mjs` | 內建反向代理：路由比對、HTTP／WebSocket 轉送 |
-| `proxypages.mjs` | 代理說明頁（沒有對應路由、後端連不上）：四語系最小字典、Accept-Language 挑選、自含 HTML |
-| `certs.mjs` | Let's Encrypt（DNS-01）憑證申請、儲存與續期；Cloudflare 供應商 |
-| `dnsproviders.mjs` | DNS 供應商選擇與 DuckDNS 實作（設定／清除 TXT 與 A 紀錄、等傳播）、以公開 DoH 查 A 紀錄 |
-| `dnswire.mjs` | 最小的 DNS 封包查詢：直接問本機 DNS 解析器，取得 rcode 與 SOA，用來分辨負面快取與 rebinding 防護 |
-| `netproxy.mjs` | `HTTPS_PROXY`／`HTTP_PROXY`／`NO_PROXY` 支援 |
-| `config.mjs` | 設定檔位置與首次建立 |
-| `security.mjs` | 管理 API 的 Host／Origin／標頭檢查 |
-| `svc.mjs` | 服務編輯驗證、prestart 判斷 |
-| `health.mjs` | `dependsOn` 解析與依賴排序、`healthcheck` 驗證與探測、持續健康狀態 |
-| `cli.mjs`、`bin/devhub.mjs` | devhub CLI（管理 API 的薄 client）與進入點 |
-| `cli-admin.mjs`、`cliutil.mjs`、`clihelp.mjs` | CLI 的代理／憑證／machine／設定指令、共用工具（exit code、`--set`、`--yes` 確認）與分組說明；CLI 只 import 這些零依賴檔 |
-| `mcp.mjs` | `devhub mcp`：stdio MCP server，依類別分組的 tool（`action` 區分子操作）組出 CLI 參數後呼叫 `cli.mjs` 的 `main`；零依賴（官方 SDK 只在 `test/mcp.test.mjs` 當 client 用） |
-| `release.mjs`、`assets.mjs`、`migrate.mjs` | 更新免重啟的三塊：`release.mjs`（核心檔案清單與雜湊、`coreVersion` 比對、管理 API 協定版本與閘門）、`assets.mjs`（伺服器從已安裝的最新、核心相容的版本目錄提供介面資產）、`migrate.mjs`（`services.json`／`state.json` 的 `schemaVersion` 與 migration、備份、拒絕較新格式）；`scripts/core-hash.mjs` 升 `coreVersion` |
-| `paths.mjs` | 專案根目錄（`ROOT`）的單一來源：從檔案位置往上找 `package.json`，檔案搬到子目錄不必改；其他檔案不要自己用 `import.meta.url` 往上推算根目錄 |
-| `serverctl.mjs` | `devhub server` 的邏輯：server.json、單一實例判斷、背景啟動／停止、autoStart；CLI 與伺服器共用，零依賴 |
-| `notify.mjs` | 瀏覽器通知的純邏輯（瀏覽器與測試共用）：`diffState` 由前後狀態產生事件、`createNotifier` 依偏好／分頁可見性／去抖動決定是否發送、`notifySupport` 判斷可用性；Notification 呼叫與偏好儲存在 `index.html` |
-| `updatecheck.mjs` | 管理介面的新版檢查服務：以子程序執行 `pluginupdate.mjs --refresh`（不阻塞事件迴圈），提供 `GET /api/update`、`POST /api/update/check`；自動檢查每小時一次、手動 10 秒間隔，`DEVHUB_NO_UPDATE_CHECK=1` 停用 |
-| `pluginupdate.mjs` | plugin 自動更新：Claude Code `settings.json` 的 autoUpdate 開關（冪等、備份）與遠端版本檢查（快取、背景執行）；CLI `devhub plugin` 與 SessionStart hook 共用，零依賴 |
-| `plugins.mjs` | 各 agent（Claude Code、Codex、Antigravity、git clone）的 devhub plugin 偵測與代為更新：只讀檔偵測版本與伺服器來源，更新時執行官方 CLI（`claude`、`codex`、`agy`、`git`），不改任何 agent 設定檔；提供 `GET /api/plugins`、`POST /api/plugins/update`，CLI `devhub plugin list／update` 與 MCP `devhub_plugin` 共用，零依賴 |
+| `devhub.mjs`、`src/server/main.mjs` | 主程式：HTTP 服務、管理 API、程序管理、組合、Proxy 啟動順序。根目錄的 `devhub.mjs` 是兩行 shim（長期入口：`node devhub.mjs`、執行複本與程序辨識都以它為準），實作在 `src/server/main.mjs` |
+| `src/ui/index.html`、`src/ui/tokens.css`、`src/ui/assets/` | 管理介面（單檔，無建置步驟）、設計 tokens 與圖示 |
+| `src/ui/i18n.mjs`、`src/ui/i18n/*.mjs` | 管理介面多語系：`t()`、語言偵測，與 zh-TW／en／ja／ko 語系檔（見[介面多語系](#介面多語系)） |
+| `src/shared/platform.mjs` | 平台層：集中 port 監聽者、程序名稱、啟動／停止、路徑、檔案權限、綁定位址的作業系統差異（POSIX／Windows） |
+| `src/server/worktreeinit.mjs` | 新 worktree 自動初始化（零依賴，git、檔案系統與安裝指令可注入）：樣式驗證、以 git 比對「忽略且符合樣式」的檔案、安全複製、自動推敲、`node_modules` 連結／安裝切換；API 與 CLI（`worktree-init`）在 `src/server/main.mjs`、`src/cli/cli.mjs` |
+| `src/server/worktrees.mjs` | 沒有 Orca 時，以設定的 `repos` 經 `git worktree list --porcelain` 取得 worktree |
+| `src/server/proxy.mjs` | 內建反向代理：路由比對、HTTP／WebSocket 轉送 |
+| `src/server/proxypages.mjs` | 代理說明頁（沒有對應路由、後端連不上）：四語系最小字典、Accept-Language 挑選、自含 HTML |
+| `src/server/certs.mjs` | Let's Encrypt（DNS-01）憑證申請、儲存與續期；Cloudflare 供應商 |
+| `src/server/dnsproviders.mjs` | DNS 供應商選擇與 DuckDNS 實作（設定／清除 TXT 與 A 紀錄、等傳播）、以公開 DoH 查 A 紀錄 |
+| `src/server/dnswire.mjs` | 最小的 DNS 封包查詢：直接問本機 DNS 解析器，取得 rcode 與 SOA，用來分辨負面快取與 rebinding 防護 |
+| `src/server/netproxy.mjs` | `HTTPS_PROXY`／`HTTP_PROXY`／`NO_PROXY` 支援 |
+| `src/shared/config.mjs` | 設定檔位置與首次建立 |
+| `src/server/security.mjs` | 管理 API 的 Host／Origin／標頭檢查 |
+| `src/server/svc.mjs` | 服務編輯驗證、prestart 判斷 |
+| `src/shared/health.mjs` | `dependsOn` 解析與依賴排序、`healthcheck` 驗證與探測、持續健康狀態 |
+| `src/cli/cli.mjs`、`bin/devhub.mjs` | devhub CLI（管理 API 的薄 client）與進入點 |
+| `src/cli/cli-admin.mjs`、`src/cli/cliutil.mjs`、`src/cli/clihelp.mjs` | CLI 的代理／憑證／machine／設定指令、共用工具（exit code、`--set`、`--yes` 確認）與分組說明；CLI 只 import 這些零依賴檔 |
+| `src/cli/mcp.mjs` | `devhub mcp`：stdio MCP server，依類別分組的 tool（`action` 區分子操作）組出 CLI 參數後呼叫 `src/cli/cli.mjs` 的 `main`；零依賴（官方 SDK 只在 `test/mcp.test.mjs` 當 client 用） |
+| `src/shared/release.mjs`、`src/server/assets.mjs`、`src/server/migrate.mjs` | 更新免重啟的三塊：`src/shared/release.mjs`（核心檔案清單與雜湊、`coreVersion` 比對、管理 API 協定版本與閘門）、`src/server/assets.mjs`（伺服器從已安裝的最新、核心相容的版本目錄提供介面資產）、`src/server/migrate.mjs`（`services.json`／`state.json` 的 `schemaVersion` 與 migration、備份、拒絕較新格式）；`scripts/core-hash.mjs` 升 `coreVersion` |
+| `src/shared/paths.mjs` | 專案根目錄（`ROOT`）的單一來源：從檔案位置往上找 `package.json`，檔案搬到子目錄不必改；其他檔案不要自己用 `import.meta.url` 往上推算根目錄 |
+| `src/shared/serverctl.mjs` | `devhub server` 的邏輯：server.json、單一實例判斷、背景啟動／停止、autoStart；CLI 與伺服器共用，零依賴 |
+| `src/ui/notify.mjs` | 瀏覽器通知的純邏輯（瀏覽器與測試共用）：`diffState` 由前後狀態產生事件、`createNotifier` 依偏好／分頁可見性／去抖動決定是否發送、`notifySupport` 判斷可用性；Notification 呼叫與偏好儲存在 `src/ui/index.html` |
+| `src/server/updatecheck.mjs` | 管理介面的新版檢查服務：以子程序執行 `src/cli/pluginupdate.mjs --refresh`（不阻塞事件迴圈），提供 `GET /api/update`、`POST /api/update/check`；自動檢查每小時一次、手動 10 秒間隔，`DEVHUB_NO_UPDATE_CHECK=1` 停用 |
+| `src/cli/pluginupdate.mjs` | plugin 自動更新：Claude Code `settings.json` 的 autoUpdate 開關（冪等、備份）與遠端版本檢查（快取、背景執行）；CLI `devhub plugin` 與 SessionStart hook 共用，零依賴 |
+| `src/server/plugins.mjs` | 各 agent（Claude Code、Codex、Antigravity、git clone）的 devhub plugin 偵測與代為更新：只讀檔偵測版本與伺服器來源，更新時執行官方 CLI（`claude`、`codex`、`agy`、`git`），不改任何 agent 設定檔；提供 `GET /api/plugins`、`POST /api/plugins/update`，CLI `devhub plugin list／update` 與 MCP `devhub_plugin` 共用，零依賴 |
 | `scripts/session-hint.mjs` | Claude Code 的 SessionStart hook：提示 devhub 狀態，autoStart 開啟時啟動它 |
-| `audit.mjs`、`claims.mjs` | 操作稽核紀錄、agent 保留 |
+| `src/server/audit.mjs`、`src/server/claims.mjs` | 操作稽核紀錄、agent 保留 |
 | `skills/devhub/SKILL.md`、`skills/devhub/references/` | 給 agent 的 skill：主檔只放每次都要的流程與規則，其餘拆到 references（英文） |
-| `lib.mjs`、`stackstate.mjs` | 組合展開、啟停規劃、GitLab 名稱等純邏輯 |
-| `services.example.json` | 設定範例 |
+| `src/shared/lib.mjs`、`src/ui/stackstate.mjs` | 組合展開、啟停規劃、GitLab 名稱等純邏輯 |
+| `config/services.example.json` | 設定範例 |
 | `site/index.html`、`site/en/index.html` | 介紹首頁：繁體中文（`/`）與英文（`/en/`）各一份完整靜態頁，共用 `site/site.css`、`site/site.js` 與圖片，無外部資源 |
 | `test/` | 單元與整合測試（`test/fixtures` 為通用範例路由） |
 
@@ -124,7 +126,7 @@ devhub server token off          # 關閉並刪除 token 檔
 
 ## 設計系統
 
-介面與首頁共用的設計 tokens 在 [`ui/tokens.css`](../ui/tokens.css)，設計規則見 [`design-system/devhub/MASTER.md`](../design-system/devhub/MASTER.md)。
+介面與首頁共用的設計 tokens 在 [`src/ui/tokens.css`](../src/ui/tokens.css)，設計規則見 [`design-system/devhub/MASTER.md`](../design-system/devhub/MASTER.md)。
 
 ## 部署首頁
 
@@ -132,7 +134,7 @@ devhub server token off          # 關閉並刪除 token 檔
 
 - **本機預覽**：先 `npm run build:site`（版本號與更新紀錄頁是建置時產生的），再 `python3 -m http.server -d public 8000` 開 <http://127.0.0.1:8000>。直接開 `site/index.html` 版本標籤會顯示 `__VERSION__`，也沒有更新紀錄頁。
 - **線上首頁**：<https://devhub.vantist.dev>，由 GitHub Pages 發佈（Settings → Pages 來源選 GitHub Actions，自訂網域 `devhub.vantist.dev`）。
-- **更新首頁**：推到 `main` 且 `site/`、`ui/`、`package.json`、`CHANGELOG*.md` 或建置腳本有變更時，`.github/workflows/pages.yml` 自動部署（也可手動 `workflow_dispatch`）。workflow 先跑 `npm run build:site`：把 `site/`（含 symlink 的 `ui/`）展開到 `public/`，確認無 symlink、`preview/`、`package.json`、`*.mjs`、`design-system`、`test`、敏感資訊，且四個語系的首頁、更新紀錄頁與入門指南頁都在，再上傳。頁首左上 `devhub` 品牌旁的版本標籤（`v0.8.0`）取自 `package.json`，更新紀錄頁（`/changelog/`、`/en/changelog/`、`/ja/changelog/`、`/ko/changelog/`）由 `CHANGELOG.md`、`CHANGELOG.en.md`、`CHANGELOG.ja.md`、`CHANGELOG.ko.md` 轉出（`scripts/sitegen.mjs`），所以發版時只要照下面流程升版並補變更紀錄，首頁會自動跟上，不必改 `site/`。更新紀錄條目結尾的 `(#PR編號)` 由建置時的 `git log` 對照成 commit 連結（所以 workflow 的 checkout 要 `fetch-depth: 0`，寫法見[撰寫更新紀錄](#撰寫更新紀錄)）。本機可執行同一個指令檢查，輸出的 `public/` 已列入 `.gitignore`。Actions 部署時 GitHub 不需要也不讀 `CNAME` 檔，網域設在 repo 設定。
+- **更新首頁**：推到 `main` 且 `site/`、`src/ui/`、`package.json`、`CHANGELOG*.md` 或建置腳本有變更時，`.github/workflows/pages.yml` 自動部署（也可手動 `workflow_dispatch`）。workflow 先跑 `npm run build:site`：把 `site/`（含 symlink 的 `ui/` → `src/ui/`，只發佈其中的 `tokens.css`）展開到 `public/`，確認無 symlink、`preview/`、`package.json`、`*.mjs`、`design-system`、`test`、敏感資訊，且四個語系的首頁、更新紀錄頁與入門指南頁都在，再上傳。頁首左上 `devhub` 品牌旁的版本標籤（`v0.8.0`）取自 `package.json`，更新紀錄頁（`/changelog/`、`/en/changelog/`、`/ja/changelog/`、`/ko/changelog/`）由 `CHANGELOG.md`、`CHANGELOG.en.md`、`CHANGELOG.ja.md`、`CHANGELOG.ko.md` 轉出（`scripts/sitegen.mjs`），所以發版時只要照下面流程升版並補變更紀錄，首頁會自動跟上，不必改 `site/`。更新紀錄條目結尾的 `(#PR編號)` 由建置時的 `git log` 對照成 commit 連結（所以 workflow 的 checkout 要 `fetch-depth: 0`，寫法見[撰寫更新紀錄](#撰寫更新紀錄)）。本機可執行同一個指令檢查，輸出的 `public/` 已列入 `.gitignore`。Actions 部署時 GitHub 不需要也不讀 `CNAME` 檔，網域設在 repo 設定。
 
 ## 文件多語系（i18n）
 
@@ -156,10 +158,10 @@ devhub server token off          # 關閉並刪除 token 檔
 
 ## 介面多語系
 
-管理介面（`index.html`）支援繁體中文（`zh-TW`，基準語系）、英文（`en`）、日文（`ja`）、韓文（`ko`）。
+管理介面（`src/ui/index.html`）支援繁體中文（`zh-TW`，基準語系）、英文（`en`）、日文（`ja`）、韓文（`ko`）。
 
-- **字串**：全部在 `ui/i18n/<code>.mjs`（`export default` 的扁平物件，`{name}` 是參數，`xxx.one` 是英文單數形）；程式用 `t('key', { 參數 })`（`ui/i18n.mjs`），靜態 HTML 用 `data-i18n="key"`、`data-i18n-attr="屬性:key,…"`。`stackstate.mjs`、`headerstate.mjs`、`notify.mjs` 也走 `t()`，測試預設語言是 `zh-TW`，斷言維持中文。
-- **新增或修改字串**：先改 `zh-TW.mjs`，再補另外三個語系；日文、韓文用自然的介面用語，不逐字直譯；術語依 `ui/i18n/GLOSSARY.md` 固定。數字用 `Intl`（`num()`、`Intl.DateTimeFormat`），不要手拼；port、版本號這類識別值不要經過格式化。
+- **字串**：全部在 `src/ui/i18n/<code>.mjs`（`export default` 的扁平物件，`{name}` 是參數，`xxx.one` 是英文單數形）；程式用 `t('key', { 參數 })`（`src/ui/i18n.mjs`），靜態 HTML 用 `data-i18n="key"`、`data-i18n-attr="屬性:key,…"`。`src/ui/stackstate.mjs`、`src/ui/headerstate.mjs`、`src/ui/notify.mjs` 也走 `t()`，測試預設語言是 `zh-TW`，斷言維持中文。
+- **新增或修改字串**：先改 `zh-TW.mjs`，再補另外三個語系；日文、韓文用自然的介面用語，不逐字直譯；術語依 `src/ui/i18n/GLOSSARY.md` 固定。數字用 `Intl`（`num()`、`Intl.DateTimeFormat`），不要手拼；port、版本號這類識別值不要經過格式化。
 - **語言選擇**：預設依 `navigator.languages`（中文都歸 `zh-TW`，都不認得用 `en`），選擇記在 `localStorage` 的 `devhub.lang`；切換時整塊重畫並設定 `<html lang>`。
 - **伺服器訊息**：`HttpError` 的 `message` 維持繁體中文（CLI、MCP、API 與 agent 都讀它）；常見的使用者可見錯誤額外帶 `{ code, params }`（`HttpError(status, message, { code: 'svcNotFound', params: { key } })`），介面用 `err.<code>` 翻譯，沒有對應 key 就顯示原訊息。新增有 `code` 的錯誤時，四個語系都要補 `err.<code>`，`zh-TW` 的文字要與 `message` 同文。
 - **檢查**：`test/i18n-ui.test.mjs` 要求四個語系的 key 與 `{參數}` 一致、程式用到的 key 都存在、介面程式碼（註解除外）沒有寫死的中文（例外見該檔 `ALLOW`）、`HttpError` 的 `code` 都有翻譯。
@@ -167,7 +169,7 @@ devhub server token off          # 關閉並刪除 token 檔
   - 繁中介面圖：`docs/*.png`、`site/img/*.png`（維持原路徑），給 `README.md`、`docs/*.md` 與繁中首頁。
   - 英文介面圖（介面語言切到 `en`）：`docs/images/en/*.png`、`site/img/en/*.png`，給 `README.en.md`、`README.ja.md`、`README.ko.md`、`docs/en/*.md` 與英文、日文、韓文首頁共用；日韓頁的 alt 文字仍依各頁語系撰寫。
   - 兩套用相同的示範資料、畫面、狀態、淺深色與尺寸（首頁圖的 `width`／`height` 屬性要與檔案一致）。示範資料用中性名稱（`acme-shop`、`Shop DB`），不放真實專案名稱、使用者路徑或網域。
-  - 代理說明頁（`no-route.png`、`proxy-error.png`）由伺服器依瀏覽器語言輸出四語系，截圖同樣只拍繁中與英文兩套（以 `Accept-Language` 或 `proxypages.mjs` 直接產生頁面後擷取）。
+  - 代理說明頁（`no-route.png`、`proxy-error.png`）由伺服器依瀏覽器語言輸出四語系，截圖同樣只拍繁中與英文兩套（以 `Accept-Language` 或 `src/server/proxypages.mjs` 直接產生頁面後擷取）。
   - **重拍流程**：介面有可見變化時兩套都要重拍。以暫存設定（`DEVHUB_CONFIG`、`DEVHUB_STATE_DIR`、`DEVHUB_PORT`、`DEVHUB_PROXY=off`）另起一個 devhub，搭配 `testdata/fakepodman.mjs`（容器）與假的 `orca`／`npm`；`localStorage` 的 `devhub.lang` 設 `zh-TW` 或 `en` 切換介面語言；用瀏覽器自動化依原圖尺寸擷取，儲存對話框以對話框底部裁切。拍完用 `node --test test/i18n.test.mjs` 檢查。
   - **檢查**：`test/i18n.test.mjs` 確認每張繁中截圖都有英文版、英日韓頁面與 README 不引用繁中截圖、繁中頁面不引用英文截圖。新增截圖時兩套一起加。
 
@@ -177,7 +179,7 @@ plugin 使用者的自動更新與手動更新都以 **plugin 的 `version` 字�
 
 1. 同步修改 `package.json`、根目錄 `plugin.json`、`.claude-plugin/plugin.json`、`.codex-plugin/plugin.json`、`.antigravity-plugin/plugin.json` 的 `version`；測試（`test/plugin.test.mjs`）會檢查五者一致。
 2. `.claude-plugin/marketplace.json` 的 plugin 項目不寫 `version`，以免與 `plugin.json` 兩處不一致而互相蓋掉。
-3. 遠端版本檢查（`pluginupdate.mjs`）以 `main` 上的 `.claude-plugin/plugin.json` 與 `package.json` 為準（用 `fetch` 讀 `raw.githubusercontent.com`，失敗退回 git shallow fetch），所以 `main` 上的 `version` 必須等於已釋出的版本：只在準備釋出時才升版。升版時一併在 `CHANGELOG.md` 與 `CHANGELOG.en.md` 補上條目，推上 `main` 使用者才會收到提示。
+3. 遠端版本檢查（`src/cli/pluginupdate.mjs`）以 `main` 上的 `.claude-plugin/plugin.json` 與 `package.json` 為準（用 `fetch` 讀 `raw.githubusercontent.com`，失敗退回 git shallow fetch），所以 `main` 上的 `version` 必須等於已釋出的版本：只在準備釋出時才升版。升版時一併在 `CHANGELOG.md` 與 `CHANGELOG.en.md` 補上條目，推上 `main` 使用者才會收到提示。
 4. 釋出：合併到 `main` 後不必手動打 tag。`test` workflow 在 `main` 的 push 上三平台全綠，且 `package.json` 版號還沒有 `v<版本>` tag 時，`.github/workflows/release.yml`（`workflow_run` 觸發）會檢查五處版本一致、`CHANGELOG.md` 有該版段落、`npm test`，再在同一個 workflow 內建立 tag 與 GitHub Release（說明取 `CHANGELOG.md` 該版段落；用 `GITHUB_TOKEN` 建的 tag 不會再觸發其他 workflow，所以不能分成兩個 workflow）。同版號已有 tag、或該次提交只改 `site/` 時略過；`contents: write` 只給最後的 publish job。失敗（測試紅、版本不一致、CHANGELOG 缺段落）就不發布，修好後重新跑 `test` 即可。仍可手動打 tag `vX.Y.Z` 並推送，走同一組檢查。Claude Code 不要求 tag，tag 只用來 pin（`vantist/DevHub#v0.7.0`）與 Release 紀錄。
 5. 使用者端的更新機制見[自動更新](agents.md#自動更新)。
 
@@ -187,18 +189,18 @@ plugin 使用者的自動更新與手動更新都以 **plugin 的 `version` 字�
 
 - **面向使用者**：每條用使用者看得懂的話說明「新增／改善／修正了什麼」、對使用者的影響與需要做的事（要不要重啟 devhub 伺服器、要不要重開 agent session、設定檔會不會轉換、行為有沒有變更）。**不寫實作細節**：檔名、函式與模組名稱、`coreVersion`／`schemaVersion`、內部資料結構、測試怎麼寫都不放。使用者要用到的指令、設定欄位與連到文件的連結可以留。
 - **版本標題帶發布日期**：`## 0.14.1 — 2026-12-01`（四語系一致，由新到舊）。日期是打 tag 發布的那天；PR 階段先填預定日期，**打 tag 前確認日期**，不同就改。舊格式（沒有日期）與 Keep a Changelog 的 `## [0.14.1] - 2026-12-01` 仍可解析。
-- **升級須知**：每版開頭一段，粗體寫清楚「**需要重啟 devhub 伺服器**」或「**不需重啟**」（`pluginupdate.mjs` 與管理介面依粗體的「需要重啟」判斷，英文為 `requires restarting`，日、韓文為「…再起動が必要」「…재시작해야 합니다」）。核心變更要升 `coreVersion`，但紀錄裡只寫「需要重啟」，不寫版本數字。
+- **升級須知**：每版開頭一段，粗體寫清楚「**需要重啟 devhub 伺服器**」或「**不需重啟**」（`src/cli/pluginupdate.mjs` 與管理介面依粗體的「需要重啟」判斷，英文為 `requires restarting`，日、韓文為「…再起動が必要」「…재시작해야 합니다」）。核心變更要升 `coreVersion`，但紀錄裡只寫「需要重啟」，不寫版本數字。
 - **每一條附出處，寫 PR 編號**：條目以粗體標題開頭（管理介面與 CLI 的摘要取這段），結尾附 `(#PR編號)`，例如 `- **新增 X**：說明。 (#30)`。PR 合併前不知道 squash 後的 commit hash，所以不手寫 hash：網站建置（`scripts/build-site.mjs`）用 `git log` 對照 commit 標題結尾的 `(#N)`，轉成 `` ([`abc1234`](commit 連結)) ``；管理介面與 CLI 沒有 git，連到 PR 頁；查不到（PR 還沒合併、淺層 clone）時網站也退而連到 PR 頁。因此 PR 標題（squash 後即 commit 標題）必須保留 GitHub 自動加上的 `(#N)`。已發布的舊版本已寫成明確的 commit 連結，不必改。
 - **只允許 DevHub repo 的連結**：管理介面顯示更新內容時，連結只接受 `github.com/vantist/DevHub` 的 commit、PR、Release 與檔案，其他網址只顯示文字。
 - **四語系同步**：改 `CHANGELOG.md` 後，同步 `CHANGELOG.en.md`、`CHANGELOG.ja.md`、`CHANGELOG.ko.md`（版本標題、日期、條目數一致；`(#N)` 與連結原樣照抄，不翻）。`test/changelog.test.mjs` 檢查標題日期、每條都有出處、不出現 `coreVersion` 字樣。
 
 ### 發布前相容與 migration 檢查清單
 
-更新要不要重啟 devhub 伺服器，由 `package.json` 的 `devhub` 欄位宣告：`coreVersion`（整數）、`coreHash`（核心檔案內容雜湊）、`configSchema`、`stateSchema`（`services.json`、`state.json` 的格式版本）。**核心檔案**是 `devhub.mjs` 往下 `import` 到的 `.mjs`（`node scripts/core-hash.mjs` 會列出）；介面（`index.html`、`ui/`、前端模組）、CLI、MCP、hook、skill 不算。
+更新要不要重啟 devhub 伺服器，由 `package.json` 的 `devhub` 欄位宣告：`coreVersion`（整數）、`coreHash`（核心檔案內容雜湊）、`configSchema`、`stateSchema`（`services.json`、`state.json` 的格式版本）。**核心檔案**是 `devhub.mjs` 往下 `import` 到的 `.mjs`（`node scripts/core-hash.mjs` 會列出）；介面（`src/ui/`）、CLI、MCP、hook、skill 不算。
 
 1. **改了核心檔案**：執行 `node scripts/core-hash.mjs --bump`（`coreVersion` +1、更新 `coreHash`）。`test/release.test.mjs` 比對雜湊，忘了升就失敗。只改介面、CLI、文件不必升，使用者更新後不用重啟。
-2. **改了設定檔或狀態檔的格式**（新增、改名、搬移欄位）：在 `migrate.mjs` 加一個 migration、把 `CONFIG_SCHEMA`／`STATE_SCHEMA` 加一，再執行 `--bump`（它也會寫入 `configSchema`、`stateSchema`，更新提示據此告知「會自動轉換設定」）。migration 必須冪等、不改傳入物件；舊格式的 fixture 放 `test/fixtures/legacy/`，`test/migrate.test.mjs` 逐一確認載入、冪等、轉換前後行為不變。
+2. **改了設定檔或狀態檔的格式**（新增、改名、搬移欄位）：在 `src/server/migrate.mjs` 加一個 migration、把 `CONFIG_SCHEMA`／`STATE_SCHEMA` 加一，再執行 `--bump`（它也會寫入 `configSchema`、`stateSchema`，更新提示據此告知「會自動轉換設定」）。migration 必須冪等、不改傳入物件；舊格式的 fixture 放 `test/fixtures/legacy/`，`test/migrate.test.mjs` 逐一確認載入、冪等、轉換前後行為不變。
 3. **舊版相容**：伺服器載入舊格式時自動轉換並先備份成 `<檔名>.bak-<時間>`；遇到比自己新的格式拒絕啟動、不寫入、提示升級。不要在 migration 之外另寫臨時的舊欄位相容（`readyCmd`、`rewriteHeaders` 已收進 migration）。
-4. **管理 API**：新增欄位與新 API 不必升協定版本，但新 CLI 呼叫新 API 遇到舊伺服器要得到清楚訊息（已統一處理：404「找不到 API」→ 請 `devhub server restart`）；移除或改變既有 API 語意才升 `API_VERSION`（`release.mjs`），並用 `MIN_CLI_API` 決定舊 CLI 是否還被接受（舊 CLI 得到 426 與更新指引）。
+4. **管理 API**：新增欄位與新 API 不必升協定版本，但新 CLI 呼叫新 API 遇到舊伺服器要得到清楚訊息（已統一處理：404「找不到 API」→ 請 `devhub server restart`）；移除或改變既有 API 語意才升 `API_VERSION`（`src/shared/release.mjs`），並用 `MIN_CLI_API` 決定舊 CLI 是否還被接受（舊 CLI 得到 426 與更新指引）。
 5. **驗證**：`node --test test/`（含 `test/update-flow.test.mjs`：模擬兩個 plugin 版本目錄，驗證只改介面不重啟、核心有變才提示重啟且受管程序 pid 不變、舊格式自動轉換、較新格式拒絕）。有 Windows 行為改動時另依 [windows-acceptance.md](windows-acceptance.md) 實機驗收。
 6. 升版與 `CHANGELOG.md`、`CHANGELOG.en.md`、`CHANGELOG.ja.md`、`CHANGELOG.ko.md` 四個語系的變更紀錄照上面的流程，寫法見[撰寫更新紀錄](#撰寫更新紀錄)（版本標題、日期與條目數必須一致，`test/changelog.test.mjs` 會檢查）；變更紀錄註明這次更新「需不需要重啟」與「會不會轉換設定」。

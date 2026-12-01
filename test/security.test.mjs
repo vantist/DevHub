@@ -8,8 +8,8 @@ import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { checkAdminRequest, ADMIN_SECURITY_HEADERS } from '../security.mjs';
-import { isSafeRelPath, validateService } from '../svc.mjs';
+import { checkAdminRequest, ADMIN_SECURITY_HEADERS } from '../src/server/security.mjs';
+import { isSafeRelPath, validateService } from '../src/server/svc.mjs';
 import { waitFor } from './wait.mjs';
 import { assertMode } from './platform-helpers.mjs';
 
@@ -89,8 +89,8 @@ test('狀態與 Log 目錄只有擁有者可存取（0700），state.json 為 06
 });
 
 test('maskEnv／redactConfig：名稱像秘密整個遮掉；其餘值只遮網址內的帳密', async () => {
-  const { maskEnv } = await import('../repro.mjs');
-  const { redactConfig, maskUrlCreds } = await import('../config.mjs');
+  const { maskEnv } = await import('../src/server/repro.mjs');
+  const { redactConfig, maskUrlCreds } = await import('../src/shared/config.mjs');
   assert.equal(maskUrlCreds('postgres://app:s3cr3t@db:5432/x'), 'postgres://app:***@db:5432/x');
   assert.equal(maskUrlCreds('https://tok@git.example.com/x.git'), 'https://tok@git.example.com/x.git'); // 沒有「:密碼」：只有使用者名稱，不動
   assert.equal(maskUrlCreds('redis://:pw@cache:6379'), 'redis://:***@cache:6379');

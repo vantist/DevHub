@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { shellLine, detectPlugins, installedPlugins, sourceAgent, findCli, stepsFor, createPluginService, runStep, cleanOutput, PluginError, REPO_URL } from '../plugins.mjs';
+import { shellLine, detectPlugins, installedPlugins, sourceAgent, findCli, stepsFor, createPluginService, runStep, cleanOutput, PluginError, REPO_URL } from '../src/server/plugins.mjs';
 import { waitFor } from './wait.mjs';
 import { writeFakeBin } from './platform-helpers.mjs';
 

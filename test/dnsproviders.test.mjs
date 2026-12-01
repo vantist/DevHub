@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { providerName, duckdnsSub, validateTls, maskSecret, loadDuckdnsToken, duckdnsDns, createDnsProvider, parseDohA, resolveAPublic } from '../dnsproviders.mjs';
-import { issueWithAcme } from '../certs.mjs';
-import { enableEnvProxy } from '../netproxy.mjs';
+import { providerName, duckdnsSub, validateTls, maskSecret, loadDuckdnsToken, duckdnsDns, createDnsProvider, parseDohA, resolveAPublic } from '../src/server/dnsproviders.mjs';
+import { issueWithAcme } from '../src/server/certs.mjs';
+import { enableEnvProxy } from '../src/server/netproxy.mjs';
 
 const TOKEN = 'test-token-c';
 const okFetch = (calls) => async (url) => { calls.push(url); return { ok: true, status: 200, text: async () => 'OK\n1.2.3.4\n\nUPDATED' }; };
@@ -115,7 +115,7 @@ test('enableEnvProxy：Node 太舊（沒有 setGlobalProxyFromEnv）→ 不啟�
   assert.match(r.reason, /Node 24\.5/);
 });
 
-import { parseDohTxt, resolveTxtPublic, resolveTxtDoh } from '../dnsproviders.mjs';
+import { parseDohTxt, resolveTxtPublic, resolveTxtDoh } from '../src/server/dnsproviders.mjs';
 
 test('parseDohTxt：取 type 16、去引號、多段串接，忽略其他型別', () => {
   assert.deepEqual(parseDohTxt({ Answer: [{ type: 16, data: '"abc"' }, { type: 16, data: '"ab" "cd"' }, { type: 5, data: 'x.' }] }), ['abc', 'abcd']);

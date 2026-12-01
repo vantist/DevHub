@@ -232,7 +232,7 @@ HTTPS_PROXY=http://proxy.corp.example:8080 NO_PROXY=.corp.example node devhub.mj
 
 ## 限制
 
-- Let's Encrypt 模式支援的 DNS 供應商：Cloudflare、DuckDNS（DNS-01）。其他供應商需自行在 `dnsproviders.mjs` 新增（只要實作 `setTxt`、`removeTxt`）；沒有這兩家的網域時改用 `local-ca` 或 `custom`。
+- Let's Encrypt 模式支援的 DNS 供應商：Cloudflare、DuckDNS（DNS-01）。其他供應商需自行在 `src/server/dnsproviders.mjs` 新增（只要實作 `setTxt`、`removeTxt`）；沒有這兩家的網域時改用 `local-ca` 或 `custom`。
 - 本機 CA 只簽發給 `proxy.host`（單一主機名稱加萬用子網域），不支援多個不相關的網域；信任要自己安裝，devhub 不自動提權；沒有撤銷（CRL／OCSP）與根 CA 輪替功能，換根 CA 就是刪檔重建。
 - 自備憑證不續期，也不支援加密的私鑰。
 - 瀏覽器端支援 HTTP/2（ALPN），後端一律 HTTP/1.1；沒有 HTTP/3、壓縮、快取；HTTP/2 的 WebSocket（extended CONNECT）不支援，瀏覽器會改走 HTTP/1.1。

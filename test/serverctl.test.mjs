@@ -11,8 +11,8 @@ import { EventEmitter } from 'node:events';
 import {
   readServerInfo, writeServerInfo, clearServerInfo, autoStartOf, withAutoStart, readAutoStart, setAutoStart, probe, inspect, updateHint, updateInfo, compareSemver, proxyNotes,
   startServer, stopServer, launchRestart, withNodeOnPath, bundledNpmCli, restartFailureReason, serverPaths, managementPort, ServerError,
-} from '../serverctl.mjs';
-import { createPlatform } from '../platform.mjs';
+} from '../src/shared/serverctl.mjs';
+import { createPlatform } from '../src/shared/platform.mjs';
 import { sessionHint, cliForm } from '../scripts/session-hint.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -74,7 +74,7 @@ test('setAutoStart／readAutoStart：寫回設定檔、保留其他內容、權�
   assert.equal(readAutoStart(cfg), false); // 檔案不存在：關閉，不丟例外
   setAutoStart(cfg, true, ROOT);
   assert.equal(readAutoStart(cfg), true);
-  const example = JSON.parse(fs.readFileSync(path.join(ROOT, 'services.example.json'), 'utf8'));
+  const example = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'services.example.json'), 'utf8'));
   assert.deepEqual(JSON.parse(fs.readFileSync(cfg, 'utf8')).services, example.services);
   if (process.platform !== 'win32') assert.equal(fs.statSync(cfg).mode & 0o777, 0o600);
   setAutoStart(cfg, false, ROOT);

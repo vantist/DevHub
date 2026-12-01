@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
-import { compareSemver } from './serverctl.mjs';
+import { compareSemver } from '../shared/serverctl.mjs';
 
 /** Claude Code、Codex 的 plugin 識別（plugin@marketplace）。 */
 export const PLUGIN_ID = 'devhub@devhub';

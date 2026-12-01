@@ -4,7 +4,7 @@
 // 規則：改了檔案格式（新增、改名、搬移欄位）就加一個 migration、把對應的 *_SCHEMA 加一，並同步升 package.json 的 devhub 欄位（scripts/core-hash.mjs --bump）。
 import fs from 'node:fs';
 import { mergeResponseHeaders } from './proxy.mjs';
-import { writeJsonAtomic } from './lib.mjs';
+import { writeJsonAtomic } from '../shared/lib.mjs';
 
 /** 目前支援的格式版本。 */
 export const CONFIG_SCHEMA = 5;

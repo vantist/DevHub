@@ -5,9 +5,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { prodModuleDirs, prepareRuntime, cleanupRuntimes, runtimeEntries, hashSource, runtimeHashOf, RUNTIME_NAME } from '../runtime.mjs';
-import { startServer, updateHint, serverPaths, readServerInfo, winLaunchEnv } from '../serverctl.mjs';
-import { createPlatform, plat } from '../platform.mjs';
+import { prodModuleDirs, prepareRuntime, cleanupRuntimes, runtimeEntries, hashSource, runtimeHashOf, RUNTIME_NAME } from '../src/shared/runtime.mjs';
+import { startServer, updateHint, serverPaths, readServerInfo, winLaunchEnv } from '../src/shared/serverctl.mjs';
+import { createPlatform, plat } from '../src/shared/platform.mjs';
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-runtime-')));
 let n = 0;
@@ -18,10 +18,11 @@ const listAll = (root, rel = '') => fs.readdirSync(path.join(root, rel), { withF
 /** 模擬 plugin／clone 根目錄：執行需要的檔案加上不該進複本的東西。 */
 function source({ node = true, version = '1.2.3' } = {}) {
   const root = path.join(dir(), 'src');
-  for (const f of ['devhub.mjs', 'lib.mjs', 'serverctl.mjs', 'logdock.mjs']) write(root, f, `// ${f}`);
-  for (const f of ['index.html', 'icon.svg', 'apple-touch-icon.png', 'services.example.json', 'package-lock.json']) write(root, f);
+  write(root, 'devhub.mjs', '// devhub.mjs');
+  for (const f of ['src/shared/lib.mjs', 'src/shared/serverctl.mjs', 'src/ui/logdock.mjs']) write(root, f, `// ${f}`);
+  for (const f of ['src/ui/index.html', 'src/ui/assets/icon.svg', 'src/ui/assets/apple-touch-icon.png', 'config/services.example.json', 'package-lock.json']) write(root, f);
   write(root, 'package.json', JSON.stringify({ name: 'devhub', version }));
-  write(root, 'ui/tokens.css'); write(root, 'ui/sub/more.css');
+  write(root, 'src/ui/tokens.css'); write(root, 'src/ui/sub/more.css');
   for (const f of ['test/a.test.mjs', 'docs/x.md', 'site/index.html', 'design-system/devhub/MASTER.md', '.git/HEAD', 'skills/devhub/SKILL.md', 'hooks/hooks.json', 'bin/devhub.mjs', 'README.md', '.devhub/state.json']) write(root, f);
   if (node) { write(root, 'node_modules/acme-client/index.js'); write(root, 'node_modules/.bin/x'); }
   return root;
@@ -29,15 +30,15 @@ function source({ node = true, version = '1.2.3' } = {}) {
 const fakeInstall = (calls = []) => async (d) => { calls.push(d); write(d, 'node_modules/installed/index.js'); };
 
 // ---------- 複本內容與排除清單 ----------
-test('複本內容：server 端 .mjs、index.html、ui/、icon、package.json、node_modules；排除 test、docs、site、design-system、.git 等', async () => {
+test('複本內容：devhub.mjs、src/、config/、package.json、node_modules；排除 test、docs、site、design-system、.git 等', async () => {
   const root = source(), runtimeDir = path.join(dir(), 'runtime');
   const r = await prepareRuntime({ root, runtimeDir, p: plat });
   assert.equal(path.dirname(r.runtimeRoot), runtimeDir);
   assert.match(path.basename(r.runtimeRoot), RUNTIME_NAME);
   assert.equal(path.basename(r.runtimeRoot), `1.2.3-${r.hash}`);
   assert.deepEqual(listAll(r.runtimeRoot), [
-    'apple-touch-icon.png', 'devhub.mjs', 'icon.svg', 'index.html', 'lib.mjs', 'logdock.mjs', 'node_modules/.bin/x', 'node_modules/acme-client/index.js',
-    'package-lock.json', 'package.json', 'serverctl.mjs', 'services.example.json', 'ui/sub/more.css', 'ui/tokens.css',
+    'config/services.example.json', 'devhub.mjs', 'node_modules/.bin/x', 'node_modules/acme-client/index.js', 'package-lock.json', 'package.json',
+    'src/shared/lib.mjs', 'src/shared/serverctl.mjs', 'src/ui/assets/apple-touch-icon.png', 'src/ui/assets/icon.svg', 'src/ui/index.html', 'src/ui/logdock.mjs', 'src/ui/sub/more.css', 'src/ui/tokens.css',
   ]);
   for (const ex of ['test', 'docs', 'site', 'design-system', '.git', 'skills', 'hooks', 'bin', '.devhub', 'README.md']) assert.equal(fs.existsSync(path.join(r.runtimeRoot, ex)), false, ex);
   assert.deepEqual(runtimeEntries(root).filter((e) => e.startsWith('test') || e.startsWith('docs') || e.startsWith('.git') || e.startsWith('node_modules')), []);
@@ -78,7 +79,7 @@ test('雜湊：相同內容沿用既有複本（不重複複製、不重裝）�
   assert.deepEqual([b.reused, b.runtimeRoot, calls.length, fs.existsSync(path.join(b.runtimeRoot, 'marker'))], [true, a.runtimeRoot, 1, true]);
   assert.equal(runtimeHashOf(a.runtimeRoot), a.hash);
   assert.equal(hashSource(root), a.hash);
-  write(root, 'ui/tokens.css', 'changed');
+  write(root, 'src/ui/tokens.css', 'changed');
   const c = await prepareRuntime({ root, runtimeDir, p: plat, install: fakeInstall(calls) });
   assert.notEqual(c.runtimeRoot, a.runtimeRoot);
   write(root, 'package-lock.json', 'new lock');
