@@ -266,4 +266,16 @@ export default {
   "err.pickOutside": "선택한 경로가 프로젝트 밖에 있습니다: {path}(프로젝트 루트 {root}). 프로젝트 디렉터리 아래의 항목을 선택하세요",
   "err.pickUnavailable": "이 컴퓨터에서는 선택 대화 상자를 열 수 없습니다. 경로를 직접 입력하세요({reason})",
   "pick.copyWhole": "디렉터리 전체는 copy 패턴이 될 수 없습니다(잘못된 패턴이 됨). 안의 파일이나 하위 폴더를 선택하거나 직접 입력하세요",
+  // worktree 已刪除的警示
+  'pillt.gone': "삭제된 worktree의 서비스 {n}개",
+  'gone.tag': "worktree 삭제됨",
+  'gone.tip': "이 서비스는 실행 중이지만 속한 worktree({wt})가 더 이상 없습니다. 코드가 삭제되었거나 바뀌었을 수 있습니다. 다른 worktree로 전환해 다시 시작하거나 중지하세요.",
+  'gone.fix': "전환 후 재시작…",
+  'gone.confirm': "{name}의 worktree \"{wt}\"이(가) 삭제되었습니다. 어느 worktree에서 다시 시작할까요?",
+  'gone.confirmGroup': "서비스 {n}개의 worktree가 삭제되었습니다. 모두 어느 worktree에서 다시 시작할까요?",
+  'gone.go': "전환 후 재시작",
+  'gone.stop': "중지",
+  'gone.note': "다음 서비스는 실행 중이지만 속한 worktree가 삭제되었습니다:",
+  'gone.noteHint': "서비스 행이나 프로젝트 행의 \"전환 후 재시작…\"을 쓰거나 중지하세요. 실행 전에 확인하며, agent가 점유한 서비스는 덮어쓰기 확인이 필요합니다.",
+  'act.reasonGone': "(원래 worktree 삭제됨)",
 };

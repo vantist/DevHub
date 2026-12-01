@@ -101,7 +101,7 @@ th:first-child,td:first-child{padding-left:var(--space-4)}th:last-child,td:last-
 td.ch{padding-left:calc(var(--space-4) + var(--tg-w) + var(--indent));font-weight:500}
 td.n .tg-sp{display:inline-block;width:var(--tg-w)}
 .tg{border:0;background:none;box-shadow:none;width:var(--tg-w);padding:0;text-align:left;min-height:0;color:var(--ink-3);cursor:pointer}.tg:hover:not(:disabled){box-shadow:none;color:var(--ink)}
-.na{color:var(--ink-3)}.hs{font-size:12px;margin-left:6px}.stale{color:var(--warn);font-size:12px;margin-left:6px}
+.na{color:var(--ink-3)}.hs{font-size:12px;margin-left:6px}.stale{color:var(--warn);font-size:12px;margin-left:6px}select.wm{border-color:var(--warn);color:var(--warn)}
 .stacks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:12px}
 .stack{min-width:0;background:var(--surface);border-radius:var(--radius-md);padding:12px 14px;box-shadow:var(--shadow-1),inset 0 0 0 1px var(--line),var(--edge-top)}
 .stack .hd{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-bottom:8px}.stack .hd b{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.stack .hd .btns{display:flex;flex-wrap:wrap;gap:6px;flex:1 0 100%}.stack .hd .dot{margin-right:0}.frac{color:var(--warn);font-size:12px;flex:none}.chip.diff{box-shadow:inset 0 0 0 1px var(--warn)}
@@ -141,7 +141,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 <header class="top">
   <h1 class="brand"><img src="favicon.svg" width="22" height="22" alt=""><span>devhub</span></h1>
   <span class="pa" id="paVer" hidden><button class="verb" id="pillVer" data-pop="Ver" aria-expanded="false" aria-haspopup="dialog" aria-controls="popVer"></button><div class="pop" id="popVer" role="dialog" data-i18n-attr="aria-label:pop.version" tabindex="-1" hidden></div></span>
-  <div class="pills"><span class="pa" id="paProxy" hidden><button class="pill" id="pillProxy" data-pop="Proxy" aria-expanded="false" aria-haspopup="dialog" aria-controls="popProxy"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popProxy" role="dialog" aria-label="Proxy" tabindex="-1" hidden></div></span><span class="pa" id="paCert" hidden><button class="pill" id="pillCert" data-pop="Cert" aria-expanded="false" aria-haspopup="dialog" aria-controls="popCert"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popCert" role="dialog" data-i18n-attr="aria-label:pop.cert" tabindex="-1" hidden></div></span><span class="pa" id="paWt" hidden><button class="pill" id="pillWt" data-pop="Wt" aria-expanded="false" aria-haspopup="dialog" aria-controls="popWt"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popWt" role="dialog" data-i18n-attr="aria-label:wtp.title" tabindex="-1" hidden></div></span><span class="pa" id="paMachine" hidden><button class="pill" id="pillMachine" data-pop="Machine" aria-expanded="false" aria-haspopup="dialog" aria-controls="popMachine"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popMachine" role="dialog" data-i18n-attr="aria-label:pop.machine" tabindex="-1" hidden></div></span><span class="pa" id="paUpdate" hidden><button class="pill" id="pillUpdate" data-pop="Update" aria-expanded="false" aria-haspopup="dialog" aria-controls="popUpdate"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popUpdate" role="dialog" data-i18n-attr="aria-label:pop.update" tabindex="-1" hidden></div></span></div>
+  <div class="pills"><span class="pa" id="paProxy" hidden><button class="pill" id="pillProxy" data-pop="Proxy" aria-expanded="false" aria-haspopup="dialog" aria-controls="popProxy"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popProxy" role="dialog" aria-label="Proxy" tabindex="-1" hidden></div></span><span class="pa" id="paCert" hidden><button class="pill" id="pillCert" data-pop="Cert" aria-expanded="false" aria-haspopup="dialog" aria-controls="popCert"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popCert" role="dialog" data-i18n-attr="aria-label:pop.cert" tabindex="-1" hidden></div></span><span class="pa" id="paGone" hidden><button class="pill" id="pillGone" data-pop="Gone" aria-expanded="false" aria-haspopup="dialog" aria-controls="popGone"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popGone" role="dialog" data-i18n-attr="aria-label:gone.tag" tabindex="-1" hidden></div></span><span class="pa" id="paWt" hidden><button class="pill" id="pillWt" data-pop="Wt" aria-expanded="false" aria-haspopup="dialog" aria-controls="popWt"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popWt" role="dialog" data-i18n-attr="aria-label:wtp.title" tabindex="-1" hidden></div></span><span class="pa" id="paMachine" hidden><button class="pill" id="pillMachine" data-pop="Machine" aria-expanded="false" aria-haspopup="dialog" aria-controls="popMachine"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popMachine" role="dialog" data-i18n-attr="aria-label:pop.machine" tabindex="-1" hidden></div></span><span class="pa" id="paUpdate" hidden><button class="pill" id="pillUpdate" data-pop="Update" aria-expanded="false" aria-haspopup="dialog" aria-controls="popUpdate"><span class="dot"></span><span class="pl"></span></button><div class="pop" id="popUpdate" role="dialog" data-i18n-attr="aria-label:pop.update" tabindex="-1" hidden></div></span></div>
   <div class="tools">
     <select id="lang" aria-label="Language"></select>
     <button class="ib" data-audit data-i18n-attr="aria-label:hdr.audit,data-tip:hdr.audit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg></button>
@@ -177,14 +177,14 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 <script type="module">
 import { stackStatus, startButton, jobSummary, groupButtons, wtOptionList, shouldToggleRow, conflictOptions } from './stackstate.mjs';
 import { tickElapsed, formatSeconds, formatElapsed } from './uptime.mjs';
-import { proxyPill, certPill, machinePill, worktreeIssue, worktreePill, updatePill, updateNote, popReduce, canRestartServer, serverRestarted, releaseUrl, changelogUrl, changeHtml } from './headerstate.mjs';
+import { proxyPill, certPill, machinePill, worktreeIssue, worktreePill, gonePill, goneServices, updatePill, updateNote, popReduce, canRestartServer, serverRestarted, releaseUrl, changelogUrl, changeHtml } from './headerstate.mjs';
 import { parsePrefs, notifySupport, notifyTestMessage, createNotifier, diffState, KINDS } from './notify.mjs';
 import { clampLogHeight, defaultLogHeight, dockScrollDelta, isAtBottom } from './logdock.mjs';
 import { t, num, setLang, getLang, detectLang, isLang, has, LANGS, locale } from './ui/i18n.mjs';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let S = null, last = '';
-const ui = { unclaim: {}, repoWt: {}, overrides: {}, conflicts: {}, gconf: {}, grestart: {}, srestart: {}, del: {}, sdel: {}, rb: {} }; // 組合卡片的暫存選擇
+const ui = { unclaim: {}, repoWt: {}, overrides: {}, conflicts: {}, gconf: {}, grestart: {}, srestart: {}, del: {}, sdel: {}, rb: {}, wm: {}, wmg: {} }; // 組合卡片的暫存選擇
 
 async function call(method, url, body) {
   const r = await fetch(url.replace(/^\//, ''), { method, headers: { 'Content-Type': 'application/json', 'X-Devhub': '1' }, body: body ? JSON.stringify(body) : undefined });
@@ -277,6 +277,13 @@ function wtReason() {
   const raw = S.orcaStale || S.orcaError;
   return raw ? `<code>${esc(raw)}</code>` : '';
 }
+/** 「跑在已刪除 worktree」膠囊的 popover：列出受影響的服務與處理方式。 */
+function gonePop() {
+  const g = goneServices(S); if (!g.length) return '';
+  return `<div class="note">${t('gone.note')}</div><div class="chips">${g.map((x) => `<span class="chip" title="${esc(x.runningWorktree)}">${esc(x.label)} · ${esc(x.runningWorktree.split(/[\\/]/).pop())}</span>`).join('')}</div><div class="note">${t('gone.noteHint')}</div>`;
+}
+/** 已刪除 worktree 的切換目標下拉：預設主 checkout。 */
+const goneTarget = (repo) => wtSelect('data-wmsel', repo, S.worktrees[repo]?.find((w) => w.isMain)?.path || S.worktrees[repo]?.[0]?.path || '');
 /** worktree 來源膠囊的 popover：目前狀況、原因、解法與文件連結。正常時回空字串。 */
 function wtPop() {
   const i = worktreeIssue(S); if (!i) return '';
@@ -394,13 +401,13 @@ async function checkUpdate() {
 }
 function renderHeader() {
   const p = S.proxy, m = S.machine;
-  setPill('Proxy', proxyPill(p)); setPill('Cert', certPill(p)); setPill('Wt', worktreePill(S)); setPill('Machine', machinePill(m));
-  renderNotify(); setPopHtml('Proxy', proxyPop(p)); setPopHtml('Cert', certPop(p)); setPopHtml('Wt', wtPop()); setPopHtml('Machine', machinePop(m));
+  setPill('Proxy', proxyPill(p)); setPill('Cert', certPill(p)); setPill('Wt', worktreePill(S)); setPill('Gone', gonePill(S)); setPill('Machine', machinePill(m));
+  renderNotify(); setPopHtml('Proxy', proxyPop(p)); setPopHtml('Cert', certPop(p)); setPopHtml('Wt', wtPop()); setPopHtml('Gone', gonePop()); setPopHtml('Machine', machinePop(m));
   if (m && $('#mconfirm').classList.contains('open')) renderMachineConfirm();
 }
 // popover：Esc 關閉並把焦點還給觸發鈕、點外面關閉、aria-expanded 同步；一次只開一個
 let popOpen = null;
-const POPS = ['Proxy', 'Cert', 'Wt', 'Machine', 'Update', 'Ver', 'More'];
+const POPS = ['Proxy', 'Cert', 'Gone', 'Wt', 'Machine', 'Update', 'Ver', 'More'];
 function setPop(next, restoreFocus = false) {
   const prev = popOpen; popOpen = next;
   for (const id of POPS) { const on = id === next; $(`#pop${id}`).hidden = !on; $(`#pill${id}`).setAttribute('aria-expanded', String(on)); }
@@ -452,12 +459,15 @@ function svcRow(s, child) {
   const health = s.health === 'unhealthy' ? ` <span class="stale" title="${esc(s.healthError || '')}">unhealthy</span>` : !ct && s.health ? ` <span class="na hs" title="${esc(s.healthError || t('svc.healthOk'))}">${s.health}</span>` : '';
   const wt = selectedWt(s);
   const stale = !ct && s.status === 'running' && s.runningWorktree && wt && s.runningWorktree !== wt ? `<span class="stale">${t('svc.needsRestart')}</span>` : '';
+  const gone = !ct && s.worktreeMissing ? s.runningWorktree : '';
+  const goneTag = gone ? `<span class="stale" title="${esc(t('gone.tip', { wt: gone }))}">${t('gone.tag')}</span>` : '';
   const off = !s.configured;
   const dis = s.busy || off ? 'disabled' : '';
   const lock = s.protectedBy ? `disabled title="${esc(t('svc.noTakeover'))}"` : '';
   const acts = off ? `<span class="na">${t('svc.notConfigured')}</span>` : [
     s.status === 'stopped' || s.status === 'partial' ? `<button class="p" data-a="start" ${dis}>${s.status === 'partial' ? t('btn.startRest') : t('btn.start')}</button>` : '',
     s.status === 'occupied' ? `<button class="p" data-a="takeover" ${dis || lock}>${t('btn.takeover')}</button>` : '',
+    gone && !off ? `<button class="p" data-a="wmask" ${dis}>${t('gone.fix')}</button>` : '',
     s.status === 'running' || s.status === 'starting' || s.status === 'partial' ? `<button data-a="restart" ${dis}>${t('btn.restart')}</button>` : '',
     s.status === 'stopping' ? `<button class="d" data-a="forcestop">${t('btn.forceStop')}</button>` : '',
     s.status !== 'stopped' && s.status !== 'stopping' ? `<button class="d" data-a="stop" ${(s.busy && s.status !== 'building') || s.protectedBy ? 'disabled' : ''} ${lock ? `title="${esc(t('svc.noStop'))}"` : ''}>${t('btn.stop')}</button>` : '',
@@ -466,11 +476,12 @@ function svcRow(s, child) {
   const extra = [s.prestart && !off ? `<button data-a="rebuild" ${bdis}>${t('btn.rebuild')}</button>` : '', `<button data-sv="edit">${t('btn.edit')}</button>`, `<button class="d" data-sv="del" ${bdis}>${t('btn.delete')}</button>`].join('');
   const nextRestart = s.nextRestartAt ? `<div class="op" title="${esc(t('svc.nextRestartTip'))}">${t('svc.nextRestart', { at: nextAtText(s.nextRestartAt) })}</div>` : '';
   const sd = ui.sdel[s.key], rb = ui.rb[s.key];
-  const panel = sd ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf">${sd.referrers ? `<b>${t('del.blocked')}</b> ${sd.referrers.map(esc).join(t('sep'))} <button data-sv="delcancel">${t('btn.close')}</button>` : `<b>${t('del.confirmSvc', { name: esc(s.label) })}</b> ${ct ? t('del.noteCtr') : t('del.noteProc')} <button class="d" data-sv="delok">${t('btn.confirmDelete')}</button> <button data-sv="delcancel">${t('btn.cancel')}</button>`}</div></td></tr>`
+  const wmp = gone && ui.wm[s.key] ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf"><b>${esc(t('gone.confirm', { name: s.label, wt: wtLabel(s.repo, gone) }))}</b> ${goneTarget(s.repo)} <button class="p" data-a="wmgo">${t('gone.go')}</button> <button class="d" data-a="wmstop">${t('gone.stop')}</button> <button data-a="wmcancel">${t('btn.cancel')}</button></div></td></tr>` : '';
+  const panel = wmp ? wmp : sd ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf">${sd.referrers ? `<b>${t('del.blocked')}</b> ${sd.referrers.map(esc).join(t('sep'))} <button data-sv="delcancel">${t('btn.close')}</button>` : `<b>${t('del.confirmSvc', { name: esc(s.label) })}</b> ${ct ? t('del.noteCtr') : t('del.noteProc')} <button class="d" data-sv="delok">${t('btn.confirmDelete')}</button> <button data-sv="delcancel">${t('btn.cancel')}</button>`}</div></td></tr>`
     : rb ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf"><b>${s.status === 'occupied' ? t('rb.external') : t('rb.running')}</b>${s.status === 'occupied' ? t('rb.askTakeover') : t('rb.ask')} <button class="p" data-a="rebuild-restart">${s.status === 'occupied' ? t('rb.buildTakeover') : t('rb.buildRestart')}</button> <button data-a="rebuild-only">${s.status === 'occupied' ? t('rb.onlyBuild') : t('rb.onlyBuildNoRestart')}</button> <button data-a="rebuild-cancel">${t('btn.cancel')}</button></div></td></tr>` : '';
   return `<tr data-k="${esc(s.key)}" class="${child ? 'child' : ''}">
     <td class="n ${child ? 'ch' : ''}">${child ? '' : '<span class="tg-sp"></span>'}${esc(child ? (s.role || s.label) : s.label)}</td><td class="m">${esc(s.path || '—')}</td><td class="m">${s.port ?? '—'}</td>
-    <td>${off || (ct && !s.repo) ? '<span class="na">—</span>' : `${wtSelect('data-sel', s.repo, wt)}${stale}`}</td>
+    <td>${off || (ct && !s.repo) ? '<span class="na">—</span>' : `${wtSelect(`data-sel${gone ? ' class="wm"' : ''}`, s.repo, wt)}${stale}${goneTag}`}</td>
     <td>${kindMark}<span class="dot ${s.status}"></span>${st}${health}${(s.status === 'running' || s.status === 'partial') && s.startedAt ? ` · <span data-since="${s.startedAt}">${formatElapsed(Date.now() - s.startedAt)}</span>` : ''}${opLines(s)}${nextRestart}</td>
     <td class="act"><div class="ab">${acts}<button data-a="log">Log</button>${extra}</div></td></tr>${panel}`;
 }
@@ -485,6 +496,9 @@ function groupRow(g, members) {
   const busy = members.some((m) => m.busy);
   const canStop = members.some((m) => m.runningWorktree) && !busy;
   const job = S.jobs[`專案：${g.project}`];
+  const goneM = members.filter((m) => m.worktreeMissing);
+  const goneTag = goneM.length ? `<span class="stale" title="${esc(t('gone.tip', { wt: goneM[0].runningWorktree }))}">${t('gone.tag')} ×${goneM.length}</span>` : '';
+  const gmp = goneM.length && ui.wmg[g.project] ? `<tr class="grp"><td colspan="6"><div class="conf"><b>${esc(t('gone.confirmGroup', { n: goneM.length }))}</b> ${goneTarget(goneM[0].repo)} <button class="p" data-ga="wmgo">${t('gone.go')}</button> <button class="d" data-ga="wmstop">${t('gone.stop')}</button> <button data-ga="wmcancel">${t('btn.cancel')}</button></div></td></tr>` : '';
   const c = ui.gconf[g.project];
   const jobMsg = job?.state === 'running' ? ` · ${t('grp.processing', { done: job.steps.filter((x) => ['up', 'skipped', 'failed'].includes(x.status)).length, total: job.steps.length })}` : '';
   const cdoc = c ? `<div class="conf"><b>${t('conf.title')}${c.some((x) => x.current !== x.wanted) ? t('conf.diffWt') : ''}</b>${c.map((x) => { const m = members.find((y) => y.key === x.key); return `<div class="c">${esc(t('conf.line', { name: m?.role || x.key, who: x.usedBy.join(t('sep')), wt: wtLabel(m?.repo, x.current), tail: x.current === x.wanted ? t('conf.affects') : t('conf.switchTo', { wt: wtLabel(m?.repo, x.wanted) }) }))}
@@ -492,10 +506,10 @@ function groupRow(g, members) {
     <button class="p" data-ga="resolve">${ui.grestart[g.project] ? t('conf.okRestart') : t('conf.okStart')}</button> <button data-ga="cancel">${t('btn.cancel')}</button></div>` : '';
   return `<tr class="grp" data-g="${esc(g.project)}">
     <td class="n"><button class="tg" data-ga="toggle" aria-expanded="${open}" title="${open ? t('btn.collapse') : t('btn.expand')}">${open ? '▾' : '▸'}</button>${esc(g.project)}</td><td></td><td></td>
-    <td>${conf.length ? wtSelect('data-gsel', members[0].repo, cur, cur ? '' : `<option value="" disabled selected>${t('grp.mixed')}</option>`) : '<span class="na">—</span>'}</td>
-    <td><span class="dot ${running === members.length ? 'running' : running ? 'starting' : 'stopped'}"></span>${t('grp.runningOf', { run: running, total: members.length })}${jobMsg}</td>
-    <td class="act"><div class="ab"><button class="p" data-ga="start" ${gb.startDisabled ? 'disabled' : ''}>${esc(gb.label)}</button>${gb.restart ? `<button data-ga="restart" ${busy || job?.state === 'running' ? 'disabled' : ''}>${t('btn.restartAll')}</button>` : ''}<button class="d" data-ga="stop" ${canStop ? '' : 'disabled'}>${t('btn.stopAll')}</button></div></td></tr>
-    ${cdoc ? `<tr class="grp"><td colspan="6">${cdoc}</td></tr>` : ''}`;
+    <td>${conf.length ? wtSelect(`data-gsel${goneM.length ? ' class="wm"' : ''}`, members[0].repo, cur, cur ? '' : `<option value="" disabled selected>${t('grp.mixed')}</option>`) : '<span class="na">—</span>'}</td>
+    <td><span class="dot ${running === members.length ? 'running' : running ? 'starting' : 'stopped'}"></span>${t('grp.runningOf', { run: running, total: members.length })}${jobMsg}${goneTag}</td>
+    <td class="act"><div class="ab">${goneM.length ? `<button class="p" data-ga="wmask" ${busy ? 'disabled' : ''}>${t('gone.fix')}</button>` : ''}<button class="p" data-ga="start" ${gb.startDisabled ? 'disabled' : ''}>${esc(gb.label)}</button>${gb.restart ? `<button data-ga="restart" ${busy || job?.state === 'running' ? 'disabled' : ''}>${t('btn.restartAll')}</button>` : ''}<button class="d" data-ga="stop" ${canStop ? '' : 'disabled'}>${t('btn.stopAll')}</button></div></td></tr>
+    ${gmp}${cdoc ? `<tr class="grp"><td colspan="6">${cdoc}</td></tr>` : ''}`;
 }
 
 function renderRows() {
@@ -636,6 +650,11 @@ function groupAction(b, tr) {
   const project = (tr.dataset.g ?? tr.previousElementSibling?.dataset.g), a = b.dataset.ga, enc = encodeURIComponent(project);
   if (a === 'toggle') { collapsed.has(project) ? collapsed.delete(project) : collapsed.add(project); saveCollapsed(); render.force = true; return render(); }
   if (a === 'cancel') { delete ui.gconf[project]; render.force = true; return render(); }
+  if (a === 'wmask' || a === 'wmcancel') { if (a === 'wmask') ui.wmg[project] = true; else delete ui.wmg[project]; render.force = true; return render(); }
+  if (a === 'wmgo' || a === 'wmstop') { // 只動「所在 worktree 已刪除」的成員；逐一走單一服務 API（各自檢查 claim、各寫一筆稽核）
+    const keys = S.services.filter((x) => x.repo && x.worktreeMissing && S.groups.find((g) => g.project === project)?.keys.includes(x.key)).map((x) => x.key), wt = tr.querySelector('[data-wmsel]')?.value;
+    return guard(async () => { for (const k of keys) await call('POST', `/api/services/${encodeURIComponent(k)}/${a === 'wmstop' ? 'stop' : 'restart'}`, a === 'wmstop' ? {} : { worktree: wt }); delete ui.wmg[project]; render.force = true; })();
+  }
   const start = async (resolutions, restart = ui.grestart[project]) => {
     ui.grestart[project] = restart;
     try { await call('POST', `/api/groups/${enc}/start`, { resolutions, restart }); delete ui.gconf[project]; }
@@ -659,6 +678,8 @@ $('#rows').addEventListener('click', (e) => {
   if (a === 'rebuild-restart') return doRebuild(key, true);
   if (a === 'rebuild-only') return doRebuild(key, false);
   if (a === 'rebuild-cancel') { delete ui.rb[key]; render.force = true; return render(); }
+  if (a === 'wmask' || a === 'wmcancel') { if (a === 'wmask') ui.wm[key] = true; else delete ui.wm[key]; render.force = true; return render(); }
+  if (a === 'wmgo' || a === 'wmstop') return guard(async () => { await call('POST', `/api/services/${encodeURIComponent(key)}/${a === 'wmstop' ? 'stop' : 'restart'}`, a === 'wmstop' ? {} : { worktree: tr.querySelector('[data-wmsel]')?.value }); delete ui.wm[key]; render.force = true; })();
   if (a === 'log') return openLog(`/api/logs/${encodeURIComponent(key)}`, key, key);
   if (a === 'auditsvc') return openAudit(key);
   if (a === 'unclaim') {
@@ -1515,7 +1536,7 @@ async function loadAudit() {
   el.innerHTML = entries.length ? entries.map((e) => {
     const target = e.target ? nameOf(e.target) : (e.services || []).map(nameOf).join(t('sep'));
     const wt = e.worktree ? e.worktree.split(/[\\/]/).pop() : '';
-    return `<div class="au ${e.result === 'ok' ? '' : 'fail'}" title="${esc(`${e.ts}\n${e.actor} · ${e.source} · ${e.ms}ms${e.error ? '\n' + e.error : ''}`)}"><span class="t">${agoHtml(Date.parse(e.ts))}</span><span>${esc(actorLabel(e.actor))}</span><span>${esc(actText(e.action))}</span><span class="r">${esc(target)}${wt ? ` · ${esc(wt)}` : ''}</span><span class="r">${e.result === 'ok' ? '' : esc(t('au.failed', { err: e.error || '' }))}</span></div>`;
+    return `<div class="au ${e.result === 'ok' ? '' : 'fail'}" title="${esc(`${e.ts}\n${e.actor} · ${e.source} · ${e.ms}ms${e.error ? '\n' + e.error : ''}`)}"><span class="t">${agoHtml(Date.parse(e.ts))}</span><span>${esc(actorLabel(e.actor))}</span><span>${esc(actText(e.action))}${e.params?.reason === 'worktreeMissing' ? esc(t('act.reasonGone')) : ''}</span><span class="r">${esc(target)}${wt ? ` · ${esc(wt)}` : ''}</span><span class="r">${e.result === 'ok' ? '' : esc(t('au.failed', { err: e.error || '' }))}</span></div>`;
   }).join('') : `<div class="au none">${t('au.none')}</div>`;
   el.scrollTop = keep;
 }

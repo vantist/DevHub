@@ -29,6 +29,8 @@ Below, `devhub` means whichever CLI form you use. MCP maps one-to-one: `devhub r
    If startup is blocked by a missing tool version or envFile, run `devhub env <service> --here` for the real environment and suggestions. devhub never installs tools; ask the user before installing or switching versions.
 4. When finished: `devhub release --here`. Done when `devhub claims` lists none of yours.
 
+A service that still runs from a deleted worktree shows `worktreeMissing: true` in `devhub status --json` (the text view and the session-start hint warn too). Tell the user and ask before switching it: `devhub restart <service> --worktree <main checkout or another worktree>`, or `devhub stop <service>`. Never switch or stop it on your own, and a claimed service stays off limits (exit 5).
+
 Restart only when backend code, config or dependencies changed; hot reload covers most frontend edits. Restart only your own worktree's services, since a restart interrupts whoever uses them. To look at anyone else's service, use `status`.
 
 ## Exit codes

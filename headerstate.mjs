@@ -47,6 +47,15 @@ export function worktreePill(s) {
   return i && { text: t(`pillt.wt.${i.kind}`), level: i.level };
 }
 
+/** 跑在已被刪除的 worktree 的服務（伺服器標 worktreeMissing）。 */
+export const goneServices = (s) => (s.services || []).filter((x) => x.worktreeMissing);
+
+/** 頁首彙總膠囊：有服務跑在已刪除的 worktree 時顯示橘色，沒有就回 null（不佔版面）。 */
+export function gonePill(s) {
+  const n = goneServices(s).length;
+  return n ? { text: t('pillt.gone', { n }), level: 'warn' } : null;
+}
+
 /** 沒有容器服務（machine 為 null）時回傳 null。 */
 export function machinePill(m) {
   if (!m) return null;

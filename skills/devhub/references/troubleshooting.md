@@ -22,6 +22,10 @@
 
 `--here` needs the directory to belong to a worktree registered in Orca. Otherwise exit 1 ("目前目錄不屬於任何 Orca worktree"): pass `--worktree <path>`. `devhub worktrees --refresh` re-reads Orca's list.
 
+## A service runs from a deleted worktree
+
+`devhub status` marks it (`worktreeMissing: true`, `worktreeMissingReason`: `dir` = directory gone, `source` = Orca or git no longer lists it). The code it runs may be gone. devhub only reports this when the worktree list is fresh, so a temporary Orca failure does not raise it. Ask the user which worktree to move it to (usually the main checkout), then `devhub restart <service> --worktree <path>`; or `devhub stop <service>`. The audit log records the switch with `reason: worktreeMissing` and the old path.
+
 ## Claims
 
 `devhub claims` lists holders and expiry (default 30 minutes, max 4 hours; `--ttl 2h`). Extend your own with `devhub claim renew`. Free yours with `devhub release --here`. Another session's claim: wait with `--wait-claim`, otherwise report. `--override` is only for when the user says so.

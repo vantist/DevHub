@@ -267,4 +267,16 @@ export default {
   "err.pickOutside": "The picked path is outside the project: {path} (project root {root}). Pick something under the project directory",
   "err.pickUnavailable": "This computer cannot open a picker dialog; type the path instead ({reason})",
   "pick.copyWhole": "The whole directory cannot be a copy pattern (it would be invalid); pick a file or subfolder inside it, or type a pattern",
+  // worktree 已刪除的警示
+  'pillt.gone': "{n} service(s) on a deleted worktree",
+  'gone.tag': "Worktree deleted",
+  'gone.tip': "This service is still running, but its worktree ({wt}) no longer exists, so its code may be gone or replaced. Switch it to another worktree and restart, or stop it.",
+  'gone.fix': "Switch and restart…",
+  'gone.confirm': "The worktree \"{wt}\" of {name} was deleted. Which worktree should it restart on?",
+  'gone.confirmGroup': "The worktree of {n} service(s) was deleted. Which worktree should they all restart on?",
+  'gone.go': "Switch and restart",
+  'gone.stop': "Stop",
+  'gone.note': "These services are running, but their worktree was deleted:",
+  'gone.noteHint': "Use \"Switch and restart…\" on the service or project row, or stop it. You are asked to confirm first, and a service claimed by an agent needs an explicit override.",
+  'act.reasonGone': "(old worktree deleted)",
 };

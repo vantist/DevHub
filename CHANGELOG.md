@@ -2,6 +2,14 @@
 
 每版標題帶發布日期；每一條最後附上對應的 commit 連結。
 
+## 0.16.0 — 2026-12-01
+
+**升級須知**：更新後**需要重啟 devhub 伺服器**（受管服務不受影響）。不會轉換設定檔，已開啟的 agent session 不受影響。
+
+- **服務所在的 worktree 被刪除時主動警示**：服務還在跑，但它所在的 worktree 已被刪除（或不再列在 Orca／`repos` 的清單）時，服務列與專案列的 worktree 下拉選單轉為橘色並標示「worktree 已刪除」（滑過可看說明），頁首多一顆「N 個服務在已刪除的 worktree」膠囊，不必再點開下拉選單才發現。暫時讀不到 worktree 來源時不會誤報；目錄已不存在則一律視為已刪除。 (#43)
+- **一鍵切換或停止**：警示列提供「切換並重啟…」，先確認要切到哪個 worktree（預設主 checkout）再重啟，專案列可一次處理其中受影響的服務，也可直接停止；被 agent 保留的服務仍須先確認覆寫。切換與停止都寫入[活動紀錄](docs/usage.md#活動紀錄)並註明原 worktree 已刪除。 (#43)
+- **agent 也看得到**：`devhub status`（文字與 `--json` 的 `worktreeMissing`）、MCP 的 `devhub_observe status` 與 session 開始的提示都會點出這個情況，並建議先問使用者再用 `devhub restart <服務> --worktree <路徑>` 切換或 `devhub stop` 停止；skill 也補上處理方式。 (#43)
+
 ## 0.15.9 — 2026-12-01
 
 **升級須知**：更新後**需要重啟 devhub 伺服器**（受管服務不受影響）。不會轉換設定檔，已開啟的 agent session 不受影響。

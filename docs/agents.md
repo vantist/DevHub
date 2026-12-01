@@ -235,7 +235,7 @@ devhub service update web --set 'worktreeInit={"run":["cp \"$DEVHUB_MAIN_CHECKOU
 **觀察**
 
 ```sh
-devhub status [服務|組合]        # 狀態、port、worktree、pid、執行時間、是否外部佔用
+devhub status [服務|組合]        # 狀態、port、worktree、pid、執行時間、是否外部佔用、所在 worktree 是否已刪除（worktreeMissing）
 devhub logs api --tail 100       # 預設 --tail 50；另有 --since <ISO>、--follow
 devhub worktrees [--repo <名稱>] [--refresh]         # --refresh 略過快取立即重新取得
 devhub audit                     # 見下方「稽核」
