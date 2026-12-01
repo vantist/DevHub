@@ -3,9 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parseChangelog, renderInline } from '../scripts/sitegen.mjs';
+import { parseChangelog, renderInline, loadPrRefs } from '../scripts/sitegen.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
@@ -21,6 +22,39 @@ test('四語系 CHANGELOG 的版本標題與條列數一致，最新版等於 pa
   // 每個語系的區段內容也要對得上：段落數與程式碼區塊數相同，程式碼區塊原樣不翻
   const shape = (f) => parseChangelog(read(f)).map((s) => `${s.html.filter((h) => h.startsWith('<p>')).length}/${s.html.filter((h) => h.startsWith('<div class="code">')).length}`);
   for (const [lang, [f]] of Object.entries(LANGS)) assert.deepEqual(shape(f), shape('CHANGELOG.md'), lang);
+});
+
+test('四語系 CHANGELOG：版本標題帶發布日期且各語系一致，每一條都附 commit 或 PR 連結，不寫內部實作細節', () => {
+  const heads = (f) => read(f).split(/\r?\n/).filter((l) => l.startsWith('## '));
+  for (const h of heads('CHANGELOG.md')) assert.match(h, /^## \d+\.\d+\.\d+ — \d{4}-\d{2}-\d{2}$/, h);
+  const dates = parseChangelog(read('CHANGELOG.md')).map((s) => s.date);
+  assert.ok(dates.every((d, i) => i === dates.length - 1 || d >= dates[i + 1]), '日期由新到舊');
+  for (const [lang, [f]] of Object.entries(LANGS)) {
+    assert.deepEqual(heads(f), heads('CHANGELOG.md'), lang);
+    const items = read(f).split(/\r?\n/).filter((l) => l.startsWith('- '));
+    for (const l of items) {
+      assert.match(l, /\(\[`[0-9a-f]{7}`\]\(https:\/\/github\.com\/vantist\/DevHub\/commit\/([0-9a-f]{7})\)\)$|\(#\d+\)$/, `${lang} 條目結尾要附 commit 連結或 (#PR)：${l.slice(0, 50)}`);
+      const m = /commit\/([0-9a-f]{7})\)\)$/.exec(l);
+      if (m) assert.match(l, new RegExp(`\\\[\`${m[1]}\`\\\]`), `${lang} 連結文字與網址的 hash 一致`);
+    }
+    assert.ok(!/coreVersion|schemaVersion/.test(read(f)), `${lang} 更新紀錄不寫 coreVersion 等實作細節`);
+  }
+});
+
+test('renderInline 的 (#PR)：查得到 commit 就連到短 hash，否則連到 PR 頁；loadPrRefs 從 git log 對照', () => {
+  assert.equal(renderInline('x (#30)', new Map([['30', 'abc1234']])), 'x (<a href="https://github.com/vantist/DevHub/commit/abc1234"><code>abc1234</code></a>)');
+  assert.equal(renderInline('x (#30)'), 'x (<a href="https://github.com/vantist/DevHub/pull/30">#30</a>)');
+  assert.equal(renderInline('`(#30)`'), '<code>(#30)</code>', '行內程式碼裡不轉換');
+  const refs = loadPrRefs(ROOT);
+  assert.ok(refs instanceof Map);
+  for (const [n, h] of refs) assert.match(`${n} ${h}`, /^\d+ [0-9a-f]{7}$/);
+  assert.equal(loadPrRefs(fs.mkdtempSync(path.join(os.tmpdir(), 'no-git-'))).size, 0, '不是 git 目錄時回空表');
+});
+
+test('parseChangelog 解析版本日期，舊的無日期標題與 Keep a Changelog 格式也可', () => {
+  const r = parseChangelog('## 1.2.0 — 2026-12-01\n\n- a (#5)\n\n## [1.1.0] - 2026-11-30\n\n- b\n\n## 1.0.0\n\n- c\n', new Map([['5', 'abc1234']]));
+  assert.deepEqual(r.map((s) => [s.version, s.date, s.items]), [['1.2.0', '2026-12-01', 1], ['1.1.0', '2026-11-30', 1], ['1.0.0', null, 1]]);
+  assert.ok(r[0].html.join('').includes('commit/abc1234'));
 });
 
 test('renderInline 跳脫 HTML、粗體可包住行內程式碼、站內連結指向 GitHub', () => {
@@ -58,6 +92,8 @@ test('build:site 注入版本，四語系都有首頁、更新紀錄頁與入門
       }
       assert.ok(page(`${dir}changelog/index.html`).includes(`id="v${pkgVersion.replace(/\./g, '-')}"`), lang);
       assert.match(page(`${dir}changelog/index.html`), /class="tag-latest"/, lang);
+      assert.match(page(`${dir}changelog/index.html`), /<time class="rel-date" datetime="\d{4}-\d{2}-\d{2}">/, `${lang} 更新紀錄頁顯示發布日期`);
+      assert.match(page(`${dir}changelog/index.html`), /<a href="https:\/\/github\.com\/vantist\/DevHub\/commit\/[0-9a-f]{7}"><code>/, `${lang} 更新紀錄頁有 commit 連結`);
       assert.ok(!page(`${dir}agents/index.html`).includes('__VERSION__'), lang);
       assert.match(page(`${dir}agents/index.html`), /<a href="\.\/" aria-current="page">/, `${lang} agents 頁首標示目前頁`);
       assert.match(page(`${dir}changelog/index.html`), /<a href="\.\/" aria-current="page">/, `${lang} changelog 頁首標示目前頁`);

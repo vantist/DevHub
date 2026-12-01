@@ -1,6 +1,7 @@
 // 介紹首頁的建置期內容：把 CHANGELOG.md／CHANGELOG.en.md 轉成更新紀錄頁，並把版本號注入首頁。
 // 版本與更新紀錄都來自 repo 內的檔案（package.json、CHANGELOG*.md），所以每次發版自動跟上，不必手改 site/。
 import { posix } from 'node:path';
+import { spawnSync } from 'node:child_process';
 
 export const SITE_URL = 'https://devhub.vantist.dev';
 export const REPO_URL = 'https://github.com/vantist/DevHub';
@@ -11,22 +12,42 @@ const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, 
 // 站內相對連結（docs/…、README.en.md）一律指向 GitHub 上的檔案
 const repoLink = (href) => (/^(https?:|#|mailto:)/.test(href) ? href : `${REPO_URL}/blob/main/${href}`);
 
-/** 行內語法：`code`、**粗體**、[文字](連結)、<自動連結>。先跳脫 HTML，再套用語法，所以內容不會被當成標籤。 */
-export function renderInline(text) {
+/**
+ * 對照表 PR 編號 → commit 短 hash：squash merge 的 commit 標題結尾是 `(#N)`，建置時用 git log 解析。
+ * 沒有 git、淺層 clone 或 PR 尚未合併時查不到，`(#N)` 就退而連到 PR 頁。
+ */
+export function loadPrRefs(root) {
+  const refs = new Map();
+  const r = spawnSync('git', ['log', '--format=%H%x09%s'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (r.status !== 0) return refs;
+  for (const line of r.stdout.split('\n')) {
+    const m = /^([0-9a-f]{40})\t.*\(#(\d+)\)$/.exec(line);
+    if (m && !refs.has(m[2])) refs.set(m[2], m[1].slice(0, 7));
+  }
+  return refs;
+}
+
+/** 條目裡的 `(#N)`：查得到 commit 就顯示短 hash 連結，否則連到 PR 頁。 */
+const prRef = (n, refs) => (refs.has(n) ? `(<a href="${REPO_URL}/commit/${refs.get(n)}"><code>${refs.get(n)}</code></a>)` : `(<a href="${REPO_URL}/pull/${n}">#${n}</a>)`);
+
+/** 行內語法：`code`、**粗體**、[文字](連結)、<自動連結>、`(#PR編號)`（見 loadPrRefs）。先跳脫 HTML，再套用語法，所以內容不會被當成標籤。 */
+export function renderInline(text, refs = new Map()) {
   const codes = [];
   const masked = text.replace(/`([^`]*)`/g, (_, c) => `\u0000${codes.push(`<code>${esc(c)}</code>`) - 1}\u0000`);
   return esc(masked)
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t, h) => `<a href="${repoLink(h)}">${t}</a>`)
     .replace(/&lt;(https?:\/\/[^\s&]+)&gt;/g, '<a href="$1">$1</a>')
+    .replace(/\(#(\d+)\)/g, (_, n) => prRef(n, refs))
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
     .replace(/\u0000(\d+)\u0000/g, (_, i) => codes[i]);
 }
 
 /**
  * 解析 CHANGELOG 格式：`## 版本` 為區段標題，其下是段落、`- ` 條列與 ``` 程式碼區塊；開頭 `# ` 標題與說明段落忽略。
- * 回傳 [{version, html, items}]，`items` 是條列數量，供測試比對兩語系同步。
+ * 版本標題可帶發布日期：`## 0.14.0 — 2026-12-01`（日期可省略，也接受 `## [0.14.0] - 2026-12-01`）。
+ * 回傳 [{version, date, html, items}]，`date` 沒寫為 null，`items` 是條列數量，供測試比對兩語系同步。
  */
-export function parseChangelog(md) {
+export function parseChangelog(md, refs = new Map()) {
   const sections = [];
   let cur = null, list = null, fence = null;
   const closeList = () => { if (list) { cur.html.push('</ul>'); list = null; } };
@@ -35,15 +56,15 @@ export function parseChangelog(md) {
       if (line.startsWith('```')) { cur.html.push(`<div class="code"><pre><code>${esc(fence.join('\n'))}</code></pre></div>`); fence = null; } else fence.push(line);
       continue;
     }
-    const h = /^## (\S+)\s*$/.exec(line);
-    if (h) { closeList(); cur = { version: h[1], html: [], items: 0 }; sections.push(cur); continue; }
+    const h = /^## \[?([^\s\]]+)\]?(?:\s+[—–-]\s+(\d{4}-\d{2}-\d{2}))?\s*$/.exec(line);
+    if (h) { closeList(); cur = { version: h[1], date: h[2] ?? null, html: [], items: 0 }; sections.push(cur); continue; }
     if (!cur) continue;
     if (line.startsWith('```')) { closeList(); fence = []; continue; }
     const li = /^- (.*)$/.exec(line);
-    if (li) { if (!list) { cur.html.push('<ul>'); list = true; } cur.items++; cur.html.push(`<li>${renderInline(li[1])}</li>`); continue; }
+    if (li) { if (!list) { cur.html.push('<ul>'); list = true; } cur.items++; cur.html.push(`<li>${renderInline(li[1], refs)}</li>`); continue; }
     if (!line.trim()) { closeList(); continue; }
     closeList();
-    cur.html.push(`<p>${renderInline(line.trim())}</p>`);
+    cur.html.push(`<p>${renderInline(line.trim(), refs)}</p>`);
   }
   closeList();
   return sections;
@@ -110,13 +131,13 @@ function subpage({ home, lang, slug, title, desc, main }) {
 }
 
 /** 更新紀錄頁：內容取自 CHANGELOG*.md。 */
-export function renderChangelogPage({ home, lang, markdown, version }) {
+export function renderChangelogPage({ home, lang, markdown, version, refs }) {
   const L = LANGS[lang];
-  const sections = parseChangelog(markdown);
+  const sections = parseChangelog(markdown, refs);
   const body = sections.map((s, i) => {
     const id = `v${s.version.replace(/\./g, '-')}`;
     const tag = i === 0 ? `<span class="tag-latest">${L.latest}</span>` : '';
-    return `<section class="rel" id="${id}"><h2><a href="#${id}">${esc(s.version)}</a>${tag}</h2>\n${s.html.join('\n')}\n</section>`;
+    return `<section class="rel" id="${id}"><h2><a href="#${id}">${esc(s.version)}</a>${tag}${s.date ? `<time class="rel-date" datetime="${s.date}">${s.date}</time>` : ''}</h2>\n${s.html.join('\n')}\n</section>`;
   }).join('\n');
   return subpage({
     home, lang, slug: 'changelog', title: L.changelogHeadTitle, desc: L.changelogDesc,

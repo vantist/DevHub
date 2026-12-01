@@ -6,7 +6,7 @@ import { cpSync, readdirSync, readFileSync, lstatSync, rmSync, writeFileSync, mk
 import { homedir } from 'node:os';
 import { join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { VERSION_PLACEHOLDER, LANGS, renderChangelogPage, renderAgentsPage } from './sitegen.mjs';
+import { VERSION_PLACEHOLDER, LANGS, renderChangelogPage, renderAgentsPage, loadPrRefs } from './sitegen.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(process.argv[2] ?? join(root, 'public'));
@@ -20,6 +20,8 @@ cpSync(join(root, 'site'), out, { recursive: true, dereference: true, filter: (s
 // 版本號取自 package.json、更新紀錄頁取自 CHANGELOG*.md：發版時跟著更新，不必手改 site/
 const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
 if (!/^\d+\.\d+\.\d+/.test(version)) fail(`package.json 的 version 格式不正確：${version}`);
+// 條目裡的 (#PR編號) 以 git log 對照成 commit hash 連結（CI 要完整歷史，沒有時退回連到 PR 頁）
+const refs = loadPrRefs(root);
 // 四個語系（zh、en、ja、ko）各有首頁、更新紀錄頁與入門指南頁
 for (const [lang, L] of Object.entries(LANGS)) {
   const dir = L.dir.replace(/^\//, ''); // '' | 'en/' | 'ja/' | 'ko/'
@@ -30,7 +32,7 @@ for (const [lang, L] of Object.entries(LANGS)) {
   const home = raw.replaceAll(VERSION_PLACEHOLDER, version);
   writeFileSync(join(out, homeFile), home);
   mkdirSync(join(out, dir, 'changelog'), { recursive: true });
-  writeFileSync(join(out, dir, 'changelog', 'index.html'), renderChangelogPage({ home, lang, markdown: readFileSync(join(root, L.changelogMd), 'utf8'), version }));
+  writeFileSync(join(out, dir, 'changelog', 'index.html'), renderChangelogPage({ home, lang, markdown: readFileSync(join(root, L.changelogMd), 'utf8'), version, refs }));
   // 入門指南頁的內容在 scripts/pages/（不隨 site/ 發佈），這裡套上首頁的頁首與頁尾
   mkdirSync(join(out, dir, 'agents'), { recursive: true });
   writeFileSync(join(out, dir, 'agents', 'index.html'), renderAgentsPage({ home, lang, main: readFileSync(join(root, 'scripts', 'pages', `agents.${lang}.html`), 'utf8').trim() }));

@@ -59,8 +59,8 @@ test('serverRestarted：startedAt 變了才算新伺服器就緒；舊的還在�
   assert.equal(serverRestarted({ devhub: true }, { devhub: true, startedAt: 200 }), false);
 });
 
-test('changeHtml：先跳脫再轉標記，連結只留文字，列點成 ul', () => {
-  assert.equal(changeHtml('**升級須知**：<b>x</b>\n\n- **新增 `a`**：[文件](docs/a.md) & b\n- 二'), '<p><b>升級須知</b>：&lt;b&gt;x&lt;/b&gt;</p><ul><li><b>新增 <code>a</code></b>：文件 &amp; b</li><li>二</li></ul>');
+test('changeHtml：先跳脫再轉標記，列點成 ul，repo 檔案連結保留', () => {
+  assert.equal(changeHtml('**升級須知**：<b>x</b>\n\n- **新增 `a`**：[文件](docs/a.md) & b\n- 二'), '<p><b>升級須知</b>：&lt;b&gt;x&lt;/b&gt;</p><ul><li><b>新增 <code>a</code></b>：<a href="https://github.com/vantist/DevHub/blob/main/docs/a.md" target="_blank" rel="noopener noreferrer">文件</a> &amp; b</li><li>二</li></ul>');
   assert.equal(changeHtml('```\n<x>\n```'), '<pre>&lt;x&gt;</pre>');
   assert.equal(changeHtml(null), '');
 });
@@ -68,4 +68,18 @@ test('releaseUrl 與 changelogUrl（依語系、帶版本錨點）', () => {
   assert.equal(releaseUrl('0.12.1'), 'https://github.com/vantist/DevHub/releases/tag/v0.12.1');
   assert.equal(changelogUrl('zh'), 'https://devhub.vantist.dev/changelog/');
   assert.equal(changelogUrl('en', '0.12.1'), 'https://devhub.vantist.dev/en/changelog/#v0-12-1');
+});
+
+test('changeHtml：commit 與 (#PR) 連結可點，只允許 DevHub repo 的網址（XSS 安全）', () => {
+  const li = (md) => changeHtml(`- ${md}`);
+  assert.equal(li('**新增 a**：x ([`609c35d`](https://github.com/vantist/DevHub/commit/609c35d))'),
+    '<ul><li><b>新增 a</b>：x (<a href="https://github.com/vantist/DevHub/commit/609c35d" target="_blank" rel="noopener noreferrer"><code>609c35d</code></a>)</li></ul>');
+  assert.equal(li('x (#30)'), '<ul><li>x (<a href="https://github.com/vantist/DevHub/pull/30" target="_blank" rel="noopener noreferrer">#30</a>)</li></ul>');
+  // 其他網站、javascript:、帶引號或 & 的連結一律只留文字
+  assert.equal(li('[a](https://evil.example/x)'), '<ul><li>a</li></ul>');
+  assert.equal(li('[a](https://github.com/other/repo/commit/609c35d)'), '<ul><li>a</li></ul>');
+  assert.equal(li('[a](https://github.com/vantist/DevHub/commit/609c35d?x=1&y=2)'), '<ul><li>a</li></ul>');
+  assert.ok(!li('[a](javascript:alert(1))').includes('<a '));
+  assert.ok(!li('[a](https://github.com/vantist/DevHub/blob/main/x"onmouseover="y)').includes('<a '));
+  assert.equal(li('[<img src=x onerror=1>](docs/a.md)'), '<ul><li><a href="https://github.com/vantist/DevHub/blob/main/docs/a.md" target="_blank" rel="noopener noreferrer">&lt;img src=x onerror=1&gt;</a></li></ul>');
 });
