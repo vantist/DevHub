@@ -65,7 +65,7 @@
 | 重新綁定 443／80 | Proxy →「重新綁定」 | `POST /api/proxy/rebind` | `devhub proxy rebind` | `devhub_proxy rebind` | 已對齊 |
 | 憑證續期 | 憑證 →「續期」 | `POST /api/proxy/renew` | `devhub proxy renew --yes` | `devhub_proxy renew`（需 confirm） | 已對齊 |
 | 查看代理與憑證設定 | 設定面板 | `GET /api/tls` | `devhub tls show` | `devhub_tls show` | 已對齊 |
-| 測試連線 | 設定面板「測試連線」 | `POST /api/tls/test` | `devhub tls test` | `devhub_tls test` | 已對齊 |
+| 測試連線 | 設定面板「測試連線」（含「現在設定 A 紀錄」） | `POST /api/tls/test` | `devhub tls test`（`--set-ip --yes` 對應「現在設定 A 紀錄」） | `devhub_tls test`（`setIp` + `confirm`） | 已對齊 |
 | 套用設定、寫入或清除 token | 設定面板「套用」「清除 token」 | `POST /api/tls/apply` | `devhub tls apply --yes` | `devhub_tls apply`（需 confirm；不含 token，使用者在介面輸入） | 已對齊 |
 | 查看本機根 CA 路徑與信任指引 | 設定面板（憑證模式為本機 CA 時） | `GET /api/ca` | `devhub ca path`、`devhub ca trust` | `devhub_ca path`<br>`devhub_ca trust` | 已對齊 |
 | Podman machine 狀態 | 頁首 Machine 膠囊 | `GET /api/state` | `devhub machine status` | `devhub_machine status` | 已對齊 |

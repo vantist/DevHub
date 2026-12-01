@@ -30,7 +30,8 @@ node --test test/    # 執行測試
 | `proxy.mjs` | 內建反向代理：路由比對、HTTP／WebSocket 轉送 |
 | `proxypages.mjs` | 代理說明頁（沒有對應路由、後端連不上）：四語系最小字典、Accept-Language 挑選、自含 HTML |
 | `certs.mjs` | Let's Encrypt（DNS-01）憑證申請、儲存與續期；Cloudflare 供應商 |
-| `dnsproviders.mjs` | DNS 供應商選擇與 DuckDNS 實作（設定／清除 TXT、等傳播） |
+| `dnsproviders.mjs` | DNS 供應商選擇與 DuckDNS 實作（設定／清除 TXT 與 A 紀錄、等傳播）、以公開 DoH 查 A 紀錄 |
+| `dnswire.mjs` | 最小的 DNS 封包查詢：直接問本機 DNS 解析器，取得 rcode 與 SOA，用來分辨負面快取與 rebinding 防護 |
 | `netproxy.mjs` | `HTTPS_PROXY`／`HTTP_PROXY`／`NO_PROXY` 支援 |
 | `config.mjs` | 設定檔位置與首次建立 |
 | `security.mjs` | 管理 API 的 Host／Origin／標頭檢查 |

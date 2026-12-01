@@ -10,7 +10,8 @@ import { plat } from './platform.mjs';
 import { parseEnvFile, cloudflareProbe, loadCloudflareToken, ensurePrivateDir } from './certs.mjs';
 import { tlsMode, MODES, caInfo, loadCustomCert } from './localca.mjs';
 import { tokenGuide } from './tokenguide.mjs';
-import { PROVIDERS, providerName, validateTls, duckdnsDns, loadDuckdnsToken, maskSecret } from './dnsproviders.mjs';
+import { queryLocalA } from './dnswire.mjs';
+import { PROVIDERS, providerName, validateTls, duckdnsDns, loadDuckdnsToken, maskSecret, resolveAPublic } from './dnsproviders.mjs';
 
 /** 驗證失敗或不允許的操作；status 對應 HTTP 狀態，extra 併入回應。 */
 export class PanelError extends Error {
@@ -100,7 +101,7 @@ export function parseSettings(s, home = os.homedir()) {
   const certDir = blank(s.certDir) ? dflt.certDir : (checkHomePath(s.certDir, home), s.certDir.trim());
   return {
     host, mode, dnsProvider, certFile: mode === 'custom' ? s.certFile.trim() : '', keyFile: mode === 'custom' ? s.keyFile.trim() : '', cfEnvFile, duckdnsEnvFile, certDir,
-    duckdnsSetIp: !!s.duckdnsSetIp, txtResolvers: checkResolvers(s.txtResolvers),
+    duckdnsSetIp: s.duckdnsSetIp === undefined || !!s.duckdnsSetIp, txtResolvers: checkResolvers(s.txtResolvers),
   };
 }
 
@@ -110,13 +111,15 @@ export function currentSettings(cfg) {
   return {
     host: proxy.host || '', mode: tls.mode || 'letsencrypt', certFile: tls.certFile || '', keyFile: tls.keyFile || '', dnsProvider: tls.dnsProvider || 'cloudflare',
     cfEnvFile: proxy.cfEnvFile || plat.userPath('cf.env'), duckdnsEnvFile: tls.duckdnsEnvFile || plat.userPath('duckdns.env'),
-    certDir: proxy.certDir || plat.userPath('certs'), duckdnsSetIp: !!tls.duckdnsSetIp, txtResolvers: tls.txtResolvers || {},
+    certDir: proxy.certDir || plat.userPath('certs'), duckdnsSetIp: tls.duckdnsSetIp !== false, txtResolvers: tls.txtResolvers || {}, // 沒寫視為 true：本機開發網域一定指向 127.0.0.1
   };
 }
 
 /** 把正規化設定合併進原始設定檔內容（不動其他欄位，例如 rules、services）。 */
 export function mergeSettings(raw, s) {
-  const tls = { ...(raw.tls || {}), dnsProvider: s.dnsProvider, duckdnsEnvFile: s.duckdnsEnvFile, duckdnsSetIp: s.duckdnsSetIp };
+  const tls = { ...(raw.tls || {}), dnsProvider: s.dnsProvider, duckdnsEnvFile: s.duckdnsEnvFile };
+  // 預設（true）不寫入；只保留使用者明確關閉的 false
+  if (s.duckdnsSetIp) delete tls.duckdnsSetIp; else tls.duckdnsSetIp = false;
   if (s.txtResolvers) tls.txtResolvers = s.txtResolvers; else delete tls.txtResolvers;
   // 預設模式不寫入，讓設定檔維持精簡、舊設定檔不需修改
   if (s.mode === 'letsencrypt') delete tls.mode; else tls.mode = s.mode;
@@ -184,25 +187,73 @@ export function tokenStatus(provider, file, env = process.env) {
 
 // ---------- 測試連線（唯讀）----------
 
-/** 主機名稱解析結果：是否含 127.0.0.1，否則提示 /etc/hosts。 */
-export async function checkHostResolves(host, lookup = (h) => dnsPromises.lookup(h, { all: true })) {
-  // RFC 6761：*.localhost 一律解析到 loopback，瀏覽器內建處理，不需要 /etc/hosts
-  if (host === 'localhost' || host.endsWith('.localhost')) return { name: '主機名稱解析', ok: true, detail: `${host} 屬於 .localhost，瀏覽器會自動解析到本機，不需要 /etc/hosts` };
-  let addrs = [];
-  try { addrs = (await lookup(host)).map((a) => a.address); } catch (e) { return { name: '主機名稱解析', ok: false, detail: `無法解析 ${host}（${e.code || e.message}）。請在 /etc/hosts 加一行：127.0.0.1 ${host}` }; }
-  return addrs.includes('127.0.0.1')
-    ? { name: '主機名稱解析', ok: true, detail: `${host} → ${addrs.join(', ')}` }
-    : { name: '主機名稱解析', ok: false, detail: `${host} 解析到 ${addrs.join(', ') || '無'}，不是 127.0.0.1。請在 /etc/hosts 加一行：127.0.0.1 ${host}` };
+const WIN_HOSTS = 'C:\\Windows\\System32\\drivers\\etc\\hosts';
+
+/** 本機 hosts 檔路徑：Windows 與 macOS／Linux 不同。 */
+export const hostsFilePath = (platform = process.platform) => (platform === 'win32' ? WIN_HOSTS : '/etc/hosts');
+
+/**
+ * 主機名稱解析結果。每個結果帶 code 與 params，讓介面依語系組句；detail 是繁體中文完整句子（CLI、MCP 使用）。
+ * 本機解析不到 127.0.0.1 時，改用公開 DoH 查 A 紀錄分辨原因：
+ * - 公開 DNS 已是 127.0.0.1、本機（queryLocal 直接問本機 DNS）回「沒有答案」且帶 SOA：本機 DNS 的負面快取（A 紀錄設定前查過一次），等剩餘 TTL 或清 DNS 快取即可，不建議改 hosts；
+ * - 公開 DNS 已是 127.0.0.1 而本機持續查不到且不是快取：DNS rebinding 防護 → 建議改 hosts；
+ * - 公開 DNS 沒有 A 紀錄或不是 127.0.0.1：要先設定 A 紀錄（DuckDNS 預設由 devhub 代為設定；關閉或 Cloudflare 時明說 devhub 不會更新，請使用者自己設），改 hosts 不是主因；
+ * - 公開 DNS 也查不到：無法判斷，保守地提示 hosts。
+ * @param {{resolveA?:(host:string)=>Promise<{addrs:string[], nxdomain:boolean}>, platform?:string, provider?:'duckdns'|'other'|null, setIp?:'on'|'off'|'failed'}} [o]
+ *   setIp：devhub 對 DuckDNS A 紀錄的處理——on 已自動設定、off 使用者關閉、failed 設定失敗。
+ *   provider：憑證模式為 Let's Encrypt 時的 DNS 供應商；其他模式為 null（沒有供應商可設 A 紀錄，只能改 hosts）。
+ */
+export async function checkHostResolves(host, lookup = (h) => dnsPromises.lookup(h, { all: true }), { resolveA, queryLocal, platform = process.platform, provider = null, setIp = 'off' } = {}) {
+  const name = '主機名稱解析', mk = (ok, code, params, detail, fix) => ({ name, ok, code, params: { host, ...params }, detail, ...(fix ? { fix } : {}) });
+  // RFC 6761：*.localhost 一律解析到 loopback，瀏覽器內建處理，不需要 hosts
+  if (host === 'localhost' || host.endsWith('.localhost')) return mk(true, 'localhost', {}, `${host} 屬於 .localhost，瀏覽器會自動解析到本機，不需要修改 hosts`);
+  let addrs = [], err = '';
+  try { addrs = (await lookup(host)).map((a) => a.address); } catch (e) { err = e.code || e.message; }
+  if (addrs.includes('127.0.0.1')) return mk(true, 'ok', { addrs: addrs.join(', ') }, `${host} → ${addrs.join(', ')}`);
+  const win = platform === 'win32', file = hostsFilePath(platform);
+  const seen = err ? `無法解析 ${host}（${err}）` : `${host} 解析到 ${addrs.join(', ') || '無'}，不是 127.0.0.1`;
+  const hosts = win ? `請以系統管理員身分開啟 ${file}，加一行：127.0.0.1 ${host}` : `請用 sudo 編輯 ${file}，加一行：127.0.0.1 ${host}`;
+  const base = { file, hostsHint: win ? 'hostsWin' : 'hostsUnix' };
+  let pub = null;
+  if (resolveA) { try { pub = await resolveA(host); } catch { pub = null; } }
+  if (!pub) return mk(false, 'unknown', { ...base, hint: base.hostsHint }, `${seen}，且無法查詢公開 DNS 判斷原因。${hosts}`);
+  if (pub.addrs.includes('127.0.0.1')) {
+    let loc = null;
+    if (queryLocal) { try { loc = await queryLocal(host); } catch { loc = null; } }
+    // NOERROR／NXDOMAIN 都沒有答案且帶 SOA ＝ 本機 DNS 還在快取舊的「沒有記錄」；rebinding 防護的解析器不會附 SOA
+    if (loc?.soa && !loc.addrs.length && (loc.rcode === 0 || loc.rcode === 3)) {
+      const secs = Math.min(loc.soa.ttl, loc.soa.minimum ?? loc.soa.ttl), mins = Math.max(1, Math.ceil(secs / 60));
+      const cmd = win ? 'ipconfig /flushdns' : platform === 'darwin' ? 'sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder' : 'sudo resolvectl flush-caches';
+      return mk(false, 'negCache', { secs, mins, cmd }, `本機 DNS（公司或路由器）還在快取舊的「沒有記錄」（負面快取，剩餘 ${secs} 秒），約 ${mins} 分鐘內會自動生效；也可以清除本機 DNS 快取立即生效：${cmd}。不需要修改 hosts`);
+    }
+    return mk(false, 'blocked', { ...base, hint: base.hostsHint }, `${seen}，但公開 DNS 的 A 紀錄已是 127.0.0.1，本機持續查不到且不是快取：本機或網路的 DNS 擋下了解析（DNS rebinding 防護）。${hosts}`);
+  }
+  const code = pub.addrs.length ? 'wrongA' : 'noA', pubText = pub.addrs.length ? `公開 DNS 的 A 紀錄是 ${pub.addrs.join(', ')}，不是 127.0.0.1` : `公開 DNS 沒有 ${host} 的 A 紀錄（${pub.nxdomain ? 'NXDOMAIN' : '查無 A 紀錄'}）`;
+  const p = { ...base, pub: pub.addrs.join(', ') };
+  if (provider === 'duckdns') {
+    // 自動設定開啟：測試連線已設定過，剛更新的紀錄要等公開 DNS 生效；關閉：devhub 不會動 DNS，由使用者自己設（或一次性按鈕）
+    if (setIp === 'on') return mk(false, code, { ...p, hint: 'setIpWait' }, `${pubText}。devhub 剛更新過 A 紀錄時，公開 DNS 可能還沒生效，請稍後再測試`);
+    if (setIp === 'failed') return mk(false, code, { ...p, hint: 'setIpFailed' }, `${pubText}。devhub 沒能更新你的 DNS 記錄（見上方的錯誤）。請自己到 https://www.duckdns.org 把 ${host} 的 IP 設為 127.0.0.1`);
+    return mk(false, code, { ...p, hint: 'setIpOff' }, `${pubText}。devhub 不會更新你的 DNS 記錄（「自動把 A 紀錄設為 127.0.0.1」已關閉）。請自己到 https://www.duckdns.org 把 ${host} 的 IP 設為 127.0.0.1，或在進階區塊重新勾選，或按「現在設定 A 紀錄」（devhub tls test --set-ip）一次性設定`, 'set-ip');
+  }
+  if (provider) return mk(false, code, { ...p, hint: 'addA' }, `${pubText}。devhub 不會更新你的 DNS 記錄（只有 DuckDNS 的 A 紀錄可由 devhub 代為設定）。請自己到 DNS 供應商（Cloudflare：DNS → Records）新增 ${host} 的 A 紀錄，值為 127.0.0.1（Cloudflare 的 Proxy status 選 DNS only）`);
+  return mk(false, code, { ...p, hint: base.hostsHint }, `${pubText}。這個網域沒有公開解析，${hosts}`);
 }
 
 /**
  * 測試連線：不申請憑證。token 優先用輸入值（未存檔），否則讀已存的。
  * Cloudflare：只讀（zone、DNS 紀錄），無法唯讀確認編輯權限時註明。
  * DuckDNS：沒有唯讀 API，改用 clear=true 清除 TXT（平時為空，A 紀錄不動）來驗證 token 與子網域。
+ * setIp=true（使用者明確要求）：驗證通過後把 DuckDNS 的 A 紀錄設為 127.0.0.1，輪詢公開 DNS 等它生效，再檢查解析；只有 Let's Encrypt + DuckDNS 允許。
+ * 主機名稱解析失敗時用公開 DoH 與本機 DNS 的完整回應分辨原因（見 checkHostResolves）。resolveA、queryLocal、sleep、pollMs、maxAttempts 供測試注入。
  * @returns {Promise<{name:string, ok:boolean|null, detail:string}[]>}
  */
-export async function testConnection({ settings, token, env = process.env, fetch: f = fetch, lookup, home }) {
+export async function testConnection({ settings, token, setIp = false, queryLocal = (h) => queryLocalA(h), env = process.env, fetch: f = fetch, lookup, home, resolveA, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), pollMs = 3000, maxAttempts = 10 }) {
   const s = parseSettings(settings, home);
+  if (setIp && !(s.mode === 'letsencrypt' && s.dnsProvider === 'duckdns')) throw new PanelError(400, "只有 Let's Encrypt 模式搭配 DuckDNS 才能由 devhub 設定 A 紀錄");
+  resolveA ??= (h) => resolveAPublic(h, s.txtResolvers, { fetch: f });
+  let aState = s.duckdnsSetIp ? 'on' : 'off';
+  const resolves = (provider) => checkHostResolves(s.host, lookup, { resolveA, queryLocal, provider, setIp: aState });
   if (s.mode !== 'letsencrypt') {
     const checks = [];
     if (s.mode === 'local-ca') {
@@ -214,7 +265,7 @@ export async function testConnection({ settings, token, env = process.env, fetch
         checks.push({ name: '自備憑證', ok: true, detail: `私鑰與憑證成對，涵蓋 ${s.host}，到期 ${c.notAfter.toISOString().slice(0, 10)}` });
       } catch (e) { checks.push({ name: '自備憑證', ok: false, detail: e.message }); }
     }
-    checks.push(await checkHostResolves(s.host, lookup));
+    checks.push(await resolves(null));
     return checks;
   }
   const file = expandHome(s.dnsProvider === 'duckdns' ? s.duckdnsEnvFile : s.cfEnvFile, home);
@@ -224,14 +275,36 @@ export async function testConnection({ settings, token, env = process.env, fetch
   try {
     tk ??= s.dnsProvider === 'duckdns' ? loadDuckdnsToken({ env, file, host: s.host }) : loadCloudflareToken({ env, file, host: s.host });
     if (s.dnsProvider === 'duckdns') {
-      await duckdnsDns({ host: s.host, token: tk, fetch: f, hint }).removeTxt();
-      checks.push({ name: 'DuckDNS token 與子網域', ok: true, detail: '子網域存在且 token 有效。限制：DuckDNS 沒有唯讀驗證 API，此測試會清除該子網域的 TXT 紀錄（平時為空），不動 A 紀錄' });
+      const dd = duckdnsDns({ host: s.host, token: tk, fetch: f, hint });
+      await dd.removeTxt();
+      checks.push({ name: 'DuckDNS token 與子網域', ok: true, code: 'duckdnsToken', detail: '子網域存在且 token 有效。限制：DuckDNS 沒有唯讀驗證 API，此測試會清除該子網域的 TXT 紀錄（平時為空）' });
+      // 預設（tls.duckdnsSetIp 未關閉）或使用者明確要求（setIp）：公開 DNS 的 A 紀錄不是 127.0.0.1 時由 devhub 設定並等待生效
+      if (setIp || s.duckdnsSetIp) {
+        let pub = null;
+        try { pub = await resolveA(s.host); } catch { /* 查不到就當作需要設定：設定是冪等的 */ }
+        if (!pub?.addrs.includes('127.0.0.1')) {
+          try {
+            await dd.setIp();
+            aState = 'on'; // 一次性設定成功：之後解析失敗是傳播問題，不是「devhub 不會更新」
+            let live = false;
+            for (let i = 1; i <= maxAttempts && !live; i++) {
+              try { live = (await resolveA(s.host)).addrs.includes('127.0.0.1'); } catch { /* 公開 DNS 暫時查不到，繼續等 */ }
+              if (!live && i < maxAttempts) await sleep(pollMs);
+            }
+            const secs = Math.round(maxAttempts * pollMs / 1000);
+            checks.push({ name: 'DuckDNS A 紀錄', ok: true, code: 'setIp', params: { host: s.host, live, secs }, detail: `已把 ${s.host} 的 A 紀錄設為 127.0.0.1。${live ? '公開 DNS 已生效' : `等了約 ${secs} 秒公開 DNS 仍查不到，傳播可能較慢，稍後再按測試連線`}` });
+          } catch (e) {
+            aState = 'failed';
+            checks.push({ name: 'DuckDNS A 紀錄', ok: false, code: 'setIpFail', params: { host: s.host, err: maskSecret(e.reason ?? e.message, tk) }, detail: maskSecret(e.message, tk) });
+          }
+        }
+      }
     } else {
       const r = await cloudflareProbe({ token: tk, host: s.host, fetch: f, hint });
       checks.push({ name: 'Cloudflare zone 與權限', ok: r.canEdit !== false, detail: `找到 zone ${r.zone}，可讀取 DNS 紀錄。${r.canEdit === true ? '具備 DNS 編輯權限' : r.canEdit === false ? '但缺少 DNS 編輯權限（需要 Zone:DNS:Edit）' : '限制：無法在不寫入的情況下確認 DNS 編輯權限，申請憑證時才會實際驗證'}` });
     }
-  } catch (e) { checks.push({ name: `${label} 驗證`, ok: false, detail: maskSecret(e.message, tk) }); }
-  checks.push(await checkHostResolves(s.host, lookup));
+  } catch (e) { if (aState === 'on') aState = 'failed'; checks.push({ name: `${label} 驗證`, ok: false, detail: maskSecret(e.message, tk) }); }
+  checks.push(await resolves(s.dnsProvider === 'duckdns' ? 'duckdns' : 'other'));
   return checks;
 }
 

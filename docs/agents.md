@@ -257,7 +257,7 @@ devhub release <服務> --override --yes               # 人工解除他人的�
 devhub proxy status|rebind|logs [--tail N] [--follow]
 devhub proxy renew --yes         # 向 Let's Encrypt 申請憑證，有次數限制
 devhub tls show                  # 設定與 token「已設定／未設定」（不含內容；未設定時附輸入位置）
-devhub tls test [--set key=value ...]
+devhub tls test [--set key=value ...] [--set-ip --yes]   # 主機名稱解析失敗時分辨原因；DuckDNS 的 A 紀錄預設自動設定，--set-ip 是關閉自動設定時的一次性設定（會改對外 DNS，需同意）
 devhub tls apply --yes [--set host=... --set dnsProvider=...] [--token-stdin | --token-file <路徑> | --clear-token] [--reissue]
 devhub tls apply --yes --set mode=local-ca --set host=dev.localhost   # 本機自簽 CA，不需網域與 token
 devhub ca path                   # 根 CA 憑證路徑

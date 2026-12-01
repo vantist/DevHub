@@ -68,6 +68,30 @@ export async function resolveTxtUdp(name, servers) {
   catch (e) { if (['ENOTFOUND', 'ENODATA'].includes(e.code)) return []; throw e; }
 }
 
+/** DoH 回應取 A 紀錄：Answer 中 type 1 的 data；Status 3 為 NXDOMAIN。 */
+export function parseDohA(json) {
+  return { addrs: (json?.Answer || []).filter((a) => a.type === 1 && typeof a.data === 'string').map((a) => a.data), nxdomain: json?.Status === 3 };
+}
+
+/**
+ * 以公開 DoH 查 A 紀錄（不經本機解析器，所以看得到「公開 DNS 的真實內容」，不受本機 DNS rebinding 防護影響）。
+ * 任一 DoH 查得到就算數；全部失敗才丟錯（呼叫端視為「無法判斷」）。
+ * @param {{doh?:string[]}} [resolvers] 同 tls.txtResolvers
+ * @returns {Promise<{addrs:string[], nxdomain:boolean}>}
+ */
+export async function resolveAPublic(name, resolvers = {}, { fetch: f = fetch } = {}) {
+  const query = async (url) => {
+    const r = await f(`${url}${url.includes('?') ? '&' : '?'}${new URLSearchParams({ name, type: 'A' })}`, { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error(`DoH HTTP ${r.status}`);
+    return parseDohA(await r.json());
+  };
+  const res = await Promise.allSettled((resolvers.doh ?? DEFAULT_DOH).map(query));
+  const ok = res.filter((r) => r.status === 'fulfilled').map((r) => r.value);
+  if (!ok.length) throw new Error(res.map((r) => r.reason?.code || r.reason?.message).join('；') || '沒有可用的 DoH 解析器');
+  const addrs = [...new Set(ok.flatMap((v) => v.addrs))];
+  return { addrs, nxdomain: !addrs.length && ok.every((v) => v.nxdomain) };
+}
+
 /**
  * 同時用 DoH 與 UDP 查 TXT，取聯集（任一方式看到值即可）；全部失敗才丟錯。
  * 公司網路常擋 UDP 53 且不經 HTTP proxy，DoH 走 fetch 會用全域 proxy。
@@ -103,10 +127,13 @@ export function duckdnsDns({ host, token, setIp = false, hint = '', fetch: f = f
     } catch (e) { throw new Error(`DuckDNS ${what}失敗：${maskSecret(e.cause?.code || e.message, token)}`); }
     if (!body.startsWith('OK')) throw new Error(`DuckDNS ${what}被拒絕（回應 ${maskSecret(body.split('\n')[0], token) || '空白'}）：請檢查 token 與子網域 ${sub} 是否屬於同一個帳號${hint ? `。${hint}` : ''}`);
   };
+  // 失敗時明說 devhub 沒能更新，以及使用者要自己做的事
+  const setA = () => call({ ip: '127.0.0.1' }, '設定 A 紀錄').catch((e) => { throw Object.assign(new Error(`devhub 沒能更新你的 DuckDNS A 紀錄：${e.message}。請自己到 https://www.duckdns.org 把 ${host} 的 IP 設為 127.0.0.1`), { reason: e.message }); });
   return {
     propagateMs: 0, // 傳播由 setTxt 內輪詢處理
     async setTxt(name, content) {
-      if (setIp) await call({ ip: '127.0.0.1' }, '設定 A 紀錄');
+      if (setIp) await setA();
+      else log(`DuckDNS：已關閉自動設定 A 紀錄，devhub 不會更新你的 DNS 記錄。請確認 ${host} 的 A 紀錄是 127.0.0.1（到 https://www.duckdns.org 設定）`);
       await call({ txt: content }, '設定 TXT');
       for (let i = 1; i <= maxAttempts; i++) {
         let seen = [];
@@ -116,6 +143,8 @@ export function duckdnsDns({ host, token, setIp = false, hint = '', fetch: f = f
       }
       throw new Error(`DuckDNS TXT 傳播逾時：${maxAttempts} 次查詢（約 ${Math.round(maxAttempts * pollMs / 1000)} 秒）仍查不到 ${name}；請確認本機能連到公開 DNS（DoH 或 UDP 53 的公開解析器）`);
     },
+    /** 把 A 紀錄設為 127.0.0.1。 */
+    setIp: setA,
     async removeTxt() { await call({ clear: 'true' }, '清除 TXT'); },
   };
 }
@@ -125,6 +154,7 @@ export function duckdnsDns({ host, token, setIp = false, hint = '', fetch: f = f
  * @param {{tls?:object, host:string, files:{cloudflare:string, duckdns:string}, env?:object, log?:Function}} o
  */
 export function createDnsProvider({ tls = {}, host, files, env = process.env, log }) {
-  if (providerName(tls, env) === 'duckdns') return duckdnsDns({ host, token: loadDuckdnsToken({ env, file: files.duckdns, host }), hint: tokenGuide({ provider: 'duckdns', host, env }), setIp: !!tls.duckdnsSetIp, resolveTxt: (n) => resolveTxtPublic(n, tls.txtResolvers), log });
+  if (providerName(tls, env) === 'duckdns') return duckdnsDns({ host, token: loadDuckdnsToken({ env, file: files.duckdns, host }), hint: tokenGuide({ provider: 'duckdns', host, env }), setIp: tls.duckdnsSetIp !== false, resolveTxt: (n) => resolveTxtPublic(n, tls.txtResolvers), log });
+  log?.(`Cloudflare：devhub 只建立與清除驗證用的 TXT 紀錄，不會更新你的 DNS 記錄。請自己確認 ${host} 的 A 紀錄是 127.0.0.1（Cloudflare 的 DNS → Records，Proxy status 選 DNS only）`);
   return cloudflareDns({ token: loadCloudflareToken({ env, file: files.cloudflare, host }), hint: tokenGuide({ provider: 'cloudflare', host, env }) });
 }

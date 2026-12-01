@@ -60,11 +60,13 @@ export async function cmdTls(ctx, [sub]) {
   if (!['test', 'apply'].includes(sub)) throw usage('用法：devhub tls show|test|apply');
   if (o['clear-token'] && (o['token-stdin'] || o['token-file'])) throw usage('--clear-token 不能與 --token-stdin／--token-file 同時使用');
   if (sub === 'test' && o['clear-token']) throw usage('--clear-token 只用於 tls apply');
+  if (sub !== 'test' && o['set-ip']) throw usage('--set-ip 只用於 tls test');
+  if (sub === 'test' && o['set-ip']) await confirm(ctx, '--set-ip 會把 DuckDNS 子網域的 A 紀錄改成 127.0.0.1（對外的 DNS 變更）');
   if (sub === 'apply') await confirm(ctx, '套用 TLS 設定會改寫 devhub 設定檔，並可能寫入或清除 DNS token、重新申請憑證');
   const info = await ctx.client.get('/api/tls');
   const settings = applySets(info.settings, o.set), p = settings.dnsProvider, token = await readToken(ctx);
   if (sub === 'test') {
-    const { checks } = await ctx.client.request('POST', '/api/tls/test', { settings, token });
+    const { checks } = await ctx.client.request('POST', '/api/tls/test', { settings, token, setIp: !!o['set-ip'] });
     const ok = checks.every((c) => c.ok !== false);
     return { ok, json: { ok, checks }, text: checks.map((c) => `${c.ok === false ? '✘' : '✔'} ${c.name}：${c.detail}`).join('\n') };
   }

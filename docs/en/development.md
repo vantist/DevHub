@@ -30,7 +30,8 @@ In integration tests, whenever you wait for a condition to become true, always u
 | `proxy.mjs` | Built-in reverse proxy: route matching, HTTP／WebSocket forwarding |
 | `proxypages.mjs` | Proxy explanation pages (no route, backend unreachable): minimal four-language dictionary, `Accept-Language` selection, self-contained HTML |
 | `certs.mjs` | Let's Encrypt (DNS-01) certificate issuance, storage and renewal; the Cloudflare provider |
-| `dnsproviders.mjs` | DNS provider selection and the DuckDNS implementation (set／clear TXT, wait for propagation) |
+| `dnsproviders.mjs` | DNS provider selection and the DuckDNS implementation (set／clear TXT and the A record, wait for propagation), A record lookup over public DoH |
+| `dnswire.mjs` | Minimal DNS packet query: asks the local DNS resolver directly for the rcode and SOA, to tell negative caching from rebinding protection |
 | `netproxy.mjs` | `HTTPS_PROXY`／`HTTP_PROXY`／`NO_PROXY` support |
 | `config.mjs` | Config file location and first-time creation |
 | `security.mjs` | Host／Origin／header checks for the management API |

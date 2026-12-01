@@ -6,7 +6,7 @@ devhub 可在 Windows 10／11 原生執行，不需要 WSL。
 
 > 目前在真實 Windows 上的驗證尚未完成：Windows 分支以 mock 測試（解析輸出、指令參數、路徑），行為細節請先小範圍試用並回報。逐步驗收與回報格式見 [windows-acceptance.md](windows-acceptance.md)。
 
-目錄：[需求](#需求)・[安裝與啟動](#安裝與啟動)・[設定檔位置](#設定檔位置)・[沒有 Orca 時使用 repos](#沒有-orca-時使用-repos)・[443 與 80 及防火牆](#443-與-80-及防火牆)・[IIS 占用 443 與 80](#iis-占用-443-與-80)・[伺服器與 agent session 的關係](#伺服器與-agent-session-的關係)・[優雅停止的限制](#優雅停止的限制)・[已知差異](#已知差異)
+目錄：[需求](#需求)・[安裝與啟動](#安裝與啟動)・[設定檔位置](#設定檔位置)・[沒有 Orca 時使用 repos](#沒有-orca-時使用-repos)・[443 與 80 及防火牆](#443-與-80-及防火牆)・[hosts 檔](#hosts-檔)・[IIS 占用 443 與 80](#iis-占用-443-與-80)・[伺服器與 agent session 的關係](#伺服器與-agent-session-的關係)・[優雅停止的限制](#優雅停止的限制)・[已知差異](#已知差異)
 
 ## 需求
 
@@ -60,6 +60,12 @@ npm link        # 選用：安裝 devhub 指令（會產生 devhub.cmd，從 cmd
 ## 443 與 80 及防火牆
 
 Windows 一般使用者可以綁定 443／80，不需要系統管理員。devhub 在 Windows 只綁 `127.0.0.1`（不對區網開放），所以通常不會跳防火牆提示；若仍跳出，選「取消」或只允許私人網路皆可，因為沒有對外監聽。
+
+## hosts 檔
+
+自訂網域（如 DuckDNS 的 `<name>.duckdns.org`）解析到 `127.0.0.1` 可能被路由器、公司 DNS 或安全軟體的 DNS rebinding 防護擋下。設定面板「測試連線」會先用公開 DNS 分辨原因，**只有「公開 DNS 已是 `127.0.0.1`、這台電腦持續解析不到，且不是本機 DNS 的負面快取」才需要改 hosts**（負面快取等它過期，或執行 `ipconfig /flushdns`）；公開 DNS 沒有 A 紀錄時，DuckDNS 由 devhub 自動設定，不用改 hosts。
+
+Windows 的 hosts 檔在 `C:\Windows\System32\drivers\etc\hosts`，**必須以系統管理員身分**編輯（開始功能表搜尋「記事本」→ 右鍵「以系統管理員身分執行」→ 檔案 → 開啟，檔案類型選「所有檔案」），加一行 `127.0.0.1 <name>.duckdns.org` 後存檔；macOS／Linux 則是 `/etc/hosts`，用 `sudo` 編輯。改完不需重啟 devhub。
 
 ## IIS 占用 443 與 80
 

@@ -6,7 +6,7 @@ devhub runs natively on Windows 10／11; WSL is not needed.
 
 > Verification on real Windows is not finished yet: the Windows branches are tested with mocks (output parsing, command arguments, paths), so please try it on a small scale first and report the behavior details. For step-by-step acceptance and the reporting format see [windows-acceptance.md](windows-acceptance.md).
 
-Contents: [Requirements](#requirements)・[Install and start](#install-and-start)・[Config file location](#config-file-location)・[Using repos without Orca](#using-repos-without-orca)・[443 and 80 and the firewall](#443-and-80-and-the-firewall)・[IIS occupying 443 and 80](#iis-occupying-443-and-80)・[Relationship between the server and agent sessions](#relationship-between-the-server-and-agent-sessions)・[Limits of graceful stop](#limits-of-graceful-stop)・[Known differences](#known-differences)
+Contents: [Requirements](#requirements)・[Install and start](#install-and-start)・[Config file location](#config-file-location)・[Using repos without Orca](#using-repos-without-orca)・[443 and 80 and the firewall](#443-and-80-and-the-firewall)・[The hosts file](#the-hosts-file)・[IIS occupying 443 and 80](#iis-occupying-443-and-80)・[Relationship between the server and agent sessions](#relationship-between-the-server-and-agent-sessions)・[Limits of graceful stop](#limits-of-graceful-stop)・[Known differences](#known-differences)
 
 ## Requirements
 
@@ -60,6 +60,12 @@ For the general rules see [getting-started.md](getting-started.md#using-repos-wi
 ## 443 and 80 and the firewall
 
 On Windows an ordinary user can bind 443／80 without administrator rights. On Windows devhub binds only `127.0.0.1` (not exposed to the LAN), so a firewall prompt normally doesn't appear; if one does, choosing "Cancel" or allowing only private networks are both fine, since nothing listens externally.
+
+## The hosts file
+
+A custom domain (such as DuckDNS's `<name>.duckdns.org`) resolving to `127.0.0.1` may be blocked by DNS rebinding protection in your router, corporate DNS or security software. "Test connection" in the settings panel first queries public DNS to tell the cause apart, and **you only need to edit hosts when public DNS already says `127.0.0.1`, this computer keeps failing to resolve it, and it is not negative caching in your local DNS** (for that, wait for it to expire or run `ipconfig /flushdns`); when public DNS has no A record, devhub sets DuckDNS automatically and no hosts edit is needed.
+
+On Windows the hosts file is `C:\Windows\System32\drivers\etc\hosts` and **must be edited as Administrator** (search for Notepad in the Start menu → right-click "Run as administrator" → File → Open, with the file type set to "All files"). Add a line `127.0.0.1 <name>.duckdns.org` and save; on macOS／Linux it is `/etc/hosts`, edited with `sudo`. devhub does not need a restart afterwards.
 
 ## IIS occupying 443 and 80
 

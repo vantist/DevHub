@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { checkHomePath, parseSettings, currentSettings, mergeSettings, reissuePlan, resolveRuntime, updateEnvVar, tokenStatus, testConnection, checkHostResolves, applyTlsChange, defaultPaths, PanelError } from '../tlspanel.mjs';
+import { checkHomePath, parseSettings, currentSettings, mergeSettings, reissuePlan, resolveRuntime, updateEnvVar, tokenStatus, testConnection, checkHostResolves, hostsFilePath, applyTlsChange, defaultPaths, PanelError } from '../tlspanel.mjs';
 import { assertMode } from './platform-helpers.mjs';
 import { createPlatform } from '../platform.mjs';
 
@@ -48,7 +48,21 @@ test('mergeSettings：保留 rules 與 services 等其他欄位', () => {
   const { raw, settings } = setup();
   const m = mergeSettings(raw, { ...settings, host: 'x.example.com', duckdnsSetIp: true });
   assert.deepEqual(m.proxy.rules, raw.proxy.rules); assert.deepEqual(m.services, raw.services);
-  assert.equal(m.proxy.host, 'x.example.com'); assert.equal(m.tls.duckdnsSetIp, true);
+  assert.equal(m.proxy.host, 'x.example.com'); assert.equal('duckdnsSetIp' in m.tls, false); // 預設（true）不寫入
+});
+
+test('duckdnsSetIp 預設 true：沒寫視為 true；明確 false 保留；面板送 true 不寫入、false 才寫入', () => {
+  const home = mkHome();
+  const base = { proxy: { host: 'me.duckdns.org' }, tls: { dnsProvider: 'duckdns' } };
+  assert.equal(currentSettings(base).duckdnsSetIp, true);
+  assert.equal(currentSettings({ ...base, tls: { ...base.tls, duckdnsSetIp: false } }).duckdnsSetIp, false); // 舊設定明確關閉的保留
+  assert.equal(currentSettings({ ...base, tls: { ...base.tls, duckdnsSetIp: true } }).duckdnsSetIp, true);
+  const s = { host: 'me.duckdns.org', dnsProvider: 'duckdns', duckdnsEnvFile: '~/.config/devhub/d.env' };
+  assert.equal(parseSettings(s, home).duckdnsSetIp, true); // 欄位缺少（舊 CLI、舊腳本）視為預設
+  assert.equal(parseSettings({ ...s, duckdnsSetIp: false }, home).duckdnsSetIp, false);
+  const off = mergeSettings(base, parseSettings({ ...s, duckdnsSetIp: false }, home));
+  assert.equal(off.tls.duckdnsSetIp, false);
+  assert.equal('duckdnsSetIp' in mergeSettings(off, parseSettings({ ...s, duckdnsSetIp: true }, home)).tls, false);
 });
 
 test('reissuePlan：只有主機名稱或供應商變更才重新申請', () => {
@@ -156,7 +170,7 @@ test('testConnection：token 錯誤、缺少權限、DuckDNS KO 皆回失敗且�
   const noPerm = async (url) => ({ status: 200, json: async () => ({ success: true, result: url.includes('/zones?') ? [{ id: 'z', name: 'example.com', permissions: ['#zone:read'] }] : [] }) });
   let r = await testConnection({ settings: c.settings, token: TOKEN, env: {}, fetch: noPerm, lookup: async () => [{ address: '10.0.0.5' }], home: c.home });
   assert.equal(r[0].ok, false); assert.match(r[0].detail, /DNS:Edit/);
-  assert.equal(r[1].ok, false); assert.match(r[1].detail, /\/etc\/hosts/);
+  assert.equal(r[1].ok, false); assert.match(r[1].detail, /hosts/);
   const denied = async () => ({ status: 403, json: async () => ({ success: false, errors: [{ message: `Invalid ${TOKEN}` }] }) });
   r = await testConnection({ settings: c.settings, token: TOKEN, env: {}, fetch: denied, lookup: async () => [], home: c.home });
   assert.equal(r[0].ok, false); assert.ok(!JSON.stringify(r).includes(TOKEN));
@@ -289,4 +303,149 @@ test('Windows 預設路徑：env 檔與憑證目錄都在 %APPDATA%\\devhub，�
   const d = defaultPaths(w), base = 'C:\\Users\\Admin\\AppData\\Roaming\\devhub';
   assert.deepEqual(d, { cfEnvFile: `${base}\\cf.env`, duckdnsEnvFile: `${base}\\duckdns.env`, certDir: `${base}\\certs` });
   for (const p of Object.values(d)) assert.ok(w.isUnder(p, 'C:\\Users\\Admin'), p);
+});
+
+// ---------- 測試連線：主機名稱解析原因、hosts 路徑、DuckDNS A 紀錄自動設定（全部 mock，不打真實 DuckDNS 或 DNS） ----------
+
+const pubA = (addrs, nxdomain = false) => async () => ({ addrs, nxdomain });
+const enotfound = async () => { throw Object.assign(new Error('x'), { code: 'ENOTFOUND' }); };
+const WIN_HOSTS_FILE = 'C:\\Windows\\System32\\drivers\\etc\\hosts';
+
+test('checkHostResolves：分辨「公開 DNS 沒有 A 紀錄」「A 紀錄不對」與「公開 DNS 已是 127.0.0.1 但本機被擋」，只有後者建議改 hosts', async () => {
+  const h = 'me.duckdns.org';
+  const none = await checkHostResolves(h, enotfound, { resolveA: pubA([], true), platform: 'linux', provider: 'duckdns', setIp: 'off' });
+  assert.equal(none.code, 'noA'); assert.equal(none.ok, false);
+  assert.match(none.detail, /沒有 me\.duckdns\.org 的 A 紀錄（NXDOMAIN）/); assert.doesNotMatch(none.detail, /sudo/);
+  const wrong = await checkHostResolves(h, async () => [{ address: '10.0.0.5' }], { resolveA: pubA(['1.2.3.4']), platform: 'linux', provider: 'duckdns', setIp: 'off' });
+  assert.equal(wrong.code, 'wrongA'); assert.match(wrong.detail, /1\.2\.3\.4，不是 127\.0\.0\.1/); assert.doesNotMatch(wrong.detail, /sudo/);
+  const blocked = await checkHostResolves(h, enotfound, { resolveA: pubA(['127.0.0.1']), platform: 'linux', provider: 'duckdns', setIp: 'on' });
+  assert.equal(blocked.code, 'blocked'); assert.match(blocked.detail, /DNS rebinding/); assert.match(blocked.detail, /sudo 編輯 \/etc\/hosts.*127\.0\.0\.1 me\.duckdns\.org/);
+  assert.equal(blocked.fix, undefined);
+  const unknown = await checkHostResolves(h, enotfound, { resolveA: async () => { throw new Error('offline'); }, platform: 'linux' });
+  assert.equal(unknown.code, 'unknown'); assert.match(unknown.detail, /無法查詢公開 DNS/); assert.match(unknown.detail, /\/etc\/hosts/);
+  assert.equal((await checkHostResolves(h, async () => [{ address: '127.0.0.1' }], { resolveA: async () => { throw new Error('不應查公開 DNS'); } })).ok, true);
+});
+
+test('checkHostResolves：hosts 路徑與提權說明依平台（Windows 系統管理員、macOS／Linux sudo）', async () => {
+  const win = await checkHostResolves('a.dev.test', enotfound, { resolveA: pubA(['127.0.0.1']), platform: 'win32' });
+  assert.match(win.detail, /系統管理員/); assert.ok(win.detail.includes(WIN_HOSTS_FILE)); assert.equal(win.params.hostsHint, 'hostsWin'); assert.equal(win.params.file, WIN_HOSTS_FILE);
+  assert.doesNotMatch(win.detail, /\/etc\/hosts|sudo/);
+  for (const platform of ['darwin', 'linux']) {
+    const r = await checkHostResolves('a.dev.test', enotfound, { resolveA: pubA(['127.0.0.1']), platform });
+    assert.match(r.detail, /sudo/); assert.equal(r.params.file, '/etc/hosts'); assert.equal(r.params.hostsHint, 'hostsUnix'); assert.doesNotMatch(r.detail, /C:\\/);
+  }
+  assert.equal(hostsFilePath('win32'), WIN_HOSTS_FILE); assert.equal(hostsFilePath('darwin'), '/etc/hosts');
+});
+
+test('checkHostResolves：A 紀錄缺少時，明說 devhub 會不會更新 DNS 以及使用者要做什麼（DuckDNS 關閉／失敗、Cloudflare、本機 CA）', async () => {
+  const run = (o) => checkHostResolves('me.duckdns.org', enotfound, { resolveA: pubA([], true), platform: 'linux', ...o });
+  const off = await run({ provider: 'duckdns', setIp: 'off' });
+  assert.match(off.detail, /devhub 不會更新你的 DNS 記錄/); assert.match(off.detail, /duckdns\.org/); assert.equal(off.fix, 'set-ip'); assert.equal(off.params.hint, 'setIpOff');
+  const failed = await run({ provider: 'duckdns', setIp: 'failed' });
+  assert.match(failed.detail, /devhub 沒能更新你的 DNS 記錄/); assert.equal(failed.fix, undefined);
+  const wait = await run({ provider: 'duckdns', setIp: 'on' });
+  assert.match(wait.detail, /公開 DNS 可能還沒生效/); assert.equal(wait.fix, undefined);
+  const cf = await run({ provider: 'other' });
+  assert.match(cf.detail, /devhub 不會更新你的 DNS 記錄/); assert.match(cf.detail, /Cloudflare/); assert.match(cf.detail, /DNS only/); assert.equal(cf.params.hint, 'addA');
+  const local = await run({ provider: null });
+  assert.match(local.detail, /sudo/); assert.equal(local.params.hint, 'hostsUnix');
+});
+
+/** DuckDNS 測試用：記錄 update API 呼叫；A 紀錄的公開查詢結果由 pubSeq 依序給（最後一筆重複）。 */
+function dnsSetup({ setIpOpt, pubSeq, update = async () => ({ ok: true, status: 200, text: async () => 'OK\n\n\nUPDATED' }), lookupAddr = '127.0.0.1' }) {
+  const d = setup({ proxy: { host: 'me.duckdns.org', cfEnvFile: '~/.config/devhub/cf.env', certDir: '~/.config/devhub/certs' }, tls: { dnsProvider: 'duckdns', ...(setIpOpt === undefined ? {} : { duckdnsSetIp: setIpOpt }) } });
+  const urls = []; let i = 0;
+  const fetch = async (u) => { urls.push(new URL(u)); return update(u); };
+  const resolveA = async () => ({ addrs: pubSeq[Math.min(i++, pubSeq.length - 1)], nxdomain: false });
+  const run = (extra = {}) => testConnection({ settings: currentSettings(d.raw), token: TOKEN, env: {}, fetch, lookup: async () => [{ address: lookupAddr }], home: d.home, resolveA, sleep: async () => {}, pollMs: 1, maxAttempts: 3, queryLocal: async () => null, ...extra });
+  const ipCalls = () => urls.filter((u) => u.searchParams.get('ip') === '127.0.0.1');
+  return { d, urls, run, ipCalls };
+}
+
+test('testConnection（DuckDNS）：A 紀錄不是 127.0.0.1 時預設自動設定、等待生效後再檢查解析', async () => {
+  const t = dnsSetup({ pubSeq: [[], [], ['127.0.0.1']] }); // 選項沒寫＝預設開啟
+  const r = await t.run();
+  assert.equal(t.ipCalls().length, 1);
+  assert.deepEqual(r.map((c) => c.code), ['duckdnsToken', 'setIp', 'ok']);
+  assert.ok(r.every((c) => c.ok === true), JSON.stringify(r)); assert.equal(r[1].params.live, true);
+  assert.ok(!JSON.stringify(r).includes(TOKEN));
+});
+
+test('testConnection（DuckDNS）：A 紀錄已是 127.0.0.1 就不呼叫更新', async () => {
+  const t = dnsSetup({ pubSeq: [['127.0.0.1']] });
+  const r = await t.run();
+  assert.equal(t.ipCalls().length, 0);
+  assert.deepEqual(r.map((c) => c.code), ['duckdnsToken', 'ok']);
+});
+
+test('testConnection（DuckDNS）：設定後逾時仍未生效 → 說明傳播可能較慢；解析檢查提示稍後再測，不叫使用者改 hosts', async () => {
+  const t = dnsSetup({ pubSeq: [[]], lookupAddr: '10.0.0.9' });
+  const r = await t.run();
+  assert.equal(r[1].code, 'setIp'); assert.equal(r[1].params.live, false); assert.match(r[1].detail, /傳播可能較慢/);
+  assert.equal(r[2].code, 'noA'); assert.equal(r[2].params.hint, 'setIpWait'); assert.doesNotMatch(r[2].detail, /sudo/);
+});
+
+test('testConnection（DuckDNS）：選項明確關閉 → 不更新 DNS，結果明說 devhub 不會更新並提供一次性按鈕；setIp 明確要求才設定', async () => {
+  const t = dnsSetup({ setIpOpt: false, pubSeq: [[]], lookupAddr: '10.0.0.9' });
+  const r = await t.run();
+  assert.equal(t.ipCalls().length, 0);
+  assert.equal(r.at(-1).code, 'noA'); assert.match(r.at(-1).detail, /devhub 不會更新你的 DNS 記錄/); assert.equal(r.at(-1).fix, 'set-ip');
+  const forced = dnsSetup({ setIpOpt: false, pubSeq: [[], ['127.0.0.1']] });
+  const r2 = await forced.run({ setIp: true });
+  assert.equal(forced.ipCalls().length, 1);
+  assert.deepEqual(r2.map((c) => c.code), ['duckdnsToken', 'setIp', 'ok']);
+});
+
+test('testConnection（DuckDNS）：更新失敗 → 明說 devhub 沒能更新與要自己做的事，且不洩漏 token', async () => {
+  const update = async (u) => (new URL(u).searchParams.get('ip') ? { ok: true, status: 200, text: async () => `KO ${TOKEN}` } : { ok: true, status: 200, text: async () => 'OK' });
+  const t = dnsSetup({ pubSeq: [[]], update, lookupAddr: '10.0.0.9' });
+  const r = await t.run();
+  const fail = r.find((c) => c.code === 'setIpFail');
+  assert.equal(fail.ok, false); assert.match(fail.detail, /devhub 沒能更新你的 DuckDNS A 紀錄/); assert.match(fail.detail, /duckdns\.org 把 me\.duckdns\.org 的 IP 設為 127\.0\.0\.1/);
+  assert.equal(r.at(-1).params.hint, 'setIpFailed');
+  assert.ok(!JSON.stringify(r).includes(TOKEN));
+});
+
+test('testConnection：setIp 只允許 Let\'s Encrypt + DuckDNS；Cloudflare 的解析失敗明說 devhub 不會更新 DNS', async () => {
+  const c = setup();
+  await assert.rejects(testConnection({ settings: c.settings, token: TOKEN, setIp: true, env: {}, fetch: async () => ({}), lookup: async () => [], home: c.home }), (e) => e instanceof PanelError && e.status === 400);
+  const ok = async (url) => ({ status: 200, json: async () => ({ success: true, result: url.includes('/zones?') ? [{ id: 'z', name: 'example.com', permissions: ['#zone:read', '#dns_records:edit'] }] : [] }) });
+  const r = await testConnection({ settings: c.settings, token: TOKEN, env: {}, fetch: ok, lookup: enotfound, home: c.home, resolveA: pubA([], true), queryLocal: async () => null });
+  assert.equal(r.at(-1).code, 'noA'); assert.match(r.at(-1).detail, /devhub 不會更新你的 DNS 記錄/); assert.equal(r.at(-1).params.hint, 'addA');
+});
+
+const negLoc = (ttl, minimum = 600, rcode = 0) => async () => ({ rcode, addrs: [], soa: { ttl, minimum } });
+
+test('checkHostResolves：公開 DNS 已是 127.0.0.1、本機無答案且帶 SOA ＝ 負面快取，提示等待與清快取，不建議改 hosts', async () => {
+  const run = (platform, queryLocal) => checkHostResolves('me.duckdns.org', enotfound, { resolveA: pubA(['127.0.0.1']), queryLocal, platform });
+  const neg = await run('linux', negLoc(432));
+  assert.equal(neg.code, 'negCache'); assert.equal(neg.ok, false); assert.equal(neg.params.secs, 432); assert.equal(neg.params.mins, 8);
+  assert.match(neg.detail, /負面快取，剩餘 432 秒.*約 8 分鐘/); assert.match(neg.detail, /resolvectl flush-caches/); assert.match(neg.detail, /不需要修改 hosts/); assert.doesNotMatch(neg.detail, /sudo 編輯|系統管理員/);
+  assert.equal((await run('win32', negLoc(30))).params.cmd, 'ipconfig /flushdns');
+  assert.match((await run('darwin', negLoc(30))).params.cmd, /dscacheutil -flushcache/);
+  assert.equal((await run('linux', negLoc(900, 300))).params.secs, 300); // 取剩餘 TTL 與 SOA minimum 較小者
+  assert.equal((await run('linux', negLoc(5, 600, 3))).code, 'negCache'); // NXDOMAIN 也是負面快取
+  assert.equal((await run('linux', negLoc(5))).params.mins, 1);
+});
+
+test('checkHostResolves：本機沒有 SOA（rebinding 防護）、本機給了別的位址、或問不到本機 DNS → 仍判定為被擋並建議改 hosts', async () => {
+  const run = (queryLocal) => checkHostResolves('me.duckdns.org', enotfound, { resolveA: pubA(['127.0.0.1']), queryLocal, platform: 'linux' });
+  for (const q of [async () => ({ rcode: 0, addrs: [], soa: null }), async () => ({ rcode: 3, addrs: [], soa: null }), async () => ({ rcode: 0, addrs: ['10.1.1.1'], soa: { ttl: 5, minimum: 600 } }), async () => null, async () => { throw new Error('x'); }, undefined]) {
+    const r = await run(q);
+    assert.equal(r.code, 'blocked'); assert.match(r.detail, /DNS rebinding/); assert.match(r.detail, /sudo 編輯 \/etc\/hosts/);
+  }
+});
+
+test('testConnection（DuckDNS）：devhub 設定 A 紀錄、公開 DNS 已生效但本機仍查不到 → 照負面快取提示', async () => {
+  const t = dnsSetup({ pubSeq: [[], ['127.0.0.1']], lookupAddr: '10.0.0.9' });
+  const r = await t.run({ queryLocal: negLoc(580) });
+  assert.deepEqual(r.map((c) => c.code), ['duckdnsToken', 'setIp', 'negCache']);
+  assert.equal(r[1].params.live, true); assert.equal(r[2].params.mins, 10); assert.doesNotMatch(r[2].detail, /sudo 編輯|系統管理員/);
+});
+
+test('testConnection（DuckDNS）：選項關閉但一次性 setIp 成功、傳播逾時 → 提示稍後再測，不輸出矛盾的「devhub 不會更新」', async () => {
+  const t = dnsSetup({ setIpOpt: false, pubSeq: [[]], lookupAddr: '10.0.0.9' });
+  const r = await t.run({ setIp: true });
+  assert.equal(t.ipCalls().length, 1);
+  assert.equal(r.at(-1).params.hint, 'setIpWait'); assert.doesNotMatch(r.at(-1).detail, /devhub 不會更新/); assert.equal(r.at(-1).fix, undefined);
 });

@@ -25,7 +25,7 @@ Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#
     "certFile": "~/certs/dev.crt", "keyFile": "~/certs/dev.key",  // needed only when mode is custom
     "dnsProvider": "cloudflare",       // "cloudflare" (default) or "duckdns"
     "duckdnsEnvFile": "~/.config/devhub/duckdns.env",  // duckdns: file holding DUCKDNS_TOKEN
-    "duckdnsSetIp": false,             // duckdns: true = devhub sets the A record to 127.0.0.1 before requesting
+    "duckdnsSetIp": true,              // duckdns: default true (absent = true) = devhub sets the A record when testing and requesting if it isn't 127.0.0.1; set false only if the subdomain is used for something else
     "txtResolvers": { "doh": ["https://cloudflare-dns.com/dns-query", "https://dns.google/resolve"], "udp": ["1.1.1.1", "8.8.8.8"] }  // duckdns: resolvers for the propagation check (optional, defaults as shown)
   },
   "services": {
@@ -86,7 +86,7 @@ Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#
 | `tls.dnsProvider` | DNS-01 provider: `cloudflare` (default, also when there is no `tls` block) or `duckdns`. Old configs need no change |
 | `tls.duckdnsEnvFile` | `duckdns` only, the file holding `DUCKDNS_TOKEN`, default `~/.config/devhub/duckdns.env` |
 | `tls.txtResolvers` | `duckdns` only, optional. Resolvers for the propagation check: `doh` (DoH URLs, via the proxy) and `udp` (IPs), each overridable, an empty array = disabled |
-| `tls.duckdnsSetIp` | `duckdns` only, default `false`. When `true`, the A record is set to `127.0.0.1` before requesting a certificate |
+| `tls.duckdnsSetIp` | `duckdns` only, default `true` (absent = `true`; an explicit `false` is kept). When testing the connection and requesting a certificate, devhub sets the A record if it isn't `127.0.0.1` and waits for it to take effect. With `false` devhub will not update your DNS records; set it yourself at duckdns.org |
 | `stacks` | Stacks: a name maps to an array of members, written as service keys; `"@stack name"` references another stack |
 
 When you edit a service in the UI, saving first validates that the key is unique, that path and port don't conflict, that `cmd` isn't blank, that `cwd` has no `..`, and that stacks have no circular references.
