@@ -60,7 +60,8 @@ const cleanPicked = (out) => (out === CANCELLED ? null : out.replace(/^\uFEFF/, 
  * @throws {DialogUnavailable} 沒有可用的對話框
  */
 export async function pickFile({ start, title, home = os.homedir(), p = plat, exec = defaultExec, timeout = 5 * 60_000 }) {
-  const asDir = /[\\/]$/.test(start);
+  let asDir = /[\\/]$/.test(start);
+  if (!asDir) { try { asDir = fs.statSync(start).isDirectory(); } catch { /* 不存在：當成檔案路徑 */ } } // 既有目錄（例如家目錄）當起始目錄，不把目錄名稱當預設檔名
   const dir = nearestDir(asDir ? start : path.dirname(start), home), name = asDir ? '' : path.basename(start);
   const initial = name ? path.join(dir, name) : dir.replace(/[\\/]+$/, '') + path.sep, run = runDialog(exec, timeout);
   let out;

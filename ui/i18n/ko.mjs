@@ -265,4 +265,5 @@ export default {
   "err.pickNoRoot": "프로젝트 {repo}의 worktree를 찾을 수 없어 선택할 수 없습니다",
   "err.pickOutside": "선택한 경로가 프로젝트 밖에 있습니다: {path}(프로젝트 루트 {root}). 프로젝트 디렉터리 아래의 항목을 선택하세요",
   "err.pickUnavailable": "이 컴퓨터에서는 선택 대화 상자를 열 수 없습니다. 경로를 직접 입력하세요({reason})",
+  "pick.copyWhole": "디렉터리 전체는 copy 패턴이 될 수 없습니다(잘못된 패턴이 됨). 안의 파일이나 하위 폴더를 선택하거나 직접 입력하세요",
 };

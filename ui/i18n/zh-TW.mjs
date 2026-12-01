@@ -277,4 +277,5 @@ export default {
   "err.pickNoRoot": "找不到專案 {repo} 的 worktree，無法選取",
   "err.pickOutside": "選到的路徑不在專案目錄內：{path}（專案根目錄 {root}）。請選專案目錄底下的項目",
   "err.pickUnavailable": "這台電腦無法開啟選檔對話框，請手動輸入路徑（{reason}）",
+  "pick.copyWhole": "不能把整個目錄當 copy 樣式（會是無效樣式）；請選目錄裡的檔案或子資料夾，或直接手動輸入",
 };

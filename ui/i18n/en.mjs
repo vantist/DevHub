@@ -266,4 +266,5 @@ export default {
   "err.pickNoRoot": "No worktree found for project {repo}; nothing to pick from",
   "err.pickOutside": "The picked path is outside the project: {path} (project root {root}). Pick something under the project directory",
   "err.pickUnavailable": "This computer cannot open a picker dialog; type the path instead ({reason})",
+  "pick.copyWhole": "The whole directory cannot be a copy pattern (it would be invalid); pick a file or subfolder inside it, or type a pattern",
 };

@@ -1029,7 +1029,7 @@ $('#sedit').addEventListener('change', (e) => {
     if (sv.f.kind === 'process' ? sv.f.path === '' : sv.f.path === '/') sv.f.path = sv.f.kind === 'process' ? '/' : '';
     renderServiceEditor();
   }
-  if (e.target.id === 'sf-repo' && sv.f.kind === 'container') { collectService(); sv.error = ''; renderServiceEditor(); } // build context 的提示隨專案有無切換（相對／絕對路徑）
+  if (e.target.id === 'sf-repo' && sv.f.kind !== 'process') { collectService(); sv.error = ''; renderServiceEditor(); } // build context 的提示隨專案有無切換（相對／絕對路徑）
   if (e.target.id === 'sf-cwd') { // 不重繪：重繪會讓剛按下的「選取…」失效
     const old = sv.f.cwd; collectService(); sv.pickNote = cwdChangeNote(old);
     const pn = $('#sv-pn'); pn.textContent = sv.pickNote; pn.style.display = sv.pickNote ? '' : 'none';
@@ -1048,6 +1048,7 @@ $('#sedit').addEventListener('change', (e) => {
  * 回傳 null＝取消；沒有原生對話框時丟錯，訊息請使用者手動輸入。
  */
 async function pickPath(opts) { const r = await call('POST', '/api/pick-path', opts); return r.cancelled ? null : r.path; }
+const WHOLE_DIR = ['', '.', '/'];
 const SV_PICKS = {
   cwd: { field: 'cwd', mode: 'dir' }, scwd: { mode: 'dir' }, envf: { field: 'envFile', mode: 'file', lines: true }, wcopyf: { field: 'wCopy', mode: 'file', lines: true, base: true }, wcopyd: { field: 'wCopy', mode: 'dir', lines: true, base: true },
   cfile: { field: 'composeFile', mode: 'file', abs: true }, bctx: { field: 'bContext', mode: 'dir', abs: true },
@@ -1064,8 +1065,11 @@ async function servicePick(key, i) {
     const path = await pickPath({ repo: f.repo, ...(worktree ? { worktree } : {}), mode: p.mode, current, ...(p.base ? { base: f.cwd.trim() } : {}), ...(abs ? { absolute: true } : {}) });
     if (sv !== me) return;
     if (path !== null) {
-      if (p.lines) f[field] = [...new Set([...unlines(f[field]), path || '.'])].join('\n');
-      else if (field) f[field] = path; else sv.steps[i].cwd = path;
+      if (p.lines) { // copy 選到服務工作目錄本身或專案根目錄（'.'、'/'、''）不是有效樣式，不加入並提示
+        if (field === 'wCopy' && WHOLE_DIR.includes(path)) sv.error = t('pick.copyWhole');
+        else f[field] = [...new Set([...unlines(f[field]), path])].join('\n');
+      } else if (field) f[field] = path === '' && key === 'bctx' ? '.' : path; // build 的 context 為空會讓存檔略過 build，專案根目錄寫成 '.'
+      else sv.steps[i].cwd = path;
       if (key === 'cwd') sv.pickNote = cwdChangeNote(oldCwd);
     }
   } catch (e) { if (sv !== me) return; sv.error = e.message; }
@@ -1208,7 +1212,7 @@ function renderTls() {
     <label class="l" for="tl-mode">${t('tls.cert')}</label><select id="tl-mode" data-f="mode">${Object.entries(MODE_NAMES).map(([k, v]) => `<option value="${k}" ${k === mode ? 'selected' : ''}>${v}</option>`).join('')}</select>
     ${field('host', t('tls.host'), mode === 'letsencrypt' ? 'dev.example.com' : 'dev.localhost')}
     ${body}
-    ${mode === 'custom' ? '' : `<details class="grp"><summary>${t('tls.certDir')}</summary><div class="row"><input type="text" id="tl-certDir" data-f="certDir" value="${esc(f.certDir)}" placeholder="${esc(info.defaults.certDir)}" autocomplete="off" style="flex:1" ${lock('certDir')}><button data-tl="pick" data-k="certDir" ${tl.busy || info.envLocked.certDir ? 'disabled' : ''}>${t('tls.pick')}</button></div>${tl.picking === 'certDir' ? `<div class="note">${t('tls.pickWait')}</div>` : ''}<div class="note">${t('tls.blankIsDefault', { path: info.defaults.certDir })}</div><div class="note">${t('tls.actualPath')} ${revealBtn('certDir', info.resolved.certDir)}</div></details>`}
+    ${mode === 'custom' ? '' : `<details class="grp" data-certdir ${tl.certOpen || tl.picking === 'certDir' ? 'open' : ''}><summary>${t('tls.certDir')}</summary><div class="row"><input type="text" id="tl-certDir" data-f="certDir" value="${esc(f.certDir)}" placeholder="${esc(info.defaults.certDir)}" autocomplete="off" style="flex:1" ${lock('certDir')}><button data-tl="pick" data-k="certDir" ${tl.busy || info.envLocked.certDir ? 'disabled' : ''}>${t('tls.pick')}</button></div>${tl.picking === 'certDir' ? `<div class="note">${t('tls.pickWait')}</div>` : ''}<div class="note">${t('tls.blankIsDefault', { path: info.defaults.certDir })}</div><div class="note">${t('tls.actualPath')} ${revealBtn('certDir', info.resolved.certDir)}</div></details>`}
     <div class="note">${t('tls.pathNote')}${mode === 'letsencrypt' ? t('tls.reissueNote') : ''}</div>
     ${tl.error ? `<div class="note">${esc(tl.error)}</div>` : ''}
     ${tl.ok ? `<div class="note" style="color:var(--ok)">✓ ${esc(tl.ok)}</div>` : ''}
@@ -1227,6 +1231,7 @@ function tlCheckView(c) {
   const p = c.params || {}, tail = c.code === 'setIp' ? ` ${t(p.live ? 'tls.chk.setIpLive' : 'tls.chk.setIpSlow', p)}` : p.hint ? ` ${t(`tls.hint.${p.hint}`, p)}` : '';
   return { name: t(TL_CHK_NAME[c.code]), detail: t(key, p) + tail };
 }
+$('#tlBody').addEventListener('toggle', (e) => { if (tl && e.target.dataset?.certdir !== undefined) tl.certOpen = e.target.open; }, true); // 重繪（選取、切換模式）時保留展開狀態
 $('#tlBody').addEventListener('input', (e) => {
   const d = e.target.dataset; if (!tl) return;
   if (d.f) tl.f[d.f] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
@@ -1357,7 +1362,8 @@ async function wtiPick(i, key, j) {
     if (wt !== me) return;
     if (path !== null) {
       if (key === 'dep') r.deps[j].path = path === '.' ? '' : path;
-      else r.copy = [...new Set([...unlines(r.copy), path || '.'])].join('\n');
+      else if (WHOLE_DIR.includes(path)) wt.error = t('pick.copyWhole');
+      else r.copy = [...new Set([...unlines(r.copy), path])].join('\n');
       r.open = true;
     }
   } catch (e) { if (wt !== me) return; wt.error = e.message; }

@@ -133,3 +133,12 @@ test('沒有專案可依據時（root 為 null）回傳絕對路徑，不限範�
   const other = tmp();
   assert.deepEqual(await pickInRoot({ root: null, mode: 'file', pick: { p: plat('linux'), exec: async () => ({ stdout: path.join(other, 'compose.yml') }) } }), { path: path.join(other, 'compose.yml') });
 });
+
+test('選檔：start 是既有目錄（沒有結尾分隔符，例如家目錄 fallback）也當目錄，不把目錄名稱當預設檔名', async () => {
+  const dir = tmp(), seen = [];
+  const exec = async (cmd, args) => { seen.push({ cmd, args }); return { stdout: '/x/y' }; };
+  await pickFile({ start: dir, title: 'T', p: plat('linux'), exec });
+  assert.equal(seen[0].args.at(-1), dir + path.sep);
+  await pickFile({ start: dir, title: 'T', p: plat('darwin'), exec });
+  assert.deepEqual(seen[1].args.slice(-2), [dir, '']); // 預設位置是 dir 本身、預設檔名空白
+});

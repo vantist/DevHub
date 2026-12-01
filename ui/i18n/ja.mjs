@@ -265,4 +265,5 @@ export default {
   "err.pickNoRoot": "プロジェクト {repo} の worktree が見つからないため選択できません",
   "err.pickOutside": "選んだパスがプロジェクトの外です：{path}（プロジェクトルート {root}）。プロジェクト配下のものを選んでください",
   "err.pickUnavailable": "このコンピューターでは選択ダイアログを開けません。パスを直接入力してください（{reason}）",
+  "pick.copyWhole": "ディレクトリ全体は copy のパターンにできません（無効なパターンになります）。中のファイルまたはサブフォルダーを選ぶか、直接入力してください",
 };
