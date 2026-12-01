@@ -75,7 +75,7 @@ node devhub.mjs
   | macOS／Linux | `~/.config/devhub/runtime/<version>-<short hash>/` |
   | Windows | `%APPDATA%\devhub\runtime\<version>-<short hash>\` |
 
-  The copy contains the root `devhub.mjs`, `src/`, `config/`, `package.json` and `node_modules`; it excludes test, docs, site, design-system and .git. If the hash is the same the copy is reused rather than copied again; copying finishes in a temporary folder and is then renamed, so a half-finished copy is never started; old copies are kept only for the one in use and the previous one.
+  The copy contains the root `devhub.mjs`, `src/`, `config/`, `package.json` and `node_modules`; it excludes test, docs, site and .git. If the hash is the same the copy is reused rather than copied again; copying finishes in a temporary folder and is then renamed, so a half-finished copy is never started; old copies are kept only for the one in use and the previous one.
 - **Run `devhub server restart` only for plugin updates that changed the core**: the running server is still the old copy, and `devhub server status` and the hint at session start tell you; updates touching only the UI or CLI need no restart, see [Does an update need a restart?](agents.md#does-an-update-need-a-restart).
 - **Working on devhub itself**: running `node devhub.mjs` inside a clone creates no copy; `devhub server start --no-copy` also runs straight from that directory.
 

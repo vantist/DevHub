@@ -1,6 +1,6 @@
 /*
  * devhub design tokens — 管理介面（index.html）與介紹首頁（site/index.html）共用。
- * 規則與取捨見 design-system/devhub/MASTER.md。
+ * 規則與取捨見 docs/design-system/devhub/MASTER.md。
  * 只放變數，不放元件樣式；不引用任何外部字體或 CDN。
  */
 :root {

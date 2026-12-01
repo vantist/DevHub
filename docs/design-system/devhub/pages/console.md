@@ -2,7 +2,7 @@
 
 已套用。高資訊密度、長時間開著、以滑鼠與鍵盤快速操作。
 
-- **引用**：同一份 `ui/tokens.css`，頁面以相對路徑 `ui/tokens.css` 載入；devhub 的 `ADMIN_ASSETS`（`lib.mjs`）提供，`127.0.0.1:4999` 與 `/devhub/` 兩個入口共用，no-cache＋ETag。
+- **引用**：同一份 `src/ui/tokens.css`，頁面以相對路徑 `ui/tokens.css` 載入；devhub 的 `ADMIN_ASSETS`（`src/shared/lib.mjs`）提供，`127.0.0.1:4999` 與 `/devhub/` 兩個入口共用，no-cache＋ETag。
 - **密度**：間距取 `--space-1…4`，行高用 `--lead-dense`（1.5）；表格列高 32–36px，按鈕可到 28px 高但 hit area 以 padding／偽元素補足；字級以 `--text-sm` 為主。
 - **材質**：少用大陰影。面板用 `--shadow-1` 與內描邊；Log／活動紀錄停靠面板與頂欄用 `--glass`。
 - **狀態色**：執行中 `--ok`、停止 `--ink-3`、衝突／失敗 `--danger`、警告 `--warn`；一律搭配文字或圖形。

@@ -26,6 +26,6 @@ export function assertMode(actual, expected) {
 
 /** 服務指令：先把環境變數傾印到 out 檔再執行 cmd；POSIX 用 exec 讓 cmd 取代 shell（程序群組只有一個 leader），cmd.exe 沒有 exec，改用 &&。 */
 export function dumpEnvThen(out, cmd) {
-  const dump = `node "${path.join(ROOT, 'testdata/dumpenv.mjs')}" "${out}"`;
+  const dump = `node "${path.join(ROOT, 'test/testdata/dumpenv.mjs')}" "${out}"`;
   return process.platform === 'win32' ? `${dump} && ${cmd}` : `${dump}; exec ${cmd}`;
 }

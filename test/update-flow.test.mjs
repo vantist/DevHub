@@ -16,7 +16,7 @@ import { waitFor } from './wait.mjs';
 import { writeFakeBin } from './platform-helpers.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const FAKE = path.join(ROOT, 'testdata/fakesvc.mjs');
+const FAKE = path.join(ROOT, 'test/testdata/fakesvc.mjs');
 const freePort = () => new Promise((resolve) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

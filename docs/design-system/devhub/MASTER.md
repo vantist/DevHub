@@ -1,7 +1,7 @@
 # devhub 設計系統（Master）
 
 管理介面（`index.html`）與介紹首頁（`site/index.html`）共用。頁面差異見 `pages/landing.md`、`pages/console.md`；頁面規則優先於本檔。
-實際數值以 [`ui/tokens.css`](../../ui/tokens.css) 為準，本檔只記「為什麼」。
+實際數值以 [`src/ui/tokens.css`](../../../src/ui/tokens.css) 為準，本檔只記「為什麼」。
 
 > 由 ui-ux-pro-max 產生（查詢：developer tool / local service console / dashboard），再依 apple-design、frontend-design 與本專案限制調整。
 > 工具原始建議「僅深色 OLED + Fira 字體（Google Fonts）」已**不採用**：需求是淺色／深色都要，且不可使用外部字體服務。採用其「綠＝執行中」「高對比、可見 focus」「Real-Time / Operations」版型。
@@ -14,7 +14,7 @@
 4. **字體**：全系統字體，不載入任何外部資源。中文 PingFang TC／Noto Sans TC，英文 SF Pro（Display／Text）／system-ui，等寬 SF Mono。字距隨字級調整：大標題 `-0.03em`、標題 `-0.018em`、內文 `0`；行高大標題 1.1、內文 1.7、高密度 UI 1.5。
 5. **動態**：只在回應操作時使用。按下立即縮放（90ms），其餘 160–260ms、ease-out（臨界阻尼、不回彈）；`--ease-spring` 僅留給帶動量的互動。沒有捲動進場動畫。`prefers-reduced-motion` 於 token 層把 duration 歸零。
 
-## Tokens（`ui/tokens.css`）
+## Tokens（`src/ui/tokens.css`）
 
 | 類別 | Token |
 |---|---|

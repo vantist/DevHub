@@ -65,7 +65,7 @@ before(async () => {
   fs.mkdirSync(main);
   git('init', '-b', 'main'); git('commit', '--allow-empty', '-m', 'init'); git('worktree', 'add', '-b', 'feat', feat);
   port = await freePort(); svcPort = await freePort();
-  fs.writeFileSync(path.join(tmp, 'services.json'), JSON.stringify({ repos: { app: main }, services: { api: { path: '/api', port: svcPort, repo: 'app', cwd: '.', cmd: `node ${path.join(ROOT, 'testdata/fakesvc.mjs')} slow ${svcPort} 0` } }, stacks: {} }));
+  fs.writeFileSync(path.join(tmp, 'services.json'), JSON.stringify({ repos: { app: main }, services: { api: { path: '/api', port: svcPort, repo: 'app', cwd: '.', cmd: `node ${path.join(ROOT, 'test/testdata/fakesvc.mjs')} slow ${svcPort} 0` } }, stacks: {} }));
   const env = { ...process.env, DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), ORCA_CLI_COMMAND: path.join(tmp, 'no-such-orca') };
   devhub = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
   await waitFor(() => call('GET', '/api/state'), { what: 'devhub 啟動' });

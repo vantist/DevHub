@@ -90,7 +90,7 @@ const a = process.argv.slice(2).join(' ');
 process.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { worktrees: d.worktrees } : { repos: d.repos } }));
 `);
   const port = await freePort(), svcPort = await freePort();
-  fs.writeFileSync(path.join(tmp, 'services.json'), JSON.stringify({ services: { api: { path: '/api', port: svcPort, repo: 'repoA', cwd: '.', cmd: dumpEnvThen(svcEnvFile, `node ${path.join(ROOT, 'testdata/fakesvc.mjs')} ignore ${svcPort}`), env: { MY_OWN: 'yes' } } }, stacks: {} }));
+  fs.writeFileSync(path.join(tmp, 'services.json'), JSON.stringify({ services: { api: { path: '/api', port: svcPort, repo: 'repoA', cwd: '.', cmd: dumpEnvThen(svcEnvFile, `node ${path.join(ROOT, 'test/testdata/fakesvc.mjs')} ignore ${svcPort}`), env: { MY_OWN: 'yes' } } }, stacks: {} }));
   const env = { ...process.env, ...POLLUTED, DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), ORCA_CLI_COMMAND: orca };
   const devhub = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
   const req = (method, p, body) => new Promise((resolve, reject) => {

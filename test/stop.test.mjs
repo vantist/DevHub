@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 // 程序群組（pgid、SIGTERM／SIGKILL 的優雅結束、lsof）是 POSIX 語意；Windows 的停止走 taskkill，由 platform.test 涵蓋
 const POSIX_ONLY = { skip: process.platform === 'win32' && 'POSIX 程序群組語意（Windows 走 taskkill）' };
-const FAKE = fileURLToPath(new URL('../testdata/fakesvc.mjs', import.meta.url));
+const FAKE = fileURLToPath(new URL('./testdata/fakesvc.mjs', import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const isListening = (port) => new Promise((res) => { const s = net.connect({ port, host: '127.0.0.1' }); s.once('connect', () => { s.destroy(); res(true); }); s.once('error', () => res(false)); });
 const freePort = () => new Promise((res) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });

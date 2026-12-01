@@ -126,7 +126,7 @@ devhub server token off          # 關閉並刪除 token 檔
 
 ## 設計系統
 
-介面與首頁共用的設計 tokens 在 [`src/ui/tokens.css`](../src/ui/tokens.css)，設計規則見 [`design-system/devhub/MASTER.md`](../design-system/devhub/MASTER.md)。
+介面與首頁共用的設計 tokens 在 [`src/ui/tokens.css`](../src/ui/tokens.css)，設計規則見 [`docs/design-system/devhub/MASTER.md`](design-system/devhub/MASTER.md)。
 
 ## 部署首頁
 
@@ -134,7 +134,7 @@ devhub server token off          # 關閉並刪除 token 檔
 
 - **本機預覽**：先 `npm run build:site`（版本號與更新紀錄頁是建置時產生的），再 `python3 -m http.server -d public 8000` 開 <http://127.0.0.1:8000>。直接開 `site/index.html` 版本標籤會顯示 `__VERSION__`，也沒有更新紀錄頁。
 - **線上首頁**：<https://devhub.vantist.dev>，由 GitHub Pages 發佈（Settings → Pages 來源選 GitHub Actions，自訂網域 `devhub.vantist.dev`）。
-- **更新首頁**：推到 `main` 且 `site/`、`src/ui/`、`package.json`、`CHANGELOG*.md` 或建置腳本有變更時，`.github/workflows/pages.yml` 自動部署（也可手動 `workflow_dispatch`）。workflow 先跑 `npm run build:site`：把 `site/`（含 symlink 的 `ui/` → `src/ui/`，只發佈其中的 `tokens.css`）展開到 `public/`，確認無 symlink、`preview/`、`package.json`、`*.mjs`、`design-system`、`test`、敏感資訊，且四個語系的首頁、更新紀錄頁與入門指南頁都在，再上傳。頁首左上 `devhub` 品牌旁的版本標籤（`v0.8.0`）取自 `package.json`，更新紀錄頁（`/changelog/`、`/en/changelog/`、`/ja/changelog/`、`/ko/changelog/`）由 `CHANGELOG.md`、`CHANGELOG.en.md`、`CHANGELOG.ja.md`、`CHANGELOG.ko.md` 轉出（`scripts/sitegen.mjs`），所以發版時只要照下面流程升版並補變更紀錄，首頁會自動跟上，不必改 `site/`。更新紀錄條目結尾的 `(#PR編號)` 由建置時的 `git log` 對照成 commit 連結（所以 workflow 的 checkout 要 `fetch-depth: 0`，寫法見[撰寫更新紀錄](#撰寫更新紀錄)）。本機可執行同一個指令檢查，輸出的 `public/` 已列入 `.gitignore`。Actions 部署時 GitHub 不需要也不讀 `CNAME` 檔，網域設在 repo 設定。
+- **更新首頁**：推到 `main` 且 `site/`、`src/ui/`、`package.json`、`CHANGELOG*.md` 或建置腳本有變更時，`.github/workflows/pages.yml` 自動部署（也可手動 `workflow_dispatch`）。workflow 先跑 `npm run build:site`：把 `site/` 複製到 `public/`，並把 `src/ui/tokens.css` 複製成 `public/ui/tokens.css`（`site/` 下沒有 `ui/`，也沒有 symlink），確認無 symlink、`preview/`、`package.json`、`*.mjs`、`design-system`、`test`、敏感資訊，且四個語系的首頁、更新紀錄頁與入門指南頁都在，再上傳。頁首左上 `devhub` 品牌旁的版本標籤（`v0.8.0`）取自 `package.json`，更新紀錄頁（`/changelog/`、`/en/changelog/`、`/ja/changelog/`、`/ko/changelog/`）由 `CHANGELOG.md`、`CHANGELOG.en.md`、`CHANGELOG.ja.md`、`CHANGELOG.ko.md` 轉出（`scripts/sitegen.mjs`），所以發版時只要照下面流程升版並補變更紀錄，首頁會自動跟上，不必改 `site/`。更新紀錄條目結尾的 `(#PR編號)` 由建置時的 `git log` 對照成 commit 連結（所以 workflow 的 checkout 要 `fetch-depth: 0`，寫法見[撰寫更新紀錄](#撰寫更新紀錄)）。本機可執行同一個指令檢查，輸出的 `public/` 已列入 `.gitignore`。Actions 部署時 GitHub 不需要也不讀 `CNAME` 檔，網域設在 repo 設定。
 
 ## 文件多語系（i18n）
 
@@ -170,7 +170,7 @@ devhub server token off          # 關閉並刪除 token 檔
   - 英文介面圖（介面語言切到 `en`）：`docs/images/en/*.png`、`site/img/en/*.png`，給 `README.en.md`、`README.ja.md`、`README.ko.md`、`docs/en/*.md` 與英文、日文、韓文首頁共用；日韓頁的 alt 文字仍依各頁語系撰寫。
   - 兩套用相同的示範資料、畫面、狀態、淺深色與尺寸（首頁圖的 `width`／`height` 屬性要與檔案一致）。示範資料用中性名稱（`acme-shop`、`Shop DB`），不放真實專案名稱、使用者路徑或網域。
   - 代理說明頁（`no-route.png`、`proxy-error.png`）由伺服器依瀏覽器語言輸出四語系，截圖同樣只拍繁中與英文兩套（以 `Accept-Language` 或 `src/server/proxypages.mjs` 直接產生頁面後擷取）。
-  - **重拍流程**：介面有可見變化時兩套都要重拍。以暫存設定（`DEVHUB_CONFIG`、`DEVHUB_STATE_DIR`、`DEVHUB_PORT`、`DEVHUB_PROXY=off`）另起一個 devhub，搭配 `testdata/fakepodman.mjs`（容器）與假的 `orca`／`npm`；`localStorage` 的 `devhub.lang` 設 `zh-TW` 或 `en` 切換介面語言；用瀏覽器自動化依原圖尺寸擷取，儲存對話框以對話框底部裁切。拍完用 `node --test test/i18n.test.mjs` 檢查。
+  - **重拍流程**：介面有可見變化時兩套都要重拍。以暫存設定（`DEVHUB_CONFIG`、`DEVHUB_STATE_DIR`、`DEVHUB_PORT`、`DEVHUB_PROXY=off`）另起一個 devhub，搭配 `test/testdata/fakepodman.mjs`（容器）與假的 `orca`／`npm`；`localStorage` 的 `devhub.lang` 設 `zh-TW` 或 `en` 切換介面語言；用瀏覽器自動化依原圖尺寸擷取，儲存對話框以對話框底部裁切。拍完用 `node --test test/i18n.test.mjs` 檢查。
   - **檢查**：`test/i18n.test.mjs` 確認每張繁中截圖都有英文版、英日韓頁面與 README 不引用繁中截圖、繁中頁面不引用英文截圖。新增截圖時兩套一起加。
 
 ## 發布與升版
