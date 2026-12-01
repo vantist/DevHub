@@ -16,10 +16,10 @@ AI エージェント駆動開発のためのローカル開発ツールです�
 - HTTPS 対応の内蔵リバースプロキシ：パスプレフィックスまたはサブドメインでサービスを区別し、ブラウザー側は HTTP/2、ヘッダー、パス書き換え、タイムアウトを設定でき、バックエンドが動いていないときは説明ページを表示します。証明書は Let's Encrypt（DNS-01、自動発行・更新）がおすすめで、ドメインがなければ DuckDNS、あれば Cloudflare を使い、macOS と Windows では sudo が不要です（DNS プロバイダーの token は管理画面の「設定」で自分で入力し、エージェントは求めず、扱いません）。オフラインのときや社内ネットワークが外向き通信を遮断するときは、devhub が自分で生成するローカル CA（ルート CA を 1 回信頼させます）か、自前の証明書ファイルを使います。`proxy.host` を設定しなければプロキシは無効になり、ほかの機能は通常どおり動きます。比較は [HTTPS reverse proxy](docs/en/https-proxy.md#recommended-order)（英語）を参照してください。
 - 新しい worktree の自動初期化：新しい worktree で初めてサービスを起動するとき、devhub がメイン checkout から git 管理外の設定ファイルをコピーし、`node_modules` をリンクまたはインストールします。任意の `run` で、コピーできないローカル専用の設定（たとえば `skip-worktree` で変更を隠した追跡対象ファイルなど）のためのコマンドも実行できます。ヘッダーの「worktree の初期化」ページでは、プロジェクトごとの設定（コピー一覧、依存関係の扱い）と、それを上書きするサービスを確認・編集でき、サービスエディターで 1 つのサービスだけに設定することもできます。「候補を入力」は各サービスの `cwd` と `envFile` から推定します（パスだけで、内容は読みません）。1 つのサービスだけに関わる設定はサービス単位に入り、プロジェクト単位には複数のサービスが共有するものだけが入ります。
 
-  ![worktree の初期化ページ](docs/worktree-init-panel.png)
+  ![worktree の初期化ページ](docs/images/en/worktree-init-panel.png)
 - 定時再起動：サービスに `restartAt`（例：`["04:00", "13:30"]`、サーバーのローカル時刻）を設定すると、毎日自動で再起動します。ライセンスが毎日切れる開発サーバーに便利です。再起動されるのは実行中のサービスだけで、エージェントが予約中のサービスはスキップされ、過ぎた時刻の分は補いません。結果はアクティビティログとサービスのログに残り、サービス行に次回の再起動が表示され、UI、CLI（`devhub service restart-at`）、MCP のどれからでも設定できます。
 
-  ![次回の再起動を表示するサービス行](docs/restart-at-row.png)
+  ![次回の再起動を表示するサービス行](docs/images/en/restart-at-row.png)
 - ブラウザー通知：タブがバックグラウンドのとき、サービスの予期せぬ停止、起動／ビルドの失敗、ヘルス状態の変化、スタックの準備完了、新バージョンなどをシステム通知でお知らせします（「その他」メニューからオンにでき、項目を選べて、依存関係は増えません）。
 - エージェント向けの CLI と plugin：Claude Code、Codex、Antigravity が（CLI または MCP で）自分でサービスを再起動でき、操作は監査ログに残ります。サービス設定の env の値は、既定でエージェントにはマスクされます（元の値は `--reveal` で表示）。管理 API は token を任意で使え（`devhub server token on`）、プロキシのドメイン上の `/devhub/` 入口はオフにできます（`devhub server proxy-admin off`）。どちらも既定ではオフです。
 
@@ -89,9 +89,9 @@ devhub server restart   # コアが変わったときだけ必要（更新の通
 
 実行中のバージョン（`v0.12.1`）は devhub のタイトルの隣に常に表示され、そのポップオーバーにはインストール済みのバージョン、コアのバージョン、そのバージョンの Release ページと更新履歴へのリンクが表示されます。「新版」と「サーバー再起動が必要」のピルのポップオーバーには、実行中のバージョンから新バージョンまでの各バージョンの変更点が一覧されます（CHANGELOG より。最新版は展開され、全文を開くこともでき、長い内容はブロック内でスクロールします）。完全な更新履歴へのリンクもあり、`devhub plugin check` も要約を表示します。
 
-![更新内容つきの新版ピル](docs/update-pill.png)
+![更新内容つきの新版ピル](docs/images/en/update-pill.png)
 
-![ヘッダーのバージョンタグ](docs/version-tag.png)
+![ヘッダーのバージョンタグ](docs/images/en/version-tag.png)
 
 詳しくは [Automatic updates](docs/en/agents.md#automatic-updates) と [Does an update need a restart?](docs/en/agents.md#does-an-update-need-a-restart)（どちらも英語）を参照してください。
 

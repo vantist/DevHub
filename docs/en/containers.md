@@ -4,7 +4,7 @@
 
 Services that run in containers (PostgreSQL, for example) can be managed together with process services. Everything goes through the engine's CLI (`podman start`, `stop -t`, `kill`, `inspect`, `logs -f`, `compose -p … up -d`); commands are always argument arrays, never go through a shell, and add no dependencies.
 
-![Add a container service: required fields on top, build and container parameters collapsed below](../container-editor.png)
+![Add a container service: required fields on top, build and container parameters collapsed below](../images/en/container-editor.png)
 
 Contents: [Configuration](#configuration)・[Build from a Containerfile](#build-from-a-containerfile)・[Behavior](#behavior)・[Limitations](#limitations)
 

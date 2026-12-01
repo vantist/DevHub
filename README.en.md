@@ -15,10 +15,10 @@ Home page: <https://devhub.vantist.dev/en/> (Traditional Chinese: <https://devhu
 - Built-in reverse proxy with HTTPS: services are told apart by path prefix or subdomain, with HTTP/2 on the browser side, configurable headers, path rewriting and timeouts, and an explanation page when the backend isn't running; the recommended certificates are Let's Encrypt (DNS-01, issued and renewed automatically): DuckDNS if you have no domain, Cloudflare if you have one, with no sudo on macOS or Windows (you enter the DNS provider token yourself in the management UI's "Settings"; an agent never asks for or handles it); when you're offline or your company network blocks outbound access, use a local CA that devhub generates itself (you trust its root CA once), or bring your own certificate files. Without `proxy.host` the proxy is off and everything else works as usual. For a comparison see [HTTPS reverse proxy](docs/en/https-proxy.md#recommended-order).
 - Automatic initialization of new worktrees: the first time a service starts in a new worktree, devhub copies git-ignored config files from the main checkout and links or installs `node_modules`, and an optional `run` can execute commands for local-only setup that can't be copied (for example a tracked file whose edits are hidden with `skip-worktree`); the "worktree initialization" page in the header shows and edits each project's settings (copy list, dependency strategy) and which services override them; the service editor can also set a single service. "Fill in suggestions" works from each service's `cwd` and `envFile` (paths only, never contents); settings that belong to a single service go to the service level, and the project level only holds what several services share.
 
-  ![worktree initialization page](docs/worktree-init-panel.png)
+  ![worktree initialization page](docs/images/en/worktree-init-panel.png)
 - Scheduled restart: set `restartAt` on a service (for example `["04:00", "13:30"]`, server local time) and it is restarted automatically every day, handy for a development server whose license expires daily. Only running services are restarted, a service claimed by an agent is skipped, and missed times are not made up; results go to the activity log and the service log, the service row shows the next restart, and the UI, the CLI (`devhub service restart-at`) and MCP can all set it.
 
-  ![A service row showing the next restart](docs/restart-at-row.png)
+  ![A service row showing the next restart](docs/images/en/restart-at-row.png)
 - Browser notifications: while the tab is in the background, you get system notifications for unexpected service stops, start／build failures, health state changes, a stack becoming fully ready, a new version and more (turn them on from the "More" menu, pick individual items, no added dependency).
 - CLI and plugin for agents: Claude Code, Codex and Antigravity can restart services themselves (through the CLI or MCP), and operations leave an audit log; env values of service configs are masked from agents by default (`--reveal` shows the originals). The management API can optionally use a token (`devhub server token on`), and the `/devhub/` entry on the proxy domain can be turned off (`devhub server proxy-admin off`); both are off by default.
 
@@ -88,9 +88,9 @@ The popover of the "Restart server" pill also has a "Restart devhub server now" 
 
 The running version (`v0.12.1`) is always shown next to the devhub title; its popover shows the installed version, the core version and links to that version's Release page and changelog. The popovers of the "New version" and "Restart server" pills list what changed in every version between the running one and the new one (from the CHANGELOG; the newest is expanded, with a full-notes expander, and long content scrolls inside the block) plus a link to the full changelog; `devhub plugin check` prints a summary as well.
 
-![New version pill with what's new](docs/update-pill.png)
+![New version pill with what's new](docs/images/en/update-pill.png)
 
-![Version tag in the header](docs/version-tag.png)
+![Version tag in the header](docs/images/en/version-tag.png)
 
 For details see [Automatic updates](docs/en/agents.md#automatic-updates) and [Does an update need a restart?](docs/en/agents.md#does-an-update-need-a-restart).
 

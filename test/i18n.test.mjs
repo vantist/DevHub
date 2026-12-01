@@ -162,3 +162,44 @@ test('日文、韓文首頁的 HTML 標籤成對、屬性值使用雙引號且�
     assert.equal(/>\s*[a-z]+>\s*</.test(html), false, `${f} 疑似殘缺的結尾標籤`);
   }
 });
+
+// 截圖兩套：繁中介面圖（docs/*.png、site/img/*.png）只給繁中頁與 README.md；英文介面圖（docs/images/en/、site/img/en/）給英日韓頁與 README.en／ja／ko 共用。見 docs/development.md「介面截圖」。
+// 例外：代理錯誤說明頁是伺服器輸出、文字固定為繁體中文，介面切英文也不會變，所以只有繁中版（改成多語系後移除這一項）。
+const ZH_ONLY = new Set(['proxy-error.png']);
+const pngsIn = (dir) => fs.readdirSync(path.join(ROOT, dir)).filter((n) => n.endsWith('.png')).sort();
+const imageRefs = (file) => {
+  const text = read(file), dir = path.posix.dirname(file);
+  const refs = [...text.matchAll(/!\[[^\]]*\]\(([^)\s]+\.png)\)/g), ...text.matchAll(/\ssrc="([^"]+\.png)"/g)].map((m) => m[1]);
+  return refs.filter((r) => !/^https?:/.test(r)).map((r) => path.posix.normalize(path.posix.join(dir, r)));
+};
+const EN_DIRS = ['docs/images/en/', 'site/img/en/'];
+const ZH_PAGES = ['README.md', 'site/index.html', ...mdNames('docs').map((n) => `docs/${n}`)];
+const NON_ZH_PAGES = [...['en', 'ja', 'ko'].map((l) => `site/${l}/index.html`), 'README.en.md', 'README.ja.md', 'README.ko.md', ...mdNames('docs/en').map((n) => `docs/en/${n}`)];
+
+test('截圖：每張繁中截圖都有對應的英文版', () => {
+  const missing = [];
+  for (const [zh, en] of [['docs', 'docs/images/en'], ['site/img', 'site/img/en']]) {
+    for (const n of pngsIn(zh)) if (!ZH_ONLY.has(n) && !fs.existsSync(path.join(ROOT, en, n))) missing.push(`${zh}/${n} → ${en}/${n}`);
+  }
+  assert.deepEqual(missing, []);
+});
+
+test('截圖：英日韓頁面與 README 只引用英文介面截圖，所有引用的圖都存在', () => {
+  const bad = [];
+  for (const f of NON_ZH_PAGES) {
+    for (const ref of imageRefs(f)) {
+      if (!fs.existsSync(path.join(ROOT, ref))) bad.push(`${f}：找不到 ${ref}`);
+      else if (!EN_DIRS.some((d) => ref.startsWith(d)) && !ZH_ONLY.has(path.posix.basename(ref))) bad.push(`${f}：引用繁中截圖 ${ref}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('截圖：繁中頁面與 README.md 不引用英文截圖，英文截圖都有被使用', () => {
+  const bad = [], used = new Set(NON_ZH_PAGES.flatMap(imageRefs));
+  for (const f of ZH_PAGES) for (const ref of imageRefs(f)) if (EN_DIRS.some((d) => ref.startsWith(d))) bad.push(`${f}：引用英文截圖 ${ref}`);
+  assert.deepEqual(bad, []);
+  // 沒人引用的英文圖代表漏改或殘留（site/img/en 是首頁圖庫，與 docs/images/en 一一對應，不在此檢查）
+  const unused = pngsIn('docs/images/en').map((n) => `docs/images/en/${n}`).filter((p) => !used.has(p));
+  assert.deepEqual(unused, []);
+});

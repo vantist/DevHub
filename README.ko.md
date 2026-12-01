@@ -16,10 +16,10 @@ AI 에이전트가 이끄는 개발을 위한 로컬 개발 도구입니다. Cla
 - HTTPS를 지원하는 내장 리버스 프록시: 경로 접두사 또는 서브도메인으로 서비스를 구분하고, 브라우저 쪽은 HTTP/2이며, 헤더, 경로 재작성, 타임아웃을 설정할 수 있고, 백엔드가 실행 중이 아니면 설명 페이지를 보여 줍니다. 인증서는 Let's Encrypt(DNS-01, 자동 발급·갱신)를 권장하며, 도메인이 없으면 DuckDNS, 있으면 Cloudflare를 쓰고 macOS와 Windows에서는 sudo가 필요 없습니다(DNS 제공업체 token은 관리 화면의 "설정"에서 직접 입력하며, 에이전트는 요구하지도 다루지도 않습니다). 오프라인이거나 회사 네트워크가 외부 접속을 막을 때는 devhub가 직접 만드는 로컬 CA(루트 CA를 한 번만 신뢰하게 합니다)나 직접 준비한 인증서 파일을 씁니다. `proxy.host`를 설정하지 않으면 프록시는 꺼지고 나머지 기능은 그대로 동작합니다. 비교는 [HTTPS reverse proxy](docs/en/https-proxy.md#recommended-order)(영어)를 보세요.
 - 새 worktree 자동 초기화: 새 worktree에서 서비스를 처음 시작할 때 devhub가 메인 checkout에서 git이 무시하는 설정 파일을 복사하고 `node_modules`를 링크하거나 설치합니다. 선택 사항인 `run`으로, 복사할 수 없는 로컬 전용 설정(예를 들어 `skip-worktree`로 수정 내용을 숨긴 추적 파일)을 위한 명령도 실행할 수 있습니다. 헤더의 "worktree 초기화" 페이지에서는 프로젝트별 설정(복사 목록, 의존성 처리 방식)과 이를 덮어쓰는 서비스를 보고 편집할 수 있고, 서비스 편집기에서 서비스 하나만 설정할 수도 있습니다. "추천 채우기"는 각 서비스의 `cwd`와 `envFile`로 추정합니다(경로만 보고 내용은 읽지 않습니다). 서비스 하나에만 해당하는 설정은 서비스 단위로 들어가고, 프로젝트 단위에는 여러 서비스가 공유하는 것만 들어갑니다.
 
-  ![worktree 초기화 페이지](docs/worktree-init-panel.png)
+  ![worktree 초기화 페이지](docs/images/en/worktree-init-panel.png)
 - 정시 재시작: 서비스에 `restartAt`(예: `["04:00", "13:30"]`, 서버 로컬 시간)을 설정하면 매일 자동으로 재시작합니다. 라이선스가 매일 만료되는 개발 서버에 편리합니다. 실행 중인 서비스만 재시작하고, 에이전트가 예약한 서비스는 건너뛰며, 지나간 시각은 보충하지 않습니다. 결과는 활동 기록과 서비스 로그에 남고, 서비스 행에 다음 재시작이 표시되며, UI, CLI(`devhub service restart-at`), MCP 모두로 설정할 수 있습니다.
 
-  ![다음 재시작을 보여 주는 서비스 행](docs/restart-at-row.png)
+  ![다음 재시작을 보여 주는 서비스 행](docs/images/en/restart-at-row.png)
 - 브라우저 알림: 탭이 백그라운드에 있을 때 서비스의 예기치 않은 중지, 시작／빌드 실패, 상태 점검 결과 변화, 스택 준비 완료, 새 버전 등을 시스템 알림으로 알려 줍니다("더보기" 메뉴에서 켜고 항목을 고를 수 있으며 의존성은 늘지 않습니다).
 - 에이전트를 위한 CLI와 plugin: Claude Code, Codex, Antigravity가 (CLI나 MCP로) 직접 서비스를 재시작할 수 있고, 작업은 감사 로그에 남습니다. 서비스 설정의 env 값은 기본적으로 에이전트에게 마스킹됩니다(원본은 `--reveal`로 표시). 관리 API는 token을 선택적으로 쓸 수 있고(`devhub server token on`), 프록시 도메인의 `/devhub/` 입구는 끌 수 있습니다(`devhub server proxy-admin off`). 둘 다 기본값은 꺼짐입니다.
 
@@ -89,9 +89,9 @@ devhub server restart   # 코어가 바뀌었을 때만 필요(업데이트 알�
 
 실행 중인 버전(`v0.12.1`)은 devhub 제목 옆에 항상 표시되며, 그 팝오버에는 설치된 버전, 코어 버전, 해당 버전의 Release 페이지와 변경 기록 링크가 나옵니다. "새 버전"과 "서버 재시작 필요" 알약의 팝오버에는 실행 중인 버전부터 새 버전까지 각 버전의 변경점이 나열됩니다(CHANGELOG 기준. 최신 버전은 펼쳐져 있고 전문을 열 수도 있으며, 긴 내용은 블록 안에서 스크롤됩니다). 전체 변경 기록 링크도 있고 `devhub plugin check`도 요약을 출력합니다.
 
-![업데이트 내용이 있는 새 버전 알약](docs/update-pill.png)
+![업데이트 내용이 있는 새 버전 알약](docs/images/en/update-pill.png)
 
-![헤더의 버전 태그](docs/version-tag.png)
+![헤더의 버전 태그](docs/images/en/version-tag.png)
 
 자세한 내용은 [Automatic updates](docs/en/agents.md#automatic-updates)와 [Does an update need a restart?](docs/en/agents.md#does-an-update-need-a-restart)(모두 영어)를 보세요.
 
