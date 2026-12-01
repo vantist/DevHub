@@ -39,6 +39,7 @@ node --test test/    # 執行測試
 | `cli-admin.mjs`、`cliutil.mjs`、`clihelp.mjs` | CLI 的代理／憑證／machine／設定指令、共用工具（exit code、`--set`、`--yes` 確認）與分組說明；CLI 只 import 這些零依賴檔 |
 | `mcp.mjs` | `devhub mcp`：stdio MCP server，依類別分組的 tool（`action` 區分子操作）組出 CLI 參數後呼叫 `cli.mjs` 的 `main`；零依賴（官方 SDK 只在 `test/mcp.test.mjs` 當 client 用） |
 | `release.mjs`、`assets.mjs`、`migrate.mjs` | 更新免重啟的三塊：`release.mjs`（核心檔案清單與雜湊、`coreVersion` 比對、管理 API 協定版本與閘門）、`assets.mjs`（伺服器從已安裝的最新、核心相容的版本目錄提供介面資產）、`migrate.mjs`（`services.json`／`state.json` 的 `schemaVersion` 與 migration、備份、拒絕較新格式）；`scripts/core-hash.mjs` 升 `coreVersion` |
+| `paths.mjs` | 專案根目錄（`ROOT`）的單一來源：從檔案位置往上找 `package.json`，檔案搬到子目錄不必改；其他檔案不要自己用 `import.meta.url` 往上推算根目錄 |
 | `serverctl.mjs` | `devhub server` 的邏輯：server.json、單一實例判斷、背景啟動／停止、autoStart；CLI 與伺服器共用，零依賴 |
 | `notify.mjs` | 瀏覽器通知的純邏輯（瀏覽器與測試共用）：`diffState` 由前後狀態產生事件、`createNotifier` 依偏好／分頁可見性／去抖動決定是否發送、`notifySupport` 判斷可用性；Notification 呼叫與偏好儲存在 `index.html` |
 | `updatecheck.mjs` | 管理介面的新版檢查服務：以子程序執行 `pluginupdate.mjs --refresh`（不阻塞事件迴圈），提供 `GET /api/update`、`POST /api/update/check`；自動檢查每小時一次、手動 10 秒間隔，`DEVHUB_NO_UPDATE_CHECK=1` 停用 |

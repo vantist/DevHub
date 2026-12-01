@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
-import { fileURLToPath } from 'node:url';
+import { ROOT } from './paths.mjs';
 import { decideRebuildRestart, staticResponse, ADMIN_ASSETS } from './lib.mjs';
 import { terminate } from './stop.mjs';
 import { plat } from './platform.mjs';
@@ -39,7 +39,6 @@ import { tokenGuide } from './tokenguide.mjs';
 import { resolveRuntime, currentSettings, tokenStatus, testConnection, applyTlsChange, defaultPaths, checkEnvFilePath, PanelError } from './tlspanel.mjs';
 import { pickFile, revealPath, DialogUnavailable } from './pathpick.mjs';
 
-const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.DEVHUB_PORT || 4999);
 const VERSION = readVersion(ROOT);
 const STARTED_AT = Date.now();

@@ -8,10 +8,11 @@ import { plat } from './platform.mjs';
 
 /** 複本資料夾名稱格式：<version>-<8 位十六進位雜湊>。清理只認這個格式，不碰其他東西。 */
 export const RUNTIME_NAME = /^.+-[0-9a-f]{8}$/;
-/** 根目錄中要複製的單一檔案；server 端 .mjs 另以「根目錄所有 .mjs」收進來。 */
-export const RUNTIME_FILES = ['index.html', 'icon.svg', 'apple-touch-icon.png', 'services.example.json', 'package.json', 'package-lock.json'];
-/** 要整個複製的目錄（不含 node_modules，它另外處理）。 */
-export const RUNTIME_DIRS = ['ui'];
+/**
+ * 執行期複本的內容清單（單一來源）：相對於根目錄的檔案或目錄（目錄遞迴），不存在的略過，所以新舊目錄結構都適用。
+ * 另外「根目錄所有 .mjs」也會收進來（根的 devhub.mjs 入口）。不含 node_modules，它另外處理。
+ */
+export const RUNTIME_PATHS = ['package.json', 'package-lock.json', 'src', 'config', 'ui', 'index.html', 'icon.svg', 'apple-touch-icon.png', 'services.example.json'];
 /** 暫存複本資料夾的前綴；複製完成才改名成正式名稱。 */
 const TMP_PREFIX = '.tmp-';
 const STALE_TMP_MS = 60 * 60_000;
@@ -25,12 +26,14 @@ function listDir(root, rel, out) {
   }
 }
 
-/** 來源根目錄中屬於執行期複本的檔案（相對路徑、POSIX 分隔、已排序）；不含 node_modules、test、docs、site、design-system、.git。 */
+/** 來源根目錄中屬於執行期複本的檔案（相對路徑、POSIX 分隔、已排序）；不含 node_modules、test、docs、site、design-system、.git（範圍見 RUNTIME_PATHS）。 */
 export function runtimeEntries(root) {
   const out = [];
   for (const e of fs.readdirSync(root, { withFileTypes: true })) if (e.isFile() && e.name.endsWith('.mjs')) out.push(e.name);
-  for (const f of RUNTIME_FILES) if (fs.existsSync(path.join(root, f))) out.push(f);
-  for (const d of RUNTIME_DIRS) if (fs.existsSync(path.join(root, d))) listDir(root, d, out);
+  for (const p of RUNTIME_PATHS) {
+    let st; try { st = fs.statSync(path.join(root, p)); } catch { continue; }
+    if (st.isDirectory()) listDir(root, p, out); else if (st.isFile()) out.push(p);
+  }
   return out.sort();
 }
 

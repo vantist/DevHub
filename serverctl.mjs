@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { sanitizeEnv, readEnvPassthrough, SERVER_OWN } from './cleanenv.mjs';
-import { fileURLToPath } from 'node:url';
+import { ROOT } from './paths.mjs';
 import { plat } from './platform.mjs';
 import { configPath, ensureConfig } from './config.mjs';
 import { writeJsonAtomic } from './lib.mjs';
@@ -17,7 +17,7 @@ import { prepareRuntime, cleanupRuntimes, runtimeDirOf, runtimeHashOf, hashSourc
 export { hashSource };
 
 /** 這份程式碼所在的根目錄（plugin 目錄或 clone 目錄）。 */
-export const ROOT = path.dirname(fileURLToPath(import.meta.url));
+export { ROOT };
 /** 等管理 API 就緒的上限；首次啟動可能要等代理初始化。 */
 export const START_TIMEOUT_MS = 30_000;
 /** 優雅停止的期限；逾時改強制結束（devhub 本身沒有 stopTimeoutSec，沿用服務的預設 10 秒）。 */
@@ -155,10 +155,12 @@ export async function probe(port, get = httpGetJson, { budgetMs = PROBE_BUDGET_M
   }
 }
 
-/** 命令列是否執行 dirs 其中一個目錄（含其 realpath）下的 devhub.mjs。 */
+/** 伺服器啟動檔：根目錄的 devhub.mjs（長期入口），以及目錄整理後它轉呼叫的 src/server/main.mjs；兩個都認。 */
+const ENTRY_FILES = ['devhub.mjs', 'src/server/main.mjs'];
+/** 命令列是否執行 dirs 其中一個目錄（含其 realpath）下的伺服器啟動檔。 */
 export function runsDevhubFrom(cmd, dirs) {
   const c = String(cmd ?? '');
-  return dirs.filter(Boolean).some((d) => [d, safeReal(d)].some((x) => c.includes(path.join(x, 'devhub.mjs'))));
+  return dirs.filter(Boolean).some((d) => [d, safeReal(d)].some((x) => ENTRY_FILES.some((e) => c.includes(path.join(x, ...e.split('/'))))));
 }
 
 /**
