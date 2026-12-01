@@ -12,7 +12,7 @@ import { configPath, ensureConfig } from './config.mjs';
 import { writeJsonAtomic } from './lib.mjs';
 import { tokenHeader, withServerSetting } from './admintoken.mjs';
 import { coreDiffers, needsMigration } from './release.mjs';
-import { assertNotNewer, SchemaTooNewError } from './migrate.mjs';
+import { assertNotNewer, SchemaTooNewError } from '../server/migrate.mjs';
 import { prepareRuntime, cleanupRuntimes, runtimeDirOf, runtimeHashOf, hashSource } from './runtime.mjs';
 export { hashSource };
 
@@ -83,7 +83,7 @@ export function readAutoStart(config) {
 }
 /** 寫設定檔的 autoStart（沒有設定檔時先從範例建立，與伺服器首次啟動一致）。 */
 export function setAutoStart(config, on, root = ROOT) {
-  ensureConfig({ file: config, example: path.join(root, 'services.example.json') });
+  ensureConfig({ file: config, example: path.join(root, 'config', 'services.example.json') });
   let raw;
   try { raw = JSON.parse(fs.readFileSync(config, 'utf8')); } catch (e) { throw new ServerError(`設定檔不是有效的 JSON，未修改：${config}（${e.message}）`); }
   try { assertNotNewer('config', raw, config); } catch (e) { if (e instanceof SchemaTooNewError) throw new ServerError(e.message); throw e; } // 較新版寫的設定：不改
@@ -96,7 +96,7 @@ export function readServerSetting(config, key) {
 }
 /** 寫設定檔的 server.<key>（requireToken、adminViaProxy 等；沒有設定檔時先從範例建立，壞掉的設定檔不改）。 */
 export function setServerSetting(config, key, value, root = ROOT) {
-  ensureConfig({ file: config, example: path.join(root, 'services.example.json') });
+  ensureConfig({ file: config, example: path.join(root, 'config', 'services.example.json') });
   let raw;
   try { raw = JSON.parse(fs.readFileSync(config, 'utf8')); } catch (e) { throw new ServerError(`設定檔不是有效的 JSON，未修改：${config}（${e.message}）`); }
   try { assertNotNewer('config', raw, config); } catch (e) { if (e instanceof SchemaTooNewError) throw new ServerError(e.message); throw e; }

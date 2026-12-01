@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { normalizeBuild, createContainerManager, parseImage, parseInspect } from '../container.mjs';
-import { validateService } from '../svc.mjs';
-import { findContainerfile, ignoreMatcher, hashContext, autoImageTag, buildArgv, managedRun, spawnBuild, ensureImage, L_BUILD } from '../containerbuild.mjs';
+import { normalizeBuild, createContainerManager, parseImage, parseInspect } from '../src/server/container.mjs';
+import { validateService } from '../src/server/svc.mjs';
+import { findContainerfile, ignoreMatcher, hashContext, autoImageTag, buildArgv, managedRun, spawnBuild, ensureImage, L_BUILD } from '../src/server/containerbuild.mjs';
 
 const tmpdir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-build-'));
 const put = (root, rel, body = 'x') => { const f = path.join(root, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, body); };

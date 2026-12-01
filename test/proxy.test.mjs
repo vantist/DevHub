@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { parseCaddyfile } from '../lib.mjs';
-import { buildTable, matchRoute, applyHeaderOps, mergeResponseHeaders, forwardHeaders, httpsRedirectLocation, createProxy, stripPrefix } from '../proxy.mjs';
+import { parseCaddyfile } from '../src/shared/lib.mjs';
+import { buildTable, matchRoute, applyHeaderOps, mergeResponseHeaders, forwardHeaders, httpsRedirectLocation, createProxy, stripPrefix } from '../src/server/proxy.mjs';
 
 after(() => http.globalAgent.destroy());
 const cfg = JSON.parse(fs.readFileSync(fileURLToPath(new URL('./fixtures/routes.json', import.meta.url)), 'utf8'));

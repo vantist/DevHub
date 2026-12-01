@@ -5,11 +5,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { coreFiles, coreHash } from '../release.mjs';
-import { runtimeEntries } from '../runtime.mjs';
-import { createAssets, hashAssets, ASSET_FILES, altAssetPath } from '../assets.mjs';
-import { runsDevhubFrom } from '../serverctl.mjs';
-import { findRoot, ROOT } from '../paths.mjs';
+import { coreFiles, coreHash } from '../src/shared/release.mjs';
+import { runtimeEntries } from '../src/shared/runtime.mjs';
+import { createAssets, hashAssets, ASSET_FILES } from '../src/server/assets.mjs';
+import { runsDevhubFrom } from '../src/shared/serverctl.mjs';
+import { findRoot, ROOT } from '../src/shared/paths.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-layout-'));
 let n = 0;
@@ -27,35 +27,25 @@ test('coreFiles：子目錄與 ../ 的 import 以 importer 所在目錄解析；
   write(root, 'src/shared/sub/c.mjs', 'changed'); assert.notEqual(coreHash(root), h);
 });
 
-test('runtimeEntries：新結構（src/、config/）與舊結構（根目錄 .mjs、ui/、index.html）都收，其他一律不收', () => {
-  const oldRoot = dir(), newRoot = dir();
-  for (const f of ['devhub.mjs', 'lib.mjs', 'index.html', 'icon.svg', 'apple-touch-icon.png', 'services.example.json', 'package.json', 'package-lock.json', 'ui/tokens.css', 'test/a.test.mjs', 'docs/x.md', 'bin/devhub.mjs', 'packages/installer/package.json']) write(oldRoot, f);
-  for (const f of ['devhub.mjs', 'src/server/main.mjs', 'src/ui/index.html', 'src/ui/assets/icon.svg', 'src/ui/i18n/en.mjs', 'config/services.example.json', 'package.json', 'package-lock.json', 'test/a.test.mjs', 'docs/x.md', 'bin/devhub.mjs', 'packages/installer/package.json']) write(newRoot, f);
-  assert.deepEqual(runtimeEntries(oldRoot), ['apple-touch-icon.png', 'devhub.mjs', 'icon.svg', 'index.html', 'lib.mjs', 'package-lock.json', 'package.json', 'services.example.json', 'ui/tokens.css']);
-  assert.deepEqual(runtimeEntries(newRoot), ['config/services.example.json', 'devhub.mjs', 'package-lock.json', 'package.json', 'src/server/main.mjs', 'src/ui/assets/icon.svg', 'src/ui/i18n/en.mjs', 'src/ui/index.html']);
+test('runtimeEntries：根目錄 .mjs（shim）、src/、config/、package*.json 才收，其他一律不收', () => {
+  const root = dir();
+  for (const f of ['devhub.mjs', 'src/server/main.mjs', 'src/ui/index.html', 'src/ui/assets/icon.svg', 'src/ui/i18n/en.mjs', 'config/services.example.json', 'package.json', 'package-lock.json', 'test/a.test.mjs', 'docs/x.md', 'bin/devhub.mjs', 'site/index.html', 'packages/installer/package.json']) write(root, f);
+  assert.deepEqual(runtimeEntries(root), ['config/services.example.json', 'devhub.mjs', 'package-lock.json', 'package.json', 'src/server/main.mjs', 'src/ui/assets/icon.svg', 'src/ui/i18n/en.mjs', 'src/ui/index.html']);
 });
 
-/** 建一個版本目錄：layout 'old'＝介面檔在根目錄與 ui/，'new'＝全在 src/ui/。 */
-function versionDir(parent, name, { version, layout, core = 1 }) {
-  const d = path.join(parent, name);
-  write(d, 'package.json', JSON.stringify({ name: 'devhub', version, devhub: { coreVersion: core, coreHash: 'x' } }));
-  for (const f of ASSET_FILES) write(d, layout === 'new' ? altAssetPath(f) : f, `${f}:${version}`);
-  return d;
-}
-
-test('介面資產：新舊結構的版本目錄都找得到、讀得到；兩種結構同內容的雜湊相同', () => {
-  const parent = dir(), run = versionDir(dir(), 'run', { version: '1.0.0', layout: 'old' });
-  versionDir(parent, '1.0.0', { version: '1.0.0', layout: 'old' });
+test('介面資產：版本目錄的 src/ui/ 找得到、讀得到；缺 src/ui/index.html 的目錄不是候選', () => {
+  const parent = dir(), run = dir();
+  const mk = (d, version) => { write(d, 'package.json', JSON.stringify({ name: 'devhub', version, devhub: { coreVersion: 1, coreHash: 'x' } })); for (const f of ASSET_FILES) write(d, f, `${f}:${version}`); };
+  mk(run, '1.0.0'); mk(path.join(parent, '1.0.0'), '1.0.0');
   let t = 0;
   const a = createAssets({ runtimeRoot: run, sourceRoot: path.join(parent, '1.0.0'), version: '1.0.0', coreVersion: 1, now: () => t });
-  assert.equal(a.current().version, '1.0.0');
-  versionDir(parent, '1.1.0', { version: '1.1.0', layout: 'new' }); t += 3000;
-  assert.equal(a.current().version, '1.1.0', '新結構的目錄也是候選');
+  mk(path.join(parent, '1.1.0'), '1.1.0'); t += 3000;
+  assert.equal(a.current().version, '1.1.0');
   for (const f of ASSET_FILES) assert.equal(a.read(f).toString(), `${f}:1.1.0`, f);
-  const o = versionDir(dir(), 'o', { version: '2.0.0', layout: 'old' }), nw = versionDir(dir(), 'n', { version: '2.0.0', layout: 'new' });
-  assert.equal(hashAssets(o), hashAssets(nw));
-  assert.deepEqual(['index.html', 'stackstate.mjs', 'ui/i18n.mjs', 'ui/tokens.css', 'icon.svg', 'apple-touch-icon.png'].map(altAssetPath),
-    ['src/ui/index.html', 'src/ui/stackstate.mjs', 'src/ui/i18n.mjs', 'src/ui/tokens.css', 'src/ui/assets/icon.svg', 'src/ui/assets/apple-touch-icon.png']);
+  write(path.join(parent, '1.2.0'), 'package.json', JSON.stringify({ name: 'devhub', version: '1.2.0', devhub: { coreVersion: 1 } })); t += 3000;
+  assert.equal(a.current().version, '1.1.0', '沒有 src/ui/index.html 的舊結構目錄不是候選');
+  assert.match(hashAssets(path.join(parent, '1.1.0')), /^[0-9a-f]{8}$/);
+  assert.ok(ASSET_FILES.every((f) => f.startsWith('src/ui/')), ASSET_FILES.join());
 });
 
 test('runsDevhubFrom：根目錄 devhub.mjs 與 src/server/main.mjs 都算', () => {

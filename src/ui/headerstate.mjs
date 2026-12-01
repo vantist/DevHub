@@ -2,7 +2,7 @@
  * 頁首狀態膠囊與 popover 的純邏輯（不碰 DOM，方便測試）。
  * level：ok＝正常、warn＝需注意、bad＝異常、off＝未啟用／未執行。
  */
-import { t } from './ui/i18n.mjs';
+import { t } from './i18n.mjs';
 
 /** 憑證剩餘天數 ≤ 此值顯示警告色；≤ CERT_BAD_DAYS 顯示異常色。 */
 export const CERT_WARN_DAYS = 14;

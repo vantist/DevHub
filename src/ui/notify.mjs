@@ -2,7 +2,7 @@
  * 瀏覽器通知的純邏輯（不碰 DOM／Notification，瀏覽器與測試共用）。
  * 流程：輪詢到的狀態 → diffState 得到事件 → createNotifier 依偏好、分頁可見性與去抖動決定要不要發。
  */
-import { t } from './ui/i18n.mjs';
+import { t } from './i18n.mjs';
 import { stackStatus } from './stackstate.mjs';
 
 /** 可細選的通知種類（key 即偏好內的欄位名）。 */

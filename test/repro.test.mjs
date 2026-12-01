@@ -1,7 +1,7 @@
 // 可重現環境：.env 解析、envFile 合併優先序與遮蔽、版本需求比對、版本檔解析、requires 檢查。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseEnvFile, normalizeEnvFile, envFileForStore, loadEnvFiles, mergeServiceEnv, maskEnv, parseRange, satisfies, extractVersion, normalizeRequires, detectRequires, checkRequires, readToolVersion, suggestFix } from '../repro.mjs';
+import { parseEnvFile, normalizeEnvFile, envFileForStore, loadEnvFiles, mergeServiceEnv, maskEnv, parseRange, satisfies, extractVersion, normalizeRequires, detectRequires, checkRequires, readToolVersion, suggestFix } from '../src/server/repro.mjs';
 
 const enoent = () => Object.assign(new Error('no such file'), { code: 'ENOENT' });
 const memfs = (files) => ({ read: (p) => { p = p.replace(/\\/g, '/'); if (!(p in files)) throw enoent(); return files[p]; } });
@@ -150,7 +150,7 @@ test('文件與介紹首頁列出的版本檢查工具與版本檔與 repro.mjs 
   const fs = await import('node:fs');
   const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
   // 直接解析 repro.mjs 原始碼，不為了測試而 export（repro.mjs 是核心檔案，改動會觸發 coreVersion 升版）
-  const list = (name) => [...new RegExp(`const ${name} = \\[([^\\]]*)\\]`).exec(read('repro.mjs'))[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  const list = (name) => [...new RegExp(`const ${name} = \\[([^\\]]*)\\]`).exec(read('src/server/repro.mjs'))[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
   const KNOWN_TOOLS = list('KNOWN_TOOLS'), VERSION_FILES = list('VERSION_FILES');
   assert.ok(KNOWN_TOOLS.length >= 13 && VERSION_FILES.length >= 6);
   const codes = (s) => [...s.matchAll(/`([^`]+)`/g)].map((m) => m[1]);

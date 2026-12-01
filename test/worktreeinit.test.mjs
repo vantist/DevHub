@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { normalizeWorktreeInit, normalizeWorktreeInitMap, parseIncludeFile, toPattern, isConfigLike, matchIgnored, copyFiles, suggestService, suggestRepo, normalizeServiceWorktreeInit, nearestDepDir, mergeInits, servicePattern, detectDep, syncDeps, depDirs, initWorktree, effectivePatterns } from '../worktreeinit.mjs';
+import { normalizeWorktreeInit, normalizeWorktreeInitMap, parseIncludeFile, toPattern, isConfigLike, matchIgnored, copyFiles, suggestService, suggestRepo, normalizeServiceWorktreeInit, nearestDepDir, mergeInits, servicePattern, detectDep, syncDeps, depDirs, initWorktree, effectivePatterns } from '../src/server/worktreeinit.mjs';
 
 const sh = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const git = async (args, cwd) => sh(cwd, ...args);

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { checkHomePath, parseSettings, currentSettings, mergeSettings, reissuePlan, resolveRuntime, updateEnvVar, tokenStatus, testConnection, checkHostResolves, hostsFilePath, applyTlsChange, defaultPaths, PanelError } from '../tlspanel.mjs';
+import { checkHomePath, parseSettings, currentSettings, mergeSettings, reissuePlan, resolveRuntime, updateEnvVar, tokenStatus, testConnection, checkHostResolves, hostsFilePath, applyTlsChange, defaultPaths, PanelError } from '../src/server/tlspanel.mjs';
 import { assertMode } from './platform-helpers.mjs';
-import { createPlatform } from '../platform.mjs';
+import { createPlatform } from '../src/shared/platform.mjs';
 
 const TOKEN = 'test-token-b';
 const mkHome = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-panel-')));

@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EventEmitter } from 'node:events';
-import { pickFile, pickFolder, pickInRoot, relInside, toFieldPath, revealPath, DialogUnavailable, OutsideRoot } from '../pathpick.mjs';
-import { createPlatform } from '../platform.mjs';
-import { ensureConfig } from '../config.mjs';
+import { pickFile, pickFolder, pickInRoot, relInside, toFieldPath, revealPath, DialogUnavailable, OutsideRoot } from '../src/server/pathpick.mjs';
+import { createPlatform } from '../src/shared/platform.mjs';
+import { ensureConfig } from '../src/shared/config.mjs';
 
 const plat = (platform) => createPlatform({ platform, home: os.homedir(), env: { APPDATA: 'C:\\Users\\u\\AppData\\Roaming' }, execFileSync: () => {} });
 const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-pick-')));
@@ -56,7 +56,7 @@ test('在檔案管理員顯示：程式不存在時明確回報', async () => {
 });
 
 test('新建設定檔：Windows 不寫死 ~/.config/devhub 的 env 檔與憑證目錄（改用 %APPDATA%\\devhub 預設），POSIX 照舊複製範例', () => {
-  const example = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'services.example.json');
+  const example = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'config', 'services.example.json');
   const dir = tmp(), w = path.join(dir, 'win.json'), x = path.join(dir, 'posix.json');
   assert.deepEqual(ensureConfig({ file: w, example, p: plat('win32') }), { created: true });
   const cfg = JSON.parse(fs.readFileSync(w, 'utf8'));

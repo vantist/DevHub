@@ -8,8 +8,8 @@ import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { createBackoff } from '../lib.mjs';
-import { createContainerManager } from '../container.mjs';
+import { createBackoff } from '../src/shared/lib.mjs';
+import { createContainerManager } from '../src/server/container.mjs';
 import { waitFor } from './wait.mjs';
 import { writeFakeBin } from './platform-helpers.mjs';
 

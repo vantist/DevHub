@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { PassThrough } from 'node:stream';
-import { TOOLS, ALIASES, buildArgv, buildCall, actorOf, toolList, handleMessage, runStdio } from '../mcp.mjs';
+import { TOOLS, ALIASES, buildArgv, buildCall, actorOf, toolList, handleMessage, runStdio } from '../src/cli/mcp.mjs';
 import { waitFor, hasWorktrees } from './wait.mjs';
 import { writeFakeBin } from './platform-helpers.mjs';
 

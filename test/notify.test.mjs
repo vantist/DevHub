@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { diffState, createNotifier, parsePrefs, notifySupport, notifyTestMessage, DEFAULT_PREFS, KINDS, DEBOUNCE_MS } from '../notify.mjs';
+import { diffState, createNotifier, parsePrefs, notifySupport, notifyTestMessage, DEFAULT_PREFS, KINDS, DEBOUNCE_MS } from '../src/ui/notify.mjs';
 
 const svc = (key, o = {}) => ({ key, label: key, status: 'running', ...o });
 const snap = (services, extra = {}) => ({ services, stacks: {}, jobs: {}, ...extra });

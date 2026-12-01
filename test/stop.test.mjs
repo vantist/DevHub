@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import net from 'node:net';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { terminate, groupAlive } from '../stop.mjs';
+import { terminate, groupAlive } from '../src/server/stop.mjs';
 import { waitFor } from './wait.mjs';
 import { fileURLToPath } from 'node:url';
 

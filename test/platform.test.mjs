@@ -1,13 +1,13 @@
 // 平台層測試：以注入的 platform／execFile／spawn／kill mock 驗證 Windows 分支（本機是 macOS／Linux，無法真的跑 Windows）。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPlatform, decodeOutput, parseNetstatListeners, parseTasklistName, plat as real } from '../platform.mjs';
-import { parseWorktreePorcelain, gitWorktrees, normalizeRepos, stripCredentials } from '../worktrees.mjs';
-import { terminate } from '../stop.mjs';
-import { findWorktree } from '../cli.mjs';
-import { configPath } from '../config.mjs';
-import { certDir } from '../certs.mjs';
-import { checkHomePath, PanelError } from '../tlspanel.mjs';
+import { createPlatform, decodeOutput, parseNetstatListeners, parseTasklistName, plat as real } from '../src/shared/platform.mjs';
+import { parseWorktreePorcelain, gitWorktrees, normalizeRepos, stripCredentials } from '../src/server/worktrees.mjs';
+import { terminate } from '../src/server/stop.mjs';
+import { findWorktree } from '../src/cli/cli.mjs';
+import { configPath } from '../src/shared/config.mjs';
+import { certDir } from '../src/server/certs.mjs';
+import { checkHomePath, PanelError } from '../src/server/tlspanel.mjs';
 
 const calls = [];
 /** 記錄呼叫的 execFile mock：依指令名稱回傳預設輸出。 */

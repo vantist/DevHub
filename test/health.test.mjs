@@ -8,9 +8,9 @@ import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parseDependsOn, dependsOnForStore, normalizeHealthcheck, orderByDeps, probeOnce, createHealthTracker, pollUntil, describeHc } from '../health.mjs';
-import { validateService } from '../svc.mjs';
-import { runStart } from '../lib.mjs';
+import { parseDependsOn, dependsOnForStore, normalizeHealthcheck, orderByDeps, probeOnce, createHealthTracker, pollUntil, describeHc } from '../src/shared/health.mjs';
+import { validateService } from '../src/server/svc.mjs';
+import { runStart } from '../src/shared/lib.mjs';
 import { waitFor, hasWorktrees } from './wait.mjs';
 import { writeFakeBin } from './platform-helpers.mjs';
 

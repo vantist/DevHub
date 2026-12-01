@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeRestartAt, nextRestartAt, dueRestarts, editRestartAt, createScheduler, hhmmOf, RESTART_GRACE_MS } from '../schedule.mjs';
-import { validateService } from '../svc.mjs';
+import { normalizeRestartAt, nextRestartAt, dueRestarts, editRestartAt, createScheduler, hhmmOf, RESTART_GRACE_MS } from '../src/server/schedule.mjs';
+import { validateService } from '../src/server/svc.mjs';
 
 const at = (h, m = 0, s = 0, d = 15) => new Date(2026, 5, d, h, m, s).getTime(); // 本機時間 2026-06-15
 

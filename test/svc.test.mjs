@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateService, serviceReferrers, normalizePrestart, shouldRunPrestart, newestMtime, runPrestart, isSafeRelPath } from '../svc.mjs';
-import { checkAdminRequest } from '../security.mjs';
+import { validateService, serviceReferrers, normalizePrestart, shouldRunPrestart, newestMtime, runPrestart, isSafeRelPath } from '../src/server/svc.mjs';
+import { checkAdminRequest } from '../src/server/security.mjs';
 
 const EXIST = { a: { path: '/a', port: 5001, cmd: 'x', repo: 'r1' }, b: { path: '/B', port: 5002, cmd: 'y' } };
 const good = { key: 'c', repo: 'r1', role: '後端', cwd: 'src/api', cmd: 'dotnet10 run', path: '/c', port: 5003, stripPrefix: true, env: { PORT: '5003' } };
@@ -186,16 +186,16 @@ test('checkAdminRequest：經代理（/devhub）只認 devhub.example.com 與 12
 
 test('icon：favicon.svg 與 180px 的 apple-touch-icon.png 存在且格式正確', async () => {
   const fs = await import('node:fs');
-  const svg = fs.readFileSync(new URL('../icon.svg', import.meta.url), 'utf8');
+  const svg = fs.readFileSync(new URL('../src/ui/assets/icon.svg', import.meta.url), 'utf8');
   assert.match(svg, /<svg[^>]+viewBox="0 0 32 32"/);
   assert.match(svg, /prefers-color-scheme:dark/); // 深色主題變色
-  const png = fs.readFileSync(new URL('../apple-touch-icon.png', import.meta.url));
+  const png = fs.readFileSync(new URL('../src/ui/assets/apple-touch-icon.png', import.meta.url));
   assert.equal(png.subarray(1, 4).toString(), 'PNG');
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [180, 180]); // IHDR 寬高
 });
 
 // ---------- 組合狀態推導 ----------
-import { stackStatus } from '../stackstate.mjs';
+import { stackStatus } from '../src/ui/stackstate.mjs';
 const mem = (key, status, runningWorktree) => ({ key, status, runningWorktree });
 
 test('stackStatus：全部執行中（含外部占用、不是由組合啟動）→ all；部分 → partial 並帶 n/m；全停 → none', () => {

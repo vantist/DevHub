@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { pickLang, noRoutePage, errorPage, PAGE_HEADERS } from '../proxypages.mjs';
-import { buildTable, createProxy, errorBody } from '../proxy.mjs';
+import { pickLang, noRoutePage, errorPage, PAGE_HEADERS } from '../src/server/proxypages.mjs';
+import { buildTable, createProxy, errorBody } from '../src/server/proxy.mjs';
 
 const table = buildTable({ proxy: { host: 'dev.example.com' }, services: {
   api: { path: '/api', port: 4101, stripPrefix: true, env: { SECRET: 'hunter2' } },

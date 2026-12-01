@@ -1,7 +1,7 @@
 // 服務設定驗證與 prestart 判斷／執行（純邏輯，檔案系統與外部指令皆可注入以便測試）。
 import { mergeResponseHeaders } from './proxy.mjs';
 import { KINDS, validateContainerFields } from './container.mjs';
-import { parseDependsOn, dependsOnForStore, normalizeHealthcheck, orderByDeps } from './health.mjs';
+import { parseDependsOn, dependsOnForStore, normalizeHealthcheck, orderByDeps } from '../shared/health.mjs';
 import { normalizeServiceWorktreeInit } from './worktreeinit.mjs';
 import { normalizeRestartAt } from './schedule.mjs';
 import { normalizeEnvFile, envFileForStore, normalizeRequires, isMaskedValue } from './repro.mjs';

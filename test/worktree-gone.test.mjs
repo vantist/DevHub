@@ -9,8 +9,8 @@ import http from 'node:http';
 import { spawn, execFileSync, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './wait.mjs';
-import { worktreeGone } from '../worktrees.mjs';
-import { gonePill, goneServices } from '../headerstate.mjs';
+import { worktreeGone } from '../src/server/worktrees.mjs';
+import { gonePill, goneServices } from '../src/ui/headerstate.mjs';
 import { goneHint, sessionHint } from '../scripts/session-hint.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');

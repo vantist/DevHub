@@ -4,8 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { coreFiles, coreHash, readRelease } from '../release.mjs';
-import { CONFIG_SCHEMA, STATE_SCHEMA } from '../migrate.mjs';
+import { coreFiles, coreHash, readRelease } from '../src/shared/release.mjs';
+import { CONFIG_SCHEMA, STATE_SCHEMA } from '../src/server/migrate.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const file = path.join(root, 'package.json');

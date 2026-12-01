@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createClaims, ClaimError, CLAIM_MAX_TTL_MS } from '../claims.mjs';
+import { createClaims, ClaimError, CLAIM_MAX_TTL_MS } from '../src/server/claims.mjs';
 import { assertMode } from './platform-helpers.mjs';
 
 const file = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-claims-')), 'claims.json');

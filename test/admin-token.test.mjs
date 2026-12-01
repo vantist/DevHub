@@ -9,9 +9,9 @@ import http from 'node:http';
 import https from 'node:https';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { tokenAuth, cookieValue, authCookie, generateToken, readToken, ensureToken, tokenFile, tokenHeader, requireTokenOf, adminViaProxyOf, stripTokenParam, withServerSetting } from '../admintoken.mjs';
-import { maskServiceConf, isMaskedValue } from '../repro.mjs';
-import { validateService } from '../svc.mjs';
+import { tokenAuth, cookieValue, authCookie, generateToken, readToken, ensureToken, tokenFile, tokenHeader, requireTokenOf, adminViaProxyOf, stripTokenParam, withServerSetting } from '../src/shared/admintoken.mjs';
+import { maskServiceConf, isMaskedValue } from '../src/server/repro.mjs';
+import { validateService } from '../src/server/svc.mjs';
 import { waitFor } from './wait.mjs';
 import { assertMode } from './platform-helpers.mjs';
 

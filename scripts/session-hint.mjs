@@ -3,14 +3,14 @@
 // 任何失敗都只輸出提示、結束碼維持 0：hook 不可讓 agent session 出錯。
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { sanitizeEnv, SERVER_OWN } from '../cleanenv.mjs';
+import { sanitizeEnv, SERVER_OWN } from '../src/shared/cleanenv.mjs';
 import { fileURLToPath } from 'node:url';
-import { updateNotice } from '../pluginupdate.mjs';
+import { updateNotice } from '../src/cli/pluginupdate.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // 動態 import：萬一 plugin 檔案不完整，載入失敗也能被 try/catch 接住
-const loadDeps = () => import('../serverctl.mjs');
+const loadDeps = () => import('../src/shared/serverctl.mjs');
 
 /**
  * 不依賴 PATH 的 CLI 寫法：目前這個 node 的絕對路徑加 root 下的 bin/devhub.mjs。
@@ -22,7 +22,7 @@ export const cliForm = (root = ROOT, execPath = process.execPath) => `"${execPat
 export async function defaultGoneServices(port, env = process.env, timeoutMs = 2000) {
   let timer;
   try {
-    const { createClient } = await import('../cli.mjs');
+    const { createClient } = await import('../src/cli/cli.mjs');
     const client = createClient({ url: `http://127.0.0.1:${port}`, actor: 'agent:hook', env });
     const st = await Promise.race([client.get('/api/state'), new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), timeoutMs); })]);
     return (st.services || []).filter((x) => x.worktreeMissing).map((x) => x.key);

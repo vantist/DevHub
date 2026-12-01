@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isAtBottom } from '../logdock.mjs';
+import { isAtBottom } from '../src/ui/logdock.mjs';
 
 test('isAtBottom：底部、接近底部跟隨；往上捲停止', () => {
   assert.equal(isAtBottom(1000, 600, 400), true); // 剛好在底

@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COMMAND_DOCS } from '../clihelp.mjs';
-import { TOOLS } from '../mcp.mjs';
+import { COMMAND_DOCS } from '../src/cli/clihelp.mjs';
+import { TOOLS } from '../src/cli/mcp.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -25,7 +25,7 @@ function condOf(line) {
 }
 
 /** devhub.mjs 的 apiRoutes：每個含 `a === '…'` 的 if 條件解析成 `METHOD /api/a/b/c`（參數段記為 `:`）。 */
-export function serverRoutes(src = read('devhub.mjs')) {
+export function serverRoutes(src = read('src/server/main.mjs')) {
   const start = src.indexOf('async function apiRoutes'), end = src.indexOf("throw new HttpError(404, '找不到 API')", start);
   assert.ok(start >= 0 && end > start, '找不到 apiRoutes');
   const routes = new Set();
@@ -73,7 +73,7 @@ function cliProblem(cmd) {
   return null;
 }
 
-const cliSource = () => ['cli.mjs', 'cli-admin.mjs', 'serverctl.mjs'].map(read).join('\n');
+const cliSource = () => ['src/cli/cli.mjs', 'src/cli/cli-admin.mjs', 'src/shared/serverctl.mjs'].map(read).join('\n');
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const PARAM = '(?:\\$\\{[^}]*\\}|[^/`\'"?]+)';
 /**

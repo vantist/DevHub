@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { X509Certificate } from 'node:crypto';
-import { plat } from './platform.mjs';
+import { plat } from '../shared/platform.mjs';
 import { tokenGuide } from './tokenguide.mjs';
 
 export const DIRECTORY = {

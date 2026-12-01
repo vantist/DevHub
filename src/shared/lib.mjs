@@ -421,19 +421,19 @@ export function decideRebuildRestart({ restart, hasProc, listening, protectedBy 
  * 其餘路徑一律 404，不會把專案其他檔案（設定、token 路徑等）served 出去。
  */
 export const ADMIN_ASSETS = {
-  '/stackstate.mjs': ['stackstate.mjs', 'text/javascript; charset=utf-8'],
-  '/logdock.mjs': ['logdock.mjs', 'text/javascript; charset=utf-8'],
-  '/uptime.mjs': ['uptime.mjs', 'text/javascript; charset=utf-8'],
-  '/notify.mjs': ['notify.mjs', 'text/javascript; charset=utf-8'],
-  '/headerstate.mjs': ['headerstate.mjs', 'text/javascript; charset=utf-8'],
-  '/ui/i18n.mjs': ['ui/i18n.mjs', 'text/javascript; charset=utf-8'],
-  '/ui/i18n/zh-TW.mjs': ['ui/i18n/zh-TW.mjs', 'text/javascript; charset=utf-8'],
-  '/ui/i18n/en.mjs': ['ui/i18n/en.mjs', 'text/javascript; charset=utf-8'],
-  '/ui/i18n/ja.mjs': ['ui/i18n/ja.mjs', 'text/javascript; charset=utf-8'],
-  '/ui/i18n/ko.mjs': ['ui/i18n/ko.mjs', 'text/javascript; charset=utf-8'],
-  '/ui/tokens.css': ['ui/tokens.css', 'text/css; charset=utf-8'],
-  '/favicon.svg': ['icon.svg', 'image/svg+xml'],
-  '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'],
+  '/ui/stackstate.mjs': ['src/ui/stackstate.mjs', 'text/javascript; charset=utf-8'],
+  '/ui/logdock.mjs': ['src/ui/logdock.mjs', 'text/javascript; charset=utf-8'],
+  '/ui/uptime.mjs': ['src/ui/uptime.mjs', 'text/javascript; charset=utf-8'],
+  '/ui/notify.mjs': ['src/ui/notify.mjs', 'text/javascript; charset=utf-8'],
+  '/ui/headerstate.mjs': ['src/ui/headerstate.mjs', 'text/javascript; charset=utf-8'],
+  '/ui/i18n.mjs': ['src/ui/i18n.mjs', 'text/javascript; charset=utf-8'],
+  '/ui/i18n/zh-TW.mjs': ['src/ui/i18n/zh-TW.mjs', 'text/javascript; charset=utf-8'],
+  '/ui/i18n/en.mjs': ['src/ui/i18n/en.mjs', 'text/javascript; charset=utf-8'],
+  '/ui/i18n/ja.mjs': ['src/ui/i18n/ja.mjs', 'text/javascript; charset=utf-8'],
+  '/ui/i18n/ko.mjs': ['src/ui/i18n/ko.mjs', 'text/javascript; charset=utf-8'],
+  '/ui/tokens.css': ['src/ui/tokens.css', 'text/css; charset=utf-8'],
+  '/favicon.svg': ['src/ui/assets/icon.svg', 'image/svg+xml'],
+  '/apple-touch-icon.png': ['src/ui/assets/apple-touch-icon.png', 'image/png'],
 };
 
 export function staticResponse(type, body, ifNoneMatch) {

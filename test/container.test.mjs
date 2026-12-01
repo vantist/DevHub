@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isSafeName, isImageRef, resolveEngine, splitCommand, A, parseInspect, parsePs, composeMembers, containerStatus, composeStatus, parseMachines, evaluateReady, evaluateComposeReady, waitReady, stopContainers, createContainerManager, CONTAINER_WT } from '../container.mjs';
-import { validateService } from '../svc.mjs';
-import { stackStatus } from '../stackstate.mjs';
-import { expandStack, planStart, planRestart } from '../lib.mjs';
+import { isSafeName, isImageRef, resolveEngine, splitCommand, A, parseInspect, parsePs, composeMembers, containerStatus, composeStatus, parseMachines, evaluateReady, evaluateComposeReady, waitReady, stopContainers, createContainerManager, CONTAINER_WT } from '../src/server/container.mjs';
+import { validateService } from '../src/server/svc.mjs';
+import { stackStatus } from '../src/ui/stackstate.mjs';
+import { expandStack, planStart, planRestart } from '../src/shared/lib.mjs';
 
 const INSPECT_RUNNING = JSON.stringify([{ State: { Running: true, Paused: false, StartedAt: '2026-11-26T09:25:30.706285173+08:00', Health: { Status: 'healthy' } }, Config: { Healthcheck: { Test: ['CMD', 'true'] } } }]);
 const INSPECT_STOPPED = JSON.stringify([{ State: { Running: false, StartedAt: '2026-11-26T09:25:30.706285173+08:00' }, Config: {} }]);

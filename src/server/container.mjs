@@ -2,7 +2,7 @@
 // 純邏輯（驗證、參數組裝、輸出解析、就緒判斷）與可注入 exec 的管理器放在一起，供 devhub.mjs 與測試共用。
 import path from 'node:path';
 import { isSafeRelPath } from './svc.mjs';
-import { createHealthTracker, probeOnce, readinessOf, mergeHealth, describeHc, hcOpts } from './health.mjs';
+import { createHealthTracker, probeOnce, readinessOf, mergeHealth, describeHc, hcOpts } from '../shared/health.mjs';
 
 /** 容器服務的 worktree 佔位值：容器沒有 worktree，這個固定值讓組合的「同 worktree」判斷永遠成立。 */
 export const CONTAINER_WT = '(container)';

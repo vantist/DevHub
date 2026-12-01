@@ -1,6 +1,6 @@
 // git 備援的 worktree 來源：設定檔的 repos（名稱 → 主 checkout 路徑），以 `git worktree list --porcelain` 取得。
 // 沒有 Orca（例如 Windows 同事）時使用；有 Orca 時以 Orca 為準，只補 Orca 沒有的 repo。
-import { plat as defaultPlat } from './platform.mjs';
+import { plat as defaultPlat } from '../shared/platform.mjs';
 
 /** 解析 `git worktree list --porcelain`：第一筆為主 worktree；略過 bare 與已失效（prunable）的。 */
 export function parseWorktreePorcelain(text, plat = defaultPlat) {

@@ -9,9 +9,9 @@ import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { applySets } from '../cliutil.mjs';
-import { redactConfig } from '../config.mjs';
-import { COMMAND_DOCS } from '../clihelp.mjs';
+import { applySets } from '../src/cli/cliutil.mjs';
+import { redactConfig } from '../src/shared/config.mjs';
+import { COMMAND_DOCS } from '../src/cli/clihelp.mjs';
 import { waitFor, hasWorktrees } from './wait.mjs';
 import { writeFakeBin, assertMode } from './platform-helpers.mjs';
 // 這幾個測試需要 fake podman；它是 shebang 腳本，Windows 的 execFile 只認 .exe，沒有可替代的假 podman

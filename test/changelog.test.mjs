@@ -7,7 +7,7 @@ import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseChangelog, renderInline, loadPrRefs } from '../scripts/sitegen.mjs';
-import { changelogSections, describeChange } from '../pluginupdate.mjs';
+import { changelogSections, describeChange } from '../src/cli/pluginupdate.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');

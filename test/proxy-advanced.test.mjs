@@ -6,9 +6,9 @@ import http from 'node:http';
 import http2 from 'node:http2';
 import https from 'node:https';
 import net from 'node:net';
-import { buildTable, matchRoute, hostOf, applyHeaderOps, forwardHeaders, errorBody, createProxy, createFront } from '../proxy.mjs';
-import { createRootCa, issueLeaf } from '../localca.mjs';
-import { validateService } from '../svc.mjs';
+import { buildTable, matchRoute, hostOf, applyHeaderOps, forwardHeaders, errorBody, createProxy, createFront } from '../src/server/proxy.mjs';
+import { createRootCa, issueLeaf } from '../src/server/localca.mjs';
+import { validateService } from '../src/server/svc.mjs';
 
 after(() => http.globalAgent.destroy());
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

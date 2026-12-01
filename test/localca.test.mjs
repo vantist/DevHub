@@ -6,8 +6,8 @@ import path from 'node:path';
 import https from 'node:https';
 import { X509Certificate, createPrivateKey } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { tlsMode, createRootCa, issueLeaf, sanList, ensureLocalCa, leafMatchesCa, caInfo, trustGuide, loadCustomCert } from '../localca.mjs';
-import { ensureCert, certDir } from '../certs.mjs';
+import { tlsMode, createRootCa, issueLeaf, sanList, ensureLocalCa, leafMatchesCa, caInfo, trustGuide, loadCustomCert } from '../src/server/localca.mjs';
+import { ensureCert, certDir } from '../src/server/certs.mjs';
 import { assertMode } from './platform-helpers.mjs';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-ca-'));

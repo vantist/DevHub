@@ -1,7 +1,7 @@
 // 組合／專案啟停的依賴圖平行排程（lib.mjs 層，假 deps）。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runStart, runRestart, runStop, runGraph, stackConcurrency, planStart, planRestart } from '../lib.mjs';
+import { runStart, runRestart, runStop, runGraph, stackConcurrency, planStart, planRestart } from '../src/shared/lib.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const graph = (g) => (k) => g[k] || [];

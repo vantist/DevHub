@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { claudeOnPath, setAutoUpdate, withAutoUpdate, refreshCheck, noticeFrom, updateNotice, fetchRemoteVersion, fetchRemoteVersionRaw, githubRepoOf, legacySourceOf, legacyMarketplace, localInfo, changelogSections, changesBetween, changeSummary, MIGRATE_CMD, REPO, readCache, FAIL_NOTICE_AT, CHECK_INTERVAL_MS } from '../pluginupdate.mjs';
+import { claudeOnPath, setAutoUpdate, withAutoUpdate, refreshCheck, noticeFrom, updateNotice, fetchRemoteVersion, fetchRemoteVersionRaw, githubRepoOf, legacySourceOf, legacyMarketplace, localInfo, changelogSections, changesBetween, changeSummary, MIGRATE_CMD, REPO, readCache, FAIL_NOTICE_AT, CHECK_INTERVAL_MS } from '../src/cli/pluginupdate.mjs';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-pu-'));
 const INFO = { version: '0.3.2', url: 'https://example.test/DevHub.git', isClone: false };
@@ -233,14 +233,14 @@ test('fetchRemoteVersionRaw 讀兩語系 CHANGELOG；其中一份失敗不影響
 });
 
 test('describeChange：標題摘要與是否需重啟（中英的升級須知；「不需重啟」不算）', async () => {
-  const { describeChange } = await import('../pluginupdate.mjs');
+  const { describeChange } = await import('../src/cli/pluginupdate.mjs');
   const z = describeChange({ version: '1', body: '**升級須知**：更新後**需要重啟 devhub 伺服器**。\n\n- **新增 A**：a' }), n = describeChange({ version: '2', body: '**升級須知**：**不需重啟 devhub 伺服器**。\n- x' }), e = describeChange({ version: '3', body: '**Upgrade notes**: **requires restarting the devhub server**.' });
   assert.deepEqual([z.restart, n.restart, e.restart], [true, false, true]);
   assert.deepEqual(z.titles, ['新增 A']);
 });
 
 test('changelogSections 解析版本標題的發布日期；舊的無日期標題與 Keep a Changelog 格式都能讀', async () => {
-  const { describeChange } = await import('../pluginupdate.mjs');
+  const { describeChange } = await import('../src/cli/pluginupdate.mjs');
   const md = '## [Unreleased]\n\n- x\n\n## 0.5.0 — 2026-12-01\n\n- **新增 A**：a\n\n## [0.4.1] - 2026-11-30\n\n- b\n\n## 0.4.0\n\n- c\n';
   const s = changelogSections(md);
   assert.deepEqual(s.map((x) => [x.version, x.date]), [['0.5.0', '2026-12-01'], ['0.4.1', '2026-11-30'], ['0.4.0', null]]);
