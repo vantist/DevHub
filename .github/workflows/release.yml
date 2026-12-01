@@ -1,40 +1,112 @@
 name: release
 
+# 兩種觸發，共用同一組檢查與建立流程：
+# 1. test workflow 在 main 的 push 上（三平台）全綠後自動觸發（workflow_run）：package.json 版號還沒有 v<版本> tag 才發布。
+#    用 GITHUB_TOKEN 建立的 tag 不會再觸發其他 workflow，所以 Release 與 tag 在同一個 workflow 內一次建立（gh release create --target）。
+# 2. 手動推 v* tag：沿用原本的流程（tag 必須等於各處版本）。
 on:
+  workflow_run:
+    workflows: [test]
+    types: [completed]
+    branches: [main]
   push:
     tags: ['v*']
 
 permissions:
-  contents: write
+  contents: read
+
+# 同時只跑一個發布，避免自動與手動打 tag 撞在一起
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  release:
+  # 唯讀：決定要不要發布、驗證版本與 CHANGELOG、跑測試。contents: write 只給下面的 publish
+  check:
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+      tag: ${{ steps.plan.outputs.tag }}
+      sha: ${{ steps.plan.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 2
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: lts/*
           cache: npm
-      - name: tag 必須等於五處版本
+      - name: 決定是否發布
+        id: plan
         env:
-          TAG: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          if [ "$EVENT" = push ]; then
+            tag="$REF_NAME"
+          else
+            tag="v$(node -p "require('./package.json').version")"
+            if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+              echo "$tag 已存在，略過"; echo "publish=false" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            # 只改首頁網站（site/）的提交不發布
+            if [ -z "$(git diff --name-only HEAD^ HEAD | grep -v '^site/')" ]; then
+              echo "只改 site/，略過"; echo "publish=false" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: tag 必須等於五處版本
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
         run: |
           for f in package.json plugin.json .claude-plugin/plugin.json .codex-plugin/plugin.json .antigravity-plugin/plugin.json; do
             v=$(node -p "require('./$f').version")
             [ "v$v" = "$TAG" ] || { echo "::error::$f 的版本 $v 與 tag $TAG 不一致"; exit 1; }
           done
-      - run: npm ci
-      - run: npm test
+      - name: CHANGELOG 必須有該版段落
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          awk -v v="${TAG#v}" '$0 ~ "^## " && $2 == v { on = 1; next } $0 ~ "^## " { on = 0 } on' CHANGELOG.md | grep -q . \
+            || { echo "::error::CHANGELOG.md 沒有 ${TAG#v} 的段落"; exit 1; }
+      - if: steps.plan.outputs.publish == 'true'
+        run: npm ci
+      - if: steps.plan.outputs.publish == 'true'
+        run: npm test
+
+  publish:
+    needs: check
+    if: needs.check.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+          persist-credentials: false
       - name: 取 CHANGELOG 該版段落
         env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          awk -v v="${TAG#v}" '$0 ~ "^## " && $2 == v { on = 1; next } $0 ~ "^## " { on = 0 } on' CHANGELOG.md > notes.md
-          [ -s notes.md ] || { echo "::error::CHANGELOG.md 沒有 ${TAG#v} 的段落"; exit 1; }
+          TAG: ${{ needs.check.outputs.tag }}
+        run: awk -v v="${TAG#v}" '$0 ~ "^## " && $2 == v { on = 1; next } $0 ~ "^## " { on = 0 } on' CHANGELOG.md > notes.md
+      # tag 已存在（手動推 tag）時 --target 被忽略；不存在（自動發布）時由 GitHub 在該 commit 建立 tag
       - name: 建立 GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" --title "$TAG" --notes-file notes.md --verify-tag
+          TAG: ${{ needs.check.outputs.tag }}
+          SHA: ${{ needs.check.outputs.sha }}
+        run: gh release create "$TAG" --title "$TAG" --notes-file notes.md --target "$SHA"
