@@ -884,7 +884,7 @@ async function cmdPlugin(ctx, [sub, v]) {
     const newer = noticeFrom({ remote: r.remote }, r.local);
     const local = readRelease(PLUGIN_ROOT), restart = newer ? coreDiffers(local, r.remoteRelease) : null, migrates = newer && needsMigration(local, r.remoteRelease);
     const lang = ctx.opts.lang === 'en' ? 'en' : 'zh', changes = newer ? changesBetween(r.remoteChangelog?.[lang], r.local, r.remote).map(describeChange) : [];
-    const changeText = changes.length ? `\n更新內容：\n${changes.map((c) => `  ${c.version}\n${c.titles.map((t) => `    - ${t}`).join('\n')}`).join('\n')}\n完整更新紀錄：${lang === 'en' ? 'https://devhub.vantist.dev/en/changelog/' : 'https://devhub.vantist.dev/changelog/'}` : '';
+    const changeText = changes.length ? `\n更新內容：\n${changes.map((c) => `  ${c.version}${c.date ? ` (${c.date})` : ''}\n${c.titles.map((t) => `    - ${t}`).join('\n')}`).join('\n')}\n完整更新紀錄：${lang === 'en' ? 'https://devhub.vantist.dev/en/changelog/' : 'https://devhub.vantist.dev/changelog/'}` : '';
     return { ok: true, json: { ok: true, local: r.local, remote: r.remote, updateAvailable: !!newer, ...(newer ? { restart: restart ? 'server' : 'none', migrates, changes } : {}), ...(legacy ? { legacySource: legacy } : {}) }, text: (newer ? `有新版 ${r.remote}（目前 ${r.local}）：${UPDATE_CMD}\n重開 Claude Code 後套用；${restartText(restart, migrates)}。${changeText}` : `已是最新（${r.local}）。`) + migrate };
   }
   if (sub === 'autoupdate') {

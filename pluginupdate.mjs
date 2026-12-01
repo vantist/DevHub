@@ -103,16 +103,20 @@ export const CHANGELOG_FILES = { zh: 'CHANGELOG.md', en: 'CHANGELOG.en.md' };
 /** 快取的遠端更新紀錄每個語系最多保留的字元數（最新版在最前面，截斷只會丟最舊的）。 */
 export const CHANGELOG_MAX = 200_000;
 
-/** 把 CHANGELOG 依 `## <版本>` 切成 [{version, body}]（body 是該版 markdown，不含標題）；不是版號的標題（例如 Unreleased）略過。 */
+/** CHANGELOG 版本標題：`## 0.14.0 — 2026-12-01`（日期可省略，向下相容舊格式），也接受 Keep a Changelog 的 `## [0.14.0] - 2026-12-01`。 */
+export const CHANGELOG_HEADING = /^## \[?([^\s\]]+)\]?(?:\s+[—–-]\s+(\d{4}-\d{2}-\d{2}))?\s*$/;
+
+/** 把 CHANGELOG 依 `## <版本> — <日期>` 切成 [{version, date, body}]（date 沒寫為 null；body 是該版 markdown，不含標題）；不是版號的標題（例如 Unreleased）略過。 */
 export function changelogSections(md) {
   const out = [];
   let cur = null;
   for (const line of String(md ?? '').split(/\r?\n/)) {
-    const h = /^## (\S+)\s*$/.exec(line);
-    if (h) { cur = compareSemver(h[1], '0.0.0') == null ? null : { version: h[1], lines: [] }; if (cur) out.push(cur); continue; }
+    const h = CHANGELOG_HEADING.exec(line);
+    if (h) { cur = compareSemver(h[1], '0.0.0') == null ? null : { version: h[1], date: h[2] ?? null, lines: [] }; if (cur) out.push(cur); continue; }
+    if (/^## /.test(line)) { cur = null; continue; }
     cur?.lines.push(line);
   }
-  return out.map((s) => ({ version: s.version, body: s.lines.join('\n').trim() }));
+  return out.map((s) => ({ version: s.version, date: s.date, body: s.lines.join('\n').trim() }));
 }
 
 /** 取版本區間 (from, to] 的更新內容，新到舊排序；to 省略＝不設上限。 */
@@ -121,11 +125,11 @@ export const changesBetween = (md, from, to = null) => changelogSections(md).fil
 /** 一版更新內容的摘要：每條列點取粗體標題（沒有粗體取前 60 字）；CLI 與 MCP 用。 */
 export const changeSummary = (body) => body.split('\n').filter((l) => l.startsWith('- ')).map((l) => (/^- \*\*(.+?)\*\*/.exec(l)?.[1] ?? l.slice(2, 62)).trim());
 
-/** 這一版的「升級須知」是否要求重啟 devhub 伺服器（CHANGELOG 慣例：粗體的「需要重啟」／「requires restarting」；「不需重啟」不算）。 */
-export const changeNeedsRestart = (body) => /\*\*(需要重啟|requires restarting)/.test(body);
+/** 這一版的「升級須知」是否要求重啟 devhub 伺服器（CHANGELOG 慣例：粗體的「需要重啟」／「requires restarting」，日、韓文為「…再起動が必要」「…재시작해야 합니다」；「不需重啟」不算）。 */
+export const changeNeedsRestart = (body) => /\*\*(需要重啟|requires restarting|[^*]*再起動が必要|[^*]*재시작해야 합니다)/.test(body);
 
-/** 一版更新內容的對外形狀：版本、完整 markdown、條列標題摘要、是否需重啟。 */
-export const describeChange = (c) => ({ version: c.version, body: c.body, titles: changeSummary(c.body), restart: changeNeedsRestart(c.body) });
+/** 一版更新內容的對外形狀：版本、發布日期（沒寫為 null）、完整 markdown、條列標題摘要、是否需重啟。 */
+export const describeChange = (c) => ({ version: c.version, date: c.date ?? null, body: c.body, titles: changeSummary(c.body), restart: changeNeedsRestart(c.body) });
 
 /** 以 fetch 讀 GitHub raw 的 plugin.json 與 package.json：不需 git、不寫暫存庫；package.json 讀不到（舊版沒宣告）時核心版本當作未知。 */
 export async function fetchRemoteVersionRaw({ repo, fetchFn = fetch }) {

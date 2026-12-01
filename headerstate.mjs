@@ -74,8 +74,24 @@ export const releaseUrl = (v) => `${REPO_URL}/releases/tag/v${v}`;
 export const changelogUrl = (lang = 'zh', v = null) => `https://devhub.vantist.dev/${lang === 'en' ? 'en/' : ''}changelog/${v ? `#v${String(v).replace(/\./g, '-')}` : ''}`;
 
 const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const inline = (s) => escHtml(s).replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
-/** CHANGELOG 一版的 markdown 轉成安全的 HTML（先跳脫再加標記）：列點、段落、粗體、行內程式碼；連結只留文字，程式碼區塊以 pre 呈現。 */
+/** 更新內容裡可以成為連結的目標：只限 DevHub repo 的 commit、PR、Release 與檔案；其他網址一律只留文字（避免遠端 CHANGELOG 夾帶任意連結）。 */
+const SAFE_LINK = /^https:\/\/github\.com\/vantist\/DevHub\/(commit\/[0-9a-f]{7,40}|pull\/\d+|releases\/tag\/v[\w.-]+|blob\/main\/[^\s"'<>&]+)$/;
+/** 站內相對路徑（docs/…）當作 repo 檔案；其餘原樣交給 SAFE_LINK 判斷。 */
+const linkTarget = (h) => (/^[^:]*$/.test(h) && !h.startsWith('#') ? `${REPO_URL}/blob/main/${h}` : h);
+const inline = (s) => {
+  // 先遮罩行內程式碼（比照 sitegen.mjs），程式碼裡的 [..](..)、(#N)、** 才不會被當成標記
+  const codes = [];
+  const masked = String(s).replace(/`([^`]+)`/g, (_, c) => `\u0000${codes.push(`<code>${escHtml(c)}</code>`) - 1}\u0000`);
+  return escHtml(masked)
+    .replace(/\[([^\]]+)\]\(([^)\s]*)\)/g, (_, t, h) => (SAFE_LINK.test(linkTarget(h)) ? `<a href="${linkTarget(h)}" target="_blank" rel="noopener noreferrer">${t}</a>` : t))
+    .replace(/\(#(\d+)\)/g, (_, n) => `(<a href="${REPO_URL}/pull/${n}" target="_blank" rel="noopener noreferrer">#${n}</a>)`)
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+    .replace(/\u0000(\d+)\u0000/g, (_, i) => codes[i]);
+};
+/**
+ * CHANGELOG 一版的 markdown 轉成安全的 HTML（先跳脫再加標記）：列點、段落、粗體、行內程式碼、連結（只允許 DevHub repo 的 commit／PR／Release／檔案，其餘只留文字）、
+ * 條目尾端的 `(#PR編號)`（執行期沒有 git，連到 PR 頁；網站建置時才解析成 commit）；程式碼區塊以 pre 呈現。
+ */
 export function changeHtml(body) {
   const out = [];
   let list = false, fence = null;

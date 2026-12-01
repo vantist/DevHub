@@ -238,3 +238,14 @@ test('describeChange：標題摘要與是否需重啟（中英的升級須知；
   assert.deepEqual([z.restart, n.restart, e.restart], [true, false, true]);
   assert.deepEqual(z.titles, ['新增 A']);
 });
+
+test('changelogSections 解析版本標題的發布日期；舊的無日期標題與 Keep a Changelog 格式都能讀', async () => {
+  const { describeChange } = await import('../pluginupdate.mjs');
+  const md = '## [Unreleased]\n\n- x\n\n## 0.5.0 — 2026-12-01\n\n- **新增 A**：a\n\n## [0.4.1] - 2026-11-30\n\n- b\n\n## 0.4.0\n\n- c\n';
+  const s = changelogSections(md);
+  assert.deepEqual(s.map((x) => [x.version, x.date]), [['0.5.0', '2026-12-01'], ['0.4.1', '2026-11-30'], ['0.4.0', null]]);
+  assert.equal(s[0].body, '- **新增 A**：a', '標題的日期不會混進內文');
+  assert.equal(describeChange(s[0]).date, '2026-12-01');
+  assert.equal(describeChange(s[2]).date, null);
+  assert.deepEqual(changesBetween(md, '0.4.0').map((x) => x.version), ['0.5.0', '0.4.1']);
+});

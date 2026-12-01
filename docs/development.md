@@ -128,7 +128,7 @@ devhub server token off          # 關閉並刪除 token 檔
 
 - **本機預覽**：先 `npm run build:site`（版本號與更新紀錄頁是建置時產生的），再 `python3 -m http.server -d public 8000` 開 <http://127.0.0.1:8000>。直接開 `site/index.html` 版本標籤會顯示 `__VERSION__`，也沒有更新紀錄頁。
 - **線上首頁**：<https://devhub.vantist.dev>，由 GitHub Pages 發佈（Settings → Pages 來源選 GitHub Actions，自訂網域 `devhub.vantist.dev`）。
-- **更新首頁**：推到 `main` 且 `site/`、`ui/`、`package.json`、`CHANGELOG*.md` 或建置腳本有變更時，`.github/workflows/pages.yml` 自動部署（也可手動 `workflow_dispatch`）。workflow 先跑 `npm run build:site`：把 `site/`（含 symlink 的 `ui/`）展開到 `public/`，確認無 symlink、`preview/`、`package.json`、`*.mjs`、`design-system`、`test`、敏感資訊，且四個語系的首頁、更新紀錄頁與入門指南頁都在，再上傳。頁首左上 `devhub` 品牌旁的版本標籤（`v0.8.0`）取自 `package.json`，更新紀錄頁（`/changelog/`、`/en/changelog/`、`/ja/changelog/`、`/ko/changelog/`）由 `CHANGELOG.md`、`CHANGELOG.en.md`、`CHANGELOG.ja.md`、`CHANGELOG.ko.md` 轉出（`scripts/sitegen.mjs`），所以發版時只要照下面流程升版並補變更紀錄，首頁會自動跟上，不必改 `site/`。本機可執行同一個指令檢查，輸出的 `public/` 已列入 `.gitignore`。Actions 部署時 GitHub 不需要也不讀 `CNAME` 檔，網域設在 repo 設定。
+- **更新首頁**：推到 `main` 且 `site/`、`ui/`、`package.json`、`CHANGELOG*.md` 或建置腳本有變更時，`.github/workflows/pages.yml` 自動部署（也可手動 `workflow_dispatch`）。workflow 先跑 `npm run build:site`：把 `site/`（含 symlink 的 `ui/`）展開到 `public/`，確認無 symlink、`preview/`、`package.json`、`*.mjs`、`design-system`、`test`、敏感資訊，且四個語系的首頁、更新紀錄頁與入門指南頁都在，再上傳。頁首左上 `devhub` 品牌旁的版本標籤（`v0.8.0`）取自 `package.json`，更新紀錄頁（`/changelog/`、`/en/changelog/`、`/ja/changelog/`、`/ko/changelog/`）由 `CHANGELOG.md`、`CHANGELOG.en.md`、`CHANGELOG.ja.md`、`CHANGELOG.ko.md` 轉出（`scripts/sitegen.mjs`），所以發版時只要照下面流程升版並補變更紀錄，首頁會自動跟上，不必改 `site/`。更新紀錄條目結尾的 `(#PR編號)` 由建置時的 `git log` 對照成 commit 連結（所以 workflow 的 checkout 要 `fetch-depth: 0`，寫法見[撰寫更新紀錄](#撰寫更新紀錄)）。本機可執行同一個指令檢查，輸出的 `public/` 已列入 `.gitignore`。Actions 部署時 GitHub 不需要也不讀 `CNAME` 檔，網域設在 repo 設定。
 
 ## 文件多語系（i18n）
 
@@ -177,6 +177,17 @@ plugin 使用者的自動更新與手動更新都以 **plugin 的 `version` 字�
 4. 釋出：合併到 `main` 後不必手動打 tag。`test` workflow 在 `main` 的 push 上三平台全綠，且 `package.json` 版號還沒有 `v<版本>` tag 時，`.github/workflows/release.yml`（`workflow_run` 觸發）會檢查五處版本一致、`CHANGELOG.md` 有該版段落、`npm test`，再在同一個 workflow 內建立 tag 與 GitHub Release（說明取 `CHANGELOG.md` 該版段落；用 `GITHUB_TOKEN` 建的 tag 不會再觸發其他 workflow，所以不能分成兩個 workflow）。同版號已有 tag、或該次提交只改 `site/` 時略過；`contents: write` 只給最後的 publish job。失敗（測試紅、版本不一致、CHANGELOG 缺段落）就不發布，修好後重新跑 `test` 即可。仍可手動打 tag `vX.Y.Z` 並推送，走同一組檢查。Claude Code 不要求 tag，tag 只用來 pin（`vantist/DevHub#v0.7.0`）與 Release 紀錄。
 5. 使用者端的更新機制見[自動更新](agents.md#自動更新)。
 
+### 撰寫更新紀錄
+
+`CHANGELOG*.md` 的讀者是**使用者**，不是開發者：
+
+- **面向使用者**：每條用使用者看得懂的話說明「新增／改善／修正了什麼」、對使用者的影響與需要做的事（要不要重啟 devhub 伺服器、要不要重開 agent session、設定檔會不會轉換、行為有沒有變更）。**不寫實作細節**：檔名、函式與模組名稱、`coreVersion`／`schemaVersion`、內部資料結構、測試怎麼寫都不放。使用者要用到的指令、設定欄位與連到文件的連結可以留。
+- **版本標題帶發布日期**：`## 0.14.1 — 2026-12-01`（四語系一致，由新到舊）。日期是打 tag 發布的那天；PR 階段先填預定日期，**打 tag 前確認日期**，不同就改。舊格式（沒有日期）與 Keep a Changelog 的 `## [0.14.1] - 2026-12-01` 仍可解析。
+- **升級須知**：每版開頭一段，粗體寫清楚「**需要重啟 devhub 伺服器**」或「**不需重啟**」（`pluginupdate.mjs` 與管理介面依粗體的「需要重啟」判斷，英文為 `requires restarting`，日、韓文為「…再起動が必要」「…재시작해야 합니다」）。核心變更要升 `coreVersion`，但紀錄裡只寫「需要重啟」，不寫版本數字。
+- **每一條附出處，寫 PR 編號**：條目以粗體標題開頭（管理介面與 CLI 的摘要取這段），結尾附 `(#PR編號)`，例如 `- **新增 X**：說明。 (#30)`。PR 合併前不知道 squash 後的 commit hash，所以不手寫 hash：網站建置（`scripts/build-site.mjs`）用 `git log` 對照 commit 標題結尾的 `(#N)`，轉成 `` ([`abc1234`](commit 連結)) ``；管理介面與 CLI 沒有 git，連到 PR 頁；查不到（PR 還沒合併、淺層 clone）時網站也退而連到 PR 頁。因此 PR 標題（squash 後即 commit 標題）必須保留 GitHub 自動加上的 `(#N)`。已發布的舊版本已寫成明確的 commit 連結，不必改。
+- **只允許 DevHub repo 的連結**：管理介面顯示更新內容時，連結只接受 `github.com/vantist/DevHub` 的 commit、PR、Release 與檔案，其他網址只顯示文字。
+- **四語系同步**：改 `CHANGELOG.md` 後，同步 `CHANGELOG.en.md`、`CHANGELOG.ja.md`、`CHANGELOG.ko.md`（版本標題、日期、條目數一致；`(#N)` 與連結原樣照抄，不翻）。`test/changelog.test.mjs` 檢查標題日期、每條都有出處、不出現 `coreVersion` 字樣。
+
 ### 發布前相容與 migration 檢查清單
 
 更新要不要重啟 devhub 伺服器，由 `package.json` 的 `devhub` 欄位宣告：`coreVersion`（整數）、`coreHash`（核心檔案內容雜湊）、`configSchema`、`stateSchema`（`services.json`、`state.json` 的格式版本）。**核心檔案**是 `devhub.mjs` 往下 `import` 到的 `.mjs`（`node scripts/core-hash.mjs` 會列出）；介面（`index.html`、`ui/`、前端模組）、CLI、MCP、hook、skill 不算。
@@ -186,4 +197,4 @@ plugin 使用者的自動更新與手動更新都以 **plugin 的 `version` 字�
 3. **舊版相容**：伺服器載入舊格式時自動轉換並先備份成 `<檔名>.bak-<時間>`；遇到比自己新的格式拒絕啟動、不寫入、提示升級。不要在 migration 之外另寫臨時的舊欄位相容（`readyCmd`、`rewriteHeaders` 已收進 migration）。
 4. **管理 API**：新增欄位與新 API 不必升協定版本，但新 CLI 呼叫新 API 遇到舊伺服器要得到清楚訊息（已統一處理：404「找不到 API」→ 請 `devhub server restart`）；移除或改變既有 API 語意才升 `API_VERSION`（`release.mjs`），並用 `MIN_CLI_API` 決定舊 CLI 是否還被接受（舊 CLI 得到 426 與更新指引）。
 5. **驗證**：`node --test test/`（含 `test/update-flow.test.mjs`：模擬兩個 plugin 版本目錄，驗證只改介面不重啟、核心有變才提示重啟且受管程序 pid 不變、舊格式自動轉換、較新格式拒絕）。有 Windows 行為改動時另依 [windows-acceptance.md](windows-acceptance.md) 實機驗收。
-6. 升版與 `CHANGELOG.md`、`CHANGELOG.en.md`、`CHANGELOG.ja.md`、`CHANGELOG.ko.md` 四個語系的變更紀錄照上面的流程（版本標題與條目數必須一致，`test/changelog.test.mjs` 會檢查）；變更紀錄註明這次更新「需不需要重啟」與「會不會轉換設定」。
+6. 升版與 `CHANGELOG.md`、`CHANGELOG.en.md`、`CHANGELOG.ja.md`、`CHANGELOG.ko.md` 四個語系的變更紀錄照上面的流程，寫法見[撰寫更新紀錄](#撰寫更新紀錄)（版本標題、日期與條目數必須一致，`test/changelog.test.mjs` 會檢查）；變更紀錄註明這次更新「需不需要重啟」與「會不會轉換設定」。

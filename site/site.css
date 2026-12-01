@@ -197,6 +197,7 @@ nav a[aria-current]{color:var(--ink)}
 .rel h2 a{color:inherit;text-decoration:none}
 .rel h2 a:hover{text-decoration:underline}
 .tag-latest{font:600 .6875rem var(--font-sans);padding:2px 8px;border-radius:var(--radius-pill);background:var(--surface-2);color:var(--ink-2);box-shadow:inset 0 0 0 1px var(--line)}
+.rel-date{font:400 .8125rem var(--font-sans);color:var(--ink-3)}
 .rel ul{padding-left:1.2em}
 .rel li{margin-block:.5em;overflow-wrap:anywhere}
 .rel p{color:var(--ink-2)}
