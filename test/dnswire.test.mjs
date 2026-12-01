@@ -33,3 +33,10 @@ test('queryLocalA：負面快取（NOERROR、無答案、帶 SOA）、有答案�
   assert.equal(await queryLocalA('x.test', { servers: ['10.0.0.9'], send: send({ '10.0.0.9': new Error('timeout') }) }), null);
   assert.equal(await queryLocalA('x.test', { servers: [], send: send({}) }), null);
 });
+
+test('udpQuery：逾時後又收到訊息或錯誤，不會重複關閉 socket 而丟未捕獲例外', async () => {
+  const { udpQuery } = await import('../dnswire.mjs');
+  const packet = buildQuery('x.test', 1, 7);
+  await assert.rejects(udpQuery('127.0.0.1:9', packet, 30), /逾時|ECONNREFUSED|ENETUNREACH/);
+  await new Promise((r) => setTimeout(r, 80)); // 等晚到的事件；若有重複 close 會變成 uncaughtException 讓測試失敗
+});

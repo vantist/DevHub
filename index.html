@@ -1103,9 +1103,9 @@ function renderTls() {
       <label class="l"><input type="checkbox" data-f="duckdnsSetIp" ${f.duckdnsSetIp ? 'checked' : ''}> ${t('tls.duckSetIp')}</label>
       <div class="g2"><div><label class="l" for="tl-doh">DoH</label><textarea id="tl-doh" data-f="doh" rows="3" placeholder="https://cloudflare-dns.com/dns-query">${esc(f.doh)}</textarea></div>
       <div><label class="l" for="tl-udp">UDP</label><textarea id="tl-udp" data-f="udp" rows="3" placeholder="1.1.1.1">${esc(f.udp)}</textarea></div></div></details>
-      <div class="note" data-dnsno style="color:var(--danger)" ${f.duckdnsSetIp ? 'hidden' : ''}>${t('tls.dnsNo.off', { host: f.host || '—' })}</div>`
+      <div class="note" data-dnsno style="color:var(--danger)" ${f.duckdnsSetIp ? 'hidden' : ''}>${t('tls.dnsNo.off', { host: esc(f.host || '—') })}</div>`
     : `${pathField('cfEnvFile', t('tls.cfEnvFile'))}${tokenBox('cloudflare', 'Cloudflare')}
-      <div class="note">${t('tls.dnsNo.cloudflare', { host: f.host || '—' })}</div>`}`;
+      <div class="note">${t('tls.dnsNo.cloudflare', { host: esc(f.host || '—') })}</div>`}`;
   const body = mode === 'local-ca' ? caGuide(info.ca) : mode === 'custom' ? `${field('certFile', t('tls.certFile'), '~/certs/dev.crt')}${field('keyFile', t('tls.keyFile'), '~/certs/dev.key')}` : letsencrypt;
   $('#tlBody').innerHTML = `
     <label class="l"><input type="checkbox" data-as ${info.autoStart ? 'checked' : ''}> ${t('tls.autostart')}</label>

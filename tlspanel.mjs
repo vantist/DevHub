@@ -285,6 +285,7 @@ export async function testConnection({ settings, token, setIp = false, queryLoca
         if (!pub?.addrs.includes('127.0.0.1')) {
           try {
             await dd.setIp();
+            aState = 'on'; // 一次性設定成功：之後解析失敗是傳播問題，不是「devhub 不會更新」
             let live = false;
             for (let i = 1; i <= maxAttempts && !live; i++) {
               try { live = (await resolveA(s.host)).addrs.includes('127.0.0.1'); } catch { /* 公開 DNS 暫時查不到，繼續等 */ }

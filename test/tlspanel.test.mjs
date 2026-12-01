@@ -442,3 +442,10 @@ test('testConnection（DuckDNS）：devhub 設定 A 紀錄、公開 DNS 已生�
   assert.deepEqual(r.map((c) => c.code), ['duckdnsToken', 'setIp', 'negCache']);
   assert.equal(r[1].params.live, true); assert.equal(r[2].params.mins, 10); assert.doesNotMatch(r[2].detail, /sudo 編輯|系統管理員/);
 });
+
+test('testConnection（DuckDNS）：選項關閉但一次性 setIp 成功、傳播逾時 → 提示稍後再測，不輸出矛盾的「devhub 不會更新」', async () => {
+  const t = dnsSetup({ setIpOpt: false, pubSeq: [[]], lookupAddr: '10.0.0.9' });
+  const r = await t.run({ setIp: true });
+  assert.equal(t.ipCalls().length, 1);
+  assert.equal(r.at(-1).params.hint, 'setIpWait'); assert.doesNotMatch(r.at(-1).detail, /devhub 不會更新/); assert.equal(r.at(-1).fix, undefined);
+});

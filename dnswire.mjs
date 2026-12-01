@@ -53,7 +53,8 @@ export function udpQuery(server, packet, timeoutMs = 3000) {
   const host = m ? m[1] : server, port = m ? Number(m[2]) : 53;
   return new Promise((resolve, reject) => {
     const sock = dgram.createSocket(net.isIPv6(host) ? 'udp6' : 'udp4');
-    const done = (fn, v) => { clearTimeout(timer); sock.close(); fn(v); };
+    let settled = false; // timeout、error、message、send 回呼可能重複觸發；重複 close() 會丟出未捕獲例外
+    const done = (fn, v) => { if (settled) return; settled = true; clearTimeout(timer); try { sock.close(); } catch { /* 已關閉 */ } fn(v); };
     const timer = setTimeout(() => done(reject, new Error(`DNS 查詢逾時（${server}）`)), timeoutMs);
     sock.on('error', (e) => done(reject, e));
     sock.on('message', (msg) => { if (msg.length >= 2 && msg.readUInt16BE(0) === packet.readUInt16BE(0)) done(resolve, msg); });
