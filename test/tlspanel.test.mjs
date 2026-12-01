@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { checkHomePath, parseSettings, currentSettings, mergeSettings, reissuePlan, resolveRuntime, updateEnvVar, tokenStatus, testConnection, checkHostResolves, applyTlsChange, PanelError } from '../tlspanel.mjs';
+import { checkHomePath, parseSettings, currentSettings, mergeSettings, reissuePlan, resolveRuntime, updateEnvVar, tokenStatus, testConnection, checkHostResolves, applyTlsChange, defaultPaths, PanelError } from '../tlspanel.mjs';
 import { assertMode } from './platform-helpers.mjs';
+import { createPlatform } from '../platform.mjs';
 
 const TOKEN = 'test-token-b';
 const mkHome = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-panel-')));
@@ -243,4 +244,49 @@ test('checkHostResolves：*.localhost 與 localhost 直接視為本機，不查 
   const never = async () => { throw new Error('不應查詢'); };
   for (const h of ['localhost', 'dev.localhost', 'a.b.localhost']) assert.equal((await checkHostResolves(h, never)).ok, true);
   assert.equal((await checkHostResolves('x.localhost.evil.com', async () => [{ address: '1.2.3.4' }])).ok, false);
+});
+
+// ---------- DuckDNS token 套用後沒有存進去（0.14.0 回報）的回歸 ----------
+
+/** 把 duckdns 當供應商的起始設定；env 檔用明確的絕對路徑，避免 Windows CI 寫進真正的 %APPDATA%。 */
+function duckSetup() {
+  const home = mkHome();
+  const duck = path.join(home, 'AppData', 'Roaming', 'devhub', 'duckdns.env'); // 仿 Windows 的 %APPDATA%\\devhub，在測試用家目錄底下
+  const raw = { proxy: { host: 'me.duckdns.org', cfEnvFile: path.join(home, 'devhub', 'cf.env'), certDir: path.join(home, 'devhub', 'certs') }, tls: { dnsProvider: 'duckdns', duckdnsEnvFile: duck } };
+  const rt = resolveRuntime(raw, {}, home), calls = { commit: [] };
+  const deps = { issue: async () => ({ key: 'K', cert: 'C', notAfter: new Date() }), commit: (n) => calls.commit.push(n) };
+  return { home, duck, raw, rt, calls, deps, settings: currentSettings(raw) };
+}
+const duckApply = (c, input, deps = c.deps) => applyTlsChange({ rt: c.rt, raw: c.raw, input, env: {}, home: c.home, deps });
+
+test('DuckDNS：套用 token 後檔案寫入、狀態讀回「已設定」，且 token 不出現在回傳值', async () => {
+  const c = duckSetup();
+  assert.equal(tokenStatus('duckdns', c.duck, {}).set, false);
+  const r = await duckApply(c, { settings: c.settings, tokens: { duckdns: TOKEN } });
+  assert.match(fs.readFileSync(c.duck, 'utf8'), /^DUCKDNS_TOKEN=test-token-b$/m);
+  assert.equal(tokenStatus('duckdns', c.duck, {}).set, true);
+  assert.equal(tokenStatus('duckdns', r.rt.duckdnsEnvFile, {}).set, true); // 套用後的執行期設定指向同一個檔案
+  assert.ok(!JSON.stringify(r).includes(TOKEN));
+});
+
+test('路徑欄位留空（介面送空字串）＝預設路徑，不再因「路徑不可空白」整個套用失敗', () => {
+  const home = mkHome(), d = defaultPaths();
+  const s = parseSettings({ ...currentSettings({ proxy: { host: 'me.duckdns.org' }, tls: { dnsProvider: 'duckdns' } }), cfEnvFile: '', duckdnsEnvFile: '  ', certDir: undefined }, home);
+  assert.deepEqual([s.cfEnvFile, s.duckdnsEnvFile, s.certDir], [d.cfEnvFile, d.duckdnsEnvFile, d.certDir]);
+  assert.throws(() => parseSettings({ ...s, duckdnsEnvFile: '/etc/duckdns.env' }, home), PanelError); // 有填就仍須在家目錄底下
+});
+
+test('寫入失敗不靜默：錯誤指出檔案路徑與原因、不含 token，設定檔不提交', async () => {
+  const c = duckSetup();
+  fs.mkdirSync(path.dirname(path.dirname(c.duck)), { recursive: true });
+  fs.writeFileSync(path.dirname(c.duck), 'x'); // 把目錄位置佔成檔案：mkdir 必然失敗（POSIX ENOTDIR／Windows EEXIST）
+  await assert.rejects(duckApply(c, { settings: c.settings, tokens: { duckdns: TOKEN } }), (e) => e instanceof PanelError && e.status === 500 && e.message.includes(c.duck) && !e.message.includes(TOKEN));
+  assert.equal(c.calls.commit.length, 0);
+});
+
+test('Windows 預設路徑：env 檔與憑證目錄都在 %APPDATA%\\devhub，且位於家目錄底下（通過路徑驗證）', () => {
+  const w = createPlatform({ platform: 'win32', home: 'C:\\Users\\Admin', env: { APPDATA: 'C:\\Users\\Admin\\AppData\\Roaming' }, execFileSync: () => {} });
+  const d = defaultPaths(w), base = 'C:\\Users\\Admin\\AppData\\Roaming\\devhub';
+  assert.deepEqual(d, { cfEnvFile: `${base}\\cf.env`, duckdnsEnvFile: `${base}\\duckdns.env`, certDir: `${base}\\certs` });
+  for (const p of Object.values(d)) assert.ok(w.isUnder(p, 'C:\\Users\\Admin'), p);
 });

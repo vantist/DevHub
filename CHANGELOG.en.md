@@ -2,6 +2,17 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it.
 
+## 0.15.0
+
+**Upgrade notes**: updating from 0.14.0 **requires restarting the devhub server** (a core change, `coreVersion` 14; managed services are unaffected and keep their pids). **Config and state files are not converted**, and agent sessions that are already open are unaffected.
+
+- **Fix: after entering a DNS token in the settings panel and pressing "Apply", the field was emptied and the label still said "not set"**: when the env file path field was an empty string, the server rejected the whole apply with "path must not be blank", so the token was never written, and the page then redrew and cleared the token input. Now a blank path field = the default path (the default is shown under the field); after writing, the token is read back to confirm, and any failure (path not writable, permissions, unreadable) reports a clear error with the file path instead of failing silently; on failure the token you typed is kept so you can retry; on success the input is emptied (never echoed), the label switches to "set", the panel says the token was saved and stays open.
+- **The env file path can be picked**: a new "Browse…" button opens a native file dialog on the computer running devhub (macOS, Windows, `zenity`／`kdialog` on Linux). It returns only the path and never reads the file; with no desktop or no such program it says so and falls back to typing. New API `POST /api/tls/pick-file`.
+- **Show a saved location in the file manager**: the path under the token label and the certificate directory is now a link that shows the file in Finder／Explorer; only the env files and certificate directory in the settings can be opened, never an arbitrary path. New API `POST /api/tls/reveal`. Both APIs are UI-only (marked excluded in `docs/cli-parity.md`).
+- **The certificate directory shown matches the real one**: the panel shows the absolute path in use. A newly created Windows config no longer hard-codes `~/.config/devhub/certs`; by default it sits in `%APPDATA%\devhub` next to the token file. **Existing configs are not changed** (Windows users who already have `~/.config/devhub/certs` keep their certificates where they are).
+- **DuckDNS-only items are labelled**: "Set the A record to 127.0.0.1 before requesting" and "TXT resolvers" now say "DuckDNS only".
+- UI text in four languages; the docs other than the README (`docs/https-proxy.md` and `docs/cli-parity.md`, both languages) and the settings panel screenshots (Traditional Chinese and English sets) are updated together.
+
 ## 0.14.0
 
 **Upgrade notes**: updating from 0.13.1 **requires restarting the devhub server** (a core change, `coreVersion` 13; managed services are unaffected and keep their pids). **Config and state files are not converted**, and agent sessions that are already open are unaffected.

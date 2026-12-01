@@ -16,13 +16,18 @@ export function configPath(env = process.env, home = os.homedir(), p = plat) {
  * 設定檔不存在時，從範例複製一份（目錄 700、檔案 600，因為 env 可能放敏感值）；已存在則不動。
  * @returns {{created:boolean}}
  */
-export function ensureConfig({ file, example }) {
+export function ensureConfig({ file, example, p = plat }) {
   if (fs.existsSync(file)) return { created: false };
   const dir = path.dirname(file);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  plat.chmod(dir, 0o700); // Windows 上 mode 無效，改以 icacls 限制
-  fs.copyFileSync(example, file, fs.constants.COPYFILE_EXCL); // 競態時不覆蓋別人剛建好的檔
-  plat.chmod(file, 0o600);
+  p.chmod(dir, 0o700); // Windows 上 mode 無效，改以 icacls 限制
+  if (p.isWin) {
+    // 範例的 ~/.config/devhub/… 是 POSIX 慣例；Windows 的 token 檔預設在 %APPDATA%\devhub，憑證目錄與 env 檔不寫死，改用平台預設，位置才一致
+    const ex = JSON.parse(fs.readFileSync(example, 'utf8'));
+    if (ex.proxy) { delete ex.proxy.cfEnvFile; delete ex.proxy.certDir; }
+    fs.writeFileSync(file, `${JSON.stringify(ex, null, 2)}\n`, { flag: 'wx' });
+  } else fs.copyFileSync(example, file, fs.constants.COPYFILE_EXCL); // 競態時不覆蓋別人剛建好的檔
+  p.chmod(file, 0o600);
   return { created: true };
 }
 

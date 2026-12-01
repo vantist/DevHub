@@ -15,7 +15,7 @@ import { validateService, isSafeRelPath, serviceReferrers, runPrestart, normaliz
 import { normalizeEnvFile, loadEnvFiles, mergeServiceEnv, maskEnv, maskServiceConf, normalizeRequires, detectRequires, checkRequires } from './repro.mjs';
 import { readinessOf, createHealthTracker, normalizeHealthcheck, probeOnce, orderByDeps, depsOf, hcOpts, describeHc, pollUntil } from './health.mjs';
 import { checkAdminRequest, parseActor, ADMIN_SECURITY_HEADERS } from './security.mjs';
-import { configPath, ensureConfig, redactConfig } from './config.mjs';
+import { configPath, ensureConfig, redactConfig, expandHome } from './config.mjs';
 import { createAudit, describeOp } from './audit.mjs';
 import { createClaims, ClaimError, publicClaim, describeClaim, CLAIM_DEFAULT_TTL_MS } from './claims.mjs';
 import { buildTable, createProxy, createFront, httpsRedirectLocation, cleanIp } from './proxy.mjs';
@@ -35,7 +35,8 @@ import { requireTokenOf, adminViaProxyOf, withServerSetting, tokenFile, ensureTo
 import { normalizeWorktreeInit, normalizeServiceWorktreeInit, mergeInits, nearestDepDir, suggestService, suggestRepo, initWorktree, readIncludeFile } from './worktreeinit.mjs';
 import { editRestartAt, nextRestartAt, createScheduler, hhmmOf } from './schedule.mjs';
 import { tokenGuide } from './tokenguide.mjs';
-import { resolveRuntime, currentSettings, tokenStatus, testConnection, applyTlsChange, PanelError } from './tlspanel.mjs';
+import { resolveRuntime, currentSettings, tokenStatus, testConnection, applyTlsChange, defaultPaths, checkEnvFilePath, PanelError } from './tlspanel.mjs';
+import { pickFile, revealPath, DialogUnavailable } from './pathpick.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.DEVHUB_PORT || 4999);
@@ -1254,9 +1255,34 @@ function tlsInfo() {
     settings,
     tokenGuide: tokenGuide({ provider: settings.dnsProvider, host: settings.host }),
     tokens: { cloudflare: tokenStatus('cloudflare', RT.cfEnvFile), duckdns: tokenStatus('duckdns', RT.duckdnsEnvFile) },
+    defaults: defaultPaths(),
+    resolved: { cfEnvFile: RT.cfEnvFile, duckdnsEnvFile: RT.duckdnsEnvFile, certDir: RT.certRoot }, // 實際使用中的絕對路徑（顯示值可能是 ~/ 寫法）
     envLocked: Object.fromEntries(Object.entries(LOCK_ENVS).filter(([, v]) => process.env[v]).map(([k, v]) => [k, v])),
     acmeEnv: ACME_ENV, ca: caStatus(), busy: tlsBusy || !!certBusy, autoStart: autoStartOf(raw), adminViaProxy: adminViaProxyOf(raw), requireToken: requireTokenOf(raw), tokenFile: requireTokenOf(raw) ? TOKEN_FILE : null,
   };
+}
+
+let pickBusy = false;
+/** 介面的「選取…」：在伺服器所在的本機開原生選檔對話框，只回傳路徑（不讀檔案內容），且路徑須通過與設定相同的驗證。 */
+async function pickEnvFile(body) {
+  if (!['cfEnvFile', 'duckdnsEnvFile'].includes(body.target)) throw new HttpError(400, 'target 必須是 cfEnvFile 或 duckdnsEnvFile');
+  if (pickBusy) throw new HttpError(409, '選檔對話框已開啟，請先在執行 devhub 的那台電腦上完成或取消');
+  pickBusy = true;
+  try {
+    const start = expandHome(typeof body.current === 'string' && body.current.trim() ? body.current.trim() : RT[body.target]);
+    const picked = await pickFile({ start, title: body.target === 'cfEnvFile' ? 'Cloudflare env' : 'DuckDNS env' })
+      .catch((e) => { throw e instanceof DialogUnavailable ? new HttpError(501, `這台電腦無法開啟選檔對話框，請手動輸入路徑（${e.message}）`) : new HttpError(502, e.message); });
+    if (!picked) return { cancelled: true };
+    try { return { path: checkEnvFilePath(picked) }; } catch (e) { throw asHttp(e); }
+  } finally { pickBusy = false; }
+}
+
+/** 介面的路徑連結：只接受固定的名稱，對應到目前生效設定中的 env 檔與憑證目錄；絕不接受任意路徑。 */
+async function revealKnown(body) {
+  const known = { cfEnvFile: RT.cfEnvFile, duckdnsEnvFile: RT.duckdnsEnvFile, certDir: RT.certRoot };
+  if (!Object.hasOwn(known, body.target)) throw new HttpError(400, `target 必須是 ${Object.keys(known).join('、')} 其中之一`);
+  const r = await revealPath(known[body.target]).catch((e) => { throw new HttpError(502, e.message); });
+  return { ok: true, ...r };
 }
 
 /** 憑證目錄變更時把現有憑證與 ACME 帳號金鑰搬過去，避免下次續期被當成沒有憑證而重新申請。 */
@@ -1521,6 +1547,8 @@ async function apiRoutes(req, res, url, op) {
     const body = await readJson(req);
     return json({ checks: await testConnection({ settings: body.settings, token: body.token || null }).catch((e) => { throw asHttp(e); }) });
   }
+  if (post && a === 'tls' && b === 'pick-file') return json(await pickEnvFile(await readJson(req)));
+  if (post && a === 'tls' && b === 'reveal') return json(await revealKnown(await readJson(req)));
   if (post && a === 'tls' && b === 'apply') return json(await applyTlsSettings(await readJson(req)));
   if (post && a === 'proxy' && b === 'rebind') { await startProxy(); return json(proxyStatus()); }
 
