@@ -2,6 +2,13 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.15.4 — 2026-12-01
+
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are not affected.
+
+- **Fixed: Windows machines with only the Claude desktop app could not restart the devhub server from the admin UI**: the restart now always uses the absolute paths of the running node and the plugin instead of relying on PATH; when `npm` is not on PATH it uses the npm shipped with node, and when neither exists it says why and what to do instead. (#37)
+- **A failed restart no longer leaves the UI stuck on "restarting"**: when the restart process fails or times out, the lock is released at once, the admin UI shows the reason (taken from `server.log`), the audit log and `server.log` record it too, and you can simply try again. (#37)
+- **Agents can operate devhub on machines without `devhub`, `node` or `claude` commands**: the start-up hint, the skill and the docs now give absolute-path forms that do not depend on PATH, plus the MCP alternative; the Windows doc gains "Machines with only the Claude desktop app"; without a `claude` command the plugin update notice tells you to update from the `/plugin` screen in the Claude app. (#37)
 ## 0.15.3 — 2026-12-01
 
 **Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted. This release has no functional changes; it prepares for a later source-directory reorganization.

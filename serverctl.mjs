@@ -272,8 +272,32 @@ export function proxyNotes(proxy) {
 }
 
 // ---------- start ----------
+/**
+ * 把目前 node 所在目錄放到 PATH 最前面（Windows 的 PATH 鍵不分大小寫）：只裝 Claude App 的機器沒有系統 PATH 上的 node，
+ * 子程序（npm、重啟程序）要靠這個找到與伺服器同一份 node。
+ */
+export function withNodeOnPath(env = process.env, execPath = process.execPath, sep = path.delimiter) {
+  const dir = path.dirname(execPath), key = Object.keys(env).find((k) => k.toLowerCase() === 'path') ?? 'PATH';
+  const cur = env[key] ?? '';
+  return { ...env, [key]: cur.split(sep).includes(dir) ? cur : [dir, cur].filter(Boolean).join(sep) };
+}
+
+/** 與 node 一起安裝的 npm-cli.js（Windows：<node 目錄>\node_modules\npm；POSIX：<prefix>/lib/node_modules/npm）；找不到回傳 null。 */
+export function bundledNpmCli(execPath = process.execPath) {
+  const dir = path.dirname(execPath);
+  return [path.join(dir, 'node_modules', 'npm', 'bin', 'npm-cli.js'), path.join(dir, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js')].find((f) => fs.existsSync(f)) ?? null;
+}
+
+/** 安裝相依：先用 PATH 上的 npm；找不到就用 node 隨附的 npm-cli.js；都沒有時說明原因與替代做法（沒有 Node 的機器不一定有 npm）。 */
 async function npmCi(root, p) {
-  await p.run('npm', ['ci', '--omit=dev'], { cwd: root, timeout: 10 * 60_000 });
+  const env = withNodeOnPath(process.env), args = ['ci', '--omit=dev'], opts = { cwd: root, timeout: 10 * 60_000, env };
+  try { await p.run('npm', args, opts); }
+  catch (e) {
+    if (!e.notFound) throw e;
+    const cli = bundledNpmCli();
+    if (!cli) throw new Error(`找不到 npm（PATH 上沒有，${path.dirname(process.execPath)} 也沒有隨附）。請安裝 Node.js（含 npm），或在有 npm 的電腦上於 ${root} 執行 npm ci --omit=dev 後再啟動`);
+    await p.run(process.execPath, [cli, ...args], opts);
+  }
 }
 
 function logTail(file, n = 15) {
@@ -367,22 +391,32 @@ export async function startServer({ port, paths, root = ROOT, env = process.env,
 export async function launchRestart({ root, paths, port, env = process.env, p = plat, spawnFn = spawn }) {
   const script = path.join(root, 'bin', 'devhub.mjs');
   if (!fs.existsSync(script)) throw new ServerError(`找不到 CLI：${script}`);
-  const args = [script, 'server', 'restart'], childEnv = { ...env, DEVHUB_URL: `http://127.0.0.1:${port}` };
+  // 一律用絕對路徑：process.execPath（不依賴 PATH 上有 node）與 root 下的 CLI；PATH 補上 node 目錄，讓重啟程序內的 npm 也找得到
+  const args = [script, 'server', 'restart'], childEnv = withNodeOnPath({ ...env, DEVHUB_URL: `http://127.0.0.1:${port}` });
   fs.mkdirSync(paths.dir, { recursive: true, mode: 0o700 });
   rotateLog(paths.log); // 子程序會把輸出接到 server.log，先輪替；之後它自己的 start 在 Windows 無法改名被占用的檔案
+  let logOffset = 0; try { logOffset = fs.statSync(paths.log).size; } catch { /* 還沒有 log */ }
   const fd = fs.openSync(paths.log, 'a', 0o600);
   const userPass = readEnvPassthrough(paths.config, (f) => fs.readFileSync(f, 'utf8'));
   try {
     fs.writeSync(fd, `--- ${new Date().toISOString()} 管理介面要求重啟 devhub 伺服器（換成 ${root}）---\n`);
     if (p.isWin && p.launchBreakaway) {
-      try { return { pid: (await p.launchBreakaway({ node: process.execPath, args, cwd: root, env: winLaunchEnv(childEnv, [...userPass, ...SERVER_OWN]), logFile: paths.log })).pid, root }; }
+      try { return { pid: (await p.launchBreakaway({ node: process.execPath, args, cwd: root, env: winLaunchEnv(childEnv, [...userPass, ...SERVER_OWN]), logFile: paths.log })).pid, root, logOffset }; }
       catch (e) { fs.writeSync(fd, `WMI 脫離啟動失敗，改用 detached spawn：${e.message}\n`); }
     }
     const child = spawnFn(process.execPath, args, { cwd: root, detached: true, windowsHide: true, stdio: ['ignore', fd, fd], env: childEnv });
     child.once?.('error', (e) => { try { fs.appendFileSync(paths.log, `重啟程序啟動失敗：${e.message}\n`); } catch { /* 寫不了 log 不影響 */ } });
     child.unref?.();
-    return { pid: child.pid, root };
+    return { pid: child.pid, root, logOffset };
   } finally { fs.closeSync(fd); }
+}
+
+/** 重啟程序結束了、伺服器卻還在：取 server.log 從 offset 之後的最後幾行當失敗原因（沒有輸出時給通用訊息）。 */
+export function restartFailureReason(logFile, offset = 0, lines = 6) {
+  let text = '';
+  try { const b = fs.readFileSync(logFile); text = b.subarray(Math.min(offset, b.length)).toString('utf8'); } catch { /* 讀不到就用通用訊息 */ }
+  const tail = text.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('---')).slice(-lines).join('\n');
+  return tail || `重啟程序已結束但伺服器仍在執行（詳見 ${logFile}）`;
 }
 
 // ---------- stop ----------

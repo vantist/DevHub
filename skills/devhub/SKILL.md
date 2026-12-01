@@ -14,6 +14,7 @@ devhub manages the owner's local dev servers. Start your worktree's services bef
   1. `node "${CLAUDE_PLUGIN_ROOT}/bin/devhub.mjs"` (Claude Code; keep the quotes)
   2. `node "<directory of this file>/../../bin/devhub.mjs"` (Codex, Antigravity)
   3. Neither (manual clone): global `devhub`
+  - `node` or `devhub` not found (common on Windows with only the Claude app installed; `claude` may be missing too): use the absolute form from the session-start hint (`CLI: "<node.exe>" "<plugin dir>\bin\devhub.mjs"`), or the MCP tools. Never assume `node`, `devhub` or `claude` is on PATH, and do not install Node for it.
 
 Below, `devhub` means whichever CLI form you use. MCP maps one-to-one: `devhub restart --here` is `devhub_ops {action: "restart", here: true}`. In Codex and Antigravity the MCP server's cwd is the plugin directory, so pass `cwd: "<worktree path>"` whenever you use `here`.
 

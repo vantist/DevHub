@@ -208,6 +208,16 @@ export async function refreshCheck({ env = process.env, now = Date.now(), info =
 /** 更新指令（Claude Code）；版本以 plugin.json 為準，所以兩步都要。 */
 export const UPDATE_CMD = 'claude plugin marketplace update devhub && claude plugin update devhub@devhub';
 
+/** 更新方式說明：PATH 上有 claude 指令就給指令，否則（只裝 Claude 桌面 App）請使用者在 App 內用 /plugin 介面更新。 */
+export const updateHow = (hasClaude = claudeOnPath()) => (hasClaude ? `可執行：${UPDATE_CMD}` : '這台沒有 claude 指令（只裝了 Claude 桌面 App？），請在 Claude App 內用 /plugin 介面的 Marketplaces 更新 devhub marketplace，再更新 devhub plugin');
+
+/** PATH 上有沒有 claude 指令（Windows 含 .exe／.cmd）。 */
+export function claudeOnPath(env = process.env) {
+  const key = Object.keys(env).find((k) => k.toLowerCase() === 'path') ?? 'PATH';
+  const names = process.platform === 'win32' ? ['claude.exe', 'claude.cmd', 'claude.bat', 'claude'] : ['claude'];
+  return String(env[key] ?? '').split(path.delimiter).filter(Boolean).some((d) => names.some((n) => { try { return fs.statSync(path.join(d, n)).isFile(); } catch { return false; } }));
+}
+
 /** 從舊來源（私有 GitLab）搬到 GitHub 的指令（Claude Code）：移除舊 marketplace、加入 GitHub 的、重新安裝 plugin。 */
 export const MIGRATE_CMD = `claude plugin marketplace remove devhub && claude plugin marketplace add ${REPO} && claude plugin install devhub@devhub`;
 
@@ -236,20 +246,20 @@ export function legacyMarketplace(env = process.env) {
 export const restartText = (needs, migrates = false) => (needs ? '此更新含核心變更，套用後需執行 devhub server restart（受管服務不受影響）' : '此更新不需重啟 devhub 伺服器，管理頁重新整理即可套用') + (migrates ? '；新版啟動時會自動轉換設定檔與狀態檔格式（先備份為 .bak-<時間>）' : '');
 
 /** 遷移提示：marketplace 還登記著舊來源（legacy）時，告知改用 GitHub 的指令。 */
-export const migrateText = (legacy) => `devhub 已改由 GitHub（${REPO}）發佈，這台的 marketplace 還登記著舊來源（${legacy}），之後收不到更新。請告知使用者可執行：${MIGRATE_CMD}（設定與服務不受影響）。`;
+export const migrateText = (legacy, hasClaude = claudeOnPath()) => `devhub 已改由 GitHub（${REPO}）發佈，這台的 marketplace 還登記著舊來源（${legacy}），之後收不到更新。請告知使用者${hasClaude ? `可執行：${MIGRATE_CMD}` : `在 Claude App 內用 /plugin 介面移除舊的 devhub marketplace，改加入 ${REPO} 並重新安裝 devhub plugin（這台沒有 claude 指令）`}（設定與服務不受影響）。`;
 
 /**
  * 依快取產生提示；沒有要說的回傳 null。localCore：本機核心版本資訊 {coreVersion, coreHash}，用來判斷更新要不要重啟；
  * legacy：legacyMarketplace() 的結果（舊來源），有值時一律附上遷移指令。
  */
-export function noticeFrom(cache, localVersion, localCore = {}, legacy = null) {
-  const migrate = legacy ? `\n${migrateText(legacy)}` : '';
-  if (!cache) return legacy ? migrateText(legacy) : null;
+export function noticeFrom(cache, localVersion, localCore = {}, legacy = null, hasClaude = claudeOnPath()) {
+  const migrate = legacy ? `\n${migrateText(legacy, hasClaude)}` : '';
+  if (!cache) return legacy ? migrateText(legacy, hasClaude) : null;
   if (cache.remote && compareSemver(cache.remote, localVersion) > 0) {
-    return `devhub plugin 有新版 ${cache.remote}（目前 ${localVersion}）。請告知使用者可執行：${UPDATE_CMD}（重開 Claude Code 後套用；${restartText(coreDiffers(localCore, cache.remoteRelease), needsMigration(localCore, cache.remoteRelease))}）；不要自行更新。${migrate}`;
+    return `devhub plugin 有新版 ${cache.remote}（目前 ${localVersion}）。請告知使用者${updateHow(hasClaude)}（重開 Claude Code 後套用；${restartText(coreDiffers(localCore, cache.remoteRelease), needsMigration(localCore, cache.remoteRelease))}）；不要自行更新。${migrate}`;
   }
   if ((cache.failures ?? 0) >= FAIL_NOTICE_AT) return `devhub 遠端版本檢查已連續失敗 ${cache.failures} 次（${cache.error}）；不影響使用，詳情 devhub plugin check。${migrate}`;
-  return legacy ? migrateText(legacy) : null;
+  return legacy ? migrateText(legacy, hasClaude) : null;
 }
 
 /**

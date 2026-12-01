@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { setAutoUpdate, withAutoUpdate, refreshCheck, noticeFrom, updateNotice, fetchRemoteVersion, fetchRemoteVersionRaw, githubRepoOf, legacySourceOf, legacyMarketplace, localInfo, changelogSections, changesBetween, changeSummary, MIGRATE_CMD, REPO, readCache, FAIL_NOTICE_AT, CHECK_INTERVAL_MS } from '../pluginupdate.mjs';
+import { claudeOnPath, setAutoUpdate, withAutoUpdate, refreshCheck, noticeFrom, updateNotice, fetchRemoteVersion, fetchRemoteVersionRaw, githubRepoOf, legacySourceOf, legacyMarketplace, localInfo, changelogSections, changesBetween, changeSummary, MIGRATE_CMD, REPO, readCache, FAIL_NOTICE_AT, CHECK_INTERVAL_MS } from '../pluginupdate.mjs';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-pu-'));
 const INFO = { version: '0.3.2', url: 'https://example.test/DevHub.git', isClone: false };
@@ -67,7 +67,7 @@ test('refreshCheck：成功寫入版本；失敗記錄原因、累計次數並�
 });
 
 test('noticeFrom：有新版才提示；單次失敗靜默，連續失敗才提示；本機較新不提示', () => {
-  assert.match(noticeFrom({ remote: '0.3.3' }, '0.3.2'), /有新版 0\.3\.3（目前 0\.3\.2）.*claude plugin update devhub@devhub/);
+  assert.match(noticeFrom({ remote: '0.3.3' }, '0.3.2', {}, null, true), /有新版 0\.3\.3（目前 0\.3\.2）.*claude plugin update devhub@devhub/);
   assert.equal(noticeFrom({ remote: '0.3.2' }, '0.3.2'), null);
   assert.equal(noticeFrom({ remote: '0.3.1' }, '0.3.2'), null);
   assert.equal(noticeFrom({ failures: FAIL_NOTICE_AT - 1, error: 'x' }, '0.3.2'), null);
@@ -189,9 +189,9 @@ test('legacyMarketplace：讀 settings.json 與 known_marketplaces.json，任一
 
 test('舊來源遷移：noticeFrom 附上遷移指令；autoUpdate 把舊 source 換成 GitHub、其餘保留', () => {
   const legacy = 'https://git.example.test/team/old-repo.git';
-  assert.match(noticeFrom(null, '0.7.0', {}, legacy), new RegExp(`${legacy}.*${MIGRATE_CMD.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
-  assert.match(noticeFrom({ remote: '0.8.0' }, '0.7.0', {}, legacy), /有新版 0\.8\.0[\s\S]*marketplace remove devhub/);
-  assert.match(noticeFrom({ failures: FAIL_NOTICE_AT, error: '逾時' }, '0.7.0', {}, legacy), /連續失敗[\s\S]*marketplace add vantist\/DevHub/);
+  assert.match(noticeFrom(null, '0.7.0', {}, legacy, true), new RegExp(`${legacy}.*${MIGRATE_CMD.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+  assert.match(noticeFrom({ remote: '0.8.0' }, '0.7.0', {}, legacy, true), /有新版 0\.8\.0[\s\S]*marketplace remove devhub/);
+  assert.match(noticeFrom({ failures: FAIL_NOTICE_AT, error: '逾時' }, '0.7.0', {}, legacy, true), /連續失敗[\s\S]*marketplace add vantist\/DevHub/);
   assert.equal(noticeFrom({ remote: '0.7.0' }, '0.7.0', {}, null), null);
   const next = withAutoUpdate({ model: 'x', extraKnownMarketplaces: { devhub: { source: { source: 'git', url: legacy }, other: 1 } } }, { name: 'devhub', url: 'u', repo: REPO }, true);
   assert.deepEqual(next, { model: 'x', extraKnownMarketplaces: { devhub: { source: { source: 'github', repo: REPO }, other: 1, autoUpdate: true } } });
@@ -248,4 +248,20 @@ test('changelogSections 解析版本標題的發布日期；舊的無日期標�
   assert.equal(describeChange(s[0]).date, '2026-12-01');
   assert.equal(describeChange(s[2]).date, null);
   assert.deepEqual(changesBetween(md, '0.4.0').map((x) => x.version), ['0.5.0', '0.4.1']);
+});
+
+test('沒有 claude 指令（只裝 Claude 桌面 App）：更新與遷移提示改說在 App 內用 /plugin 介面，不給 claude plugin 指令', () => {
+  const n = noticeFrom({ remote: '0.3.3' }, '0.3.2', {}, null, false);
+  assert.match(n, /有新版 0\.3\.3.*\/plugin 介面/);
+  assert.doesNotMatch(n, /claude plugin/);
+  const m = noticeFrom({ remote: '0.8.0' }, '0.7.0', {}, 'git@old/x.git', false);
+  assert.match(m, /\/plugin 介面/);
+  assert.doesNotMatch(m, /claude plugin/);
+});
+
+test('claudeOnPath：依 PATH 找 claude 執行檔（Windows 的 Path 鍵不分大小寫）', () => {
+  const d = tmp(), exe = path.join(d, process.platform === 'win32' ? 'claude.exe' : 'claude');
+  assert.equal(claudeOnPath({ PATH: d, Path: d }), false);
+  fs.writeFileSync(exe, '');
+  assert.equal(claudeOnPath({ [process.platform === 'win32' ? 'Path' : 'PATH']: `${os.tmpdir()}${path.delimiter}${d}` }), true);
 });

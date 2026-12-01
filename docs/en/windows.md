@@ -29,6 +29,15 @@ npm link        # optional: installs the devhub command (creates devhub.cmd, so 
 
 Open `http://127.0.0.1:4999`. A service's `cmd` runs with `cmd.exe /d /s /c`, so write it in cmd syntax (for example `npm run dev`, `set PORT=3000 && node server.js`).
 
+## Machines with only the Claude desktop app
+
+Without a separate Node.js install there is no `node`, `devhub` or `claude` command on PATH (the Claude desktop app's bundled runtime is not on PATH). devhub does not assume they exist:
+
+- **The server's own restart** (the admin UI's "Restart devhub server now") always uses the absolute path of the running node (`process.execPath`) and the absolute path of `bin\devhub.mjs` in the plugin directory, and adds node's directory to PATH. If the restart fails (for example npm is missing while dependencies must be installed), the UI shows the reason (taken from `server.log`) and releases the "restarting" lock so you can try again; the audit log also records a failed `server.restart` with the reason.
+- **Installing dependencies**: when `npm` is not on `PATH`, the `npm-cli.js` shipped next to node is used; if neither exists the message says why and what to do instead (run `npm ci --omit=dev` in that directory on a machine that has npm).
+- **Asking an agent to operate devhub**: prefer the MCP tools (for example `devhub_server {action: "restart", confirm: true}`). For the CLI, the SessionStart hint prints a ready-to-run absolute form: `"<absolute path of node.exe>" "<plugin dir>\bin\devhub.mjs" <command>` (the plugin directory is usually under `%USERPROFILE%\.claude\plugins\cache\devhub\devhub\<version>`).
+- **Updating the plugin**: without a `claude` command the new-version notice tells the agent to update the marketplace and plugin from the `/plugin` screen in the Claude app instead of asking for `claude plugin ...`.
+
 ## Config file location
 
 `%APPDATA%\devhub\services.json`; certificates, the audit log, claims and the token file are in the same directory, which can be overridden with `DEVHUB_CONFIG`. This directory and the token file are restricted with `icacls` to the current user only; if that fails it shows only a warning and doesn't stop, so check the permissions yourself. Path comparison (worktrees, `--here`) ignores letter case and drive letter case.

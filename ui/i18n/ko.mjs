@@ -56,6 +56,7 @@ export default {
   'srv.confirmTitle': 'devhub 서버 재시작', 'srv.confirmNote': 'devhub 서버만 재시작하고, 설치된 최신 버전으로 교체합니다. 서버가 관리하는 서비스와 컨테이너에는 영향이 없습니다. 프록시와 관리 화면은 몇 초 동안 끊기며, 복구되면 이 페이지가 자동으로 새로고침됩니다.',
   'srv.confirmOk': '재시작', 'srv.restartingTitle': 'devhub 서버를 재시작하는 중…', 'srv.restartingMsg': '새 서버가 준비되기를 기다리는 중입니다. 준비되면 자동으로 새로고침합니다.',
   'srv.noInfo': '서버 정보를 가져오지 못해 재시작하지 않았습니다',
+  'srv.failed': '재시작에 실패했습니다. devhub 서버는 그대로입니다: {error} (자세한 내용은 server.log)',
   'srv.timeout': '시간 안에 준비되지 않았습니다. 터미널에서 devhub server status로 확인하고 server.log(macOS／Linux는 ~/.config/devhub/server.log, Windows는 %APPDATA%\\devhub\\server.log)를 살펴보거나, 잠시 뒤 이 페이지를 새로고침하세요.',
   'ntf.title': '브라우저 알림', 'ntf.kinds': '알림 항목', 'ntf.test': '테스트 알림 보내기',
   'ntf.permFail': '알림 권한을 받지 못했습니다: {err}', 'ntf.notAllowed': '알림이 허용되지 않아 꺼 둔 상태로 유지합니다.',

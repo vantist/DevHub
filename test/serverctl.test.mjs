@@ -10,10 +10,10 @@ import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import {
   readServerInfo, writeServerInfo, clearServerInfo, autoStartOf, withAutoStart, readAutoStart, setAutoStart, probe, inspect, updateHint, updateInfo, compareSemver, proxyNotes,
-  startServer, stopServer, launchRestart, serverPaths, managementPort, ServerError,
+  startServer, stopServer, launchRestart, withNodeOnPath, bundledNpmCli, restartFailureReason, serverPaths, managementPort, ServerError,
 } from '../serverctl.mjs';
 import { createPlatform } from '../platform.mjs';
-import { sessionHint } from '../scripts/session-hint.mjs';
+import { sessionHint, cliForm } from '../scripts/session-hint.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-serverctl-')));
@@ -475,7 +475,8 @@ test('launchRestart：POSIX 以 detached spawn 執行 <root>/bin/devhub.mjs serv
   const paths = serverPaths({ DEVHUB_CONFIG: path.join(dir(), 'services.json') });
   let call;
   const r = await launchRestart({ root, paths, port: 4777, env: { A: '1' }, p: fakePlat({ isWin: false }), spawnFn: (cmd, a, o) => { call = { cmd, a, o }; return fakeChild(321); } });
-  assert.deepEqual(r, { pid: 321, root });
+  assert.deepEqual(r, { pid: 321, root, logOffset: 0 });
+  assert.equal(call.cmd, process.execPath, '用絕對路徑的 node，不靠 PATH');
   assert.deepEqual(call.a, [path.join(root, 'bin', 'devhub.mjs'), 'server', 'restart']);
   assert.equal(call.o.detached, true);
   assert.equal(call.o.cwd, root);
@@ -510,4 +511,65 @@ test('launchRestart：Windows WMI 環境帶 server.envPassthrough；server.log �
   assert.equal(wmi.env.OTHER, undefined);
   assert.ok(fs.existsSync(`${paths.log}.1`), '舊 log 已輪替');
   assert.ok(fs.statSync(paths.log).size < 1024, '新 log 只有重啟標記');
+});
+
+// ---------- 只裝 Claude App：PATH 上沒有 node／npm／devhub ----------
+test('launchRestart：PATH 沒有 node 時，用 process.execPath 與 bin/devhub.mjs 絕對路徑，並把 node 目錄補進 PATH（WMI 與 spawn 皆同）', async () => {
+  const root = dir(); fs.mkdirSync(path.join(root, 'bin')); fs.writeFileSync(path.join(root, 'bin', 'devhub.mjs'), '');
+  const paths = serverPaths({ DEVHUB_CONFIG: path.join(dir(), 'services.json') });
+  const nodeDir = path.dirname(process.execPath);
+  let wmi;
+  await launchRestart({ root, paths, port: 1, env: { Path: 'C:\\Windows\\System32' }, p: fakePlat({ isWin: true, launchBreakaway: async (o) => { wmi = o; return { pid: 9 }; } }) });
+  assert.equal(wmi.node, process.execPath);
+  assert.equal(wmi.args[0], path.join(root, 'bin', 'devhub.mjs'));
+  assert.ok(path.isAbsolute(wmi.node) && path.isAbsolute(wmi.args[0]));
+  assert.ok(wmi.env.Path.split(path.delimiter).includes(nodeDir), 'node 目錄在 PATH 內');
+  assert.equal(Object.keys(wmi.env).filter((k) => k.toLowerCase() === 'path').length, 1, 'PATH 鍵不分大小寫、不重複');
+  let call;
+  await launchRestart({ root, paths, port: 1, env: { PATH: '/nonexistent' }, p: fakePlat({ isWin: false }), spawnFn: (c, a, o) => { call = { c, o }; return fakeChild(1); } });
+  assert.ok(call.o.env.PATH.startsWith(nodeDir + path.delimiter));
+});
+
+test('withNodeOnPath：已在 PATH 內不重複加；沒有 PATH 時建立', () => {
+  const d = path.dirname(process.execPath);
+  assert.equal(withNodeOnPath({ PATH: `${d}${path.delimiter}x` }).PATH, `${d}${path.delimiter}x`);
+  assert.equal(withNodeOnPath({}).PATH, d);
+});
+
+test('bundledNpmCli：找 node 旁的 npm-cli.js，沒有回傳 null', () => {
+  const base = dir(), exe = path.join(base, 'node.exe');
+  assert.equal(bundledNpmCli(exe), null);
+  const cli = path.join(base, 'node_modules', 'npm', 'bin', 'npm-cli.js');
+  fs.mkdirSync(path.dirname(cli), { recursive: true }); fs.writeFileSync(cli, '');
+  assert.equal(bundledNpmCli(exe), cli);
+});
+
+test('startServer：沒有 node_modules 且 PATH 找不到 npm 時，npm 以補了 node 目錄的 PATH 執行；失敗以 ServerError 說明原因', async () => {
+  const root = dir(); fs.writeFileSync(path.join(root, 'devhub.mjs'), '');
+  const paths = serverPaths({ DEVHUB_CONFIG: path.join(dir(), 'services.json') });
+  const get = async () => { throw Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }); };
+  const notFound = Object.assign(new Error('找不到 npm 指令'), { notFound: true });
+  const calls = [];
+  await assert.rejects(startServer({ port: 4999, paths, root, copy: false, get, p: fakePlat({ run: async (cmd, args, o) => { calls.push({ cmd, args, o }); throw notFound; } }) }), (e) => e instanceof ServerError && /npm/.test(e.message));
+  assert.equal(calls[0].cmd, 'npm');
+  assert.ok(calls[0].o.env.PATH.split(path.delimiter).includes(path.dirname(process.execPath)));
+});
+
+test('restartFailureReason：取 offset 之後 log 的最後幾行，不含標記行；沒有輸出給通用訊息', () => {
+  const f = path.join(dir(), 'server.log');
+  fs.writeFileSync(f, '舊的內容\n');
+  const off = fs.statSync(f).size;
+  fs.appendFileSync(f, '--- 標記 ---\n找不到 npm\n建立執行期複本失敗，未啟動：x\n');
+  assert.equal(restartFailureReason(f, off), '找不到 npm\n建立執行期複本失敗，未啟動：x');
+  assert.match(restartFailureReason(path.join(dir(), 'none.log'), 0), /仍在執行/);
+});
+
+test('session hint：附上不依賴 PATH 的絕對路徑 CLI 寫法（node 絕對路徑＋root/bin/devhub.mjs）與 MCP 替代', async () => {
+  const spy = spawnSpy();
+  const cli = cliForm('/plugin', '/app/node');
+  assert.equal(cli, `"/app/node" "${path.join('/plugin', 'bin', 'devhub.mjs')}"`);
+  const run = await sessionHint({ root: '/plugin', load: async () => hookDeps({ st: { running: true, root: '/plugin' } }), spawnFn: spy.fn });
+  assert.ok(run.includes(cliForm('/plugin')) && /PATH/.test(run) && /MCP/.test(run));
+  const off = await sessionHint({ root: '/plugin', load: async () => hookDeps({ st: { running: false, occupied: false }, auto: false }), spawnFn: spy.fn });
+  assert.ok(off.includes(cliForm('/plugin')) && /devhub_server start/.test(off));
 });
