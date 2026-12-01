@@ -39,7 +39,8 @@ test('重啟程序失敗：鎖解除、server.log 與稽核紀錄有原因、/ap
   const r1 = await raw(port, 'POST', '/api/server/restart', {});
   assert.equal(r1.status, 202);
   const failed = await waitFor(async () => { const s = (await raw(port, 'GET', '/api/server')).json; return s.restart?.state === 'failed' ? s : null; }, { what: '回報重啟失敗', timeout: 60_000 });
-  assert.match(failed.restart.error, /找不到 npm（模擬）/);
+  const logTxt = () => { try { return fs.readFileSync(path.join(dir, 'server.log'), 'utf8'); } catch (e) { return `（讀不到：${e.message}）`; } };
+  assert.match(failed.restart.error, /找不到 npm（模擬）/, `server.log:\n${logTxt()}`);
   assert.match(fs.readFileSync(path.join(dir, 'server.log'), 'utf8'), /重啟 devhub 伺服器失敗：找不到 npm（模擬）/);
   const audit = (await raw(port, 'GET', '/api/audit?limit=20')).json.entries.filter((e) => e.action === 'server.restart');
   assert.ok(audit.some((e) => e.result === 'fail' && /找不到 npm/.test(e.error)), '稽核紀錄有失敗原因');
