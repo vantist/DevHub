@@ -1,7 +1,7 @@
 // 平台層測試：以注入的 platform／execFile／spawn／kill mock 驗證 Windows 分支（本機是 macOS／Linux，無法真的跑 Windows）。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPlatform, parseNetstatListeners, parseTasklistName, plat as real } from '../platform.mjs';
+import { createPlatform, decodeOutput, parseNetstatListeners, parseTasklistName, plat as real } from '../platform.mjs';
 import { parseWorktreePorcelain, gitWorktrees, normalizeRepos, stripCredentials } from '../worktrees.mjs';
 import { terminate } from '../stop.mjs';
 import { findWorktree } from '../cli.mjs';
@@ -232,4 +232,46 @@ test('gitWorktrees：以 git 取得、單一 repo 失敗不影響其他；remote
   assert.equal(normalizeRepos({ b: '' }).errors.length, 1);
   assert.equal(normalizeRepos([]).errors.length, 1);
   assert.deepEqual(normalizeRepos(undefined), { ok: {}, errors: [] });
+});
+
+// ---------- 外部指令輸出解碼（Windows 繁中 CP950） ----------
+const BIG5_NOT_RECOGNIZED = Buffer.from('276f7263612720a4a3ac4fa4bab3a1a9cea57eb3a1a952a54f', 'hex'); // 'orca' 不是內部或外部命令
+const withChcp = (cp, execFile) => win({ execFile, execFileSync: () => `使用中的字碼頁: ${cp}\r\n` });
+
+test('decodeOutput：合法 UTF-8 照原樣；非 UTF-8 的行依 legacy 編碼解碼；逐行判斷（同一份 Log 可混用）', () => {
+  assert.equal(decodeOutput(Buffer.from('中文 ok\n'), 'big5'), '中文 ok\n');
+  assert.equal(decodeOutput(BIG5_NOT_RECOGNIZED, 'big5'), "'orca' 不是內部或外部命令");
+  const mixed = Buffer.concat([Buffer.from('啟動 UTF-8\n'), BIG5_NOT_RECOGNIZED, Buffer.from('\n結束\n')]);
+  assert.equal(decodeOutput(mixed, 'big5'), "啟動 UTF-8\n'orca' 不是內部或外部命令\n結束\n");
+  // 分段讀取切在 UTF-8 多位元組字元中間：不可誤當 Big5
+  const cut = Buffer.from('啟動服務').subarray(1, 8);
+  assert.equal(decodeOutput(cut, 'big5', true), new TextDecoder().decode(cut));
+  assert.equal(decodeOutput(Buffer.from('é'), null), 'é'); // POSIX：不做 legacy 回退
+  assert.equal(decodeOutput('已是字串', 'big5'), '已是字串');
+});
+
+test('Windows run：cmd 回的 CP950 錯誤訊息正確解碼，不再亂碼', async () => {
+  const p = withChcp(950, (file, args, opts, cb) => cb(Object.assign(new Error('Command failed'), { code: 1 }), Buffer.alloc(0), Buffer.from('abfca54fbff9bb7e', 'hex')));
+  await assert.rejects(p.run('git', ['x']), (e) => e.message === 'git x 失敗：指令錯誤' && e.stderr === '指令錯誤' && !e.notFound);
+});
+
+test('Windows run：UTF-8 輸出在 CP950 系統上不被誤轉', async () => {
+  const p = withChcp(950, (f, a, o, cb) => cb(null, Buffer.from('{"名稱":"測試"}'), Buffer.alloc(0)));
+  assert.equal((await p.run('git', ['x'])).stdout, '{"名稱":"測試"}');
+});
+
+test('Windows run：指令不存在（cmd 的 9009 與 ENOENT）改丟 devhub 自己的訊息並標 notFound，不含系統亂碼', async () => {
+  const shim = withChcp(950, (f, a, o, cb) => cb(Object.assign(new Error('Command failed'), { code: 9009 }), Buffer.alloc(0), BIG5_NOT_RECOGNIZED));
+  await assert.rejects(shim.run('orca', ['worktree', 'list', '--json']), (e) => e.notFound === true && e.message === '找不到 orca 指令，請確認已安裝並在 PATH 中');
+  const exe = withChcp(950, (f, a, o, cb) => cb(Object.assign(new Error('spawn git ENOENT'), { code: 'ENOENT' }), Buffer.alloc(0), Buffer.alloc(0)));
+  await assert.rejects(exe.run('git', ['x']), (e) => e.notFound === true && /找不到 git 指令/.test(e.message));
+  const posix = createPlatform({ platform: 'linux', execFile: (f, a, o, cb) => cb(Object.assign(new Error('spawn orca ENOENT'), { code: 'ENOENT' }), Buffer.alloc(0), Buffer.alloc(0)) });
+  await assert.rejects(posix.run('orca', []), (e) => e.notFound === true);
+});
+
+test('Windows code page：日文 932、UTF-8 65001 的處理', async () => {
+  const sjis = withChcp(932, (f, a, o, cb) => cb(Object.assign(new Error('x'), { code: 1 }), Buffer.alloc(0), Buffer.from('8eb89473', 'hex')));
+  await assert.rejects(sjis.run('git', ['x']), (e) => e.stderr === '失敗');
+  const utf8 = withChcp(65001, (f, a, o, cb) => cb(Object.assign(new Error('x'), { code: 1 }), Buffer.alloc(0), Buffer.from('錯誤')));
+  await assert.rejects(utf8.run('git', ['x']), (e) => e.stderr === '錯誤');
 });

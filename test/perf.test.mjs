@@ -39,7 +39,7 @@ test('POSIX listenerMap 只跑一次 lsof（-iTCP -sTCP:LISTEN）；Windows 只�
 test('POSIX listenerMap：lsof 無結果（exit 1）回傳空 Map，其他錯誤往上拋', async () => {
   const none = createPlatform({ platform: 'linux', execFile: (f, a, o, cb) => cb(Object.assign(new Error('x'), { code: 1 }), '', '') });
   assert.equal((await none.listenerMap()).size, 0);
-  const bad = createPlatform({ platform: 'linux', execFile: (f, a, o, cb) => cb(Object.assign(new Error('boom'), { code: 'ENOENT' }), '', '') });
+  const bad = createPlatform({ platform: 'linux', execFile: (f, a, o, cb) => cb(Object.assign(new Error('boom'), { code: 'EACCES' }), '', '') });
   await assert.rejects(bad.listenerMap(), /boom/);
 });
 

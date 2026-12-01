@@ -32,6 +32,7 @@ export default {
   'ui.updated': '介面已更新，重新整理本頁即可套用（不需重啟）',
   'toast.detail': '明細',
   'cfg.noSource': '沒有可用的 worktree 來源，服務無法啟動。Orca CLI 無法使用{err}；設定檔也沒有 <code>repos</code>（名稱 → 主 checkout 路徑）可改用 git 取得 worktree。{bad}',
+  'cfg.orcaMissing': '找不到 {cmd} 指令，請確認已安裝並在 PATH 中，或設定環境變數 <code>ORCA_CLI_COMMAND</code>',
   'cfg.stale': 'worktree 清單可能過期：{v}{bad}',
   'cfg.gitSource': 'worktree 來源：git（設定的 <code>repos</code>）。Orca CLI 無法使用{err}{bad}',
   'cfg.badRepos': '設定的 <code>repos</code> 有問題{bad}',

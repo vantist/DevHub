@@ -255,6 +255,11 @@ function wtOptions(repo, cur, extra = '') {
   const opts = S.worktreeSource === 'none' ? (S.worktrees[repo] || []).map((w) => ({ path: w.path, label: w.branch + (w.isMain ? t('wt.mainSuffix') : '') })) : wtOptionList(S.worktrees[repo] || [], cur);
   return extra + opts.map((o) => `<option value="${esc(o.path)}" ${o.path === cur ? 'selected' : ''}>${esc(o.label)}</option>`).join('');
 }
+/** worktree 下拉選單；沒有任何 worktree 可選時改顯示「—」，不放空的下拉。attrs 為 select 的屬性，extra 為前置 option。 */
+function wtSelect(attrs, repo, cur, extra = '') {
+  const body = wtOptions(repo, cur);
+  return body ? `<select ${attrs}>${extra}${body}</select>` : '<span class="na">—</span>';
+}
 const selectedWt = (s) => s.selected || s.runningWorktree || S.worktrees[s.repo]?.find((w) => w.isMain)?.path || '';
 
 /** 首次啟動從範例建立設定時的提示（可關閉，記在 localStorage）。 */
@@ -262,9 +267,12 @@ function renderConfigNote() {
   const el = $('#cfgNote'); let dismissed = false;
   try { dismissed = localStorage.getItem('devhub.cfgNoteDismissed') === S.config.file; } catch { /* 不影響功能 */ }
   const bad = (S.repoErrors || []).map((e) => `<br>${esc(e)}`).join('');
-  if (S.worktreeSource === 'none') { el.hidden = false; el.innerHTML = t('cfg.noSource', { err: S.orcaError ? `${t('colon')}<code>${esc(S.orcaError)}</code>` : '', bad }); return; }
-  if (S.orcaStale) { el.hidden = false; el.innerHTML = t('cfg.stale', { v: `<code>${esc(S.orcaStale)}</code>`, bad }); return; }
-  if (S.worktreeSource === 'git' || S.repoErrors?.length) { el.hidden = false; el.innerHTML = S.worktreeSource === 'git' ? t('cfg.gitSource', { err: S.orcaError ? `${t('colon')}<code>${esc(S.orcaError)}</code>` : '', bad }) : t('cfg.badRepos', { bad }); return; }
+  // orca 指令不存在時顯示多語系提示，不顯示系統原始訊息（Windows 的非 UTF-8 訊息、各語系文字不一）
+  const orcaWhy = S.orcaMissing ? t('cfg.orcaMissing', { cmd: `<code>${esc(S.orcaMissing)}</code>` }) : S.orcaError ? `<code>${esc(S.orcaError)}</code>` : '';
+  const errPart = orcaWhy ? `${t('colon')}${orcaWhy}` : '';
+  if (S.worktreeSource === 'none') { el.hidden = false; el.innerHTML = t('cfg.noSource', { err: errPart, bad }); return; }
+  if (S.orcaStale) { el.hidden = false; el.innerHTML = t('cfg.stale', { v: S.orcaMissing ? orcaWhy : `<code>${esc(S.orcaStale)}</code>`, bad }); return; }
+  if (S.worktreeSource === 'git' || S.repoErrors?.length) { el.hidden = false; el.innerHTML = S.worktreeSource === 'git' ? t('cfg.gitSource', { err: errPart, bad }) : t('cfg.badRepos', { bad }); return; }
   el.hidden = !S.config.createdFromExample || dismissed;
   if (!el.hidden) el.innerHTML = `${t('cfg.first', { file: `<code>${esc(S.config.file)}</code>` })} <button id="cfgDismiss">${t('btn.gotIt')}</button>`;
 }
@@ -420,7 +428,7 @@ function svcRow(s, child) {
     : rb ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf"><b>${s.status === 'occupied' ? t('rb.external') : t('rb.running')}</b>${s.status === 'occupied' ? t('rb.askTakeover') : t('rb.ask')} <button class="p" data-a="rebuild-restart">${s.status === 'occupied' ? t('rb.buildTakeover') : t('rb.buildRestart')}</button> <button data-a="rebuild-only">${s.status === 'occupied' ? t('rb.onlyBuild') : t('rb.onlyBuildNoRestart')}</button> <button data-a="rebuild-cancel">${t('btn.cancel')}</button></div></td></tr>` : '';
   return `<tr data-k="${esc(s.key)}" class="${child ? 'child' : ''}">
     <td class="n ${child ? 'ch' : ''}">${child ? '' : '<span class="tg-sp"></span>'}${esc(child ? (s.role || s.label) : s.label)}</td><td class="m">${esc(s.path || '—')}</td><td class="m">${s.port ?? '—'}</td>
-    <td>${off || (ct && !s.repo) ? '<span class="na">—</span>' : `<select data-sel>${wtOptions(s.repo, wt)}</select>${stale}`}</td>
+    <td>${off || (ct && !s.repo) ? '<span class="na">—</span>' : `${wtSelect('data-sel', s.repo, wt)}${stale}`}</td>
     <td>${kindMark}<span class="dot ${s.status}"></span>${st}${health}${(s.status === 'running' || s.status === 'partial') && s.startedAt ? ` · <span data-since="${s.startedAt}">${formatElapsed(Date.now() - s.startedAt)}</span>` : ''}${opLines(s)}${nextRestart}</td>
     <td class="act"><div class="ab">${acts}<button data-a="log">Log</button>${extra}</div></td></tr>${panel}`;
 }
@@ -442,7 +450,7 @@ function groupRow(g, members) {
     <button class="p" data-ga="resolve">${ui.grestart[g.project] ? t('conf.okRestart') : t('conf.okStart')}</button> <button data-ga="cancel">${t('btn.cancel')}</button></div>` : '';
   return `<tr class="grp" data-g="${esc(g.project)}">
     <td class="n"><button class="tg" data-ga="toggle" aria-expanded="${open}" title="${open ? t('btn.collapse') : t('btn.expand')}">${open ? '▾' : '▸'}</button>${esc(g.project)}</td><td></td><td></td>
-    <td>${conf.length ? `<select data-gsel>${wtOptions(members[0].repo, cur, cur ? '' : `<option value="" disabled selected>${t('grp.mixed')}</option>`)}</select>` : '<span class="na">—</span>'}</td>
+    <td>${conf.length ? wtSelect('data-gsel', members[0].repo, cur, cur ? '' : `<option value="" disabled selected>${t('grp.mixed')}</option>`) : '<span class="na">—</span>'}</td>
     <td><span class="dot ${running === members.length ? 'running' : running ? 'starting' : 'stopped'}"></span>${t('grp.runningOf', { run: running, total: members.length })}${jobMsg}</td>
     <td class="act"><div class="ab"><button class="p" data-ga="start" ${gb.startDisabled ? 'disabled' : ''}>${esc(gb.label)}</button>${gb.restart ? `<button data-ga="restart" ${busy || job?.state === 'running' ? 'disabled' : ''}>${t('btn.restartAll')}</button>` : ''}<button class="d" data-ga="stop" ${canStop ? '' : 'disabled'}>${t('btn.stopAll')}</button></div></td></tr>
     ${cdoc ? `<tr class="grp"><td colspan="6">${cdoc}</td></tr>` : ''}`;
@@ -480,10 +488,10 @@ function renderStacks() {
       : `<span class="chip"><span class="dot ${m.status}"></span>${esc(m.label)}</span>`).join('');
     const repoSel = repos.map((r) => {
       const cur = ui.repoWt[r] ?? members.find((m) => m.repo === r && selectedWt(m))?.selected ?? S.worktrees[r]?.find((w) => w.isMain)?.path;
-      return `<div class="row"><label title="${esc(S.projects[r] || r)}">${esc(S.projects[r] || r)}</label><select data-repo="${esc(r)}">${wtOptions(r, cur)}</select></div>`;
+      return `<div class="row"><label title="${esc(S.projects[r] || r)}">${esc(S.projects[r] || r)}</label>${wtSelect(`data-repo="${esc(r)}"`, r, cur)}</div>`;
     }).join('');
     const ov = members.filter((m) => m.configured && m.repo).map((m) =>
-      `<div class="row"><label title="${esc(m.label)}">${esc(m.label)}</label><select data-ov="${esc(m.key)}">${wtOptions(m.repo, ui.overrides[m.key] ?? '', `<option value="">${t('stack.follow')}</option>`)}</select></div>`).join('');
+      `<div class="row"><label title="${esc(m.label)}">${esc(m.label)}</label>${wtSelect(`data-ov="${esc(m.key)}"`, m.repo, ui.overrides[m.key] ?? '', `<option value="">${t('stack.follow')}</option>`)}</div>`).join('');
     return `<div class="stack" data-s="${esc(name)}">
       <div class="hd"><span class="dot ${{ all: 'running', partial: 'half', none: 'stopped' }[ss.state]}"></span><b title="${esc(name)}">${esc(name)}</b>${ss.state === 'partial' ? `<span class="frac">${ss.running}/${ss.total}</span>` : ''}
         <span class="btns"><button class="p" data-sa="start" ${st.error || sb.disabled || job?.state === 'running' ? 'disabled' : ''}>${esc(sb.label)}</button>${sb.restart ? `<button data-sa="restart" ${st.error || job?.state === 'running' ? 'disabled' : ''}>${t('btn.restartAll')}</button>` : ''}<button class="d" data-sa="stop" ${st.error || !ss.canStop ? 'disabled' : ''} ${!ss.canStop && ss.state !== 'none' ? `title="${esc(t('stack.cantStop'))}"` : ''}>${t('btn.stop')}</button><button data-sa="edit">${t('btn.edit')}</button><button class="d" data-sa="del">${t('btn.delete')}</button></span></div>

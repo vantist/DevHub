@@ -29,6 +29,7 @@ export default {
   'ui.updated': 'The UI was updated. Reload this page to apply it (no restart needed).',
   'toast.detail': 'Details',
   'cfg.noSource': 'No worktree source is available, so services cannot start. The Orca CLI is unavailable{err}; the config has no <code>repos</code> (name → main checkout path) to fall back to git for worktrees. {bad}',
+  'cfg.orcaMissing': 'the {cmd} command was not found; make sure it is installed and on PATH, or set the <code>ORCA_CLI_COMMAND</code> environment variable',
   'cfg.stale': 'The worktree list may be out of date: {v}{bad}',
   'cfg.gitSource': 'Worktree source: git (the configured <code>repos</code>). The Orca CLI is unavailable{err}{bad}',
   'cfg.badRepos': 'There is a problem with the configured <code>repos</code>{bad}',
