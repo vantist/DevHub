@@ -28,6 +28,7 @@ In integration tests, whenever you wait for a condition to become true, always u
 | `worktreeinit.mjs` | Automatic initialization of new worktrees (zero dependencies, git, filesystem and install command are injectable): pattern validation, matching "ignored and matching a pattern" files through git, safe copying, auto-suggest, `node_modules` link/install switching; the API and CLI (`worktree-init`) live in `devhub.mjs` and `cli.mjs` |
 | `worktrees.mjs` | Without Orca, gets worktrees from the configured `repos` through `git worktree list --porcelain` |
 | `proxy.mjs` | Built-in reverse proxy: route matching, HTTP／WebSocket forwarding |
+| `proxypages.mjs` | Proxy explanation pages (no route, backend unreachable): minimal four-language dictionary, `Accept-Language` selection, self-contained HTML |
 | `certs.mjs` | Let's Encrypt (DNS-01) certificate issuance, storage and renewal; the Cloudflare provider |
 | `dnsproviders.mjs` | DNS provider selection and the DuckDNS implementation (set／clear TXT, wait for propagation) |
 | `netproxy.mjs` | `HTTPS_PROXY`／`HTTP_PROXY`／`NO_PROXY` support |
@@ -164,7 +165,7 @@ The admin UI (`index.html`) supports Traditional Chinese (`zh-TW`, the base loca
   - Traditional Chinese UI images: `docs/*.png` and `site/img/*.png` (paths unchanged), for `README.md`, `docs/*.md` and the Chinese intro page.
   - English UI images (switch the UI language to `en`): `docs/images/en/*.png` and `site/img/en/*.png`, shared by `README.en.md`, `README.ja.md`, `README.ko.md`, `docs/en/*.md` and the English, Japanese and Korean intro pages; the Japanese and Korean pages still write their `alt` text in their own language.
   - Both sets use the same demo data, screen, state, light/dark theme and size (the `width`/`height` attributes of intro-page images must match the file). Demo data uses neutral names (`acme-shop`, `Shop DB`), never real project names, user paths or domains.
-  - **Exception**: the proxy error page (`proxy-error.png`) is produced by the server and its text is always Traditional Chinese, so it has a Chinese version only; `ZH_ONLY` in `test/i18n.test.mjs` lists such exceptions, to be removed once the page is localized.
+  - The proxy explanation pages (`no-route.png`, `proxy-error.png`) are rendered by the server in four languages by the browser language; their screenshots are still only taken in the Chinese and English sets (render the page from `proxypages.mjs` or with an `Accept-Language` header, then capture).
   - **Retaking**: when the UI visibly changes, retake both sets. Start a separate devhub with a throwaway config (`DEVHUB_CONFIG`, `DEVHUB_STATE_DIR`, `DEVHUB_PORT`, `DEVHUB_PROXY=off`), with `testdata/fakepodman.mjs` for containers and fake `orca`/`npm`; set `devhub.lang` in `localStorage` to `zh-TW` or `en` to switch the UI language; capture with browser automation at the original image size, cropping dialogs at the dialog's bottom edge. Then run `node --test test/i18n.test.mjs`.
   - **Check**: `test/i18n.test.mjs` verifies that every Traditional Chinese screenshot has an English version, that English, Japanese and Korean pages and READMEs never reference Chinese screenshots, and that Chinese pages never reference English ones. Add new screenshots to both sets together.
 

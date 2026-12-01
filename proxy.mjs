@@ -3,6 +3,7 @@ import http from 'node:http';
 import net from 'node:net';
 import tls from 'node:tls';
 import http2 from 'node:http2';
+import { pickLang, noRoutePage, errorPage, PAGE_HEADERS } from './proxypages.mjs';
 
 /** 不轉送給上游的 hop-by-hop 標頭（升級請求需保留 connection／upgrade）。 */
 const HOP_BY_HOP = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade'];
@@ -158,29 +159,25 @@ export function httpsRedirectLocation(hostHeader, url, httpsPort, fallbackHost) 
 }
 
 const NO_ROUTE = (host) => `${host} dev proxy: no route`;
-const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const wantsHtml = (req) => /text\/html/.test(req.headers.accept || '');
 
 /**
- * 後端沒回應時的錯誤頁：瀏覽器（Accept 含 text/html）看到說明頁，其他用戶端維持純文字。
- * @param {{key:string, port:number, status:number, code:string, state?:string|null}} i
+ * 後端沒回應時的錯誤頁：瀏覽器（Accept 含 text/html）看到四語系說明頁，其他用戶端維持純文字。
+ * @param {{key:string, port:number, status:number, code:string, state?:string|null}} i state 為狀態碼（見 proxypages.mjs）
+ * @param {boolean} wantsHtml @param {string} [lang] pickLang 的結果
  */
-export function errorBody(i, wantsHtml) {
-  const why = i.status === 504 ? '後端逾時沒有回應' : '後端沒有回應';
-  if (!wantsHtml) return `${i.status} ${i.status === 504 ? 'Gateway Timeout' : 'Bad Gateway'}：${i.key} 後端 127.0.0.1:${i.port} ${i.status === 504 ? '逾時沒有回應' : '沒有回應'}（${i.code}）`;
-  return `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>${esc(i.key)}：${esc(why)}</title>
-<style>body{font:15px/1.6 system-ui,sans-serif;max-width:34rem;margin:12vh auto;padding:0 1.2rem;color:#222}code{background:#eee;padding:.1em .35em;border-radius:4px}a.b{display:inline-block;margin-top:.6rem;padding:.45em 1em;background:#1a56db;color:#fff;border-radius:6px;text-decoration:none}@media(prefers-color-scheme:dark){body{background:#16181d;color:#ddd}code{background:#2a2d35}}</style>
-<h1>${esc(i.key)}：${esc(why)}</h1>
-<p>狀態：<strong>${esc(i.state || '無法取得')}</strong>　後端：<code>127.0.0.1:${i.port}</code>　（${esc(i.code)}）</p>
-<p>服務可能還沒啟動，或正在重啟。到 devhub 啟動它後重新整理本頁。</p>
-<a class="b" href="/devhub/">開啟 devhub 啟動服務</a></html>`;
+export function errorBody(i, wantsHtml, lang = 'zh-TW', admin = {}) {
+  if (wantsHtml) return errorPage(i, lang, admin);
+  return `${i.status} ${i.status === 504 ? 'Gateway Timeout' : 'Bad Gateway'}：${i.key} 後端 127.0.0.1:${i.port} ${i.status === 504 ? '逾時沒有回應' : '沒有回應'}（${i.code}）`;
 }
 
 /**
  * 建立代理處理器。
- * @param {{getTable:()=>object, log?:(e:object)=>void, describe?:(key:string)=>string|null}} deps describe：回傳服務目前狀態文字，給錯誤頁顯示
+ * @param {{getTable:()=>object, log?:(e:object)=>void, describe?:(key:string)=>string|null, states?:()=>Promise<Record<string,string>>, adminUrl?:string}} deps
+ *   describe：回傳服務目前狀態碼（starting、stopped、stopping、building），給錯誤頁顯示；states：全部服務的狀態碼（key → status），給「沒有對應路由」頁列表；adminUrl：本機管理介面網址；adminViaProxy：目前是否開放經代理網域（/devhub/）開啟管理介面
  * @returns {{onRequest:Function, onUpgrade:Function}}
  */
-export function createProxy({ getTable, log = () => {}, describe = () => null }) {
+export function createProxy({ getTable, log = () => {}, describe = () => null, states = async () => ({}), adminUrl = 'http://127.0.0.1:4999', adminViaProxy = () => true }) {
   const agent = new http.Agent({ keepAlive: true }); // 專用連線池，close() 時可完整釋放
   const done = (req, res, t0, status, target) => {
     // 只記路徑，不記 query／標頭（query 可能帶 OIDC code、token）
@@ -207,7 +204,18 @@ export function createProxy({ getTable, log = () => {}, describe = () => null })
     const m = matchRoute(req.url, table, req.headers.host || req.authority || '');
     if (m.kind === 'respond') { res.writeHead(m.status, m.headers); res.end(m.body); return done(req, res, t0, m.status, 'respond'); }
     if (m.kind === 'redirect') { res.writeHead(m.status, { Location: m.location, 'Cache-Control': 'no-store' }); res.end(); return done(req, res, t0, m.status, 'redirect'); }
-    if (m.kind === 'none') { text(res, 404, NO_ROUTE(table.host)); return done(req, res, t0, 404, '-'); }
+    if (m.kind === 'none') {
+      if (!wantsHtml(req)) { text(res, 404, NO_ROUTE(table.host)); return done(req, res, t0, 404, '-'); }
+      // 沒有服務佔用 / 時，瀏覽器開網域首頁就是要管理介面：已允許經代理開啟就導過去（有服務佔用 / 時走不到這裡，照常轉給服務）；
+      // 未允許則顯示說明頁，教使用者怎麼開。302 不快取，之後把 / 配給服務立即生效
+      if (['GET', 'HEAD'].includes(req.method) && req.url.split('?')[0] === '/' && adminViaProxy()) { res.writeHead(302, { Location: '/devhub/', 'Cache-Control': 'no-store' }); res.end(); return done(req, res, t0, 302, 'devhub'); }
+      // 狀態取不到（快照失敗）時照樣出頁，只是狀態顯示「未知」；錯誤寫進 proxy.log
+      return void states().catch((e) => { log({ ip: cleanIp(req.socket.remoteAddress), method: req.method, host: req.headers.host, path: req.url.split('?')[0], status: 404, ms: 0, target: `states: ${e.message}` }); return {}; }).then((st) => {
+        const path = req.url.split('?')[0];
+        text(res, 404, noRoutePage({ path, host: req.headers.host || req.authority || '', table, states: st, lang: pickLang(req.headers['accept-language']), adminUrl, adminViaProxy: adminViaProxy() }), PAGE_HEADERS);
+        done(req, res, t0, 404, '-');
+      });
+    }
 
     const o = m.opts || {};
     const h2 = req.httpVersion.startsWith('2');
@@ -224,8 +232,8 @@ export function createProxy({ getTable, log = () => {}, describe = () => null })
       if (res.headersSent) return res.destroy();
       const status = e.code === 'ETIMEDOUT' ? 504 : 502;
       const code = e.code || e.message;
-      const html = /text\/html/.test(req.headers.accept || '');
-      text(res, status, errorBody({ key: m.key, port: m.port, status, code, state: describe(m.key) }, html), html ? { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'Cache-Control': 'no-store' } : {});
+      const html = wantsHtml(req);
+      text(res, status, errorBody({ key: m.key, port: m.port, status, code, state: describe(m.key) }, html, pickLang(req.headers['accept-language']), { adminUrl, adminViaProxy: adminViaProxy() }), html ? PAGE_HEADERS : {});
       done(req, res, t0, status, `${m.key}:${m.port} ${e.code || ''}`.trim());
     });
     res.on('close', () => { if (!res.writableFinished) up.destroy(); });

@@ -163,9 +163,14 @@ All of this is optional and set on the service; a service without these settings
 - **Timeout**: `timeout: 30` (seconds) = if the upstream sends no data for 30 seconds in a row, respond 504 and abort. It is an idle timeout, so a stream that keeps delivering data is unaffected; but SSE without a heartbeat for longer than that is cut. It doesn't apply to WebSocket. Without it there is no timeout.
 - **WebSocket and SSE**: WebSocket upgrades are forwarded as they are (HMR works, and path rewriting and header settings apply as well), while SSE and other streaming responses arrive chunk by chunk without buffering.
 - **HTTP/2**: the same 443 negotiates by ALPN; browsers use `h2`, WebSocket uses HTTP/1.1, and the backend is always HTTP/1.1. You can verify with `curl --http2`.
-- **Backend not running**: browsers (`Accept` includes `text/html`) see an explanation page listing the service name, the state devhub sees (not started／starting／building／stopping) and a button to open devhub; other clients (APIs, curl) still get the original plain-text 502, and a timeout is a 504.
+- **No matching service (404)**: browsers (`Accept` includes `text/html`) see an explanation page that lists the service paths configured now with their state (clickable), a button to open the admin UI and how to add a service. It lists only paths, service names and states, never ports or settings, and a service that declares `host` is listed only on that hostname. When `server.adminViaProxy` is off (`/devhub/` returns 404) it shows the local address `http://127.0.0.1:4999` instead. Other clients (APIs, curl) still get the plain-text `<host> dev proxy: no route` and a 404. When you assign `/` to a service, that service always answers `/` and this page never appears; when no service holds `/`, the home page shows this page (it does not redirect to the admin UI, so nobody who gives `/` to a service is redirected away).
 
-![Explanation page when the backend isn't running (the page itself is shown in Traditional Chinese)](../proxy-error.png)
+![Explanation page when no service matches](../images/en/no-route.png)
+
+- **Backend not running**: browsers see an explanation page listing the service name, the state devhub sees (not started／starting／building／stopping) and a button to open devhub; other clients (APIs, curl) still get the original plain-text 502, and a timeout is a 504.
+- **Page language and style**: the pages follow the browser's `Accept-Language` in Traditional Chinese, English, Japanese or Korean (any Chinese maps to Traditional Chinese, anything else to English); they match the admin UI's look and are self-contained (no external resources or scripts).
+
+![Explanation page when the backend isn't running](../images/en/proxy-error.png)
 
 The `proxy` rules in `proxy.rules` also accept `rewritePrefix`, `requestHeaders`, `responseHeaders`, `changeOrigin`, `xForwarded` and `timeout`.
 

@@ -2,6 +2,13 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.15.6 — 2026-12-01
+
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are not affected.
+
+- **The proxy's “no route” reply is now a friendly page**: opening a path with no service in a browser (for example the home page right after you set up a domain but before adding any service) no longer shows a single `no route` line. It shows a page that lists the services configured now with their state (clickable), a button to open the admin UI, and how to add a service. If you assign `/` to a service nothing changes for you: that service answers as soon as it exists. Non-browser requests such as curl still get a short text reply and 404. (#40)
+- **The proxy error page (service not started, unreachable) now follows the browser language in Traditional Chinese, English, Japanese and Korean**: it used to be Traditional Chinese only. It matches the admin UI's look, is self-contained (no external resources) and shows no configuration besides the port. (#40)
+
 ## 0.15.4 — 2026-12-01
 
 **Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are not affected.

@@ -152,6 +152,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 </header>
 
 <div id="cfgNote" class="note" hidden></div>
+<div id="proxyNote" class="note" hidden></div>
 <h2 data-i18n="sec.stacks"></h2>
 <div class="stacks" id="stacks"></div>
 
@@ -275,6 +276,22 @@ function renderConfigNote() {
   if (S.worktreeSource === 'git' || S.repoErrors?.length) { el.hidden = false; el.innerHTML = S.worktreeSource === 'git' ? t('cfg.gitSource', { err: errPart, bad }) : t('cfg.badRepos', { bad }); return; }
   el.hidden = !S.config.createdFromExample || dismissed;
   if (!el.hidden) el.innerHTML = `${t('cfg.first', { file: `<code>${esc(S.config.file)}</code>` })} <button id="cfgDismiss">${t('btn.gotIt')}</button>`;
+}
+/** 代理網域上的管理介面網址（含非 443 的 port）。 */
+const proxyAdminUrl = (p) => `https://${p.host}${p.httpsPort === 443 ? '' : ':' + p.httpsPort}/devhub/`;
+/**
+ * HTTPS 代理可用時提示「改用代理網域開啟管理介面」。只在代理運作正常（監聽中、憑證有效）、目前不是從代理網域開啟、
+ * 且使用者沒關閉過（per-browser，記在 localStorage，換網域會再提示一次）時顯示；尚未允許經代理開啟時，說明後提供一鍵開啟該選項。
+ */
+function renderProxyNote() {
+  const el = $('#proxyNote'), p = S.proxy;
+  let dismissed = false;
+  try { dismissed = localStorage.getItem('devhub.proxyNoteDismissed') === p?.host; } catch { /* 不影響功能 */ }
+  const ok = p?.enabled && p.phase === 'running' && p.https.listening && !p.https.error && !p.certError && p.cert && p.cert.daysLeft >= 0;
+  el.hidden = !ok || dismissed || location.hostname.toLowerCase() === String(p.host).toLowerCase();
+  if (el.hidden) return;
+  const url = `<code>${esc(proxyAdminUrl(p))}</code>`;
+  el.innerHTML = `${t(p.adminViaProxy ? 'pxn.msg' : 'pxn.off', { url })} <button class="p" id="pxnGo">${t(p.adminViaProxy ? 'pxn.open' : 'pxn.enableOpen')}</button> <button id="pxnDismiss">${t('pxn.dismiss')}</button>`;
 }
 /** 頁首：狀態膠囊（精簡）＋ popover（詳細資訊與動作）。膠囊與 popover 內容在狀態沒變時不重寫，避免焦點與兩段式確認被重畫打斷。 */
 const LV_DOT = { ok: 'running', warn: 'starting', bad: 'bad', off: 'stopped' };
@@ -512,7 +529,7 @@ function render() {
   const ae = document.activeElement;
   if (!render.force && ae && (ae.tagName === 'SELECT' || ae.tagName === 'INPUT')) return;
   last = sig; render.force = false;
-  renderConfigNote(); renderHeader(); renderRows(); renderStacks(); markLogRow();
+  renderConfigNote(); renderProxyNote(); renderHeader(); renderRows(); renderStacks(); markLogRow();
 }
 
 // ---------- 瀏覽器通知 ----------
@@ -666,6 +683,16 @@ $('#stacks').addEventListener('click', (e) => {
   if (a === 'delcancel') { delete ui.del[name]; render.force = true; return render(); }
   if (a === 'delok') return guard(async () => { await call('DELETE', `/api/stacks/${encodeURIComponent(name)}`); delete ui.del[name]; render.force = true; })();
   if (a === 'save') guard(async () => { const n = $('#newStack').value.trim(); if (!n) throw new Error(t('stack.nameRequired')); await call('POST', '/api/stacks', { name: n }); })();
+});
+document.addEventListener('click', async (e) => {
+  const id = e.target.id;
+  if (id === 'pxnDismiss') { try { localStorage.setItem('devhub.proxyNoteDismissed', S.proxy.host); } catch { /* 不影響功能 */ } $('#proxyNote').hidden = true; }
+  if (id !== 'pxnGo') return;
+  try {
+    if (!S.proxy.adminViaProxy) { await call('POST', '/api/server/settings', { adminViaProxy: true }); S.proxy.adminViaProxy = true; toast(t('tls.viaProxyOn'), true); }
+    window.open(proxyAdminUrl(S.proxy), '_blank', 'noopener');
+    renderProxyNote();
+  } catch (err) { toast(err.message); }
 });
 document.addEventListener('click', (e) => { if (e.target.id === 'cfgDismiss') { try { localStorage.setItem('devhub.cfgNoteDismissed', S.config.file); } catch { /* 不影響功能 */ } $('#cfgNote').hidden = true; } });
 document.querySelector('header').addEventListener('click', (e) => {

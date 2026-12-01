@@ -1116,11 +1116,17 @@ const PROXY_LOG = path.join(STATE_DIR, 'proxy.log');
 try { if (fs.statSync(PROXY_LOG).size > 5 * 1024 * 1024) fs.renameSync(PROXY_LOG, `${PROXY_LOG}.1`); } catch (e) { if (e.code !== 'ENOENT') throw e; }
 const proxyLogStream = fs.createWriteStream(PROXY_LOG, { flags: 'a' });
 const plog = (line) => proxyLogStream.write(`${new Date().toISOString()} ${line}\n`);
+/** server.adminViaProxy 目前值（每次重讀，改了立即生效）；設定檔壞掉用預設（開），與管理入口一致。 */
+const adminViaProxyNow = () => { try { return adminViaProxyOf(JSON.parse(fs.readFileSync(SERVICES_FILE, 'utf8'))); } catch { return true; } };
 const proxy = createProxy({
   getTable: () => buildTable(loadConfig()),
   log: (e) => plog(`${e.ip} ${e.method} ${e.host} ${e.path} → ${e.status} ${e.ms}ms ${e.target}`),
-  // 後端沒回應時，錯誤頁顯示服務目前狀態
-  describe: (key) => (stopping.has(key) ? '停止中' : building.has(key) ? '建置中' : liveProc(key) ? '啟動中（程序已啟動，port 尚未監聽）' : '未啟動'),
+  // 後端沒回應時，錯誤頁顯示服務目前狀態（狀態碼，文字由代理頁依語言翻譯）
+  describe: (key) => (stopping.has(key) ? 'stopping' : building.has(key) ? 'building' : liveProc(key) ? 'starting' : 'stopped'),
+  // 「沒有對應路由」頁列出各服務目前狀態：取自狀態快照
+  states: async () => Object.fromEntries((await SNAP.get()).services.map((s) => [s.key, s.status])),
+  adminUrl: `http://${HOST}:${PORT}`,
+  adminViaProxy: adminViaProxyNow,
 });
 
 const ps = { // Proxy 狀態（給 UI）
@@ -1128,7 +1134,7 @@ const ps = { // Proxy 狀態（給 UI）
   https: { listening: false, error: null }, http: { listening: false, error: null },
   cert: null, phase: 'idle', renewing: false, certError: null,
 };
-const proxyStatus = () => ({ ...ps, cert: ps.cert && { notAfter: ps.cert.notAfter.toISOString(), daysLeft: Math.floor((ps.cert.notAfter - Date.now()) / 86_400_000) } });
+const proxyStatus = () => ({ ...ps, adminViaProxy: adminViaProxyNow(), cert: ps.cert && { notAfter: ps.cert.notAfter.toISOString(), daysLeft: Math.floor((ps.cert.notAfter - Date.now()) / 86_400_000) } });
 
 let httpsServer = null, httpServer = null, renewTimer = null, certBusy = null, lastCustomCert = null;
 

@@ -23,6 +23,8 @@
 | 瀏覽器連不到 `dev.example.com`／`<name>.duckdns.org`（公開網址解析到 127.0.0.1 被擋） | 路由器、公司 DNS 或瀏覽器的 DNS rebinding 防護會擋下解析到私有 IP 的公開網域。最直接的解法：在 `/etc/hosts` 加一行 `127.0.0.1 <your-domain>`（例如 `127.0.0.1 <name>.duckdns.org`）。同時確認 DNS 的 A 記錄確實是 `127.0.0.1` |
 | 公司網路下憑證申請連不出去 | 啟動時帶 `HTTPS_PROXY`（及必要的 `NO_PROXY`），並確認 Node 為 22.21 以上（或 24.5 以上），見[公司 proxy](https-proxy.md#公司-proxy)。啟動時若印出「不支援 HTTPS_PROXY」就是 Node 太舊 |
 | DuckDNS：「TXT 傳播逾時」 | DoH 與 UDP 兩種查詢都失敗（本機連不到 `cloudflare-dns.com`／`dns.google`，且 UDP 53 被擋），請設好 `HTTPS_PROXY`；或 DuckDNS 服務延遲，重試即可。解析器可在 `tls.txtResolvers` 覆寫，例如 `{ "doh": ["https://dns.example.com/dns-query"], "udp": [] }`（`udp` 設空陣列＝停用 UDP）。DuckDNS：「被拒絕」＝token 錯誤，或 token 與子網域不屬於同一個帳號 |
+| 瀏覽器開網域看到「這個路徑沒有對應的服務」 | 代理運作正常，只是這個路徑沒有服務接手；頁面列出目前設定的服務路徑與狀態，可直接點擊。新增服務後重新整理即可，做法見該頁的「新增服務」或 [https-proxy.md](https-proxy.md#進階路由)。把 `/` 配給服務後首頁就由該服務回應 |
+| 瀏覽器看到「api：後端沒有回應」 | 服務沒啟動或還在啟動中。頁面顯示 devhub 看到的狀態；到管理介面（頁面上的按鈕，或 `server.adminViaProxy` 關閉時用 `http://127.0.0.1:4999`）啟動後重新整理。頁面語言跟著瀏覽器的偏好語言 |
 
 ## worktree 與服務
 

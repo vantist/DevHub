@@ -70,7 +70,7 @@ test('forwardHeaders：HTTP/2 偽標頭不外送、以 :authority 補 Host；xFo
 });
 
 test('errorBody：瀏覽器拿到 HTML（轉義服務名稱、有 devhub 連結），其他用戶端維持純文字；逾時為 504', () => {
-  const html = errorBody({ key: '<b>x</b>', port: 5000, status: 502, code: 'ECONNREFUSED', state: '未啟動' }, true);
+  const html = errorBody({ key: '<b>x</b>', port: 5000, status: 502, code: 'ECONNREFUSED', state: 'stopped' }, true);
   assert.ok(html.includes('&lt;b&gt;x&lt;/b&gt;') && !html.includes('<b>x</b>'));
   assert.ok(html.includes('未啟動') && html.includes('127.0.0.1:5000') && html.includes('href="/devhub/"'));
   assert.equal(errorBody({ key: 'k', port: 1, status: 502, code: 'ECONNREFUSED' }, false), '502 Bad Gateway：k 後端 127.0.0.1:1 沒有回應（ECONNREFUSED）');
@@ -227,7 +227,7 @@ test('整合：HTTP/2（ALPN h2）瀏覽器端，後端仍是 HTTP/1.1；Host、
 });
 
 test('整合：timeout 逾時回 504（HTML／純文字）；後端未啟動的錯誤頁含服務狀態與 devhub 連結', async () => {
-  const s = await rig({ slow: { path: '/slow', timeout: 1 }, dead: { path: '/dead', port: 1 } }, { describe: (k) => (k === 'dead' ? '未啟動' : null) });
+  const s = await rig({ slow: { path: '/slow', timeout: 1 }, dead: { path: '/dead', port: 1 } }, { describe: (k) => (k === 'dead' ? 'stopped' : null) });
   try {
     const t0 = Date.now();
     const slow = await s.get('/slow/x');
@@ -235,11 +235,11 @@ test('整合：timeout 逾時回 504（HTML／純文字）；後端未啟動的�
     assert.ok(Date.now() - t0 < 4000);
     const text = await s.get('/dead/x');
     assert.equal(text.res.statusCode, 502); assert.match(text.res.headers['content-type'], /text\/plain/); assert.match(text.body, /502 Bad Gateway.*dead.*127\.0\.0\.1:1/);
-    const html = await s.get('/dead/x', { Accept: 'text/html,application/xhtml+xml' });
+    const html = await s.get('/dead/x', { Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'zh-TW' });
     assert.equal(html.res.statusCode, 502); assert.match(html.res.headers['content-type'], /text\/html/);
     assert.match(html.res.headers['content-security-policy'], /default-src 'none'/);
     assert.ok(html.body.includes('dead') && html.body.includes('未啟動') && html.body.includes('/devhub/'));
-    const slowHtml = await s.get('/slow/x', { Accept: 'text/html' });
+    const slowHtml = await s.get('/slow/x', { Accept: 'text/html', 'Accept-Language': 'zh-TW' });
     assert.equal(slowHtml.res.statusCode, 504); assert.ok(slowHtml.body.includes('逾時'));
   } finally { s.close(); }
 });
