@@ -92,6 +92,7 @@ Most updates **don't need the devhub server restarted**; only core changes do. E
 | Server core (process management, proxy, TLS, management API, config and state formats) | Already loaded in the running process; switching needs `devhub server restart` (this restarts only the devhub server) | Yes |
 
 ![A new version that needs no restart](../images/en/update-pill.png)
+The running version is always shown next to the devhub title; its popover shows the installed version, the core version and links to that version's Release page and changelog. ![Version tag in the header](../images/en/version-tag.png)
 The popover of the "Restart server" pill also has a "Restart devhub server now" button: after an in-page confirmation it calls `POST /api/server/restart`, and the server spawns an independent process (via WMI on Windows) that runs the same flow as `devhub server restart`, switching to the latest installed version. Only devhub restarts and managed services are unaffected; the page polls and reloads by itself once the new server is ready. An instance not started by the `devhub server` command gets 409.
 
 ![A new version that needs the devhub server restarted](../images/en/update-pill-restart.png)

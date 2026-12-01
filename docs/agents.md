@@ -92,6 +92,7 @@ devhub plugin check --lang en            # 更新內容用英文版（預設繁�
 | 伺服器核心（程序管理、代理、TLS、管理 API、設定與狀態格式） | 已載入執行中的程序，換版要 `devhub server restart`（只重啟 devhub 伺服器） | 是 |
 
 ![不需重啟的新版](update-pill.png)
+頁首 devhub 標題旁固定顯示執行中的版本，點開看已安裝版本、核心版本與該版的 Release、更新紀錄連結。![頁首版本標籤](version-tag.png)
 「需重啟伺服器」膠囊的 popover 也能直接按「立即重啟 devhub 伺服器」：頁內確認後呼叫 `POST /api/server/restart`，伺服器另啟獨立程序（Windows 走 WMI）執行與 `devhub server restart` 相同的流程，換成已安裝的最新版；只重啟 devhub、受管服務不受影響，頁面輪詢到新伺服器就緒後自動重新載入。不是由 `devhub server` 指令啟動的實例回 409。
 
 ![需要重啟 devhub 伺服器的新版](update-pill-restart.png)
