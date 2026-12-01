@@ -1,11 +1,11 @@
 ---
 name: devhub
-description: Use when you need to start, restart or stop the local dev servers of your current worktree to test a change, check service status or logs, or release your claim afterwards. Also for devhub services, stacks, worktree initialization, the HTTPS proxy and the devhub server itself (MCP tools and CLI).
+description: Use when you need to start, restart or stop the local dev servers of your current worktree to test a change, check service status or logs, or release your claim afterwards. Also when a project is not in devhub yet and a server must run, and for devhub services, stacks, worktree initialization, the HTTPS proxy and the devhub server itself (MCP tools and CLI).
 ---
 
 # devhub
 
-devhub manages the owner's local dev servers. Start your worktree's services before testing, release them when done.
+devhub manages the owner's local dev servers: one running instance per service. To verify a change, switch the service to your worktree with `devhub restart --here`; a second server or another port is never the way. Release when done.
 
 ## Pick one interface
 
@@ -22,16 +22,26 @@ Below, `devhub` means whichever CLI form you use. MCP maps one-to-one: `devhub r
 
 1. Restart your worktree's services: `devhub restart --here --json` (run from the worktree or a subdirectory).
    Done when exit code is 0, JSON `ok` is `true` and every step has `status: "up"`. This call also claims the services, so other agents cannot switch them away.
+   - A service already running from another worktree or the main checkout is expected: `devhub status` names it in `worktreeBranch`. `--here` moves it to your directory. Do not start a second server or pick another port.
    - One service only: `devhub restart <service> --here`. Add `--rebuild` when its prestart build depends on files you changed.
    - Exit 1 with "目前目錄不屬於任何 Orca worktree": retry with `--worktree <path>`.
 2. Read the address: `devhub status --json`. Use the reported `port`; `ready: true` means the service answers.
 3. On failure, read `logTail` in the output (last 50 lines of each failed service), fix, and rerun step 1. More lines: `devhub logs <service> --tail 200`.
    If startup is blocked by a missing tool version or envFile, run `devhub env <service> --here` for the real environment and suggestions. devhub never installs tools; ask the user before installing or switching versions.
-4. When finished: `devhub release --here`. Done when `devhub claims` lists none of yours.
+4. When finished: `devhub release --here`, so others can switch the services back. Done when `devhub claims` lists none of yours.
 
 A service that still runs from a deleted worktree shows `worktreeMissing: true` in `devhub status --json` (the text view and the session-start hint warn too). Tell the user and ask before switching it: `devhub restart <service> --worktree <main checkout or another worktree>`, or `devhub stop <service>`. Never switch or stop it on your own, and a claimed service stays off limits (exit 5).
 
-Restart only when backend code, config or dependencies changed; hot reload covers most frontend edits. Restart only your own worktree's services, since a restart interrupts whoever uses them. To look at anyone else's service, use `status`.
+Restart only when backend code, config or dependencies changed; hot reload covers most frontend edits. Switch only to your own worktree; to look at anyone else's service, use `status`. Switching ends at exit 5 (claimed by another session) and exit 3 (a stack uses it from another worktree): stop and report; do not take over, `stop` or add `--force-switch` on your own. `--wait-claim 5m` waits out a claim.
+
+## Project not in devhub yet
+
+The session-start hint says so for a web project with no registered service. Run this when you need a server to verify or to initialize; otherwise skip it. Fields, confidence, coverage: [references/onboarding.md](references/onboarding.md).
+
+1. Detect: `devhub service suggest --here --json` (MCP `devhub_service {action: "suggest", here: true}`). Read-only.
+2. Show the user each candidate with every field value and its evidence, as the output lists them.
+3. Ask whether to add it and what to change. No answer, no add.
+4. After the user confirms: `devhub service add` with the agreed config, then `devhub restart --here` to verify.
 
 ## Exit codes
 
@@ -90,6 +100,7 @@ Anything not listed here you can run without asking.
 Read the one that matches your task:
 
 - [references/commands.md](references/commands.md): full command table, naming a service, identity, `--json` shape.
+- [references/onboarding.md](references/onboarding.md): adding a project that is not in devhub (`service suggest`).
 - [references/services-and-stacks.md](references/services-and-stacks.md): editing service config, stacks and projects, containers, scheduled restarts.
 - [references/worktree-init.md](references/worktree-init.md): first-start setup of new worktrees (copied files, node_modules, `run` commands).
 - [references/proxy-and-certs.md](references/proxy-and-certs.md): HTTPS proxy, TLS, local CA, DNS token handoff, container engine.

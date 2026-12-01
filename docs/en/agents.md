@@ -4,7 +4,7 @@
 
 When an agent such as Claude Code or Codex needs to restart servers to test during implementation, it calls the `devhub` CLI directly instead of asking someone to operate the UI. The CLI is only a thin client of the management API (zero dependencies, local connections only); all validation and conflict protection lives in the server.
 
-Contents: [Install as an agent plugin](#install-as-an-agent-plugin)・[Migrating from the old source](#migrating-from-the-old-source)・[Automatic updates](#automatic-updates)・[Starting the server and autostart](#starting-the-server-and-autostart)・[Install the CLI and skill (without the plugin)](#install-the-cli-and-skill-without-the-plugin)・[Common commands](#common-commands)・[Operations that need the user's consent](#operations-that-need-the-users-consent)・[Specifying a service](#specifying-a-service)・[Exit codes](#exit-codes)・[Scheduled restart (for agents)](#scheduled-restart-for-agents)・[Claims](#claims)・[Admin API token and proxy entry](#admin-api-token-and-proxy-entry)・[Audit](#audit)・[MCP server](#mcp-server)
+Contents: [Install as an agent plugin](#install-as-an-agent-plugin)・[Migrating from the old source](#migrating-from-the-old-source)・[Automatic updates](#automatic-updates)・[Starting the server and autostart](#starting-the-server-and-autostart)・[Install the CLI and skill (without the plugin)](#install-the-cli-and-skill-without-the-plugin)・[Common commands](#common-commands)・[Operations that need the user's consent](#operations-that-need-the-users-consent)・[Specifying a service](#specifying-a-service)・[Exit codes](#exit-codes)・[Verifying in your own worktree (for agents)](#verifying-in-your-own-worktree-for-agents)・[Adding a project that is not in devhub (for agents)](#adding-a-project-that-is-not-in-devhub-for-agents)・[Scheduled restart (for agents)](#scheduled-restart-for-agents)・[Claims](#claims)・[Admin API token and proxy entry](#admin-api-token-and-proxy-entry)・[Audit](#audit)・[MCP server](#mcp-server)
 
 ## Install as an agent plugin
 
@@ -231,6 +231,7 @@ devhub service add --set key=foo --set path=/foo --set port=3000 --set cwd=. --s
 devhub service update <service> --set env.PORT=3000   # with --set only: merges onto the current config; with --file／JSON on stdin: replaces the whole config
 devhub service delete <service> --yes
 devhub service select <service> --worktree <path>     # changes only the selection, no start／stop
+devhub service suggest [--here] [--json]             # read-only: scan a project not in devhub yet and suggest services (see below)
 devhub service restart-at <service> [list|add|remove|set|clear] [HH:MM ...]   # scheduled restart times (see the next section)
 devhub service containers                            # all containers on the engine
 devhub service import-container <container name> [--key <key>] [--set key=value ...]
@@ -348,6 +349,35 @@ Every command that takes a service (status, start, stop, restart, logs, rebuild,
 
 A restart on the same worktree proceeds directly even when the service belongs to a running stack; only switching to a different worktree counts as a conflict.
 
+## Verifying in your own worktree (for agents)
+
+devhub manages the owner's local servers, one instance per service. To verify a change, an agent **switches the service to its own worktree**; it does not open another port or start a second server by hand:
+
+```sh
+devhub status                  # worktree column: which worktree (or the main checkout) runs it now
+devhub restart --here          # switch the service to this worktree, restart and claim it; when done:
+devhub release --here          # so others can switch it back
+```
+
+- Boundaries: a service claimed by another session (exit 5) or used by a stack on another worktree (exit 3) makes the agent stop and report; it does not take over or add `--force-switch` itself. Exit 5 can be waited out with `--wait-claim`.
+- At session start, when devhub is running and the current project has services, the SessionStart hint lists each service key, port and the worktree it runs from, and reminds the agent to run `devhub restart --here` before testing. Nothing is added when devhub is not running or cannot be queried. The check costs a single `/api/state` call (the one the hook already made).
+
+## Adding a project that is not in devhub (for agents)
+
+When a project has no service yet, the agent does not decide the config itself: detect → prefilled suggestion → ask the user → add after confirmation → verify.
+
+```sh
+devhub service suggest --here [--json]    # read-only; works without a running devhub (no repo or conflict marks then)
+# after the user confirmed and decided on changes:
+echo '<candidate config JSON>' | devhub service add
+devhub restart --here                      # verify
+```
+
+- Each candidate has `config` (JSON ready for `service add`: key, label, repo, cwd, cmd, port, path, healthcheck, envFile, prestart…), `evidence`, `confidence` (`high`/`medium`/`low`) and `notes` (key or port conflicts that were renamed, things to double-check). The agent shows the user every field value with its evidence; **it must not add a service without the user's confirmation**.
+- Coverage: Node (`dev`/`start`/`serve` scripts in `package.json`; default ports and port flags of Vite, Next, Nuxt, Astro, SvelteKit, Angular, Remix, CRA, Express, Fastify, NestJS; the `prestart` install step from the lockfile), .NET (`applicationUrl` in `Properties/launchSettings.json`), Python (Django `manage.py`, FastAPI/uvicorn, Flask), compose files (published ports), the `web:` process of a Procfile, and `PORT` in `.env`. It scans the root, the first-level subdirectories and one level under `src`, `apps`, `packages`, `services` and similar, with one candidate per app in a monorepo. It reads only small config files (from `.env` only `PORT`) and writes nothing.
+- SessionStart: when devhub is running, the current directory belongs to a known repo, the repo has no service and candidates are found, the hint tells the agent to run `service suggest` when it needs a server to verify or to initialize, show the result to the user and ask whether to add it. Non-web projects get no hint.
+- MCP: `devhub_service` `suggest` (`here`/`worktree`). Prefilling the admin UI's add-service form from the same detection is not done yet and left for later.
+
 ## Scheduled restart (for agents)
 
 A service can be given times to restart automatically every day (for example a development server whose license expires daily). Agents can add, remove, list, replace or clear them through the CLI or MCP, with several times at once; a time is `HH:MM` (24-hour, **local time of the devhub server**). It takes effect immediately, with no need to restart the service or devhub.
@@ -425,7 +455,7 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:name] [--service <key>] [--since 
 | `devhub_worktree_init` | `show`, `suggest`, `set`, `apply` | `worktree-init …` | `repo`, `service`, `all`, `here`/`worktree`, `set`, `json`, `remove`, `overwrite`, `initForce`; `suggest` with `all` looks at every project at once and with `service` suggests for one service only, `set` with `all` writes several projects at once (project level; use `devhub_service update` for the service level) |
 | `devhub_project` | `list`, `start`, `restart`, `stop` | `project …` | `name` is a project or repo |
 | `devhub_stack` | `list`, `show`, `create`, `update`, `rename`, `delete`, `start`, `restart`, `stop` | `stack …` | `members`, `fromRunning`, `json`; `delete` needs `confirm` |
-| `devhub_service` | `list`, `show`, `add`, `update`, `delete`, `select`, `restart-at`, `containers`, `import-container` | `service …` | `set`, `json`; `restart-at` takes `service`, `op` (`list`／`add`／`remove`／`set`／`clear`) and `times` (one or more HH:MM); `show` is always masked; `delete` needs `confirm` |
+| `devhub_service` | `list`, `show`, `add`, `update`, `delete`, `select`, `suggest`, `restart-at`, `containers`, `import-container` | `service …` | `set`, `json`; `restart-at` takes `service`, `op` (`list`／`add`／`remove`／`set`／`clear`) and `times` (one or more HH:MM); `show` is always masked; `delete` needs `confirm` |
 | `devhub_proxy` | `status`, `rebind`, `renew`, `logs` | `proxy …` | `renew` needs `confirm` |
 | `devhub_tls` | `show`, `test`, `apply` | `tls …` | no DNS-token handling (the user enters it in the UI; `show` and error messages say where); `apply` needs `confirm` |
 | `devhub_ca` | `path`, `trust` | `ca …` | read-only, prints commands only |
