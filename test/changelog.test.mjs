@@ -162,7 +162,10 @@ test('build:site 產出的所有 HTML：站內相對連結與錨點都解析得�
         const href = m[1];
         if (/^(https?:|mailto:|data:)/.test(href)) continue;
         const [target, frag] = href.split('#');
+        if (target.startsWith('/docs/')) continue; // 文件站由 build:docs 另行建置與檢查
         let file = target ? path.resolve(path.dirname(f), target) : f;
+        // 文件站（/docs/）由 build:docs 另行建置，連結由 docs-site/scripts/check-dist.mjs 與 test/docs-links.test.mjs 檢查
+        if (path.relative(out, file).split(path.sep)[0] === 'docs') continue;
         if (target && (target.endsWith('/') || fs.existsSync(file) && fs.statSync(file).isDirectory())) file = path.join(file, 'index.html');
         if (!fs.existsSync(file)) { errors.push(`${name}：連結不存在 ${href}`); continue; }
         if (frag && file.endsWith('.html') && !idsOf(file).has(frag)) errors.push(`${name}：錨點不存在 ${href}`);

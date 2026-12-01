@@ -1,3 +1,7 @@
+---
+title: "Using devhub with agents"
+---
+
 [← Back to README](../../README.en.md)｜[Docs index](README.md)｜[繁體中文](../agents.md)
 
 # Using devhub with agents

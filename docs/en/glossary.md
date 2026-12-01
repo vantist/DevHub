@@ -1,3 +1,7 @@
+---
+title: "Glossary"
+---
+
 [← Back to README](../../README.en.md)｜[Docs index](README.md)｜[繁體中文](../glossary.md)
 
 # Glossary

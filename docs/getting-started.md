@@ -1,3 +1,7 @@
+---
+title: "安裝與首次設定"
+---
+
 [← 回 README](../README.md)｜[文件導覽](README.md)｜[English](en/getting-started.md)
 
 # 安裝與首次設定

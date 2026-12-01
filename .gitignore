@@ -3,3 +3,5 @@ node_modules/
 # 個人設定放在 ~/.config/devhub/services.json；repo 只保留 config/services.example.json
 /services.json
 /public/
+docs-site/node_modules/
+docs-site/.astro/

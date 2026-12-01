@@ -8,7 +8,9 @@
   "scripts": {
     "start": "node devhub.mjs",
     "test": "node --test test/",
-    "build:site": "node scripts/build-site.mjs"
+    "build:site": "node scripts/build-site.mjs",
+    "build:docs": "npm run build --prefix docs-site && npm run check --prefix docs-site",
+    "build:pages": "npm run build:site && npm run build:docs"
   },
   "dependencies": {
     "acme-client": "5.4.0"

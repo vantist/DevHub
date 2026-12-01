@@ -13,6 +13,8 @@ on:
       - scripts/sitegen.mjs
       - scripts/pages/**
       - src/ui/**
+      - docs/**
+      - docs-site/**
       - scripts/build-site.mjs
       - .github/workflows/pages.yml
   workflow_dispatch:
@@ -40,8 +42,12 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: lts/*
-      # build:site 複製 site/ 與 src/ui/tokens.css、檢查敏感資訊後輸出到 public/
-      - run: npm run build:site
+      # build:site 複製 site/ 與 src/ui/tokens.css、檢查敏感資訊後輸出到 public/；
+      # build:docs 再把文件站（docs-site/，Astro Starlight，內容讀 docs/）建到 public/docs/ 並檢查站內連結
+      - run: npm ci --prefix docs-site
+      - run: npm run build:pages
+        env:
+          ASTRO_TELEMETRY_DISABLED: '1'
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

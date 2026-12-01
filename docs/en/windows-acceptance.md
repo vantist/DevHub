@@ -1,3 +1,7 @@
+---
+title: "Windows acceptance checklist"
+---
+
 [← Back to README](../../README.en.md)｜[Docs index](README.md)｜[繁體中文](../windows-acceptance.md)
 
 # Windows acceptance checklist

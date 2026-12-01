@@ -1,3 +1,7 @@
+---
+title: "CLI 與介面功能對照"
+---
+
 [← 回 README](../README.md)｜[文件導覽](README.md)｜[English](en/cli-parity.md)
 
 # CLI 與介面功能對照

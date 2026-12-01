@@ -1,3 +1,7 @@
+---
+title: "Windows"
+---
+
 [← 回 README](../README.md)｜[文件導覽](README.md)｜[English](en/windows.md)
 
 # Windows

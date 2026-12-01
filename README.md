@@ -57,32 +57,32 @@ agy plugin install https://github.com/vantist/DevHub
 請依 https://github.com/vantist/DevHub/blob/main/docs/agents.md#安裝成-agent-plugin 為我目前使用的 agent 安裝 devhub plugin，接著執行 devhub server start，並告訴我管理介面的網址。
 ```
 
-細節見[給 agent 使用](docs/agents.md#安裝成-agent-plugin)。
+細節見[給 agent 使用](https://devhub.vantist.dev/docs/agents/#安裝成-agent-plugin)。
 
 ## 快速開始
 
 1. 啟動伺服器：`devhub server start`。
-2. 開啟 <http://127.0.0.1:4999>，依[安裝與首次設定](docs/getting-started.md)加入你的第一個服務。
+2. 開啟 <http://127.0.0.1:4999>，依[安裝與首次設定](https://devhub.vantist.dev/docs/getting-started/)加入你的第一個服務。
 3. 回到 agent，直接說：
    - 「重啟 api 服務」
    - 「把 web 切到 feature/login 的 worktree 再啟動」
    - 「保留 db 服務，別讓其他 session 切走」
 
-預設只能手動啟動伺服器；想在 agent session 開始時自動啟動，見[啟動伺服器與自動啟動](docs/agents.md#啟動伺服器與自動啟動)。
+預設只能手動啟動伺服器；想在 agent session 開始時自動啟動，見[啟動伺服器與自動啟動](https://devhub.vantist.dev/docs/agents/#啟動伺服器與自動啟動)。
 
 ## 功能
 
 | 功能 | 說明 |
 |---|---|
-| 服務矩陣與組合 | 一鍵啟停，依依賴圖平行啟動，每個服務各自選 worktree，支援 Podman／Docker 容器（[介面操作](docs/usage.md#服務矩陣)、[容器](docs/containers.md)） |
-| 依賴與健康檢查 | `dependsOn` 決定啟動順序，`healthcheck` 持續顯示 healthy／unhealthy（[說明](docs/configuration.md#依賴與健康檢查)） |
-| 可重現的執行環境 | `envFile`、工具版本檢查與環境快照，敏感值遮蔽（[說明](docs/configuration.md#可重現的執行環境)） |
-| HTTPS 反向代理 | 路徑前綴或子網域共用開發網域，Let's Encrypt 自動申請續期，也可用本機 CA（[說明](docs/https-proxy.md#建議順序)） |
-| 新 worktree 自動初始化 | 第一次啟動時複製被 git 忽略的設定檔、連結或安裝 `node_modules`（[說明](docs/configuration.md#worktree-初始化)） |
-| 定時重啟 | `restartAt` 每天自動重啟，適合授權每日到期的開發伺服器（[說明](docs/configuration.md#定時重啟)） |
-| 瀏覽器通知 | 服務意外停止、建置失敗、健康變化、有新版時跳出系統通知（[說明](docs/usage.md#瀏覽器通知)） |
-| 給 agent 的 CLI 與 plugin | CLI、MCP、skill、稽核紀錄、env 值預設遮蔽、選用的管理 API token（[說明](docs/agents.md)） |
-| 四語系介面 | 繁體中文、English、日本語、한국어，頁首即時切換（[說明](docs/usage.md#頁首)） |
+| 服務矩陣與組合 | 一鍵啟停，依依賴圖平行啟動，每個服務各自選 worktree，支援 Podman／Docker 容器（[介面操作](https://devhub.vantist.dev/docs/usage/#服務矩陣)、[容器](https://devhub.vantist.dev/docs/containers/)） |
+| 依賴與健康檢查 | `dependsOn` 決定啟動順序，`healthcheck` 持續顯示 healthy／unhealthy（[說明](https://devhub.vantist.dev/docs/configuration/#依賴與健康檢查)） |
+| 可重現的執行環境 | `envFile`、工具版本檢查與環境快照，敏感值遮蔽（[說明](https://devhub.vantist.dev/docs/configuration/#可重現的執行環境)） |
+| HTTPS 反向代理 | 路徑前綴或子網域共用開發網域，Let's Encrypt 自動申請續期，也可用本機 CA（[說明](https://devhub.vantist.dev/docs/https-proxy/#建議順序)） |
+| 新 worktree 自動初始化 | 第一次啟動時複製被 git 忽略的設定檔、連結或安裝 `node_modules`（[說明](https://devhub.vantist.dev/docs/configuration/#worktree-初始化)） |
+| 定時重啟 | `restartAt` 每天自動重啟，適合授權每日到期的開發伺服器（[說明](https://devhub.vantist.dev/docs/configuration/#定時重啟)） |
+| 瀏覽器通知 | 服務意外停止、建置失敗、健康變化、有新版時跳出系統通知（[說明](https://devhub.vantist.dev/docs/usage/#瀏覽器通知)） |
+| 給 agent 的 CLI 與 plugin | CLI、MCP、skill、稽核紀錄、env 值預設遮蔽、選用的管理 API token（[說明](https://devhub.vantist.dev/docs/agents/)） |
+| 四語系介面 | 繁體中文、English、日本語、한국어，頁首即時切換（[說明](https://devhub.vantist.dev/docs/usage/#頁首)） |
 
 ![服務的健康狀態](docs/health-status.png)
 
@@ -90,28 +90,28 @@ agy plugin install https://github.com/vantist/DevHub
 
 ## 更新
 
-Claude Code 執行 `/devhub:update` 開啟自動更新；其他 agent 與手動更新指令見[自動更新](docs/agents.md#自動更新)。只有核心變更才需要 `devhub server restart`，更新提示會明說，受管服務不受影響，見[更新要不要重啟](docs/agents.md#更新要不要重啟)。從舊來源（0.6.x 以前的私有 GitLab）安裝的使用者見[從舊來源遷移](docs/agents.md#從舊來源遷移)。
+Claude Code 執行 `/devhub:update` 開啟自動更新；其他 agent 與手動更新指令見[自動更新](https://devhub.vantist.dev/docs/agents/#自動更新)。只有核心變更才需要 `devhub server restart`，更新提示會明說，受管服務不受影響，見[更新要不要重啟](https://devhub.vantist.dev/docs/agents/#更新要不要重啟)。從舊來源（0.6.x 以前的私有 GitLab）安裝的使用者見[從舊來源遷移](https://devhub.vantist.dev/docs/agents/#從舊來源遷移)。
 
 ## 文件導覽
 
 | 文件 | 什麼時候看 |
 |---|---|
-| [安裝與首次設定](docs/getting-started.md) | 第一次安裝、要找設定檔位置、沒有 Orca 怎麼取得 worktree |
-| [設定檔參考](docs/configuration.md) | 查 `services.json` 欄位、prestart、組合、依賴與健康檢查、就緒模型、envFile 與工具版本需求、容器 kind、環境變數 |
-| [介面操作](docs/usage.md) | 學服務矩陣、組合、worktree 切換、Log、編輯器與活動紀錄的用法 |
-| [HTTPS 反向代理](docs/https-proxy.md) | 要讓各服務共用開發網域與 HTTPS：Let's Encrypt（Cloudflare／DuckDNS）、本機自簽 CA、自備憑證、進階路由（子網域、標頭、逾時、HTTP/2）、設定面板、公司 proxy |
-| [Podman / Docker 容器](docs/containers.md) | 要把資料庫等容器和服務一起啟動，或由 Containerfile／Dockerfile 建置 |
-| [給 agent 使用](docs/agents.md) | 讓 Claude Code、Codex、Antigravity 重啟服務：plugin 安裝、server 指令與自動啟動、CLI 指令、MCP server、exit code、claim、管理 API token、稽核 |
-| [CLI 與介面功能對照](docs/cli-parity.md) | 查某個介面功能對應哪個 CLI 指令、哪些是刻意排除的 |
-| [Windows](docs/windows.md) | 在 Windows 上執行，或遇到 IIS 占用 443、停止行為不同 |
-| [疑難排解](docs/troubleshooting.md) | 遇到錯誤或異常，依症狀查處理方式 |
-| [開發與維護](docs/development.md) | 要改程式、跑測試、了解檔案結構與安全模型、部署介紹首頁 |
-| [Windows 驗收清單](docs/windows-acceptance.md) | 要在真實 Windows 上驗證並回報結果 |
-| [術語表](docs/glossary.md) | 寫或翻譯文件前，查固定譯法與寫作規則 |
+| [安裝與首次設定](https://devhub.vantist.dev/docs/getting-started/) | 第一次安裝、要找設定檔位置、沒有 Orca 怎麼取得 worktree |
+| [設定檔參考](https://devhub.vantist.dev/docs/configuration/) | 查 `services.json` 欄位、prestart、組合、依賴與健康檢查、就緒模型、envFile 與工具版本需求、容器 kind、環境變數 |
+| [介面操作](https://devhub.vantist.dev/docs/usage/) | 學服務矩陣、組合、worktree 切換、Log、編輯器與活動紀錄的用法 |
+| [HTTPS 反向代理](https://devhub.vantist.dev/docs/https-proxy/) | 要讓各服務共用開發網域與 HTTPS：Let's Encrypt（Cloudflare／DuckDNS）、本機自簽 CA、自備憑證、進階路由（子網域、標頭、逾時、HTTP/2）、設定面板、公司 proxy |
+| [Podman / Docker 容器](https://devhub.vantist.dev/docs/containers/) | 要把資料庫等容器和服務一起啟動，或由 Containerfile／Dockerfile 建置 |
+| [給 agent 使用](https://devhub.vantist.dev/docs/agents/) | 讓 Claude Code、Codex、Antigravity 重啟服務：plugin 安裝、server 指令與自動啟動、CLI 指令、MCP server、exit code、claim、管理 API token、稽核 |
+| [CLI 與介面功能對照](https://devhub.vantist.dev/docs/cli-parity/) | 查某個介面功能對應哪個 CLI 指令、哪些是刻意排除的 |
+| [Windows](https://devhub.vantist.dev/docs/windows/) | 在 Windows 上執行，或遇到 IIS 占用 443、停止行為不同 |
+| [疑難排解](https://devhub.vantist.dev/docs/troubleshooting/) | 遇到錯誤或異常，依症狀查處理方式 |
+| [開發與維護](https://devhub.vantist.dev/docs/development/) | 要改程式、跑測試、了解檔案結構與安全模型、部署介紹首頁 |
+| [Windows 驗收清單](https://devhub.vantist.dev/docs/windows-acceptance/) | 要在真實 Windows 上驗證並回報結果 |
+| [術語表](https://devhub.vantist.dev/docs/glossary/) | 寫或翻譯文件前，查固定譯法與寫作規則 |
 
 ## 開發
 
-開發 devhub 本身時 clone 後直接執行，見[開發與維護](docs/development.md)：
+開發 devhub 本身時 clone 後直接執行，見[開發與維護](https://devhub.vantist.dev/docs/development/)：
 
 ```sh
 git clone https://github.com/vantist/DevHub.git devhub

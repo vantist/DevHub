@@ -57,32 +57,32 @@ agy plugin install https://github.com/vantist/DevHub
 Follow https://github.com/vantist/DevHub/blob/main/docs/en/agents.md#install-as-an-agent-plugin to install the devhub plugin for the agent I'm using, then run devhub server start and tell me the URL of the admin UI.
 ```
 
-For details see [Using devhub with agents](docs/en/agents.md#install-as-an-agent-plugin).
+For details see [Using devhub with agents](https://devhub.vantist.dev/docs/en/agents/#install-as-an-agent-plugin).
 
 ## Quick start
 
 1. Start the server: `devhub server start`.
-2. Open <http://127.0.0.1:4999> and add your first service following [Installation and first-time setup](docs/en/getting-started.md).
+2. Open <http://127.0.0.1:4999> and add your first service following [Installation and first-time setup](https://devhub.vantist.dev/docs/en/getting-started/).
 3. Back in your agent, just say:
    - "Restart the api service"
    - "Switch web to the feature/login worktree and start it"
    - "Claim the db service so other sessions can't switch it away"
 
-By default the server can only be started manually; to start it automatically when an agent session begins see [Starting the server and autostart](docs/en/agents.md#starting-the-server-and-autostart).
+By default the server can only be started manually; to start it automatically when an agent session begins see [Starting the server and autostart](https://devhub.vantist.dev/docs/en/agents/#starting-the-server-and-autostart).
 
 ## Features
 
 | Feature | Description |
 |---|---|
-| Service matrix and stacks | One-click start and stop, parallel startup along the dependency graph, a worktree per service, Podman／Docker containers ([Using the UI](docs/en/usage.md#service-matrix), [containers](docs/en/containers.md)) |
-| Dependencies and health checks | `dependsOn` sets the startup order and `healthcheck` keeps showing healthy／unhealthy ([details](docs/en/configuration.md#dependencies-and-health-checks)) |
-| Reproducible runtime environment | `envFile`, tool version checks and an environment snapshot, with sensitive values masked ([details](docs/en/configuration.md#reproducible-runtime-environment)) |
-| HTTPS reverse proxy | Path prefixes or subdomains on one development domain, Let's Encrypt issued and renewed automatically, or a local CA ([details](docs/en/https-proxy.md#recommended-order)) |
-| New worktree initialization | The first start copies git-ignored config files and links or installs `node_modules` ([details](docs/en/configuration.md#worktree-initialization)) |
-| Scheduled restart | `restartAt` restarts a service every day, handy for a dev server whose license expires daily ([details](docs/en/configuration.md#scheduled-restart)) |
-| Browser notifications | System notifications for unexpected stops, build failures, health changes and new versions ([details](docs/en/usage.md#browser-notifications)) |
-| CLI and plugin for agents | CLI, MCP, skill, audit log, env values masked by default, an optional admin API token ([details](docs/en/agents.md)) |
-| Four-language UI | 繁體中文, English, 日本語, 한국어, switched live from the header ([details](docs/en/usage.md#header)) |
+| Service matrix and stacks | One-click start and stop, parallel startup along the dependency graph, a worktree per service, Podman／Docker containers ([Using the UI](https://devhub.vantist.dev/docs/en/usage/#service-matrix), [containers](https://devhub.vantist.dev/docs/en/containers/)) |
+| Dependencies and health checks | `dependsOn` sets the startup order and `healthcheck` keeps showing healthy／unhealthy ([details](https://devhub.vantist.dev/docs/en/configuration/#dependencies-and-health-checks)) |
+| Reproducible runtime environment | `envFile`, tool version checks and an environment snapshot, with sensitive values masked ([details](https://devhub.vantist.dev/docs/en/configuration/#reproducible-runtime-environment)) |
+| HTTPS reverse proxy | Path prefixes or subdomains on one development domain, Let's Encrypt issued and renewed automatically, or a local CA ([details](https://devhub.vantist.dev/docs/en/https-proxy/#recommended-order)) |
+| New worktree initialization | The first start copies git-ignored config files and links or installs `node_modules` ([details](https://devhub.vantist.dev/docs/en/configuration/#worktree-initialization)) |
+| Scheduled restart | `restartAt` restarts a service every day, handy for a dev server whose license expires daily ([details](https://devhub.vantist.dev/docs/en/configuration/#scheduled-restart)) |
+| Browser notifications | System notifications for unexpected stops, build failures, health changes and new versions ([details](https://devhub.vantist.dev/docs/en/usage/#browser-notifications)) |
+| CLI and plugin for agents | CLI, MCP, skill, audit log, env values masked by default, an optional admin API token ([details](https://devhub.vantist.dev/docs/en/agents/)) |
+| Four-language UI | 繁體中文, English, 日本語, 한국어, switched live from the header ([details](https://devhub.vantist.dev/docs/en/usage/#header)) |
 
 ![Service health state](docs/images/en/health-status.png)
 
@@ -90,7 +90,7 @@ By default the server can only be started manually; to start it automatically wh
 
 ## Updating
 
-In Claude Code run `/devhub:update` to turn on auto-update; for other agents and the manual update commands see [Automatic updates](docs/en/agents.md#automatic-updates). Only core changes need `devhub server restart`; the update notice says so and managed services are unaffected, see [Does an update need a restart?](docs/en/agents.md#does-an-update-need-a-restart). If you installed from the old source (a private GitLab, 0.6.x and earlier), see [Migrating from the old source](docs/en/agents.md#migrating-from-the-old-source).
+In Claude Code run `/devhub:update` to turn on auto-update; for other agents and the manual update commands see [Automatic updates](https://devhub.vantist.dev/docs/en/agents/#automatic-updates). Only core changes need `devhub server restart`; the update notice says so and managed services are unaffected, see [Does an update need a restart?](https://devhub.vantist.dev/docs/en/agents/#does-an-update-need-a-restart). If you installed from the old source (a private GitLab, 0.6.x and earlier), see [Migrating from the old source](https://devhub.vantist.dev/docs/en/agents/#migrating-from-the-old-source).
 
 ## Documentation
 
@@ -98,22 +98,22 @@ The admin UI is available in Traditional Chinese, English, Japanese and Korean; 
 
 | Document | When to read it |
 |---|---|
-| [Installation and first-time setup](docs/en/getting-started.md) | First install, finding the config file location, getting worktrees without Orca |
-| [Configuration reference](docs/en/configuration.md) | Looking up `services.json` fields, prestart, stacks, dependencies and health checks, the readiness model, envFile and tool version requirements, container kinds, environment variables |
-| [Using the UI](docs/en/usage.md) | Learning the service matrix, stacks, worktree switching, logs, the editor and the activity log |
-| [HTTPS reverse proxy](docs/en/https-proxy.md) | Letting services share a development domain with HTTPS: Let's Encrypt (Cloudflare／DuckDNS), local self-signed CA, your own certificate, advanced routing (subdomains, headers, timeouts, HTTP/2), the Settings panel, corporate proxy |
-| [Podman / Docker containers](docs/en/containers.md) | Starting databases and other containers together with services, or building from a Containerfile／Dockerfile |
-| [Using devhub with agents](docs/en/agents.md) | Letting Claude Code, Codex and Antigravity restart services: plugin installation, server commands and autostart, CLI commands, the MCP server, exit codes, claims, the admin API token, audit |
-| [CLI and UI feature parity](docs/en/cli-parity.md) | Finding which CLI command matches a UI feature, and which are deliberately excluded |
-| [Windows](docs/en/windows.md) | Running on Windows, or when IIS holds 443 or stopping behaves differently |
-| [Troubleshooting](docs/en/troubleshooting.md) | Looking up what to do about an error or odd behavior, by symptom |
-| [Development and maintenance](docs/en/development.md) | Changing the code, running tests, understanding the file layout and security model, deploying the intro page |
-| [Windows acceptance checklist](docs/en/windows-acceptance.md) | Verifying on real Windows and reporting the results |
-| [Glossary](docs/en/glossary.md) | Fixed translations and writing rules to check before writing or translating docs |
+| [Installation and first-time setup](https://devhub.vantist.dev/docs/en/getting-started/) | First install, finding the config file location, getting worktrees without Orca |
+| [Configuration reference](https://devhub.vantist.dev/docs/en/configuration/) | Looking up `services.json` fields, prestart, stacks, dependencies and health checks, the readiness model, envFile and tool version requirements, container kinds, environment variables |
+| [Using the UI](https://devhub.vantist.dev/docs/en/usage/) | Learning the service matrix, stacks, worktree switching, logs, the editor and the activity log |
+| [HTTPS reverse proxy](https://devhub.vantist.dev/docs/en/https-proxy/) | Letting services share a development domain with HTTPS: Let's Encrypt (Cloudflare／DuckDNS), local self-signed CA, your own certificate, advanced routing (subdomains, headers, timeouts, HTTP/2), the Settings panel, corporate proxy |
+| [Podman / Docker containers](https://devhub.vantist.dev/docs/en/containers/) | Starting databases and other containers together with services, or building from a Containerfile／Dockerfile |
+| [Using devhub with agents](https://devhub.vantist.dev/docs/en/agents/) | Letting Claude Code, Codex and Antigravity restart services: plugin installation, server commands and autostart, CLI commands, the MCP server, exit codes, claims, the admin API token, audit |
+| [CLI and UI feature parity](https://devhub.vantist.dev/docs/en/cli-parity/) | Finding which CLI command matches a UI feature, and which are deliberately excluded |
+| [Windows](https://devhub.vantist.dev/docs/en/windows/) | Running on Windows, or when IIS holds 443 or stopping behaves differently |
+| [Troubleshooting](https://devhub.vantist.dev/docs/en/troubleshooting/) | Looking up what to do about an error or odd behavior, by symptom |
+| [Development and maintenance](https://devhub.vantist.dev/docs/en/development/) | Changing the code, running tests, understanding the file layout and security model, deploying the intro page |
+| [Windows acceptance checklist](https://devhub.vantist.dev/docs/en/windows-acceptance/) | Verifying on real Windows and reporting the results |
+| [Glossary](https://devhub.vantist.dev/docs/en/glossary/) | Fixed translations and writing rules to check before writing or translating docs |
 
 ## Development
 
-To work on devhub itself, clone and run directly; see [Development and maintenance](docs/en/development.md):
+To work on devhub itself, clone and run directly; see [Development and maintenance](https://devhub.vantist.dev/docs/en/development/):
 
 ```sh
 git clone https://github.com/vantist/DevHub.git devhub

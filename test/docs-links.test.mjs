@@ -8,6 +8,17 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rel = (p) => path.relative(ROOT, p);
 const BLOB = 'https://github.com/vantist/DevHub/blob/main/';
+const SITE_DOCS = /^(?:https:\/\/devhub\.vantist\.dev)?\/docs\/(?:(en|ja|ko)\/)?([a-z-]*)\/?(#.*)?$/;
+
+/** 文件站網址（https://devhub.vantist.dev/docs/…、/docs/…）→ 對應的來源檔 docs/[語系/]頁面.md 與錨點；不是文件站網址回傳 null。 */
+export function docsSiteTarget(href) {
+  const m = SITE_DOCS.exec(href);
+  if (!m) return null;
+  const at = (loc) => path.join(ROOT, 'docs', loc ?? '', `${m[2] || 'README'}.md`);
+  // 日、韓文件尚未翻譯的頁面，文件站退回顯示英文版（Starlight 預設行為），錨點也以英文版為準
+  const file = fs.existsSync(at(m[1])) ? at(m[1]) : at('en');
+  return { file, frag: m[3]?.slice(1) };
+}
 
 const walk = (dir, ext) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
   e.isDirectory() ? walk(path.join(dir, e.name), ext) : e.name.endsWith(ext) ? [path.join(dir, e.name)] : []);
@@ -49,6 +60,11 @@ const anchorsOf = (file) => {
 /** 檢查單一連結（相對於 fromFile），回傳錯誤字串或 null。 */
 function check(fromFile, href) {
   if (/^(mailto:|tel:|javascript:)/.test(href)) return null;
+  const site = docsSiteTarget(href);
+  if (site) {
+    if (!fs.existsSync(site.file)) return `文件站頁面不存在：${href}`;
+    return site.frag && !anchorsOf(site.file).has(decodeURI(site.frag)) ? `錨點不存在：${href}` : null;
+  }
   if (/^https?:\/\//.test(href)) {
     if (!href.startsWith(BLOB)) return null;
     href = path.join(ROOT, decodeURI(href.slice(BLOB.length)));
@@ -106,7 +122,8 @@ const pagesOf = (dir) => fs.readdirSync(dir).filter((n) => n.endsWith('.md'));
 for (const [lang, L] of Object.entries(LANGS)) {
   test(`[${lang}] 每份 docs 頁面開頭是「回 README｜文件導覽｜語言切換」`, () => {
     for (const n of pagesOf(L.dir)) {
-      const first = fs.readFileSync(path.join(L.dir, n), 'utf8').split('\n')[0];
+      // 開頭是 Starlight 要的 frontmatter（title），其後第一行才是導覽列
+      const first = fs.readFileSync(path.join(L.dir, n), 'utf8').replace(/^---\n[\s\S]*?\n---\n\n/, '').split('\n')[0];
       assert.equal(first, L.head(n), `${lang}/${n}`);
     }
   });
@@ -114,10 +131,13 @@ for (const [lang, L] of Object.entries(LANGS)) {
   test(`[${lang}] README 導覽表與 docs/README.md 一致，且涵蓋全部 docs 頁面`, () => {
     const rows = (file, prefix) => [...fs.readFileSync(file, 'utf8').matchAll(/^\| \[([^\]]+)\]\(([^)]+)\) \| (.+) \|$/gm)]
       .map((m) => [m[2].slice(prefix.length), m[1], m[3]].join('｜'));
-    const top = rows(L.readme, L.upPrefix);
-    const idx = rows(path.join(L.dir, 'README.md'), '');
+    // README 的連結是文件站網址、docs/README.md 的是相對檔名：換成頁面名稱再比
+    const page = (u) => (docsSiteTarget(u)?.file ?? u).split(/[\\/]/).at(-1).replace(/\.md$/, '');
+    const norm = (rs) => rs.map((r) => { const [u, ...rest] = r.split('｜'); return [page(u), ...rest].join('｜'); });
+    const top = norm(rows(L.readme, ''));
+    const idx = norm(rows(path.join(L.dir, 'README.md'), ''));
     assert.deepEqual(top, idx);
-    const listed = new Set(top.map((r) => r.split('｜')[0]));
+    const listed = new Set(top.map((r) => r.split('｜')[0] + '.md'));
     assert.deepEqual([...listed].sort(), pagesOf(L.dir).filter((n) => n !== 'README.md').sort());
   });
 }

@@ -1,8 +1,12 @@
+---
+title: "開發與維護"
+---
+
 [← 回 README](../README.md)｜[文件導覽](README.md)｜[English](en/development.md)
 
 # 開發與維護
 
-目錄：[測試](#測試)・[檔案結構](#檔案結構)・[安全模型](#安全模型)・[設計系統](#設計系統)・[部署首頁](#部署首頁)・[文件多語系](#文件多語系i18n)・[介面多語系](#介面多語系)・[發布與升版](#發布與升版)
+目錄：[測試](#測試)・[檔案結構](#檔案結構)・[安全模型](#安全模型)・[設計系統](#設計系統)・[部署首頁](#部署首頁)・[文件站](#文件站)・[文件多語系](#文件多語系i18n)・[介面多語系](#介面多語系)・[發布與升版](#發布與升版)
 
 ## 測試
 
@@ -55,6 +59,7 @@ node --test test/    # 執行測試
 | `skills/devhub/SKILL.md`、`skills/devhub/references/` | 給 agent 的 skill：主檔只放每次都要的流程與規則，其餘拆到 references（英文） |
 | `src/shared/lib.mjs`、`src/ui/stackstate.mjs` | 組合展開、啟停規劃、GitLab 名稱等純邏輯 |
 | `config/services.example.json` | 設定範例 |
+| `docs-site/` | 文件站（Astro Starlight，獨立套件；內容直接讀 `docs/`）：`astro.config.mjs`（語系、側欄）、`src/plugins/remark-docs.mjs`（連結改寫）、`scripts/check-dist.mjs`（建置結果檢查）；見[文件站](#文件站) |
 | `site/index.html`、`site/en/index.html` | 介紹首頁：繁體中文（`/`）與英文（`/en/`）各一份完整靜態頁，共用 `site/site.css`、`site/site.js` 與圖片，無外部資源 |
 | `test/` | 單元與整合測試（`test/fixtures` 為通用範例路由） |
 
@@ -137,25 +142,39 @@ devhub server token off          # 關閉並刪除 token 檔
 - **線上首頁**：<https://devhub.vantist.dev>，由 GitHub Pages 發佈（Settings → Pages 來源選 GitHub Actions，自訂網域 `devhub.vantist.dev`）。
 - **更新首頁**：推到 `main` 且 `site/`、`src/ui/`、`package.json`、`CHANGELOG*.md` 或建置腳本有變更時，`.github/workflows/pages.yml` 自動部署（也可手動 `workflow_dispatch`）。workflow 先跑 `npm run build:site`：把 `site/` 複製到 `public/`，並把 `src/ui/tokens.css` 複製成 `public/ui/tokens.css`（`site/` 下沒有 `ui/`，也沒有 symlink），確認無 symlink、`preview/`、`package.json`、`*.mjs`、`design-system`、`test`、敏感資訊，且四個語系的首頁、更新紀錄頁與入門指南頁都在，再上傳。頁首左上 `devhub` 品牌旁的版本標籤（`v0.8.0`）取自 `package.json`，更新紀錄頁（`/changelog/`、`/en/changelog/`、`/ja/changelog/`、`/ko/changelog/`）由 `CHANGELOG.md`、`CHANGELOG.en.md`、`CHANGELOG.ja.md`、`CHANGELOG.ko.md` 轉出（`scripts/sitegen.mjs`），所以發版時只要照下面流程升版並補變更紀錄，首頁會自動跟上，不必改 `site/`。更新紀錄條目結尾的 `(#PR編號)` 由建置時的 `git log` 對照成 commit 連結（所以 workflow 的 checkout 要 `fetch-depth: 0`，寫法見[撰寫更新紀錄](#撰寫更新紀錄)）。本機可執行同一個指令檢查，輸出的 `public/` 已列入 `.gitignore`。Actions 部署時 GitHub 不需要也不讀 `CNAME` 檔，網域設在 repo 設定。
 
+## 文件站
+
+文件站（<https://devhub.vantist.dev/docs/>）用 [Astro Starlight](https://starlight.astro.build/)，原始檔在 [`docs-site/`](../docs-site/)，掛在介紹首頁的 `/docs/` 底下，語系與首頁一致（繁中為根，`/docs/en/`、`/docs/ja/`、`/docs/ko/`）。**內容只有一份：repo 的 `docs/`**（`docs/*.md` 繁中、`docs/{en,ja,ko}/*.md`），Starlight 直接讀取，GitHub 上仍可照常閱讀，不另存副本。介紹首頁的入門指南（`/agents/`）與更新紀錄（`/changelog/`）仍由 `scripts/sitegen.mjs` 產生，留在首頁站；文件站頁首連回首頁與更新紀錄。
+
+- **頁面格式**：每頁開頭要有 `---` 包住的 frontmatter，只寫 `title: "…"`（必須與 H1 相同，測試會比對）。Starlight 以 `title` 當標題與側欄名稱，所以站上不會顯示第一行的導覽列、H1 與「目錄：」行（`docs-site/src/plugins/remark-docs.mjs` 移除）；這些仍留在原始檔，給 GitHub 上的讀者。
+- **連結**：照舊寫相對連結 `其他頁.md#錨點`，外掛建置時換成站內網址；指向 `docs/` 以外的檔案（`../src/…`、`../README.md`）換成 GitHub 連結。README、介紹首頁、入門指南頁連到文件時一律用文件站網址（`https://devhub.vantist.dev/docs/…`），不連 GitHub 上的檔案；只有給 agent 貼的安裝提示仍指向 GitHub 的 Markdown（agent 讀原始檔比讀 HTML 容易）。
+- **新增或改名頁面**：四個語系各一份同名檔、補 frontmatter，並加進 `docs-site/astro.config.mjs` 的側欄與 `docs/README.md`／`README*.md` 的導覽表；缺譯的語系頁面，Starlight 會退回顯示英文版並提示。
+- **截圖**：Markdown 裡照舊用相對路徑，繁中頁用 `docs/*.png`、英日韓頁用 `docs/images/en/*.png`（見[介面多語系](#介面多語系)的兩套截圖），建置時由 Astro 轉成 WebP。
+- **本機預覽**：`npm ci --prefix docs-site` 後執行 `npm run build:pages`（先建首頁、再建文件站到 `public/docs/` 並檢查連結），再 `python3 -m http.server -d public 8000` 開 <http://127.0.0.1:8000/docs/>；只改文件時可用 `npm run dev --prefix docs-site`（<http://localhost:4321/docs/>，即時重載）。
+- **與 plugin 的關係**：文件站的相依套件（Astro、Starlight）只在 `docs-site/package.json`，根目錄的 `package.json` 與 plugin 執行期完全不依賴它（`test/docs-site.test.mjs` 檢查）。plugin 安裝會帶整個 repo，`docs-site/` 的原始檔約 280 KB（其中 252 KB 是 lockfile），`node_modules` 與建置輸出不進版控。
+- **部署與檢查**：推到 `main` 且 `docs/`、`docs-site/` 或首頁相關檔案有變更時，`.github/workflows/pages.yml` 先 `npm run build:site`、再 `npm run build:docs` 一起部署；PR 的 `docs-site` job 跑同一組建置。`docs-site/scripts/check-dist.mjs` 檢查建置結果：四語系頁面一致、站內連結與錨點都存在。
+
 ## 文件多語系（i18n）
 
-介紹首頁與文件支援繁體中文（zh-TW，預設與主要來源）與英文（en）。管理介面的多語系另見[介面多語系](#介面多語系)。
+介紹首頁與文件支援繁體中文（zh-TW，預設與主要來源）、英文（en）、日文（ja）、韓文（ko）。文件站的建置與內容結構見[文件站](#文件站)。管理介面的多語系另見[介面多語系](#介面多語系)。
 
 | 內容 | 繁體中文 | 英文 |
 |---|---|---|
 | 介紹首頁 | `site/index.html` | `site/en/index.html` |
 | README | `README.md` | `README.en.md` |
-| 日文、韓文 | `site/ja/index.html`、`site/ko/index.html`、`scripts/pages/agents.ja.html`、`scripts/pages/agents.ko.html`、`CHANGELOG.ja.md`、`CHANGELOG.ko.md`、`README.ja.md`、`README.ko.md`（`docs/` 連到 `docs/en/`；更新紀錄頁與入門指南頁各語系都有自己的版本） | 同左，以英文版為翻譯來源 |
+| 日文、韓文 | `site/ja/index.html`、`site/ko/index.html`、`scripts/pages/agents.ja.html`、`scripts/pages/agents.ko.html`、`CHANGELOG.ja.md`、`CHANGELOG.ko.md`、`README.ja.md`、`README.ko.md`（文件連到各語系自己的文件站 `/docs/ja/`、`/docs/ko/`；更新紀錄頁與入門指南頁各語系都有自己的版本） | 同左，以英文版為翻譯來源 |
 | 入門指南頁 | `scripts/pages/agents.zh.html` | `scripts/pages/agents.en.html` |
-| 文件 | `docs/*.md` | `docs/en/*.md`（同檔名） |
+| 文件 | `docs/*.md` | `docs/en/*.md`（同檔名；日文 `docs/ja/*.md`、韓文 `docs/ko/*.md` 同檔名，以英文版為翻譯來源，連結改指向各語系的文件站） |
 | 變更紀錄 | `CHANGELOG.md` | `CHANGELOG.en.md`（版本標題與條目數要一致，以繁體中文為準；日、韓文版的 `CHANGELOG.ja.md`、`CHANGELOG.ko.md` 同樣要與之一致） |
 
-**改中文時要同步英文。** 新增、改名或刪除 `docs/*.md` 時，`docs/en/` 同名檔一併處理；新增或調整介紹首頁的區塊（`id`）時，兩個語系都改。英文要自然、技術用語準確，不逐字直譯；程式碼、指令、設定欄位、檔名不翻，管理介面的按鈕名稱在英文文件中翻成英文。
+**改中文時要同步其他三個語系。** 新增、改名或刪除 `docs/*.md` 時，`docs/en/`、`docs/ja/`、`docs/ko/` 同名檔一併處理（四語系頁數必須一致）；新增或調整介紹首頁的區塊（`id`）時，兩個語系都改。英文要自然、技術用語準確，不逐字直譯；程式碼、指令、設定欄位、檔名不翻，管理介面的按鈕名稱在英文文件中翻成英文。
+
+**翻譯流程**：先改繁體中文（主要來源）→ 同步英文 → 依英文版翻日文、韓文（技術名詞、指令、程式碼維持原文，按鈕名稱用各語系介面的字串，見 `src/ui/i18n/<code>.mjs`）→ 補 frontmatter `title` 與標題連結的錨點 → 本機 `npm run build:pages` 確認，再跑 `node --test test/`。截圖不另拍：繁中頁用繁中截圖，英日韓頁共用英文截圖。
 
 - **用語**：繁體中文用台灣用語，固定譯法見[術語表](glossary.md)，新增詞彙先補術語表再寫文件。
-- **語言切換**：每份文件第一行最後一個連結指向另一語系的對應頁；英文文件第一行是 `[← Back to README](../../README.en.md)｜[Docs index](README.md)｜[繁體中文](../<檔名>)`。
-- **錨點**：英文標題不同，所以英文文件內的連結要指向英文文件的錨點，不可沿用中文錨點。
-- **檢查**：`test/i18n.test.mjs` 確認每份 `docs/*.md` 都有 `docs/en/` 對應檔（反之亦然）、兩語系的導覽表列數與順序一致、介紹首頁兩語系的區塊 `id` 與連結數量一致、語言切換連結存在；`test/changelog.test.mjs` 會建置網站，確認四個語系的每個頁面都在、每頁的語言選單都指向其他三個語系的同一頁、建置結果沒有壞連結也沒有掉到別的語系；`test/docs-links.test.mjs` 同樣檢查英文文件的連結與錨點。漏翻時測試會失敗。
+- **語言切換**：文件站頁首有語言選單，不需要頁內連結；原始檔第一行（給 GitHub 讀者）最後的連結指向其他語系的對應頁；英文文件第一行是 `[← Back to README](../../README.en.md)｜[Docs index](README.md)｜[繁體中文](../<檔名>)`。
+- **錨點**：各語系標題不同，所以各語系文件內的連結要指向該語系文件的錨點，不可沿用中文錨點。
+- **檢查**：`test/i18n.test.mjs` 確認每份 `docs/*.md` 都有 `docs/en/` 對應檔（反之亦然）、兩語系的導覽表列數與順序一致、介紹首頁兩語系的區塊 `id` 與連結數量一致、語言切換連結存在；`test/changelog.test.mjs` 會建置網站，確認四個語系的每個頁面都在、每頁的語言選單都指向其他三個語系的同一頁、建置結果沒有壞連結也沒有掉到別的語系；`test/docs-links.test.mjs` 同樣檢查各語系文件的連結與錨點（含 README、介紹首頁指向文件站的網址）；`test/docs-site.test.mjs` 確認四語系頁面齊全、frontmatter 標題與 H1 一致、側欄涵蓋所有頁面；CI 的 `docs-site` job 再檢查建置結果的站內連結。漏翻時測試會失敗。
 
 ## 介面多語系
 
