@@ -167,6 +167,6 @@ The header's "Activity log" opens a panel (using the same dock layout as the log
 
 ## Refreshing after an update
 
-The admin UI's `index.html`, `.mjs` modules and `ui/tokens.css` are revalidated with the server on every load (`Cache-Control: no-cache` plus `ETag`), so after updating devhub a reload gets the new version and old and new files are never mixed; only images use long caching.
+The admin UI's `src/ui/index.html`, `.mjs` modules and `src/ui/tokens.css` are revalidated with the server on every load (`Cache-Control: no-cache` plus `ETag`), so after updating devhub a reload gets the new version and old and new files are never mixed; only images use long caching.
 
 UI updates **don't need a server restart**: the server serves the UI files from the newest installed plugin version directory whose core is compatible; an open page that finds the UI newer than the one it loaded shows a "UI updated" pill and a toast in the header, and a reload applies it (it doesn't reload automatically, so you don't lose what you're editing). A version with core changes isn't swapped in live; the pill shows "Restart server" instead, see [Does an update need a restart?](agents.md#does-an-update-need-a-restart).

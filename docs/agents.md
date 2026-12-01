@@ -111,7 +111,7 @@ devhub plugin check --lang en            # 更新內容用英文版（預設繁�
 
 | 部分 | 更新後怎麼生效 | 要重啟？ |
 |---|---|---|
-| 管理介面（`index.html`、`ui/`、前端模組） | 伺服器每幾秒檢查一次已安裝的 plugin 版本目錄，核心相同的新版出現就直接從它提供；開著的頁面偵測到後頁首出現「介面已更新」，重新整理即套用 | 否 |
+| 管理介面（`src/ui/`（`index.html`、前端模組、語系檔）） | 伺服器每幾秒檢查一次已安裝的 plugin 版本目錄，核心相同的新版出現就直接從它提供；開著的頁面偵測到後頁首出現「介面已更新」，重新整理即套用 | 否 |
 | CLI、MCP server、SessionStart hook、skill、指令 | 每次呼叫或每個 session 都是新程序，直接用新版 plugin 目錄 | 否 |
 | 伺服器核心（程序管理、代理、TLS、管理 API、設定與狀態格式） | 已載入執行中的程序，換版要 `devhub server restart`（只重啟 devhub 伺服器） | 是 |
 
@@ -415,7 +415,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 
 ## MCP server
 
-`devhub mcp` 是 stdio MCP server：依類別把 CLI 的操作包成 14 個 tool，每個用 `action` 參數區分子操作，供支援 MCP 的 client 直接呼叫。每個 action 只是組出 CLI 參數後呼叫同一份 `cli.mjs` 的 `main`（`--json`），所以行為、exit code、claim 規則與 CLI 完全一致，沒有另一套邏輯。CLI 與 MCP 的逐項對照見 [cli-parity.md](cli-parity.md)（測試強制）。
+`devhub mcp` 是 stdio MCP server：依類別把 CLI 的操作包成 14 個 tool，每個用 `action` 參數區分子操作，供支援 MCP 的 client 直接呼叫。每個 action 只是組出 CLI 參數後呼叫同一份 `src/cli/cli.mjs` 的 `main`（`--json`），所以行為、exit code、claim 規則與 CLI 完全一致，沒有另一套邏輯。CLI 與 MCP 的逐項對照見 [cli-parity.md](cli-parity.md)（測試強制）。
 
 | tool | action | 對應 CLI | 備註 |
 |---|---|---|---|

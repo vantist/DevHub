@@ -2,7 +2,7 @@
 
 # Configuration reference
 
-For the config file location and first-time creation see [getting-started.md](getting-started.md#config-file-location). For a full example see `services.example.json` in the repo root.
+For the config file location and first-time creation see [getting-started.md](getting-started.md#config-file-location). For a full example see `config/services.example.json` in the repo root.
 
 Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#prestart)・[Scheduled restart](#scheduled-restart)・[worktree initialization](#worktree-initialization)・[Stacks](#stacks)・[Dependencies and health checks](#dependencies-and-health-checks)・[Container services](#container-services)・[proxy.rules](#proxyrules)・[Environment variables](#environment-variables)・[Config format version](#config-format-version)
 

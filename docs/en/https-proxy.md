@@ -232,7 +232,7 @@ Symptoms such as certificates, binding 443／80, DNS rebinding (`/etc/hosts`), c
 
 ## Limitations
 
-- DNS providers supported in Let's Encrypt mode: Cloudflare and DuckDNS (DNS-01). Other providers must be added to `dnsproviders.mjs` yourself (implementing `setTxt` and `removeTxt` is enough); for a domain on neither, use `local-ca` or `custom`.
+- DNS providers supported in Let's Encrypt mode: Cloudflare and DuckDNS (DNS-01). Other providers must be added to `src/server/dnsproviders.mjs` yourself (implementing `setTxt` and `removeTxt` is enough); for a domain on neither, use `local-ca` or `custom`.
 - The local CA issues only for `proxy.host` (a single host name plus wildcard subdomains) and doesn't support several unrelated domains; you install trust yourself and devhub never elevates privileges; there is no revocation (CRL／OCSP) or root CA rotation, so changing the root CA means deleting the files and recreating them.
 - Your own certificate isn't renewed, and encrypted private keys aren't supported.
 - HTTP/2 (ALPN) is supported on the browser side and the backend is always HTTP/1.1; there is no HTTP/3, compression or caching; WebSocket over HTTP/2 (extended CONNECT) isn't supported, and browsers fall back to HTTP/1.1.

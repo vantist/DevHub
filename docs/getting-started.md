@@ -68,14 +68,14 @@ node devhub.mjs
 ### 伺服器不綁在 session 與 plugin 目錄上
 
 - **不綁 session**：`server start` 以 detached 啟動（POSIX 為獨立 session），agent session 結束、終端機關閉都不會連帶停止伺服器；要停用 `devhub server stop`。Windows 的處理見 [windows.md](windows.md#伺服器與-agent-session-的關係)。
-- **不綁 plugin／clone 目錄**：伺服器執行中仍會從自己的根目錄讀檔（`index.html`、`ui/tokens.css`、前端 `.mjs`、icon，憑證更新時才載入 `acme-client`）。plugin 更新後舊版目錄會在 14 天後被 Claude Code 清掉，所以 `server start` 先複製到下列位置再啟動：
+- **不綁 plugin／clone 目錄**：伺服器執行中仍會從自己的根目錄讀檔（`src/ui/index.html`、`src/ui/tokens.css`、前端 `.mjs`、icon，憑證更新時才載入 `acme-client`）。plugin 更新後舊版目錄會在 14 天後被 Claude Code 清掉，所以 `server start` 先複製到下列位置再啟動：
 
   | 平台 | 位置 |
   |---|---|
   | macOS／Linux | `~/.config/devhub/runtime/<version>-<短雜湊>/` |
   | Windows | `%APPDATA%\devhub\runtime\<version>-<短雜湊>\` |
 
-  內容是 server 端 `.mjs`、`index.html`、`ui/`、icon、`package.json`、`node_modules`；不含 test、docs、site、design-system、.git。雜湊相同就沿用、不重複複製；複製在暫存資料夾完成後才改名，不會啟動到半成品；舊複本只保留使用中與前一版。
+  內容是根目錄的 `devhub.mjs`、`src/`、`config/`、`package.json`、`node_modules`；不含 test、docs、site、design-system、.git。雜湊相同就沿用、不重複複製；複製在暫存資料夾完成後才改名，不會啟動到半成品；舊複本只保留使用中與前一版。
 - **核心有變更的 plugin 更新才要執行 `devhub server restart`**：執行中的伺服器仍是舊複本，`devhub server status` 與 session 開始時的提示會告訴你；只改介面、CLI 的更新不必重啟，詳見[更新要不要重啟](agents.md#更新要不要重啟)。
 - **開發 devhub 本身**：在 clone 內直接 `node devhub.mjs` 不建立複本；用 `devhub server start --no-copy` 也是直接從該目錄執行。
 
@@ -83,7 +83,7 @@ node devhub.mjs
 
 個人設定不放在 repo 內，預設是 `~/.config/devhub/services.json`（Windows 為 `%APPDATA%\devhub\services.json`），可用環境變數 `DEVHUB_CONFIG` 指定其他路徑。憑證、稽核紀錄、claims、token 檔與 server 指令的檔案都放在同一個目錄（`certs/`、`audit.jsonl`、`claims.json`、`cf.env`、`server.json`、`server.log`）。
 
-首次啟動時若設定檔不存在，devhub 會把 repo 內的 `services.example.json` 複製過去（目錄 700、檔案 600；Windows 以 `icacls` 限制只有目前使用者可讀），並在介面頂端提示。你也可以先自己建立：
+首次啟動時若設定檔不存在，devhub 會把 repo 內的 `config/services.example.json` 複製過去（目錄 700、檔案 600；Windows 以 `icacls` 限制只有目前使用者可讀），並在介面頂端提示。你也可以先自己建立：
 
 ```sh
 mkdir -p ~/.config/devhub

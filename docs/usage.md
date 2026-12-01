@@ -165,6 +165,6 @@ prestart 的欄位見 [configuration.md](configuration.md#prestart)。服務列�
 
 ## 更新後重新整理
 
-管理介面的 `index.html`、`.mjs` 模組與 `ui/tokens.css` 每次載入都會向伺服器驗證（`Cache-Control: no-cache` 加 `ETag`），更新 devhub 後重新整理即取得新版，不會出現新舊檔案混用；圖片類才使用長快取。
+管理介面的 `src/ui/index.html`、`.mjs` 模組與 `src/ui/tokens.css` 每次載入都會向伺服器驗證（`Cache-Control: no-cache` 加 `ETag`），更新 devhub 後重新整理即取得新版，不會出現新舊檔案混用；圖片類才使用長快取。
 
 介面更新**不需重啟伺服器**：伺服器從已安裝的最新、核心相容的 plugin 版本目錄提供介面檔案；開著的頁面發現介面比載入時新，頁首出現「介面已更新」膠囊並彈出提示，重新整理即套用（不會自動重新載入，免得丟掉你正在編輯的內容）。核心有變更的版本不會即時換上，膠囊顯示「需重啟伺服器」，見[更新要不要重啟](agents.md#更新要不要重啟)。

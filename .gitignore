@@ -1,5 +1,5 @@
 node_modules/
 .devhub/
-# 個人設定放在 ~/.config/devhub/services.json；repo 只保留 services.example.json
+# 個人設定放在 ~/.config/devhub/services.json；repo 只保留 config/services.example.json
 /services.json
 /public/
