@@ -1159,13 +1159,14 @@ $('#tlBody').addEventListener('click', async (e) => {
     try {
       const r = await tlRun('/api/tls/apply', { confirmReissue: a === 'confirm' });
       toast(r.reissued ? t('tls.appliedReissued') : t('tls.applied'), true);
-      if (r.newUrl) { tl.error = ''; tl.checks = [{ name: t('tls.hostChanged'), ok: true, detail: t('tls.hostChangedDetail', { url: r.newUrl }) }]; tl.confirm = null; tl.busy = false; return renderTls(); }
+      // 主機名稱變更：提示記進 checks，與其他情況走同一個收尾（不提早 return，否則 token 會被填回、標籤與主機不更新）
+      if (r.newUrl) tl.checks = [{ name: t('tls.hostChanged'), ok: true, detail: t('tls.hostChangedDetail', { url: r.newUrl }) }];
       render.force = true; load();
-      // 寫入或清除了 token：重新讀取狀態並留在面板上，讓標籤顯示「已設定」（絕不回顯 token）；本機 CA 也留著顯示根 CA 與信任指引
+      // 寫入或清除了 token、主機變更：重新讀取狀態並留在面板上，讓標籤顯示「已設定」（絕不回顯 token）；本機 CA 也留著顯示根 CA 與信任指引
       const touched = Object.values(tl.tok).some(Boolean) || Object.values(tl.clear).some(Boolean);
-      if (touched || tl.f.mode === 'local-ca') {
+      if (touched || r.newUrl || tl.f.mode === 'local-ca') {
         tl.info = await call('GET', '/api/tls'); const f = tl.info.settings; tl.f = { ...f, doh: lines(f.txtResolvers.doh), udp: lines(f.txtResolvers.udp) };
-        tl.ok = touched ? t('tls.tokenUpdated') : ''; tl.tok = {}; tl.clear = {}; tl.confirm = null; tl.busy = false; return renderTls();
+        tl.error = ''; tl.ok = touched ? t('tls.tokenUpdated') : ''; tl.tok = {}; tl.clear = {}; tl.confirm = null; tl.busy = false; return renderTls();
       }
       closeTls();
     } catch (err) {
