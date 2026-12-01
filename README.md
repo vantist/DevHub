@@ -22,6 +22,14 @@
 
 需求：Node.js 20 以上；macOS、Linux 或 Windows 10／11。plugin 內含完整的伺服器、CLI 與 skill，免 clone。
 
+**一行安裝**（自動偵測已安裝的 agent）：
+
+```sh
+npx @vantist/devhub install
+```
+
+替 PATH 上找到的 `claude`、`codex`、`agy` 執行下面的官方指令，不改任何設定檔；`--claude`／`--codex`／`--agy` 只裝指定的 agent，`--dry-run` 只列出指令，`update`、`uninstall` 代跑更新與移除。也可以自己執行：
+
 <details open>
 <summary>Claude Code</summary>
 

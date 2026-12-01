@@ -26,7 +26,7 @@ title: "설치와 첫 설정"
 
 ### A. plugin을 설치한 뒤 시작하기(권장, clone 불필요)
 
-plugin은 devhub의 완전한 사본(서버, CLI, skill)입니다. 설치는 [agents.md](agents.md#agent-plugin으로-설치하기)를 참고하세요. 그 뒤에는 어느 디렉터리에서든 다음과 같이 실행합니다.
+plugin은 devhub의 완전한 사본(서버, CLI, skill)입니다. 가장 빠른 방법은 `npx @vantist/devhub install`입니다. PATH에서 찾은 Claude Code, Codex, Antigravity에 공식 plugin 설치 명령을 실행합니다(`--dry-run`은 명령만 보여 줌). 수동 설치와 각 명령은 [agents.md](agents.md#agent-plugin으로-설치하기)를 참고하세요. 그 뒤에는 어느 디렉터리에서든 다음과 같이 실행합니다.
 
 ```sh
 devhub server start      # 전역 devhub가 없으면 plugin 안의 CLI를 쓰세요: node "<plugin 디렉터리>/bin/devhub.mjs" server start

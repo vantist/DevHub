@@ -22,6 +22,14 @@ Home page: <https://devhub.vantist.dev/en/> (Traditional Chinese: <https://devhu
 
 Requirements: Node.js 20 or later; macOS, Linux or Windows 10／11. The plugin contains the complete server, CLI and skill, no clone needed.
 
+**One-line install** (detects the agents you have):
+
+```sh
+npx @vantist/devhub install
+```
+
+It runs the official commands below for each of `claude`, `codex` and `agy` it finds on PATH and edits no config file; `--claude`／`--codex`／`--agy` limits it to those agents, `--dry-run` only lists the commands, and `update` and `uninstall` run the update and removal commands. Or run them yourself:
+
 <details open>
 <summary>Claude Code</summary>
 

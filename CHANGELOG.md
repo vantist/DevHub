@@ -2,6 +2,13 @@
 
 每版標題帶發布日期；每一條最後附上對應的 commit 連結。
 
+## 0.19.0 — 2026-12-01
+
+**升級須知**：只新增 npm 安裝器與文件，**不需重啟 devhub 伺服器**。已安裝的 plugin 照常使用，不影響受管服務、設定檔與已開啟的 agent session。
+
+- **一行指令安裝 devhub plugin**：執行 `npx @vantist/devhub install`，會在 PATH 上找 Claude Code（`claude`）、Codex（`codex`）、Antigravity（`agy`），替找到的每一個執行官方的 plugin 安裝指令；沒找到的略過並提示。可用 `--claude`、`--codex`、`--agy` 只裝指定的 agent，`--dry-run` 只列出會執行的指令。 (#50)
+- **更新與移除也一樣**：`npx @vantist/devhub update`、`npx @vantist/devhub uninstall` 代跑各 agent 官方的更新、移除指令。安裝器不修改任何 agent 的設定檔、沒有相依套件與安裝腳本，版本與 plugin 同步發佈，並附 npm provenance 可驗證來源。 (#50)
+
 ## 0.18.1 — 2026-12-01
 
 **升級須知**：只新增文件站並更新文件連結，**不需重啟 devhub 伺服器**。已開啟的管理介面重新整理頁面即可套用；不影響受管服務、設定檔與已開啟的 agent session。

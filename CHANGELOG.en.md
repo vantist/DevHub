@@ -2,6 +2,13 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.19.0 — 2026-12-01
+
+**Upgrade notes**: only adds the npm installer and documentation, so updating **does not require restarting the devhub server**. Installed plugins keep working; managed services, your config and agent sessions that are already open are not affected.
+
+- **Install the devhub plugin with one command**: `npx @vantist/devhub install` looks for Claude Code (`claude`), Codex (`codex`) and Antigravity (`agy`) on PATH and runs the official plugin install commands for each one it finds; agents it doesn't find are skipped with a note. Use `--claude`, `--codex` or `--agy` to install for specific agents only, and `--dry-run` to just list the commands it would run. (#50)
+- **Updating and removing work the same way**: `npx @vantist/devhub update` and `npx @vantist/devhub uninstall` run each agent's official update and removal commands. The installer edits no agent config file and has no dependencies or install scripts; it is published together with the plugin at the same version, with npm provenance so you can verify where it was built. (#50)
+
 ## 0.18.1 — 2026-12-01
 
 **Upgrade notes**: only adds the docs site and updates documentation links, so updating **does not require restarting the devhub server**. An already open admin UI picks it up after a page reload; managed services, your config and agent sessions that are already open are not affected.

@@ -1,0 +1,37 @@
+{
+  "name": "@vantist/devhub",
+  "version": "0.19.0",
+  "description": "One-command installer for the devhub agent plugin (Claude Code, Codex, Antigravity)",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "devhub-install": "bin/devhub-install.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "homepage": "https://devhub.vantist.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vantist/DevHub.git",
+    "directory": "packages/installer"
+  },
+  "bugs": "https://github.com/vantist/DevHub/issues",
+  "keywords": [
+    "devhub",
+    "claude-code",
+    "codex",
+    "antigravity",
+    "plugin",
+    "installer"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

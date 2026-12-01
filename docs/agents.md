@@ -14,6 +14,8 @@ Claude Code、Codex 等 agent 在實作階段要重啟伺服器測試時，直�
 
 推薦方式：以 repo 安裝，skill 與 CLI 一起到位，不必 `npm link`。repo 在 GitHub，公開可讀。
 
+一鍵安裝：`npx @vantist/devhub install` 在 PATH 上找 `claude`、`codex`、`agy`，替找到的每一個執行下表的安裝指令，沒找到的略過；`--claude`／`--codex`／`--agy` 只處理指定的 agent，`--dry-run` 只列出指令，`update`、`uninstall` 代跑下表的更新、移除指令。它不讀寫任何 agent 設定檔，只是代跑官方指令；套件原始碼在 [`packages/installer/`](https://github.com/vantist/DevHub/tree/main/packages/installer)，與 plugin 同版號發佈並附 npm provenance。
+
 | | Claude Code | Codex | Antigravity |
 |---|---|---|---|
 | 安裝 | `claude plugin marketplace add vantist/DevHub`<br>`claude plugin install devhub@devhub` | `codex plugin marketplace add vantist/DevHub`<br>`codex plugin add devhub@devhub` | `agy plugin install https://github.com/vantist/DevHub` |

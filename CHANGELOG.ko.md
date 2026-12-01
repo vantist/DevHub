@@ -2,6 +2,13 @@
 
 원본은 번체 중국어판([`CHANGELOG.md`](CHANGELOG.md))이며, 이 파일은 그 한국어 번역입니다. 각 버전 제목에는 릴리스 날짜가 붙고, 각 항목 끝에는 해당 커밋 링크가 있습니다.
 
+## 0.19.0 — 2026-12-01
+
+**업그레이드 안내**: npm 설치 도구와 문서를 추가했을 뿐이므로 **devhub 서버를 재시작할 필요가 없습니다**. 설치된 plugin은 그대로 쓸 수 있으며, 관리 중인 서비스, 설정 파일, 이미 열려 있는 agent 세션에는 영향이 없습니다.
+
+- **명령 한 줄로 devhub plugin 설치**: `npx @vantist/devhub install`을 실행하면 PATH에서 Claude Code(`claude`), Codex(`codex`), Antigravity(`agy`)를 찾아, 찾은 각 agent에 공식 plugin 설치 명령을 실행합니다. 찾지 못한 agent는 건너뛰고 안내를 표시합니다. `--claude`, `--codex`, `--agy`로 지정한 agent에만 설치할 수 있고, `--dry-run`은 실행할 명령을 보여 주기만 합니다. (#50)
+- **업데이트와 제거도 같은 방식**: `npx @vantist/devhub update`, `npx @vantist/devhub uninstall`은 각 agent의 공식 업데이트·제거 명령을 실행합니다. 설치 도구는 agent 설정 파일을 전혀 수정하지 않으며 의존 패키지나 설치 스크립트가 없습니다. plugin과 같은 버전으로 배포되고, npm provenance로 빌드 출처를 확인할 수 있습니다. (#50)
+
 ## 0.18.1 — 2026-12-01
 
 **업그레이드 안내**: 문서 사이트를 추가하고 문서 링크를 갱신했을 뿐이므로 **devhub 서버를 재시작할 필요가 없습니다**. 이미 열려 있는 관리 UI는 페이지를 새로고침하면 적용됩니다. 관리 중인 서비스, 설정 파일, 이미 열려 있는 agent 세션에는 영향이 없습니다.

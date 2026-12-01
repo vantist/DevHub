@@ -26,7 +26,7 @@ Pick one of two paths. To just use devhub, choose A; to change devhub itself, ch
 
 ### A. Install the plugin, then start (recommended, no clone)
 
-The plugin is a complete copy of devhub (server, CLI, skill). For installation see [agents.md](agents.md#install-as-an-agent-plugin); after that, from any directory:
+The plugin is a complete copy of devhub (server, CLI, skill). The quickest way is `npx @vantist/devhub install`: it runs the official plugin install commands for Claude Code, Codex and Antigravity, whichever it finds on PATH (`--dry-run` only lists the commands); for manual installation and every command see [agents.md](agents.md#install-as-an-agent-plugin). After that, from any directory:
 
 ```sh
 devhub server start      # if there is no global devhub, use the CLI inside the plugin: node "<plugin directory>/bin/devhub.mjs" server start
