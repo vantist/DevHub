@@ -88,7 +88,7 @@ const launch = (cmd, doc) => A(doc, ['name', ...LAUNCH, 'confirm'], { cmd, pos: 
 
 /** Grouped tools. destructive: some action stops, deletes or overwrites something; readOnly: every action is read-only. */
 export const TOOLS = [
-  { name: 'devhub_ops', destructive: true, summary: 'Start, stop, restart or rebuild services. Use restart with here:true to test your worktree: it claims the services for you, waits until ready, and on failure returns the failed services\' log tail (logTail). switch needs confirm.',
+  { name: 'devhub_ops', destructive: true, summary: 'Start, stop, restart or rebuild services. devhub manages the owner\'s local servers, one instance per service: to test in your worktree use restart with here:true, which moves a service running elsewhere (status shows which worktree) to your directory instead of opening another port or starting a second server. It claims the services for you, waits until ready, and on failure returns the failed services\' log tail (logTail). Held by another session (exit 5) or in use by a stack on another worktree (exit 3): stop and report, do not take over or switch. Release the claim when done (devhub_claim release). switch needs confirm.',
     actions: {
       start: A('Start services (already running: skipped)', ['services', ...LAUNCH, 'takeover', 'rebuild', 'confirm'], { cmd: ['start'], names: 'services', consent: switchConsent, yes: false }),
       restart: A('Restart services and wait until ready', ['services', ...LAUNCH, 'takeover', 'rebuild', 'confirm'], { cmd: ['restart'], names: 'services', consent: switchConsent, yes: false }),
@@ -97,7 +97,7 @@ export const TOOLS = [
     } },
   { name: 'devhub_observe', readOnly: true, summary: 'Read-only: service status, log tail, environment snapshot, worktree list, audit log. Logs cannot follow; poll with since. Check env first when a service will not start.',
     actions: {
-      status: A('Status, port, worktree, pid, uptime and ready flag of services and stacks; omit service for all', ['service'], { cmd: ['status'], pos: ['service'] }),
+      status: A('Status, port, worktree (the worktree or main checkout it currently runs from), pid, uptime and ready flag of services and stacks; omit service for all', ['service'], { cmd: ['status'], pos: ['service'] }),
       logs: A('Tail of a service log', ['service', 'tail', 'since'], { cmd: ['logs'], pos: ['service'], required: ['service'], lines: true }),
       env: A('Real cwd, environment variables, envFile, tool-version checks and readiness probe (secrets masked)', ['service', ...TGT], { cmd: ['env'], pos: ['service'], required: ['service'] }),
       worktrees: A('Worktrees registered in Orca', ['repo', 'refresh'], { cmd: ['worktrees'] }),
@@ -130,13 +130,14 @@ export const TOOLS = [
       restart: launch(['stack', 'restart'], 'Restart a stack'),
       stop: A('Stop a stack', ['name', 'waitClaim'], { cmd: ['stack', 'stop'], pos: ['name'], required: ['name'] }),
     } },
-  { name: 'devhub_service', destructive: true, summary: 'Service config: show, add, update, delete, pick a worktree, scheduled restarts, import containers. Changes apply at the next start, except restart-at (immediate). show masks env and secret values (no reveal). delete needs confirm. Scheduled restart example: {action:"restart-at", service:"api", op:"add", times:["04:00","13:30"]}.',
+  { name: 'devhub_service', destructive: true, summary: 'Service config: show, add, update, delete, suggest (detect an unregistered project), pick a worktree, scheduled restarts, import containers. Changes apply at the next start, except restart-at (immediate). show masks env and secret values (no reveal). delete needs confirm. Scheduled restart example: {action:"restart-at", service:"api", op:"add", times:["04:00","13:30"]}.',
     actions: {
       list: A('List services', [], { cmd: ['service', 'list'] }),
       show: A('Status and full config (values of env, environment, build.args shown as ***)', ['service'], { cmd: ['service', 'show'], pos: ['service'], required: ['service'] }),
       add: A('Add a service (whole json, or set field by field)', ['set', 'json'], { cmd: ['service', 'add'] }),
       update: A('Update a service: set alone merges into the current config; json replaces it, then set applies', ['service', 'set', 'json'], { cmd: ['service', 'update'], pos: ['service'], required: ['service'] }),
       delete: A('Delete a service (irreversible; refused while running or used by a stack)', ['service', 'confirm'], { cmd: ['service', 'delete'], pos: ['service'], required: ['service'], consent: (a) => `刪除服務 ${a.service}（從設定檔移除，無法還原）` }),
+      suggest: A('Read-only, writes nothing: scan the project (here or worktree) for web services not yet registered; returns prefilled configs (key, cwd, cmd, port, path, healthcheck, envFile, prestart) with evidence and confidence. Show them to the user, add only after they confirm', [...TGT], { cmd: ['service', 'suggest'] }),
       select: A('Change only the selected worktree, no start or stop (needs here or worktree)', ['service', ...TGT], { cmd: ['service', 'select'], pos: ['service'], required: ['service'] }),
       'restart-at': A('Daily restart times (server local time; only running services restart; skipped while claimed): op add, remove, set (replace all), clear or list; times accepts several', ['service', 'op', 'times'], { cmd: ['service', 'restart-at'], pos: ['service', 'op'], names: 'times', required: ['service', 'op'] }),
       containers: A('All containers on the engine', [], { cmd: ['service', 'containers'] }),

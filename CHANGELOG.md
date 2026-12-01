@@ -2,6 +2,14 @@
 
 每版標題帶發布日期；每一條最後附上對應的 commit 連結。
 
+## 0.18.0 — 2026-12-01
+
+**升級須知**：只改給 agent 的引導、CLI、MCP 與 SessionStart 提示，**不需重啟 devhub 伺服器**。已開啟的 agent session 重開後才會看到新提示與新說明。
+
+- **agent 預設切換 worktree，不再另開 port**：skill、MCP 說明與 CLI 說明明講 devhub 管理的是你本機的伺服器，每個服務只有一份。服務已在別的 worktree（或主 checkout）執行時，`devhub status` 會顯示在哪裡；agent 要在自己的 worktree 驗證，就用 `devhub restart --here` 把服務切過來，測完 `release` 讓別人能切回去，不會再手動起第二份伺服器或換 port。服務被其他 session 保留或正被組合用在另一個 worktree 時，agent 仍然停下回報，不搶、不強制切換。 (#47)
+- **session 開始時提示本專案由 devhub 管理**：devhub 在執行、而目前目錄所屬的專案有服務時，提示列出各服務的 key、port 與目前在哪個 worktree 執行，並叫 agent 測試前用 `devhub restart --here`。devhub 沒在執行或查不到時不加任何內容。Claude Code 與 Antigravity 都有。 (#47)
+- **新增 `devhub service suggest`：偵測尚未加入 devhub 的專案**：唯讀，掃描目前專案並列出每個候選服務的預填設定（key、cwd、cmd、port、路徑、健康檢查、envFile、相依性安裝步驟）、推敲依據與信心，不寫入任何設定。涵蓋 Node（Vite、Next、Nuxt、Astro、SvelteKit、Angular、Express 等，含 `.env` 的 `PORT`）、.NET（`launchSettings.json`）、Python（Django、FastAPI、Flask）、compose 檔與 Procfile。MCP 為 `devhub_service` 的 `suggest`。 (#47)
+- **session 開始時建議加入尚未登記的 Web 專案**：專案是 git repo、devhub 在執行、沒有任何服務且看起來像 Web 專案時，提示 agent 在需要啟動伺服器驗證時先跑 `service suggest`，把預填設定給你看並詢問是否加入；你確認後才會 `service add`，未經確認不會新增。 (#47)
 ## 0.17.0 — 2026-12-01
 
 **升級須知**：更新後**需要重啟 devhub 伺服器**（受管服務不受影響）；管理頁會顯示「需要重啟」，按「立即重啟」即可。不會轉換設定檔，已開啟的 agent session 不受影響。

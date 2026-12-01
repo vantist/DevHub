@@ -4,7 +4,7 @@
 
 Claude Code、Codex 等 agent 在實作階段要重啟伺服器測試時，直接呼叫 `devhub` CLI，不必請人去介面操作。CLI 只是管理 API 的薄 client（零依賴，只連本機），所有驗證與衝突保護都在伺服器。
 
-目錄：[安裝成 agent plugin](#安裝成-agent-plugin)・[從舊來源遷移](#從舊來源遷移)・[自動更新](#自動更新)・[更新要不要重啟](#更新要不要重啟)・[啟動伺服器與自動啟動](#啟動伺服器與自動啟動)・[安裝 CLI 與 skill（不用 plugin）](#安裝-cli-與-skill不用-plugin)・[常用指令](#常用指令)・[需要使用者同意的操作](#需要使用者同意的操作)・[指定服務](#指定服務)・[exit code](#exit-code)・[定時重啟（給 agent）](#定時重啟給-agent)・[保留 claim](#保留-claim)・[管理 API token 與代理入口](#管理-api-token-與代理入口)・[稽核](#稽核)・[MCP server](#mcp-server)
+目錄：[安裝成 agent plugin](#安裝成-agent-plugin)・[從舊來源遷移](#從舊來源遷移)・[自動更新](#自動更新)・[更新要不要重啟](#更新要不要重啟)・[啟動伺服器與自動啟動](#啟動伺服器與自動啟動)・[安裝 CLI 與 skill（不用 plugin）](#安裝-cli-與-skill不用-plugin)・[常用指令](#常用指令)・[需要使用者同意的操作](#需要使用者同意的操作)・[指定服務](#指定服務)・[exit code](#exit-code)・[在自己的 worktree 驗證（給 agent）](#在自己的-worktree-驗證給-agent)・[加入尚未加入 devhub 的專案（給 agent）](#加入尚未加入-devhub-的專案給-agent)・[定時重啟（給 agent）](#定時重啟給-agent)・[保留 claim](#保留-claim)・[管理 API token 與代理入口](#管理-api-token-與代理入口)・[稽核](#稽核)・[MCP server](#mcp-server)
 
 ## 安裝成 agent plugin
 
@@ -231,6 +231,7 @@ devhub service add --set key=foo --set path=/foo --set port=3000 --set cwd=. --s
 devhub service update <服務> --set env.PORT=3000      # 只給 --set：以目前設定為底合併；給 --file／stdin 的 JSON：整份取代
 devhub service delete <服務> --yes
 devhub service select <服務> --worktree <路徑>        # 只改選擇，不啟停
+devhub service suggest [--here] [--json]             # 唯讀：掃描尚未加入 devhub 的專案，推敲候選服務（見下節）
 devhub service restart-at <服務> [list|add|remove|set|clear] [HH:MM ...]   # 定時重啟時間（見下節）
 devhub service containers                            # 引擎上的全部容器
 devhub service import-container <容器名稱> [--key <key>] [--set key=value ...]
@@ -348,6 +349,35 @@ $ devhub status shopApi --json
 
 同 worktree 的重啟即使服務屬於執行中的組合也會直接進行；只有要換成不同 worktree 才算衝突。
 
+## 在自己的 worktree 驗證（給 agent）
+
+devhub 管理擁有者本機的伺服器，每個服務只有一份執行個體。agent 要驗證變更時**把服務切到自己的 worktree**，不另開 port、不手動起第二份伺服器：
+
+```sh
+devhub status                  # worktree 欄：目前是哪個 worktree（或主 checkout）在執行
+devhub restart --here          # 把服務切到目前 worktree 重啟並保留；測完：
+devhub release --here          # 讓別人能切回去
+```
+
+- 邊界：服務被其他 session 保留（exit 5）或正被組合用在另一個 worktree（exit 3）時，agent 停下回報，不搶、不自行加 `--force-switch`；exit 5 可用 `--wait-claim` 等。
+- session 開始時，devhub 在執行且目前專案有服務，SessionStart 提示會列出服務 key、port 與目前執行在哪個 worktree，並提醒測試前用 `devhub restart --here`。devhub 沒在執行或查不到時不加這段。判斷只靠一次 `/api/state`（已含在 hook 原本的查詢內）。
+
+## 加入尚未加入 devhub 的專案（給 agent）
+
+專案還沒有服務時，agent 不自己決定設定，流程是：偵測 → 預填建議 → 問使用者 → 確認後新增 → 驗證。
+
+```sh
+devhub service suggest --here [--json]    # 唯讀；devhub 沒在執行也能用（少了 repo 與衝突標示）
+# 使用者確認並決定要不要修改之後：
+echo '<候選的 config JSON>' | devhub service add
+devhub restart --here                      # 驗證
+```
+
+- 每個候選有 `config`（可直接 `service add` 的 JSON：key、label、repo、cwd、cmd、port、path、healthcheck、envFile、prestart…）、`evidence`（推敲依據）、`confidence`（`high`／`medium`／`low`）與 `notes`（key、port 衝突已改名、需再確認之處）。agent 要把每個欄位的值與依據給使用者看；**未經使用者確認不得新增服務**。
+- 涵蓋：Node（`package.json` 的 `dev`／`start`／`serve`；Vite、Next、Nuxt、Astro、SvelteKit、Angular、Remix、CRA、Express、Fastify、NestJS 的預設 port 與 port 參數；依 lockfile 預填 `prestart` 安裝步驟）、.NET（`Properties/launchSettings.json` 的 `applicationUrl`）、Python（Django `manage.py`、FastAPI／uvicorn、Flask）、compose 檔（發布的 port）、Procfile 的 `web:`、`.env` 的 `PORT`。掃描根目錄、第一層子目錄與 `src`／`apps`／`packages`／`services` 等底下一層，monorepo 每個應用各一個候選。只讀小型設定檔，`.env` 只取 `PORT`；不寫入任何東西。
+- SessionStart：devhub 在執行、目前目錄屬於已知的 repo、該 repo 沒有任何服務且掃描到候選時，提示 agent 在需要啟動伺服器驗證或初始化時先跑 `service suggest`，給使用者看並詢問是否加入。非 Web 專案不提示。
+- MCP：`devhub_service` 的 `suggest`（`here`／`worktree`）。管理介面新增服務時尚未套用同一個推敲結果預填，列為後續。
+
 ## 定時重啟（給 agent）
 
 服務可設每天自動重啟的時間（例如授權每日到期的開發伺服器）。agent 可用 CLI 或 MCP 新增、移除、查看、整份取代、清空，一次可給多個時間；時間是 `HH:MM`（24 小時制、**devhub 伺服器的本機時間**）。立即生效，不必重啟服務或 devhub。
@@ -425,7 +455,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 | `devhub_worktree_init` | `show`、`suggest`、`set`、`apply` | `worktree-init …` | `repo`、`service`、`all`、`here`／`worktree`、`set`、`json`、`remove`、`overwrite`、`initForce`；`suggest` 加 `all` 一次看所有專案、加 `service` 只推敲單一服務、`set` 加 `all` 一次寫入多個專案（專案層；服務層用 `devhub_service update`） |
 | `devhub_project` | `list`、`start`、`restart`、`stop` | `project …` | `name` 為專案或 repo |
 | `devhub_stack` | `list`、`show`、`create`、`update`、`rename`、`delete`、`start`、`restart`、`stop` | `stack …` | `members`、`fromRunning`、`json`；`delete` 需 `confirm` |
-| `devhub_service` | `list`、`show`、`add`、`update`、`delete`、`select`、`restart-at`、`containers`、`import-container` | `service …` | `set`、`json`；`restart-at` 用 `service`、`op`（`list`／`add`／`remove`／`set`／`clear`）、`times`（可多個 HH:MM）；`show` 一律遮蔽；`delete` 需 `confirm` |
+| `devhub_service` | `list`、`show`、`add`、`update`、`delete`、`select`、`suggest`、`restart-at`、`containers`、`import-container` | `service …` | `set`、`json`；`restart-at` 用 `service`、`op`（`list`／`add`／`remove`／`set`／`clear`）、`times`（可多個 HH:MM）；`show` 一律遮蔽；`delete` 需 `confirm` |
 | `devhub_proxy` | `status`、`rebind`、`renew`、`logs` | `proxy …` | `renew` 需 `confirm` |
 | `devhub_tls` | `show`、`test`、`apply` | `tls …` | 不處理 DNS token（使用者在介面輸入；`show` 與錯誤訊息附輸入位置）；`apply` 需 `confirm` |
 | `devhub_ca` | `path`、`trust` | `ca …` | 唯讀，只印指令 |

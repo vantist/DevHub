@@ -2,6 +2,14 @@
 
 원본은 번체 중국어판([`CHANGELOG.md`](CHANGELOG.md))이며, 이 파일은 그 한국어 번역입니다. 각 버전 제목에는 릴리스 날짜가 붙고, 각 항목 끝에는 해당 커밋 링크가 있습니다.
 
+## 0.18.0 — 2026-12-01
+
+**업그레이드 안내**: agent 안내문, CLI, MCP, SessionStart 힌트만 바뀌었으므로 **devhub 서버를 재시작할 필요가 없습니다**. 이미 열려 있는 agent 세션은 다시 열면 새 힌트와 안내문이 적용됩니다.
+
+- **agent는 포트를 바꾸지 않고 worktree를 전환합니다**: skill, MCP 설명, CLI 도움말에 devhub가 로컬 서버를 관리하며 서비스마다 인스턴스는 하나뿐이라고 명시했습니다. 서비스가 이미 다른 worktree(또는 메인 checkout)에서 실행 중이면 `devhub status`에 위치가 표시됩니다. agent가 자신의 worktree에서 확인할 때는 `devhub restart --here`로 서비스를 전환하고, 끝나면 `release`로 다른 사람이 되돌릴 수 있게 합니다. 두 번째 서버를 띄우거나 포트를 바꾸지 않습니다. 다른 세션이 점유한 서비스나 스택이 다른 worktree에서 쓰는 서비스는 예전처럼 빼앗거나 강제 전환하지 않고 멈춰서 보고합니다. (#47)
+- **세션 시작 시 이 프로젝트가 devhub로 관리된다고 안내**: devhub가 실행 중이고 현재 디렉터리의 프로젝트에 서비스가 있으면 각 서비스의 key, 포트, 실행 중인 worktree를 보여 주고 테스트 전에 `devhub restart --here`를 쓰도록 안내합니다. devhub가 실행 중이 아니거나 조회할 수 없으면 아무것도 추가하지 않습니다. Claude Code와 Antigravity 모두 적용됩니다. (#47)
+- **새 명령 `devhub service suggest`: 아직 devhub에 없는 프로젝트 감지**: 읽기 전용으로 현재 프로젝트를 살펴 후보 서비스마다 미리 채운 설정(key, cwd, cmd, 포트, 경로, 상태 확인, envFile, 의존성 설치 단계), 근거, 신뢰도를 보여 주며 설정은 쓰지 않습니다. Node(Vite, Next, Nuxt, Astro, SvelteKit, Angular, Express 등, `.env`의 `PORT` 포함), .NET(`launchSettings.json`), Python(Django, FastAPI, Flask), compose 파일, Procfile을 지원합니다. MCP에서는 `devhub_service`의 `suggest`입니다. (#47)
+- **세션 시작 시 미등록 웹 프로젝트 추가 제안**: git 저장소이고 devhub가 실행 중이며 서비스가 하나도 없고 웹 프로젝트로 보이면, 서버를 띄워 확인해야 할 때 먼저 `service suggest`를 실행해 미리 채운 설정을 보여 주고 추가할지 묻도록 agent에 안내합니다. `service add`는 확인 후에만 실행되며 확인 없이는 추가되지 않습니다. (#47)
 ## 0.17.0 — 2026-12-01
 
 **업그레이드 안내**: 업데이트 후 **devhub 서버를 재시작해야 합니다**(관리 중인 서비스는 영향을 받지 않습니다). 관리 화면에 "재시작 필요"가 표시되며 "지금 재시작"을 누르면 됩니다. 설정 파일은 변환되지 않으며, 이미 열려 있는 agent 세션에도 영향이 없습니다.

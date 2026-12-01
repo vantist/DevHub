@@ -16,6 +16,7 @@ import { PLUGIN_ROOT, localInfo, changesBetween, describeChange, claudeSettingsP
 import { readRelease, coreHash, coreDiffers, needsMigration, API_VERSION } from '../shared/release.mjs';
 import { renderHelp, renderCommandHelp, COMMAND_DOCS } from './clihelp.mjs';
 import { parseDependsOn } from '../shared/health.mjs';
+import { suggestServices } from '../server/suggest.mjs';
 import { cmdProxy, cmdTls, cmdCa, cmdMachine, cmdConfig } from './cli-admin.mjs';
 import { ROOT as CLI_ROOT, ServerError, serverPaths, managementPort, inspect as inspectServer, startServer, stopServer, updateInfo, compareSemver, readVersion, unknownMessage, readAutoStart, setAutoStart, readServerSetting, setServerSetting } from '../shared/serverctl.mjs';
 
@@ -610,8 +611,38 @@ async function cmdStack(ctx, [sub, name, extra]) {
 /** 容器名稱 → 服務 key（英數底線連字號、英文字母開頭）。 */
 const keyFromName = (n) => n.replace(/[^A-Za-z0-9_-]/g, '-').replace(/^[^A-Za-z]+/, '') || 'container';
 
+/** git 工作樹根目錄；不在 git 內回傳 null。 */
+const gitTop = (dir) => { try { return execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || null; } catch { return null; } };
+
+/** 一個候選的人類可讀文字：預填設定、依據、備註、確認後的 service add 指令。 */
+function suggestText(c, i) {
+  const g = c.config, kv = (k, v) => (v === undefined || v === null || v === '' ? [] : [`    ${k.padEnd(13)}${typeof v === 'object' ? JSON.stringify(v) : v}`]);
+  return [`[${i + 1}] ${c.key}（信心：${c.confidence}）`, ...kv('名稱', g.label), ...kv('repo', g.repo), ...kv('cwd', g.cwd), ...kv('cmd', g.cmd), ...kv('port', g.port), ...kv('path', g.path), ...kv('healthcheck', g.healthcheck), ...kv('envFile', g.envFile), ...kv('prestart', g.prestart), ...kv('env', g.env), ...kv('composeFile', g.composeFile),
+    '  依據：', ...c.evidence.map((e) => `    - ${e}`), ...(c.notes.length ? ['  備註：', ...c.notes.map((n) => `    - ${n}`)] : []),
+    `  使用者確認後新增：echo '${JSON.stringify(g)}' | devhub service add`].join('\n');
+}
+
+/** 唯讀：掃描專案推敲候選服務（不寫入任何設定）。devhub 沒在執行時仍可用，只是少了 repo 與既有服務的衝突資訊。 */
+async function cmdServiceSuggest(ctx) {
+  const o = ctx.opts;
+  if (o.here && o.worktree) throw usage('--here 與 --worktree 不能同時使用');
+  let st = null; try { st = await getState(ctx); } catch { /* devhub 沒在執行：仍可掃描 */ }
+  const abs = o.worktree ? path.resolve(ctx.cwd, o.worktree) : ctx.cwd;
+  const hit = st ? findWorktree(st.worktrees, abs) : null;
+  const root = hit?.path ?? gitTop(abs) ?? abs;
+  const repo = hit?.repo ?? '';
+  const existing = Object.fromEntries((st?.services ?? []).map((s) => [s.key, { port: s.port, path: s.path }]));
+  const registered = repo ? (st?.services ?? []).filter((s) => s.repo === repo).map((s) => s.key) : [];
+  const r = suggestServices(root, { repo, existing });
+  const head = [`掃描 ${r.root}${repo ? `（repo：${repo}）` : '（devhub 未回報這個目錄所屬的 repo；config 沒有 repo，新增前補上 --set repo=<專案名稱>）'}`, ...(registered.length ? [`此 repo 已登錄的服務：${registered.join('、')}`] : [])];
+  const body = r.candidates.length ? r.candidates.map(suggestText) : ['沒有找到可推敲的 Web 服務（掃描 package.json、launchSettings.json、manage.py、uvicorn／Flask、compose、Procfile）'];
+  const tail = r.candidates.length ? ['', '只是建議，尚未寫入任何設定：把預填值與依據給使用者看、問要不要加入與要不要修改，使用者確認後才執行 service add，再 devhub restart --here 驗證。'] : [];
+  return { ok: true, json: { ok: true, ...r, registered }, text: [...head, '', ...body.flatMap((b) => [b, '']).slice(0, -1), ...tail].join('\n') };
+}
+
 async function cmdService(ctx, [sub, key, ...more]) {
   const o = ctx.opts;
+  if (sub === 'suggest') return cmdServiceSuggest(ctx);
   // 預設拿遮蔽版（env 值是 ***）；show --reveal 要原值，update 只給 --set 時以現有設定為底，也要原值才不會把 *** 存回
   const st = await getState(ctx, false, (sub === 'show' && !!o.reveal) || (sub === 'update' && !o.file && !!o.set?.length));
   const need = () => { if (!key) throw usage(`用法：devhub service ${sub} <服務>`); };
@@ -664,7 +695,7 @@ async function cmdService(ctx, [sub, key, ...more]) {
     const r = await ctx.client.request('POST', '/api/services', body);
     return { ok: true, json: { ok: true, ...r }, text: `✔ 已匯入容器 ${c.name} 為服務 ${r.key}` };
   }
-  throw usage('用法：devhub service list|show|add|update|delete|select|restart-at|containers|import-container（devhub service --help）');
+  throw usage('用法：devhub service list|show|add|update|delete|select|suggest|restart-at|containers|import-container（devhub service --help）');
 }
 
 const isPlainObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);

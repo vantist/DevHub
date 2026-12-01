@@ -2,6 +2,14 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.18.0 — 2026-12-01
+
+**Upgrade notes**: only agent guidance, the CLI, MCP and the SessionStart hint changed, so updating **does not require restarting the devhub server**. Agent sessions that are already open see the new hint and guidance after they are reopened.
+
+- **Agents switch worktrees instead of opening another port**: the skill, MCP descriptions and CLI help now say devhub manages your local servers, one instance per service. When a service already runs from another worktree (or the main checkout), `devhub status` shows where; to verify in its own worktree an agent runs `devhub restart --here` to switch the service over, and `release` afterwards lets others switch it back. It no longer starts a second server or changes the port. A service held by another session, or used by a stack on another worktree, still makes the agent stop and report instead of taking it over or forcing a switch. (#47)
+- **Session start says the project is managed by devhub**: when devhub is running and the project of the current directory has services, the hint lists each service's key, port and the worktree it runs from, and tells the agent to run `devhub restart --here` before testing. Nothing is added when devhub is not running or cannot be queried. Claude Code and Antigravity both get it. (#47)
+- **New `devhub service suggest` detects a project that is not in devhub yet**: read-only; it scans the current project and lists each candidate service with a prefilled config (key, cwd, cmd, port, path, health check, envFile, dependency install step), the evidence behind it and a confidence level, and writes no config. It covers Node (Vite, Next, Nuxt, Astro, SvelteKit, Angular, Express and more, including `PORT` from `.env`), .NET (`launchSettings.json`), Python (Django, FastAPI, Flask), compose files and Procfiles. In MCP it is `devhub_service` `suggest`. (#47)
+- **Session start suggests adding an unregistered web project**: when the project is a git repo, devhub is running, no service is registered and it looks like a web project, the hint tells the agent to run `service suggest` when it needs to start a server to verify, show you the prefilled config and ask whether to add it. `service add` runs only after you confirm; nothing is added without it. (#47)
 ## 0.17.0 — 2026-12-01
 
 **Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected); the admin page shows "restart needed" and "Restart now" does it. Config files are not converted, and agent sessions that are already open are not affected.
