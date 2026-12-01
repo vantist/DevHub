@@ -915,6 +915,9 @@ function renderServiceEditor() {
   const f = sv.f, k = f.kind, isP = k === 'process', isC = k === 'compose', isK = k === 'container', cnt = svCounts();
   const inp = (id, v, ph = '', extra = '') => `<input type="text" id="${id}" value="${esc(v)}" placeholder="${esc(ph)}" ${extra}>`;
   const fld = (id, label, v, ph, extra) => `<div><label class="l" for="${id}">${label}</label>${inp(id, v, ph, extra)}</div>`;
+  const pk = (key, i = '', label = t('pick.btn')) => `<button type="button" data-se="pick" data-pk="${key}" data-i="${i}" ${sv.picking ? 'disabled' : ''}>${label}</button>`;
+  const pfld = (id, label, v, ph, extra, key) => `<div><label class="l" for="${id}">${label}</label><div class="row"><input type="text" id="${id}" value="${esc(v)}" placeholder="${esc(ph)}" ${extra} style="flex:1">${pk(key)}</div></div>`;
+  const parea = (id, label, v, ph, rows, btns) => `<div><label class="l" for="${id}">${label}</label><textarea id="${id}" rows="${rows}" placeholder="${esc(ph)}">${esc(v)}</textarea><div class="row">${btns}</div></div>`;
   const area = (id, label, v, ph = '', rows = 2) => `<div><label class="l" for="${id}">${label}</label><textarea id="${id}" rows="${rows}" placeholder="${esc(ph)}">${esc(v)}</textarea></div>`;
   const grp = (id, title, body) => `<details class="grp" data-g="${id}" data-t="${esc(title)}" ${sv.open.has(id) ? 'open' : ''}><summary>${esc(title)}${cnt[id] ? ` · ${cnt[id]}` : ''}</summary>${body}</details>`;
   const running = ['running', 'starting', 'building', 'partial'].includes(sv.status);
@@ -927,20 +930,21 @@ function renderServiceEditor() {
     <div class="g2">${fld('sf-hcr', t('sv.retries'), f.hcRetries, '3')}${fld('sf-hcsp', t('sv.startPeriod'), f.hcStart, '0')}</div>` : ''}` : '';
   $('#seBody').innerHTML = `
     ${running ? `<div class="note">${t('sv.runningNote')}</div>` : ''}
+    <div class="note" role="status" id="sv-pn" ${sv.picking || sv.pickNote ? '' : 'style="display:none"'}>${esc(sv.picking ? t('tls.pickWait') : sv.pickNote || '')}</div>
     <div class="g2"><div><label class="l" for="sf-kind">${t('sv.kind')}</label><select id="sf-kind" ${sv.isNew ? '' : 'disabled'}><option value="process" ${isP ? 'selected' : ''}>${t('kind.process')}</option><option value="container" ${isK ? 'selected' : ''}>${t('kind.container')}</option><option value="compose" ${isC ? 'selected' : ''}>${t('kind.compose')}</option></select></div>
       ${fld('sf-key', t('sv.key'), sv.key, 'myService', sv.isNew ? `title="${esc(t('sv.keyTip'))}"` : `readonly title="${esc(t('sv.keyTip'))}"`)}</div>
-    ${isP ? `<div class="g2">${repoSel}${fld('sf-cwd', t('sv.cwd'), f.cwd, 'src/backend/Api', `title="${esc(t('sv.cwdTip'))}"`)}</div>
+    ${isP ? `<div class="g2">${repoSel}${pfld('sf-cwd', t('sv.cwdLabel'), f.cwd, 'src/backend/Api', `title="${esc(t('sv.cwdTip'))}"`, 'cwd')}</div>
       <label class="l" for="sf-cmd">${t('sv.cmd')}</label>${inp('sf-cmd', f.cmd, 'dotnet10 run --launch-profile X', `title="${esc(t('sv.cmdTip'))}"`)}` : ''}
     ${isK ? `${sv.isNew ? `<div class="row"><button data-se="import">${t('sv.import')}</button>${imp}</div>` : ''}
       <div class="g2">${fld('sf-container', t('sv.containerName'), f.container, 'some-postgres')}${fld('sf-image', 'image', f.image, 'docker.io/library/postgres:latest', `title="${esc(t('sv.imageTip'))}"`)}</div>` : ''}
     ${isC ? `<div class="g2">${repoSel}${fld('sf-project', t('sv.composeProject'), f.project, 'myapp')}</div>
-      ${fld('sf-cfile', t('sv.composeFile'), f.composeFile, f.repo ? 'docker-compose.yml' : '/path/to/compose.yml', `title="${esc(f.repo ? t('sv.relWt') : t('sv.absPath'))}"`)}` : ''}
-    <div class="g3">${fld('sf-path', 'path', f.path, isP ? '/myservice' : t('sv.unset'))}${fld('sf-port', 'port', f.port, '5000', isP ? '' : `title="${esc(t('sv.portTip'))}"`)}
+      ${pfld('sf-cfile', f.repo ? t('sv.composeFileRel') : t('sv.composeFileAbs'), f.composeFile, f.repo ? 'docker-compose.yml' : '/path/to/compose.yml', `title="${esc(f.repo ? t('sv.relWt') : t('sv.absPath'))}"`, 'cfile')}` : ''}
+    <div class="g3">${fld('sf-path', t('sv.proxyPath'), f.path, isP ? '/myservice' : t('sv.unset'), `title="${esc(t('sv.proxyPathTip'))}"`)}${fld('sf-port', 'port', f.port, '5000', isP ? '' : `title="${esc(t('sv.portTip'))}"`)}
       <label style="padding-bottom:6px"><input type="checkbox" id="sf-strip" ${f.stripPrefix ? 'checked' : ''}> ${t('sv.strip')}</label></div>
     ${isP ? grp('env', t('sv.g.env'), `${sv.env.map(([ek, v], i) => `<div class="kv"><input type="text" data-ek="${i}" value="${esc(ek)}" placeholder="KEY" aria-label="${esc(t('sv.envName'))}"><input type="text" data-ev="${i}" value="${esc(v)}" placeholder="value" aria-label="${esc(t('sv.envValue'))}"><button data-se="envrm" data-i="${i}" aria-label="${esc(t('btn.remove'))}">✕</button></div>`).join('')}
       <button data-se="envadd">${t('sv.envAdd')}</button>
-      <div class="g2">${area('sf-envf', 'envFile', f.envFile, '.env\n.env.local?')}${area('sf-req', 'requires', f.requires, 'node >=22\ndotnet 10')}</div>`) : ''}
-    ${isK ? grp('build', t('sv.g.build'), `<div class="g2">${repoSel}${fld('sf-bctx', 'context', f.bContext, f.repo ? './api' : '/path/to/api')}</div>
+      <div class="g2">${parea('sf-envf', t('sv.envFileLabel'), f.envFile, '.env\n.env.local?', 2, pk('envf'))}${area('sf-req', 'requires', f.requires, 'node >=22\ndotnet 10')}</div>`) : ''}
+    ${isK ? grp('build', t('sv.g.build'), `<div class="g2">${repoSel}${pfld('sf-bctx', f.repo ? t('sv.bctxRel') : t('sv.bctxAbs'), f.bContext, f.repo ? './api' : '/path/to/api', '', 'bctx')}</div>
       <div class="g2">${fld('sf-bfile', 'file', f.bFile, 'Containerfile.dev')}${fld('sf-btarget', 'target', f.bTarget, 'dev')}</div>${area('sf-bargs', 'args', f.bArgs, 'KEY=VALUE')}`)
       + grp('cargs', t('sv.g.cargs'), `<div class="g2">${area('sf-ports', 'ports', f.ports, '8080:80')}${area('sf-vols', 'volumes', f.volumes, 'data:/var/lib/data')}</div>
       <div class="g2">${area('sf-envs', 'environment', f.environment, 'KEY=VALUE')}${area('sf-cargs', 'createArgs', f.createArgs, '-p\n5432:5432')}</div>`) : ''}
@@ -953,13 +957,13 @@ function renderServiceEditor() {
       <label class="l" for="sf-reqh">requestHeaders</label>${inp('sf-reqh', f.reqH, '{"X-Env":"dev","Cookie":null}', `title="${esc(t('sv.reqHTip'))}"`)}
       <label class="l" for="sf-resh">responseHeaders</label>${inp('sf-resh', f.resH, '{"X-Frame-Options":null,"Content-Security-Policy":[{"from":"a","to":"b"}]}', `title="${esc(t('sv.resHTip'))}"`)}`)}
     ${isP ? grp('pre', t('sv.g.pre'), `${sv.steps.map((st, i) => `<div class="step"><div class="g2"><div><label class="l">${t('sv.cmd')}</label><input type="text" data-sc="${i}" title="${esc(t('sv.cmdTip'))}" value="${esc(st.cmd)}" placeholder="npm run build"></div>
-      <div><label class="l">${t('sv.cwd')}</label><input type="text" data-sw="${i}" title="${esc(t('sv.cwdTip'))}" value="${esc(st.cwd)}"></div></div>
+      <div><label class="l">${t('sv.cwdLabel')}</label><div class="row"><input type="text" data-sw="${i}" title="${esc(t('sv.cwdTip'))}" value="${esc(st.cwd)}" style="flex:1">${pk('scwd', i)}</div></div></div>
       <div class="g2"><div><label class="l">when</label><select data-sn="${i}"><option value="always" ${st.when === 'always' ? 'selected' : ''}>always</option><option value="changed" ${st.when === 'changed' ? 'selected' : ''}>changed</option></select></div>
       <div><label class="l">watch</label><textarea data-sg="${i}" rows="2" placeholder="${esc(t('sv.watchPh'))}">${esc(st.watch)}</textarea></div></div>
       <button class="d" data-se="steprm" data-i="${i}">${t('sv.stepRm')}</button></div>`).join('')}
       <button data-se="stepadd">${t('sv.stepAdd')}</button>`) : ''}
     ${isP ? grp('wti', t('wti.title'), `<div class="note" style="color:var(--ink-3)">${t('sv.wtiNote')}</div>
-      ${area('sf-wcopy', t('sv.wCopy'), f.wCopy, '.env\nappsettings.Local.json', 3)}
+      ${parea('sf-wcopy', t('sv.wCopy'), f.wCopy, '.env\nappsettings.Local.json', 3, pk('wcopyf', '', t('pick.file')) + pk('wcopyd', '', t('pick.dir')))}
       <div class="g2"><div><label class="l" for="sf-wdeps">${t('sv.wDeps')}</label><select id="sf-wdeps">${[['', t('sv.wDepsInherit')], ['auto', 'auto'], ['install', 'install'], ['off', t('sv.wDepsNone')]].map(([v, label]) => `<option value="${v}" ${f.wDeps === v || (f.wDeps === 'none' && v === 'off') ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></div>
         <div class="row" style="align-items:end"><button data-se="wtisug" title="${esc(t('sv.wSuggestTip'))}">${t('sv.wSuggest')}</button></div></div>
       ${sv.wtiHint ? `<div class="src">${esc(sv.wtiHint)}</div>` : ''}
@@ -1010,6 +1014,7 @@ $('#sedit').addEventListener('click', (e) => {
   else if (a === 'stepadd') sv.steps.push({ cmd: '', cwd: '', when: 'changed', watch: '' });
   else if (a === 'steprm') sv.steps.splice(i, 1);
   else if (a === 'wtisug') return serviceWtiSuggest();
+  else if (a === 'pick') return servicePick(b.dataset.pk, i);
   else if (a === 'import') return importContainers();
   else if (a === 'snap') { if (sv.snap) { sv.snap = null; return renderServiceEditor(); } return showSnapshot(); }
   else if (a === 'cancel') return closeServiceEditor();
@@ -1025,6 +1030,10 @@ $('#sedit').addEventListener('change', (e) => {
     renderServiceEditor();
   }
   if (e.target.id === 'sf-repo' && sv.f.kind === 'container') { collectService(); sv.error = ''; renderServiceEditor(); } // build context 的提示隨專案有無切換（相對／絕對路徑）
+  if (e.target.id === 'sf-cwd') { // 不重繪：重繪會讓剛按下的「選取…」失效
+    const old = sv.f.cwd; collectService(); sv.pickNote = cwdChangeNote(old);
+    const pn = $('#sv-pn'); pn.textContent = sv.pickNote; pn.style.display = sv.pickNote ? '' : 'none';
+  }
   if (e.target.id === 'sf-hct') { collectService(); sv.error = ''; renderServiceEditor(); }
   if (e.target.id === 'sf-imp' && e.target.value !== '') { // 預填名稱與 port，key 沒填就由容器名稱推一個
     collectService(); const c = sv.imp[Number(e.target.value)];
@@ -1033,6 +1042,35 @@ $('#sedit').addEventListener('change', (e) => {
     renderServiceEditor();
   }
 });
+/**
+ * 路徑欄位的「選取…」：由 devhub 伺服器所在的電腦開原生對話框（起始於所屬專案選定的 worktree 或主 checkout 根目錄），
+ * 選到專案外會被拒絕；結果依欄位語意轉成相對路徑（copy 相對服務工作目錄，其餘相對專案根目錄；沒有專案的 compose 檔與 context 為絕對路徑）。
+ * 回傳 null＝取消；沒有原生對話框時丟錯，訊息請使用者手動輸入。
+ */
+async function pickPath(opts) { const r = await call('POST', '/api/pick-path', opts); return r.cancelled ? null : r.path; }
+const SV_PICKS = {
+  cwd: { field: 'cwd', mode: 'dir' }, scwd: { mode: 'dir' }, envf: { field: 'envFile', mode: 'file', lines: true }, wcopyf: { field: 'wCopy', mode: 'file', lines: true, base: true }, wcopyd: { field: 'wCopy', mode: 'dir', lines: true, base: true },
+  cfile: { field: 'composeFile', mode: 'file', abs: true }, bctx: { field: 'bContext', mode: 'dir', abs: true },
+};
+/** copy 內有相對於工作目錄的項目（不以 / 開頭）時，工作目錄變更後提醒重新確認。 */
+const cwdChangeNote = (oldCwd) => (sv.f.cwd.trim() !== String(oldCwd).trim() && unlines(sv.f.wCopy).some((x) => !x.startsWith('/')) ? t('sv.cwdChanged') : '');
+async function servicePick(key, i) {
+  const f = sv.f, p = SV_PICKS[key], abs = !!p.abs && !f.repo;
+  if (!f.repo && !abs) { sv.error = t('sv.pickNoRepo'); return renderServiceEditor(); }
+  const cs = S.services.find((x) => x.key === sv.key), worktree = f.repo && cs?.repo === f.repo ? selectedWt(cs) : '';
+  const field = p.field ?? null, current = p.lines ? '' : field ? f[field] : sv.steps[i].cwd, oldCwd = f.cwd, me = sv;
+  sv.picking = key; sv.pickNote = ''; renderServiceEditor();
+  try {
+    const path = await pickPath({ repo: f.repo, ...(worktree ? { worktree } : {}), mode: p.mode, current, ...(p.base ? { base: f.cwd.trim() } : {}), ...(abs ? { absolute: true } : {}) });
+    if (sv !== me) return;
+    if (path !== null) {
+      if (p.lines) f[field] = [...new Set([...unlines(f[field]), path || '.'])].join('\n');
+      else if (field) f[field] = path; else sv.steps[i].cwd = path;
+      if (key === 'cwd') sv.pickNote = cwdChangeNote(oldCwd);
+    }
+  } catch (e) { if (sv !== me) return; sv.error = e.message; }
+  sv.picking = null; renderServiceEditor();
+}
 /** 「帶入建議」：依表單目前的專案、cwd、envFile（未儲存的值也可）推敲，併進 copy，deps 尚未選時帶入建議的策略；伺服器只讀路徑。 */
 async function serviceWtiSuggest() {
   const f = sv.f;
@@ -1138,6 +1176,10 @@ function renderTls() {
     <div class="row"><input type="text" id="tl-${k}" data-f="${k}" value="${esc(f[k])}" placeholder="${esc(info.defaults[k])}" autocomplete="off" style="flex:1" ${lock(k)}>
     <button data-tl="pick" data-k="${k}" ${tl.busy || info.envLocked[k] ? 'disabled' : ''}>${t('tls.pick')}</button></div>
     <div class="note">${tl.picking === k ? `${t('tls.pickWait')} ` : ''}${t('tls.blankIsDefault', { path: info.defaults[k] })}</div>`;
+  // 自備憑證檔：絕對路徑（家目錄底下），可選取；已儲存的路徑可點擊在檔案管理員顯示
+  const certField = (k, label, ph) => `<label class="l" for="tl-${k}">${label}</label><div class="row"><input type="text" id="tl-${k}" data-f="${k}" value="${esc(f[k])}" placeholder="${esc(ph)}" autocomplete="off" style="flex:1" ${lock(k)}>
+    <button data-tl="pick" data-k="${k}" ${tl.busy || info.envLocked[k] ? 'disabled' : ''}>${t('tls.pick')}</button></div>
+    ${tl.picking === k ? `<div class="note">${t('tls.pickWait')}</div>` : ''}${info.resolved[k] ? `<div class="note">${t('tls.actualPath')} ${revealBtn(k, info.resolved[k])}</div>` : ''}`;
   const revealBtn = (k, path) => `<button class="pl" data-tl="reveal" data-k="${k}" title="${esc(t('tls.revealTitle'))}">${esc(path)}</button>`;
   const tokenBox = (p, label) => {
     const st = info.tokens[p], arm = tl.clear[p];
@@ -1158,7 +1200,7 @@ function renderTls() {
       <div class="note" data-dnsno style="color:var(--danger)" ${f.duckdnsSetIp ? 'hidden' : ''}>${t('tls.dnsNo.off', { host: esc(f.host || '—') })}</div>`
     : `${pathField('cfEnvFile', t('tls.cfEnvFile'))}${tokenBox('cloudflare', 'Cloudflare')}
       <div class="note">${t('tls.dnsNo.cloudflare', { host: esc(f.host || '—') })}</div>`}`;
-  const body = mode === 'local-ca' ? caGuide(info.ca) : mode === 'custom' ? `${field('certFile', t('tls.certFile'), '~/certs/dev.crt')}${field('keyFile', t('tls.keyFile'), '~/certs/dev.key')}` : letsencrypt;
+  const body = mode === 'local-ca' ? caGuide(info.ca) : mode === 'custom' ? `${certField('certFile', t('tls.certFile'), '~/certs/dev.crt')}${certField('keyFile', t('tls.keyFile'), '~/certs/dev.key')}` : letsencrypt;
   $('#tlBody').innerHTML = `
     <label class="l"><input type="checkbox" data-as ${info.autoStart ? 'checked' : ''}> ${t('tls.autostart')}</label>
     <label class="l"><input type="checkbox" data-vp ${info.adminViaProxy ? 'checked' : ''}> ${t('tls.viaProxy')}</label>
@@ -1166,7 +1208,7 @@ function renderTls() {
     <label class="l" for="tl-mode">${t('tls.cert')}</label><select id="tl-mode" data-f="mode">${Object.entries(MODE_NAMES).map(([k, v]) => `<option value="${k}" ${k === mode ? 'selected' : ''}>${v}</option>`).join('')}</select>
     ${field('host', t('tls.host'), mode === 'letsencrypt' ? 'dev.example.com' : 'dev.localhost')}
     ${body}
-    ${mode === 'custom' ? '' : `<details class="grp"><summary>${t('tls.certDir')}</summary>${field('certDir', t('tls.path'), info.defaults.certDir)}<div class="note">${t('tls.blankIsDefault', { path: info.defaults.certDir })}</div><div class="note">${t('tls.actualPath')} ${revealBtn('certDir', info.resolved.certDir)}</div></details>`}
+    ${mode === 'custom' ? '' : `<details class="grp"><summary>${t('tls.certDir')}</summary><div class="row"><input type="text" id="tl-certDir" data-f="certDir" value="${esc(f.certDir)}" placeholder="${esc(info.defaults.certDir)}" autocomplete="off" style="flex:1" ${lock('certDir')}><button data-tl="pick" data-k="certDir" ${tl.busy || info.envLocked.certDir ? 'disabled' : ''}>${t('tls.pick')}</button></div>${tl.picking === 'certDir' ? `<div class="note">${t('tls.pickWait')}</div>` : ''}<div class="note">${t('tls.blankIsDefault', { path: info.defaults.certDir })}</div><div class="note">${t('tls.actualPath')} ${revealBtn('certDir', info.resolved.certDir)}</div></details>`}
     <div class="note">${t('tls.pathNote')}${mode === 'letsencrypt' ? t('tls.reissueNote') : ''}</div>
     ${tl.error ? `<div class="note">${esc(tl.error)}</div>` : ''}
     ${tl.ok ? `<div class="note" style="color:var(--ok)">✓ ${esc(tl.ok)}</div>` : ''}
@@ -1306,6 +1348,21 @@ async function wtiSuggest(idx) {
   } catch (e) { wt.error = e.message; }
   wt.busy = false; renderWti();
 }
+/** 專案層路徑欄位的「選取…」：起始於專案主 checkout，路徑一律相對專案根目錄（見 pickPath）。 */
+async function wtiPick(i, key, j) {
+  const me = wt, r = wt.repos[i];
+  wt.busy = true; wt.picking = true; wt.error = ''; renderWti();
+  try {
+    const path = await pickPath({ repo: r.repo, mode: key === 'copyf' ? 'file' : 'dir', current: key === 'dep' ? r.deps[j].path : '' });
+    if (wt !== me) return;
+    if (path !== null) {
+      if (key === 'dep') r.deps[j].path = path === '.' ? '' : path;
+      else r.copy = [...new Set([...unlines(r.copy), path || '.'])].join('\n');
+      r.open = true;
+    }
+  } catch (e) { if (wt !== me) return; wt.error = e.message; }
+  wt.busy = false; wt.picking = false; renderWti();
+}
 async function wtiSave(idx) {
   const rs = idx === null ? wt.repos.filter((r) => wtiDirty(r) && !r.error) : [wt.repos[idx]], repos = {}, services = {};
   for (const r of rs) {
@@ -1322,11 +1379,12 @@ async function wtiSave(idx) {
 const wtiState = (r) => (r.configured ? t('wti.stateProject') : r.services.some((s) => s.config) ? t('wti.stateService') : t('wti.stateNone'));
 function wtiCard(r, i) {
   const busy = wt.busy, ov = r.services.filter((s) => s.config), eff = r.effective, dirty = wtiDirty(r);
-  const dep = (d, j) => `<div class="row"><input type="text" style="flex:1" data-wp="${i}" data-j="${j}" value="${esc(d.path)}" placeholder="${esc(t('wti.rootPh'))}" aria-label="${esc(t('wti.depDir'))}"><select style="flex:none" data-wd="${i}" data-j="${j}" aria-label="${esc(t('wti.depStrategy', { dir: d.path || t('wti.root') }))}">${['auto', 'install', 'off'].map((m) => `<option value="${m}" ${m === d.mode ? 'selected' : ''}>${m}</option>`).join('')}</select><button data-wt="deprm" data-i="${i}" data-j="${j}" aria-label="${esc(t('btn.remove'))}">✕</button></div>`;
+  const dep = (d, j) => `<div class="row"><input type="text" style="flex:1" data-wp="${i}" data-j="${j}" value="${esc(d.path)}" placeholder="${esc(t('wti.rootPh'))}" aria-label="${esc(t('wti.depDir'))}"><button type="button" data-wt="pick" data-pk="dep" data-i="${i}" data-j="${j}" ${busy ? 'disabled' : ''}>${t('pick.btn')}</button><select style="flex:none" data-wd="${i}" data-j="${j}" aria-label="${esc(t('wti.depStrategy', { dir: d.path || t('wti.root') }))}">${['auto', 'install', 'off'].map((m) => `<option value="${m}" ${m === d.mode ? 'selected' : ''}>${m}</option>`).join('')}</select><button data-wt="deprm" data-i="${i}" data-j="${j}" aria-label="${esc(t('btn.remove'))}">✕</button></div>`;
   const svc = (s) => `<div class="row"><code style="flex:1">${esc(s.key)} · ${esc(s.cwd || '.')}</code><span class="src">${r.svc[s.key] ? `${t('wti.pending')}${[r.svc[s.key].copy?.length ? `copy ${r.svc[s.key].copy.length}` : '', r.svc[s.key].run?.length ? `run ${r.svc[s.key].run.length}` : '', r.svc[s.key].deps ? `deps ${r.svc[s.key].deps}` : ''].filter(Boolean).join(t('sep'))}` : s.config ? [s.config.copy?.length ? `copy ${s.config.copy.length}` : '', s.config.run?.length ? `run ${s.config.run.length}` : '', s.config.deps ? `deps ${s.config.deps} (${(s.depDir ?? s.cwd) || '.'})` : ''].filter(Boolean).join(t('sep')) : t('wti.inherit')}</span><button data-wt="svc" data-k="${esc(s.key)}">${t('btn.edit')}</button></div>`;
   return `<details class="wtc" data-wi="${i}" ${r.open ? 'open' : ''}><summary><b>${esc(r.repo)}</b> <span class="src">${wtiState(r)}${dirty ? t('wti.dirty') : ''}</span></summary>
     ${r.error ? `<div class="err" role="alert">${esc(r.error)}</div>` : ''}
     <label class="l" for="wc-${i}">${t('wti.copyLabel')}</label><textarea id="wc-${i}" data-wcopy="${i}" rows="3" placeholder="/src/api/.env">${esc(r.copy)}</textarea>
+    <div class="row"><button type="button" data-wt="pick" data-pk="copyf" data-i="${i}" ${busy ? 'disabled' : ''}>${t('pick.file')}</button><button type="button" data-wt="pick" data-pk="copyd" data-i="${i}" ${busy ? 'disabled' : ''}>${t('pick.dir')}</button></div>
     ${r.include.length ? `<div class="src">${t('wti.include', { n: r.include.length })}</div>` : ''}
     <label class="l">${t('wti.depsLabel')}</label>${r.deps.map(dep).join('') || `<div class="src">${t('wti.depsAuto')}</div>`}
     <div class="row"><button data-wt="depadd" data-i="${i}">${t('wti.addDir')}</button><button data-wt="suggest" data-i="${i}" ${busy || !r.services.length ? 'disabled' : ''} title="${esc(t('sv.wSuggestTip'))}">${t('sv.wSuggest')}</button><span style="flex:1"></span>${r.configured ? `<button class="d" data-wt="remove" data-i="${i}" ${busy ? 'disabled' : ''}>${t('wti.removeProject')}</button>` : ''}<button class="p" data-wt="save" data-i="${i}" ${busy || !dirty || r.error ? 'disabled' : ''}>${t('btn.save')}</button></div>
@@ -1340,6 +1398,7 @@ function renderWti() {
   const n = rs ? rs.filter((r) => wtiDirty(r) && !r.error).length : 0;
   $('#wtBody').innerHTML = `<div class="src">${t('wti.intro')}</div>
     ${wt.error ? `<div class="err" role="alert">${esc(wt.error)}</div>` : ''}
+    ${wt.picking ? `<div class="note" role="status">${t('tls.pickWait')}</div>` : ''}
     ${rs ? shown.map((r) => wtiCard(r, rs.indexOf(r))).join('') || `<div class="note">${t('wti.empty')}</div>` : wt.error ? '' : `<div class="note">${t('wti.loading')}</div>`}
     ${hidden.length ? `<details class="grp"><summary>${t('wti.noSvcProjects', { n: hidden.length })}</summary><div class="src">${hidden.map((r) => esc(r.repo)).join(t('sep'))}</div></details>` : ''}
     <div class="foot"><button data-wt="suggestall" ${wt.busy || !rs ? 'disabled' : ''} title="${esc(t('wti.suggestAllTip'))}">${t('wti.suggestAll')}</button><button class="p" data-wt="saveall" ${wt.busy || !n ? 'disabled' : ''}>${t('wti.saveN', { n })}</button><button data-wt="close" ${wt.busy ? 'disabled' : ''}>${t('btn.close')}</button></div>`;
@@ -1374,6 +1433,7 @@ $('#wtBody').addEventListener('click', (e) => {
   if (a === 'svc') { closeWti(); return openServiceEditor(b.dataset.k); }
   if (a === 'depadd') { wt.repos[i].deps.push({ path: '', mode: 'auto' }); wt.repos[i].open = true; return renderWti(); }
   if (a === 'deprm') { wt.repos[i].deps.splice(Number(b.dataset.j), 1); return renderWti(); }
+  if (a === 'pick') return wtiPick(i, b.dataset.pk, Number(b.dataset.j));
   if (a === 'suggest') return wtiSuggest(i);
   if (a === 'suggestall') return wtiSuggest(null);
   if (a === 'save') return wtiSave(i);

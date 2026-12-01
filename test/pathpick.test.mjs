@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EventEmitter } from 'node:events';
-import { pickFile, revealPath, DialogUnavailable } from '../pathpick.mjs';
+import { pickFile, pickFolder, pickInRoot, relInside, toFieldPath, revealPath, DialogUnavailable, OutsideRoot } from '../pathpick.mjs';
 import { createPlatform } from '../platform.mjs';
 import { ensureConfig } from '../config.mjs';
 
@@ -64,4 +64,72 @@ test('新建設定檔：Windows 不寫死 ~/.config/devhub 的 env 檔與憑證�
   ensureConfig({ file: x, example, p: plat('linux') });
   assert.equal(JSON.parse(fs.readFileSync(x, 'utf8')).proxy.certDir, '~/.config/devhub/certs');
   assert.deepEqual(ensureConfig({ file: x, example, p: plat('linux') }), { created: false });
+});
+
+test('選資料夾：三平台各用原生資料夾對話框，起始於最近的既有目錄，取消回 null，結尾分隔符去掉', async () => {
+  const dir = tmp(), start = path.join(dir, 'nope', 'sub'), seen = [];
+  const exec = (out) => async (cmd, args, o) => { seen.push({ cmd, args, env: o.env }); return { stdout: out }; };
+  assert.equal(await pickFolder({ start, title: 'T', p: plat('darwin'), exec: exec('/Users/u/proj/src/\n') }), '/Users/u/proj/src');
+  assert.equal(seen[0].cmd, 'osascript'); assert.ok(seen[0].args.some((a) => a.includes('choose folder'))); assert.deepEqual(seen[0].args.slice(-2), ['T', dir]);
+  assert.equal(await pickFolder({ start, title: 'T', p: plat('win32'), exec: exec('\uFEFFC:\\Users\\u\\proj') }), 'C:\\Users\\u\\proj');
+  assert.equal(seen[1].cmd, 'powershell.exe'); assert.ok(seen[1].args.at(-1).includes('FolderBrowserDialog')); assert.equal(seen[1].env.DEVHUB_PICK_DIR, dir);
+  assert.equal(await pickFolder({ start, title: 'T', p: plat('linux'), exec: exec('/home/u/proj/\n') }), '/home/u/proj');
+  assert.ok(seen[2].args.includes('--directory'));
+  assert.equal(await pickFolder({ start, title: 'T', p: plat('darwin'), exec: exec('/\n') }), '/'); // 根目錄本身不被截掉
+  const cancel = async () => { throw Object.assign(new Error('x'), { stderr: 'User canceled. (-128)' }); };
+  assert.equal(await pickFolder({ start, title: 'T', p: plat('darwin'), exec: cancel }), null);
+  const calls = [];
+  await assert.rejects(pickFolder({ start, title: 'T', p: plat('linux'), exec: async (cmd) => { calls.push(cmd); throw Object.assign(new Error('x'), { code: 'ENOENT' }); } }), DialogUnavailable);
+  assert.deepEqual(calls, ['zenity', 'kdialog']);
+});
+
+test('選檔：start 以分隔符結尾視為目錄（不預填檔名）', async () => {
+  const dir = tmp(), seen = [];
+  await pickFile({ start: dir + path.sep, title: 'T', p: plat('linux'), exec: async (cmd, args) => { seen.push(args); return { stdout: '/x/y' }; } });
+  assert.equal(seen[0].at(-1), dir + path.sep);
+});
+
+test('相對路徑換算：只接受專案內（root 以 symlink 別名出現也算）的路徑，輸出一律正斜線', () => {
+  const root = tmp(), outside = tmp();
+  fs.mkdirSync(path.join(root, 'src', 'Api'), { recursive: true });
+  assert.equal(relInside(root, path.join(root, 'src', 'Api')), 'src/Api');
+  assert.equal(relInside(root, root), '');
+  assert.equal(relInside(root, path.join(root, 'new', 'file.env')), 'new/file.env'); // 尚未存在的新檔名
+  assert.throws(() => relInside(root, outside), OutsideRoot);
+  assert.throws(() => relInside(root, path.join(root, '..', 'x')), OutsideRoot);
+  assert.throws(() => relInside(root, path.dirname(root)), OutsideRoot);
+  const alias = path.join(outside, 'alias'); fs.symlinkSync(root, alias, 'dir'); // root 的 symlink 別名與真實路徑都算專案內
+  assert.equal(relInside(alias, path.join(root, 'src')), 'src');
+  assert.equal(relInside(root, path.join(alias, 'src', 'Api')), 'src/Api');
+});
+
+test('欄位路徑：copy 相對服務工作目錄，工作目錄之外退回 / 開頭（相對專案根目錄）', () => {
+  assert.equal(toFieldPath('src/Api/.env', ''), 'src/Api/.env');
+  assert.equal(toFieldPath('src/Api/.env', 'src/Api'), '.env');
+  assert.equal(toFieldPath('src/Api/appsettings/a.json', 'src/Api/'), 'appsettings/a.json');
+  assert.equal(toFieldPath('src/Api', 'src/Api'), '.');
+  assert.equal(toFieldPath('src/Apix/.env', 'src/Api'), '/src/Apix/.env'); // 不是同一個目錄前綴
+  assert.equal(toFieldPath('docs/a.md', 'src/Api'), '/docs/a.md');
+});
+
+test('專案內選路徑：對話框起始於專案根目錄、選到專案外拒絕、取消回 cancelled、依欄位換算', async () => {
+  const root = tmp(); fs.mkdirSync(path.join(root, 'src', 'Api'), { recursive: true });
+  const seen = [], pick = (out, p = plat('darwin')) => ({ p, exec: async (cmd, args) => { seen.push(args); return { stdout: `${out}\n` }; } });
+  assert.deepEqual(await pickInRoot({ root, mode: 'dir', pick: pick(path.join(root, 'src', 'Api') + '/') }), { path: 'src/Api' });
+  assert.equal(seen[0].at(-1), root); // 資料夾對話框起始於專案根目錄
+  assert.deepEqual(await pickInRoot({ root, mode: 'file', base: 'src/Api', pick: pick(path.join(root, 'src', 'Api', '.env')) }), { path: '.env' });
+  assert.deepEqual(await pickInRoot({ root, mode: 'dir', current: 'src/Api', pick: pick(path.join(root, 'src')) }), { path: 'src' });
+  assert.equal(seen[2].at(-1), path.join(root, 'src', 'Api')); // 現值在專案內就從它開始
+  await pickInRoot({ root, mode: 'dir', current: '../..', pick: pick(root) });
+  assert.equal(seen[3].at(-1), root); // 含 .. 的現值不採用
+  await pickInRoot({ root, mode: 'dir', base: 'src/Api', current: '/src', pick: pick(root) });
+  assert.equal(seen[4].at(-1), path.join(root, 'src')); // / 開頭＝相對專案根目錄
+  await assert.rejects(pickInRoot({ root, mode: 'dir', pick: pick(tmp()) }), OutsideRoot);
+  assert.deepEqual(await pickInRoot({ root, mode: 'file', pick: { p: plat('darwin'), exec: async () => { throw Object.assign(new Error('x'), { stderr: '(-128)' }); } } }), { cancelled: true });
+  await assert.rejects(pickInRoot({ root, mode: 'file', pick: { p: plat('linux'), exec: async () => { throw Object.assign(new Error('x'), { code: 'ENOENT' }); } } }), DialogUnavailable);
+});
+
+test('沒有專案可依據時（root 為 null）回傳絕對路徑，不限範圍', async () => {
+  const other = tmp();
+  assert.deepEqual(await pickInRoot({ root: null, mode: 'file', pick: { p: plat('linux'), exec: async () => ({ stdout: path.join(other, 'compose.yml') }) } }), { path: path.join(other, 'compose.yml') });
 });

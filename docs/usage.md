@@ -32,7 +32,7 @@
 - 同專案有多個服務時，專案列的下拉一次套用到全部子服務，子服務也可各自覆寫。
 - worktree 清單來自 Orca CLI，沒有 Orca 時來自設定檔 `repos`，見 [getting-started.md](getting-started.md#沒有-orca-時使用-repos)；兩者都沒有就無法選擇 worktree、無法啟動服務。
 - **worktree 初始化的設定頁**：頁首的 worktree 初始化按鈕開啟專屬設定頁，每個專案一張卡片，可直接檢視與編輯**專案層**的複製清單（gitignore 樣式）與每個目錄的相依性策略（`auto`、`install`、`off`），並看到哪些服務有自己的設定（點「編輯」直接開該服務的編輯器）與兩層**合併後實際生效**的結果。「帶入建議」依各服務的 `cwd` 與 `envFile` 推敲（只列路徑、不讀檔案內容；沒有服務的專案收合在最下面、不推敲）並填進表單：只屬於單一服務的設定檔與相依性寫進該服務的服務層（服務列顯示「待儲存」），專案層只放跨服務共用或在服務 `cwd` 之外的項目；確認後按「儲存」才寫入；「帶入全部建議」只填尚未設定的專案，「儲存 N 項變更」一次寫入所有有變更的專案。![worktree 初始化設定頁](worktree-init-panel.png)
-- **單一服務的 worktree 初始化**：服務編輯器的「worktree 初始化」區塊設定該服務要複製的檔案（gitignore 樣式，相對該服務的工作目錄；`/` 開頭＝worktree 根目錄）與相依性策略（沿用專案層、`auto`、`install`、`none`），「帶入建議」用表單目前的專案、`cwd`、`envFile`（未儲存也可）推敲。與專案層合併，規則見 [configuration.md](configuration.md#worktree-初始化)。![服務編輯器的 worktree 初始化](service-editor-worktree-init.png)
+- **單一服務的 worktree 初始化**：服務編輯器的「worktree 初始化」區塊設定該服務要複製的檔案（gitignore 樣式，相對該服務的工作目錄；`/` 開頭＝專案根目錄）與相依性策略（沿用專案層、`auto`、`install`、`none`），「帶入建議」用表單目前的專案、`cwd`、`envFile`（未儲存也可）推敲。與專案層合併，規則見 [configuration.md](configuration.md#worktree-初始化)。![服務編輯器的 worktree 初始化](service-editor-worktree-init.png)
 - **初始化後執行指令（`run`）**：「worktree 初始化」設定頁（專案層，在 worktree 根目錄執行）與服務編輯器的 worktree 初始化區塊（服務層，在服務 `cwd` 執行）各有 run 欄位，每行一個指令；每個 worktree 初始化時只跑一次，用來補齊複製不了的本機專用設定（例如被 `skip-worktree` 隱藏修改的追蹤檔），規則與環境變數見 [configuration.md](configuration.md#worktree-初始化)。
 - 新 worktree 沒有被 git 忽略的設定檔與 `node_modules`：專案設定了 `worktreeInit` 時，第一次在該 worktree 啟動服務會自動從主 checkout 補齊（複製設定檔、`node_modules` 連結或安裝），見 [configuration.md](configuration.md#worktree-初始化)；Log 看得到做了什麼（只記路徑）。
 
@@ -62,7 +62,29 @@
 
 ## 管理組合與服務
 
-頁面上可新增、編輯、刪除服務與組合，直接寫回設定檔。服務編輯器預設只顯示必要欄位：程序是類型、識別名稱（`key`）、專案、工作目錄（`cwd`）、啟動指令（`cmd`）、`path`、`port`；容器是類型、識別名稱、容器名稱、image、`path`、`port`；compose 是專案、專案名稱、compose 檔。其餘選填欄位依主題收在可展開的區塊，標題旁顯示已設定的數量（例如「就緒與依賴 · 2」），已有值的區塊開啟編輯時自動展開，用鍵盤 Tab 到標題後按 Enter 或空白鍵展開：「環境」（環境變數、`envFile`、`requires`，見[可重現的執行環境](configuration.md#可重現的執行環境)）、「就緒與依賴」（`healthcheck`、`dependsOn`、停止逾時，留空＝預設 10 秒）、「進階路由」（含回應標頭改寫）、「啟動前」（prestart）、「建置」與「容器參數」（容器）、「顯示」（角色與顯示名稱）。收合不影響存檔內容。組合編輯器可拖曳或用 ↑↓ 調整成員順序，成員可以是服務或其他組合（標示「組合」）。儲存前的驗證規則見 [configuration.md](configuration.md#欄位說明)。執行中仍可編輯，變更於下次啟動生效；被組合引用或執行中的服務不能刪除。
+頁面上可新增、編輯、刪除服務與組合，直接寫回設定檔。服務編輯器預設只顯示必要欄位：程序是類型、識別名稱（`key`）、專案、工作目錄（`cwd`）、啟動指令（`cmd`）、代理路徑（`path`）、`port`；容器是類型、識別名稱、容器名稱、image、代理路徑（`path`）、`port`；compose 是專案、專案名稱、compose 檔。其餘選填欄位依主題收在可展開的區塊，標題旁顯示已設定的數量（例如「就緒與依賴 · 2」），已有值的區塊開啟編輯時自動展開，用鍵盤 Tab 到標題後按 Enter 或空白鍵展開：「環境」（環境變數、`envFile`、`requires`，見[可重現的執行環境](configuration.md#可重現的執行環境)）、「就緒與依賴」（`healthcheck`、`dependsOn`、停止逾時，留空＝預設 10 秒）、「進階路由」（含回應標頭改寫）、「啟動前」（prestart）、「建置」與「容器參數」（容器）、「顯示」（角色與顯示名稱）。收合不影響存檔內容。組合編輯器可拖曳或用 ↑↓ 調整成員順序，成員可以是服務或其他組合（標示「組合」）。儲存前的驗證規則見 [configuration.md](configuration.md#欄位說明)。執行中仍可編輯，變更於下次啟動生效；被組合引用或執行中的服務不能刪除。
+
+### 路徑欄位與「選取…」
+
+管理介面上凡是路徑欄位，標籤都寫明基準（相對於專案根目錄、相對於工作目錄、絕對路徑），並提供「選取…」：由**執行 devhub 的那台電腦**開原生對話框（macOS `osascript`、Windows PowerShell、Linux `zenity` 或 `kdialog`；瀏覽器拿不到完整路徑所以由伺服器代開），只回傳路徑、不讀檔案內容。欄位仍可手改。
+
+| 欄位 | 位置 | 基準 | 選取 |
+|---|---|---|---|
+| 工作目錄（`cwd`）、啟動前步驟的工作目錄 | 服務編輯器 | 專案根目錄（worktree 根） | 資料夾 |
+| `envFile` | 服務編輯器 | 專案根目錄；選到的檔案加成新的一行 | 檔案 |
+| `copy`（服務層） | 服務編輯器「worktree 初始化」 | 該服務的工作目錄；在工作目錄之外的以 `/` 開頭（＝專案根目錄） | 檔案或資料夾 |
+| `copy`（專案層）、`deps` 的目錄 | worktree 初始化頁 | 專案根目錄 | 檔案或資料夾；目錄只能選資料夾 |
+| compose 檔、build `context` | 服務編輯器 | 有選專案＝專案根目錄；沒選專案＝絕對路徑 | 檔案；資料夾 |
+| env 檔、自備憑證檔、私鑰檔、憑證目錄 | 設定面板 | 絕對路徑（家目錄底下） | 檔案；資料夾 |
+
+- **起始位置與範圍**：服務編輯器的對話框從該服務所屬專案**目前選定的 worktree**（沒有就用主 checkout）的根目錄開始；欄位已有值且在專案內就從那裡開始。選到專案外會拒絕並說明，不會寫進欄位。選取後自動轉成上表的基準，所以換一台電腦或換 worktree 路徑都不會變。
+- **改了工作目錄**：`copy` 裡有相對於工作目錄的項目（不以 `/` 開頭）時，工作目錄一變更（手改或選取）編輯器就提醒重新確認。
+- **沒有原生對話框**（沒有桌面，或缺 `zenity`／`kdialog`）：說明原因並請你手動輸入。
+- **路徑連結**：設定面板的 token 標籤、自備憑證檔與憑證目錄下方的路徑可點擊，在 Finder／檔案總管顯示（只限 devhub 設定中的已知路徑）。
+- **不是檔案路徑的欄位**：服務的 `path` 在介面標為「代理路徑（URL 前綴）」，是 HTTPS 代理轉到該服務的網址前綴（例如 `/myapp-api`），沒有選取按鈕。`build.file`（相對於 context）、容器的 `volumes`、指令與環境變數是文字，也不提供選取。
+- 這些是介面專屬功能（`POST /api/pick-path`、`POST /api/tls/pick-file`）；CLI 直接寫路徑，例如 `devhub service update <服務> --set cwd=src/Api`。
+
+![服務編輯器：工作目錄旁的「選取…」與標明基準的路徑欄位](service-editor-pick.png)
 
 ![新增服務：只有必要欄位](service-editor-new.png)
 

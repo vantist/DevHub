@@ -2,6 +2,15 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.15.8 — 2026-12-01
+
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are not affected.
+
+- **Path fields in the service editor can be picked directly**: working directory, envFile, copy, the working directory of prestart steps, compose file and build context get a "Browse…" button. It opens a native dialog on the computer running devhub, starting at the root of the project's currently selected worktree (the main checkout if none); the result is converted to the relative path the field expects, picking outside the project is refused with an explanation, you can still edit the field by hand, and without a native dialog it says why and asks you to type the path. The copy and deps directories on the worktree initialization page work the same way. (#41)
+- **Every path field's label names its base**: working directory and envFile are relative to the project root, service-level copy is relative to the service's working directory (anything outside it is written with a leading `/`), and a compose file or context without a project is an absolute path; when the working directory changes and copy has entries relative to it, the editor reminds you to re-check them. (#41)
+- **A service's `path` is now labelled "Proxy path (URL prefix)" in the UI**: it is the URL prefix the HTTPS proxy uses to reach the service (for example `/myapp-api`), not a file path, and the field hint says so; the config field name is unchanged. (#41)
+- **The own-certificate file, private key file and certificate directory in the settings panel can be picked too, and shown in Explorer/Finder**: a picked path must still be under your home directory, the same validation as saving; see the [usage guide](docs/en/usage.md#path-fields-and-browse) for the full list of paths in the UI. (#41)
+
 ## 0.15.7 — 2026-12-01
 
 **Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are not affected.
