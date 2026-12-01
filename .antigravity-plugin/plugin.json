@@ -1,8 +1,21 @@
 {
   "name": "devhub",
   "displayName": "devhub",
+  "version": "0.15.5",
   "description": "給 AI agent 用的本機開發工具：以 CLI、MCP 重啟、切換 worktree、保留、查詢本機 dev server",
-  "version": "0.15.4",
-  "homepage": "https://github.com/vantist/DevHub",
-  "keywords": ["devhub", "dev-server"]
+  "author": {
+    "name": "vantist",
+    "url": "https://github.com/vantist"
+  },
+  "homepage": "https://devhub.vantist.dev",
+  "repository": "https://github.com/vantist/DevHub",
+  "license": "MIT",
+  "keywords": [
+    "devhub",
+    "dev-server",
+    "local-development",
+    "worktree",
+    "mcp",
+    "ai-agent"
+  ]
 }

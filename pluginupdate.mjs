@@ -26,14 +26,16 @@ const LOCK_MS = 2 * 60 * 1000;
 /** 連續失敗幾次才在 hook 提示（單次離線屬正常，不打擾）。 */
 export const FAIL_NOTICE_AT = 3;
 
-/** 從 homepage 取 GitHub 的 owner/repo；不是 GitHub 網址回傳 null。 */
+/** 從原始碼網址（repository，舊版 manifest 沒有時用 homepage）取 GitHub 的 owner/repo；不是 GitHub 網址回傳 null。 */
 export const githubRepoOf = (homepage) => homepage.match(/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/)?.[1] ?? null;
 
-/** 讀 plugin 根目錄的 manifest：版本、git 來源（homepage + .git）、GitHub repo（可讀 raw 版本檔時才有）、是否為 git clone（開發者）。 */
+/** 讀 plugin 根目錄的 manifest：版本、git 來源（repository + .git）、GitHub repo（可讀 raw 版本檔時才有）、是否為 git clone（開發者）。 */
 export function localInfo(root = PLUGIN_ROOT) {
   const m = JSON.parse(fs.readFileSync(path.join(root, '.claude-plugin', 'plugin.json'), 'utf8'));
-  if (!m.version || !m.homepage) throw new Error(`${root}/.claude-plugin/plugin.json 缺少 version 或 homepage`);
-  return { version: m.version, url: `${m.homepage.replace(/\/$/, '')}.git`, repo: githubRepoOf(m.homepage), isClone: fs.existsSync(path.join(root, '.git')) };
+  // homepage 是官網（devhub.vantist.dev），git 來源看 repository；舊版 manifest 只有 homepage，退回用它
+  const source = m.repository || m.homepage;
+  if (!m.version || !source) throw new Error(`${root}/.claude-plugin/plugin.json 缺少 version 或 repository／homepage`);
+  return { version: m.version, url: `${source.replace(/\/$/, '')}.git`, repo: githubRepoOf(source), isClone: fs.existsSync(path.join(root, '.git')) };
 }
 
 /** Claude Code 使用者設定檔位置（尊重 CLAUDE_CONFIG_DIR）。 */

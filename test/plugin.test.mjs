@@ -34,6 +34,29 @@ test('根 plugin.json（Agent Plugins）與 .codex-plugin 同步：舊版 Codex 
   assert.deepEqual(Object.keys(root).filter((k) => !allowed.includes(k)), []);
 });
 
+test('四份 manifest 的作者、官網、repository、license、keywords 一致，Codex 的網站與開發者放在 interface', () => {
+  const lic = read('LICENSE').match(/^(\w+) License/)?.[1];
+  assert.equal(lic, 'MIT');
+  const author = { name: 'vantist', url: 'https://github.com/vantist' };
+  for (const f of MANIFESTS) {
+    const m = json(f);
+    assert.deepEqual(m.author, author, f);
+    assert.equal(m.homepage, 'https://devhub.vantist.dev', f);
+    assert.equal(m.repository, 'https://github.com/vantist/DevHub', f);
+    assert.equal(m.license, lic, f);
+    assert.ok(m.keywords.includes('devhub'), f);
+    assert.ok(!JSON.stringify(m).includes('@') || !/author[^}]*email/.test(JSON.stringify(m)), `${f} 不放 email`);
+  }
+  // Codex 外掛頁的「網站」讀 interface.websiteURL，不讀頂層 homepage
+  for (const i of [json('.codex-plugin/plugin.json').interface, json('plugin.json').extensions['com.openai'].interface]) {
+    assert.equal(i.websiteURL, 'https://devhub.vantist.dev');
+    assert.equal(i.developerName, 'vantist');
+  }
+  const mp = json('.claude-plugin/marketplace.json');
+  assert.deepEqual(mp.owner, author);
+  assert.deepEqual(mp.plugins[0].author, author);
+});
+
 test('三個 MCP 宣告檔指向同一個 server，且各自使用該 client 展開的變數', () => {
   const tail = ['bin/devhub.mjs', 'mcp'];
   const claude = json('.mcp.json').mcpServers.devhub;
