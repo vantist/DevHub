@@ -181,8 +181,9 @@ function detectCompose(root, rel, fsx, ctx) {
 const DETECTORS = [detectNode, detectDotnet, detectPython, detectProcfile, detectCompose];
 
 /** 候選 → `service add` 可直接使用的設定（key、path、port 衝突時由呼叫端處理）。 */
-function toConfig(c, repo) {
-  if (c.kind === 'compose-file') return { key: c.key, kind: 'compose', project: c.key.toLowerCase(), composeFile: c.composeFile, ...(c.port ? { port: c.port } : {}), ...(repo ? { repo } : {}), label: c.key };
+function toConfig(c, repo, root) {
+  // 未選專案時 validateContainerFields 要求 composeFile 為絕對路徑
+  if (c.kind === 'compose-file') return { key: c.key, kind: 'compose', project: c.key.toLowerCase(), composeFile: repo ? c.composeFile : posix(path.resolve(root, c.composeFile)), ...(c.port ? { port: c.port } : {}), ...(repo ? { repo } : {}), label: c.key };
   return {
     key: c.key, label: c.key, path: routeOf(c.key), port: c.port, stripPrefix: false, ...(c.role ? { role: c.role } : {}), ...(repo ? { repo } : {}),
     cwd: c.rel, cmd: c.cmd, ...(c.env ? { env: c.env } : {}), ...(c.envFile?.length ? { envFile: c.envFile } : {}), healthcheck: { tcp: true }, ...(c.prestart.length ? { prestart: c.prestart } : {}),
@@ -209,8 +210,12 @@ export function suggestServices(root, { repo = '', existing = {}, fsx = fs } = {
     for (let i = 2; used.keys.has(key) || candidates.some((x) => x.config.key === key); i++) key = `${k0.slice(0, 36)}-${i}`;
     if (key !== k0) notes.push(`key ${k0} 已被使用，改為 ${key}`);
     if (port && (used.ports.has(port) || candidates.some((x) => x.config.port === port))) notes.push(`port ${port} 已被其他服務使用：確認後改 port（並同步 cmd 裡的 port 參數）`);
-    const cfg = toConfig({ ...c, key, port }, repo);
-    if (cfg.path && (used.paths.has(cfg.path) || candidates.some((x) => x.config.path === cfg.path))) { cfg.path = `${cfg.path}-${candidates.length + 2}`; notes.push('代理路徑已被使用，已改名'); }
+    const cfg = toConfig({ ...c, key, port }, repo, root);
+    if (cfg.path) {
+      const p0 = cfg.path, taken = (p) => used.paths.has(p.toLowerCase()) || candidates.some((x) => x.config.path?.toLowerCase() === p.toLowerCase());
+      for (let i = 2; taken(cfg.path); i++) cfg.path = `${p0}-${i}`;
+      if (cfg.path !== p0) notes.push(`代理路徑 ${p0} 已被使用，改為 ${cfg.path}`);
+    }
     candidates.push({ key, confidence: c.confidence, evidence: c.evidence, notes, config: cfg });
   }
   return { root: posix(root), repo, candidates };

@@ -82,7 +82,11 @@ test('Procfile：$PORT 替換成實際 port，低信心', () => {
 test('compose：整份 compose 當一個服務，列出發布的 port；沒有 port 就不列', () => {
   const yml = 'services:\n  db:\n    image: postgres:16\n    ports:\n      - "5432:5432"\n  web:\n    build: .\n    ports:\n      - "8080:80"\n';
   const c = first(project({ 'docker-compose.yml': yml }));
-  assert.equal(c.config.kind, 'compose'); assert.equal(c.config.composeFile, 'docker-compose.yml'); assert.equal(c.config.port, 8080);
+  assert.equal(c.config.kind, 'compose'); assert.equal(c.config.port, 8080);
+  // 未選專案 → 絕對路徑（validateContainerFields 的要求）；有 repo 則維持相對
+  const root = project({ 'docker-compose.yml': yml });
+  assert.ok(path.isAbsolute(first(root).config.composeFile) && first(root).config.composeFile.endsWith('/docker-compose.yml'));
+  assert.equal(first(root, { repo: 'demo' }).config.composeFile, 'docker-compose.yml');
   assert.ok(c.evidence[0].includes('db（5432）') && c.evidence[0].includes('web（8080）'));
   assert.deepEqual(suggestServices(project({ 'compose.yaml': 'services:\n  job:\n    image: x\n' })).candidates, []);
 });
@@ -95,6 +99,20 @@ test('已登錄的服務：key、port、path 衝突時改名並在備註標示�
   assert.ok(c.notes.some((n) => /port 5173 已被其他服務使用/.test(n)));
   assert.ok(c.notes.some((n) => /已被使用，改為/.test(n)));
   assert.deepEqual(fs.readdirSync(root).sort(), before);
+});
+
+test('path 衝突：迴圈遞增避開已登錄服務（key 不同但同 path）', () => {
+  const root = project({ 'package.json': pkg({ dev: 'vite' }, { vite: '5' }) });
+  const key = first(root).key.toLowerCase();
+  const c = first(root, { existing: { a: { path: `/${key}` }, b: { path: `/${key}-2` }, c: { path: `/${key}-3` } } });
+  assert.equal(c.config.path, `/${key}-4`);
+  assert.ok(c.notes.some((n) => n.includes(`/${key}-4`)));
+});
+
+test('path 衝突：同批候選之間也不重複', () => {
+  const root = project({ 'a/package.json': pkg({ dev: 'vite' }, { vite: '5' }), 'b/package.json': pkg({ dev: 'vite' }, { vite: '5' }) });
+  const ps = suggestServices(root).candidates.map((x) => x.config.path);
+  assert.equal(new Set(ps).size, ps.length);
 });
 
 test('預填設定可通過 validateService（直接 service add 不會被擋）', () => {
