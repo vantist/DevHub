@@ -99,3 +99,22 @@ test('worktree 被刪除：服務標 worktreeMissing，切到主 checkout 重啟
   assert.equal(e.params.from, feat);
   assert.equal(e.worktree, main);
 });
+
+test('來源清單不再列出（目錄還在）標為 source；停止也寫稽核並註明原 worktree 已刪除', { skip: skipWin }, async () => {
+  const feat2 = path.join(tmp, 'app-feat2');
+  execFileSync('git', ['-C', main, '-c', 'user.name=t', '-c', 'user.email=t@t', 'worktree', 'add', '-b', 'feat2', feat2], { stdio: 'ignore' });
+  assert.equal((await call('POST', '/api/services/api/stop', {})).status, 200); // 先停掉上一個測試留下的服務
+  assert.equal((await call('POST', '/api/services/api/start', { worktree: feat2 })).status, 200);
+  await waitFor(async () => (await svcState()).status === 'running', { what: '服務執行中' });
+  lastPid = (await svcState()).pid;
+  assert.equal((await svcState()).worktreeMissing, undefined);
+
+  fs.rmSync(path.join(main, '.git', 'worktrees', 'app-feat2'), { recursive: true, force: true }); // git 不再列出它，目錄仍在
+  await waitFor(async () => (await svcState()).worktreeMissing === 'source', { what: '偵測到來源清單已不含此 worktree' });
+
+  assert.equal((await call('POST', '/api/services/api/stop', {})).status, 200);
+  const { json } = await call('GET', '/api/audit?limit=20');
+  const e = json.entries.find((x) => x.action === 'stop' && x.params?.reason === 'worktreeMissing');
+  assert.ok(e, '稽核有一筆帶 reason 的停止');
+  assert.equal(e.params.from, feat2);
+});

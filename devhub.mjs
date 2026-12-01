@@ -255,7 +255,7 @@ async function fetchWorktrees() {
   const hasGit = Object.keys(git.groups).length > 0;
   worktreeSource = orca ? (hasGit ? 'orca+git' : 'orca') : hasGit ? 'git' : 'none';
   if (!orca && !hasGit) return wtSwr.peek() ?? {};
-  wtFreshAt = orcaStale || orcaError || repoErrors.length ? 0 : Date.now();
+  wtFreshAt = orcaStale || (!orca && repoErrors.length) ? 0 : Date.now(); // 沿用過期的 Orca 清單、或只靠 git 而有 repo 讀取失敗（會退回舊清單）時不採信；沒有 Orca、git 全部成功是新的清單
   repoKeys = { ...(orca?.keys ?? repoKeys), ...git.remotes }; // orca 失敗／退避中沿用上次的 remote 對照
   const groups = { ...(orca?.groups ?? (wtSwr.peek() ?? {})), ...git.groups };
   for (const g of Object.values(groups)) g.sort((a, b) => b.isMain - a.isMain || a.branch.localeCompare(b.branch));
@@ -1655,7 +1655,7 @@ async function apiRoutes(req, res, url, op) {
     if (!wt && !isContainerKind(svc)) throw new HttpError(400, '請先選擇 worktree');
     op.worktree = wt;
     const prev = liveProc(key); // 從已刪除的 worktree 切走：稽核記下原路徑，之後查得到為什麼切換
-    if (prev && prev.worktree !== wt && missingWorktreeOf(svc.repo, prev.worktree, prev.startedAt)) op.params = { reason: 'worktreeMissing', from: prev.worktree };
+    if (prev && !plat.samePath(prev.worktree, wt) && missingWorktreeOf(svc.repo, prev.worktree, prev.startedAt)) op.params = { reason: 'worktreeMissing', from: prev.worktree };
     enforceClaims(op, [{ key, action: c === 'start' ? 'start' : 'restart', wanted: wt }]);
     if (body.guardStack) guardStackSwitch(cfg, key, wt); // CLI 專用：不靜默切換執行中組合正在用的 worktree
     noteOp([key], c, actor);

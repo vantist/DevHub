@@ -499,7 +499,7 @@ async function cmdStatus(ctx, [arg]) {
   }
   const text = table(rows, [['服務', (r) => r.key], ['類型', (r) => r.kind], ['狀態', (r) => (r.external ? 'occupied（外部）' : r.members ? `${r.status} ${r.members.running}/${r.members.total}` : r.status)], ['port', (r) => r.port ?? '-'], ['worktree', (r) => r.worktreeBranch || '-'], ['pid', (r) => r.pid ?? '-'], ['執行時間', (r) => (r.uptimeSec == null ? '-' : formatElapsed(r.uptimeSec * 1000))], ['最近操作', (r) => lastOpText(r.lastOp)]]);
   const gone = rows.filter((r) => r.worktreeMissing);
-  const goneText = gone.length ? `\n⚠ ${gone.map((r) => r.key).join('、')} 正在執行，但所在的 worktree 已被刪除（${gone[0].worktree}）。先問使用者，再用 devhub restart <服務> --worktree <主 checkout 或其他 worktree> 切換重啟，或 devhub stop <服務> 停止；不要自行決定切換。` : '';
+  const goneText = gone.length ? `\n⚠ ${gone.map((r) => `${r.key}（${r.worktree}）`).join('、')} 正在執行，但所在的 worktree 已被刪除。先問使用者，再用 devhub restart <服務> --worktree <主 checkout 或其他 worktree> 切換重啟，或 devhub stop <服務> 停止；不要自行決定切換。` : '';
   return { ok: true, json: { ok: true, services: rows, ...(stack ? { stack } : {}), orcaError: st.orcaError, worktreeSource: st.worktreeSource }, text: (stack ? `組合 ${name}（${stack.active ? '執行中' : '未啟動'}）\n` : '') + text + goneText };
 }
 

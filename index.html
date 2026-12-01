@@ -283,6 +283,7 @@ function gonePop() {
   return `<div class="note">${t('gone.note')}</div><div class="chips">${g.map((x) => `<span class="chip" title="${esc(x.runningWorktree)}">${esc(x.label)} · ${esc(x.runningWorktree.split(/[\\/]/).pop())}</span>`).join('')}</div><div class="note">${t('gone.noteHint')}</div>`;
 }
 /** 已刪除 worktree 的切換目標下拉：預設主 checkout。 */
+const noGoneTarget = (repo) => !S.worktrees[repo]?.length; // 沒有可切換的 worktree：只留停止
 const goneTarget = (repo) => wtSelect('data-wmsel', repo, S.worktrees[repo]?.find((w) => w.isMain)?.path || S.worktrees[repo]?.[0]?.path || '');
 /** worktree 來源膠囊的 popover：目前狀況、原因、解法與文件連結。正常時回空字串。 */
 function wtPop() {
@@ -476,7 +477,7 @@ function svcRow(s, child) {
   const extra = [s.prestart && !off ? `<button data-a="rebuild" ${bdis}>${t('btn.rebuild')}</button>` : '', `<button data-sv="edit">${t('btn.edit')}</button>`, `<button class="d" data-sv="del" ${bdis}>${t('btn.delete')}</button>`].join('');
   const nextRestart = s.nextRestartAt ? `<div class="op" title="${esc(t('svc.nextRestartTip'))}">${t('svc.nextRestart', { at: nextAtText(s.nextRestartAt) })}</div>` : '';
   const sd = ui.sdel[s.key], rb = ui.rb[s.key];
-  const wmp = gone && ui.wm[s.key] ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf"><b>${esc(t('gone.confirm', { name: s.label, wt: wtLabel(s.repo, gone) }))}</b> ${goneTarget(s.repo)} <button class="p" data-a="wmgo">${t('gone.go')}</button> <button class="d" data-a="wmstop">${t('gone.stop')}</button> <button data-a="wmcancel">${t('btn.cancel')}</button></div></td></tr>` : '';
+  const wmp = gone && ui.wm[s.key] ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf"><b>${esc(t('gone.confirm', { name: s.label, wt: wtLabel(s.repo, gone) }))}</b> ${goneTarget(s.repo)} <button class="p" data-a="wmgo" ${noGoneTarget(s.repo) ? 'disabled' : ''}>${t('gone.go')}</button> <button class="d" data-a="wmstop">${t('gone.stop')}</button> <button data-a="wmcancel">${t('btn.cancel')}</button></div></td></tr>` : '';
   const panel = wmp ? wmp : sd ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf">${sd.referrers ? `<b>${t('del.blocked')}</b> ${sd.referrers.map(esc).join(t('sep'))} <button data-sv="delcancel">${t('btn.close')}</button>` : `<b>${t('del.confirmSvc', { name: esc(s.label) })}</b> ${ct ? t('del.noteCtr') : t('del.noteProc')} <button class="d" data-sv="delok">${t('btn.confirmDelete')}</button> <button data-sv="delcancel">${t('btn.cancel')}</button>`}</div></td></tr>`
     : rb ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf"><b>${s.status === 'occupied' ? t('rb.external') : t('rb.running')}</b>${s.status === 'occupied' ? t('rb.askTakeover') : t('rb.ask')} <button class="p" data-a="rebuild-restart">${s.status === 'occupied' ? t('rb.buildTakeover') : t('rb.buildRestart')}</button> <button data-a="rebuild-only">${s.status === 'occupied' ? t('rb.onlyBuild') : t('rb.onlyBuildNoRestart')}</button> <button data-a="rebuild-cancel">${t('btn.cancel')}</button></div></td></tr>` : '';
   return `<tr data-k="${esc(s.key)}" class="${child ? 'child' : ''}">
@@ -497,8 +498,8 @@ function groupRow(g, members) {
   const canStop = members.some((m) => m.runningWorktree) && !busy;
   const job = S.jobs[`專案：${g.project}`];
   const goneM = members.filter((m) => m.worktreeMissing);
-  const goneTag = goneM.length ? `<span class="stale" title="${esc(t('gone.tip', { wt: goneM[0].runningWorktree }))}">${t('gone.tag')} ×${goneM.length}</span>` : '';
-  const gmp = goneM.length && ui.wmg[g.project] ? `<tr class="grp"><td colspan="6"><div class="conf"><b>${esc(t('gone.confirmGroup', { n: goneM.length }))}</b> ${goneTarget(goneM[0].repo)} <button class="p" data-ga="wmgo">${t('gone.go')}</button> <button class="d" data-ga="wmstop">${t('gone.stop')}</button> <button data-ga="wmcancel">${t('btn.cancel')}</button></div></td></tr>` : '';
+  const goneTag = goneM.length ? `<span class="stale" title="${esc(t('gone.tip', { wt: [...new Set(goneM.map((m) => m.runningWorktree))].join(', ') }))}">${t('gone.tag')} ×${goneM.length}</span>` : '';
+  const gmp = goneM.length && ui.wmg[g.project] ? `<tr class="grp" data-g="${esc(g.project)}"><td colspan="6"><div class="conf"><b>${esc(t('gone.confirmGroup', { n: goneM.length }))}</b> ${goneTarget(goneM[0].repo)} <button class="p" data-ga="wmgo" ${noGoneTarget(goneM[0].repo) ? 'disabled' : ''}>${t('gone.go')}</button> <button class="d" data-ga="wmstop">${t('gone.stop')}</button> <button data-ga="wmcancel">${t('btn.cancel')}</button></div></td></tr>` : '';
   const c = ui.gconf[g.project];
   const jobMsg = job?.state === 'running' ? ` · ${t('grp.processing', { done: job.steps.filter((x) => ['up', 'skipped', 'failed'].includes(x.status)).length, total: job.steps.length })}` : '';
   const cdoc = c ? `<div class="conf"><b>${t('conf.title')}${c.some((x) => x.current !== x.wanted) ? t('conf.diffWt') : ''}</b>${c.map((x) => { const m = members.find((y) => y.key === x.key); return `<div class="c">${esc(t('conf.line', { name: m?.role || x.key, who: x.usedBy.join(t('sep')), wt: wtLabel(m?.repo, x.current), tail: x.current === x.wanted ? t('conf.affects') : t('conf.switchTo', { wt: wtLabel(m?.repo, x.wanted) }) }))}
@@ -509,7 +510,7 @@ function groupRow(g, members) {
     <td>${conf.length ? wtSelect(`data-gsel${goneM.length ? ' class="wm"' : ''}`, members[0].repo, cur, cur ? '' : `<option value="" disabled selected>${t('grp.mixed')}</option>`) : '<span class="na">—</span>'}</td>
     <td><span class="dot ${running === members.length ? 'running' : running ? 'starting' : 'stopped'}"></span>${t('grp.runningOf', { run: running, total: members.length })}${jobMsg}${goneTag}</td>
     <td class="act"><div class="ab">${goneM.length ? `<button class="p" data-ga="wmask" ${busy ? 'disabled' : ''}>${t('gone.fix')}</button>` : ''}<button class="p" data-ga="start" ${gb.startDisabled ? 'disabled' : ''}>${esc(gb.label)}</button>${gb.restart ? `<button data-ga="restart" ${busy || job?.state === 'running' ? 'disabled' : ''}>${t('btn.restartAll')}</button>` : ''}<button class="d" data-ga="stop" ${canStop ? '' : 'disabled'}>${t('btn.stopAll')}</button></div></td></tr>
-    ${gmp}${cdoc ? `<tr class="grp"><td colspan="6">${cdoc}</td></tr>` : ''}`;
+    ${gmp}${cdoc ? `<tr class="grp" data-g="${esc(g.project)}"><td colspan="6">${cdoc}</td></tr>` : ''}`;
 }
 
 function renderRows() {
