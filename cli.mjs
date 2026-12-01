@@ -150,10 +150,14 @@ export function createClient({ url, actor, session, env = process.env, waitClaim
    */
   const request = async (method, p, body, o) => {
     const t0 = Date.now(), end = t0 + waitClaimMs, waitable = waitClaimMs > 0 && method !== 'GET' && !/\/claims\/[^/]+\/(renew|release)$/.test(p);
+    // waitedMs 是實際經過的時間（從這次請求送出到取得或放棄，含每次重試的請求耗時），不是各次 sleep 的加總：高負載下請求本身就要數百毫秒，加總會比實際少
+    let blocked = false;
+    const settle = () => { if (blocked) { client.waitedMs += Date.now() - t0; blocked = false; } };
     for (;;) {
-      if (waitable && signal?.aborted) throw aborted();
+      if (waitable && signal?.aborted) { settle(); throw aborted(); }
       try {
         const r = await once(method, p, body, o);
+        settle();
         if (waitable && signal?.aborted) { // 取消的同時剛好取得：立刻還回去，不執行原動作
           if (p === '/api/claims') for (const k of body.services ?? []) await once('POST', `/api/claims/${enc(k)}/release`, {}).catch(() => {});
           throw aborted();
@@ -161,15 +165,16 @@ export function createClient({ url, actor, session, env = process.env, waitClaim
         return r;
       } catch (e) {
         if (!waitable || e.code !== EXIT.CLAIMED) throw e;
+        blocked = true;
         const left = end - Date.now(), cs = e.extra.claims ?? [];
         if (left <= 0) {
+          settle();
           throw new CliError(`等了 ${Math.round((Date.now() - t0) / 1000)} 秒仍被保留：${e.extra.data.error}。不要搶：請回報使用者`, EXIT.CLAIMED, { ...e.extra, waitedMs: client.waitedMs });
         }
         if (!client.noticed) { client.noticed = true; onClaimWait(cs, waitClaimMs); }
         const expiry = cs.length ? Math.max(...cs.map((c) => c.expiresAt)) - Date.now() + 50 : Infinity; // 持有者到期後立刻再試
         const ms = Math.max(50, Math.min(left, expiry, claimPollMs + Math.random() * 1000));
         await new Promise((r) => { const t = setTimeout(done, ms); function done() { clearTimeout(t); signal?.removeEventListener('abort', done); r(); } signal?.addEventListener('abort', done, { once: true }); });
-        client.waitedMs += ms;
       }
     }
   };

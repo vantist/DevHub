@@ -250,11 +250,15 @@ test('stack create --members／--from-running、rename、update --members、dele
   assert.equal((await cj(['project', 'stop', 'repoA'])).code, 0);
 });
 
-test('stop --force：強制結束「停止中」的服務；沒有停止中的程序時失敗', async () => {
-  assert.equal((await cj(['start', 'stubborn', '--worktree', wt.other])).code, 0);
+test('stop --force：沒有停止中的程序時失敗', async () => {
   const none = await cj(['stop', 'api', '--force']);
   assert.equal(none.code, 1);
   assert.match(none.json.error, /不在停止中|forcestop|停止中/);
+});
+
+// Windows 的 taskkill（不加 /F）無法優雅結束沒有視窗的主控台程式，stop 會略過等待期限直接強制結束，「停止中」只存在一瞬間，無從在中途按 --force
+test('stop --force：強制結束「停止中」的服務', { skip: process.platform === 'win32' && 'Windows 沒有可忽略的優雅停止，停止當下就強制結束' }, async () => {
+  assert.equal((await cj(['start', 'stubborn', '--worktree', wt.other])).code, 0);
   const slow = cli(['stop', 'stubborn']); // 忽略 SIGTERM，要等 30 秒期限
   await waitFor(async () => (await svc('stubborn')).status === 'stopping', { what: 'stubborn 進入停止中' });
   const t0 = Date.now();
