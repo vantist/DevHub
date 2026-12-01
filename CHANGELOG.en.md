@@ -2,6 +2,15 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.15.6 — 2026-12-01
+
+**Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are unaffected. **Behavior change**: DuckDNS's "set the A record to 127.0.0.1 automatically" is now on by default (an absent `tls.duckdnsSetIp` counts as on); an explicit `false` in your config stays off.
+
+- **The DuckDNS A record is now set automatically by default**: a local development domain always points to `127.0.0.1`, so when you test the connection or request a certificate and the A record in public DNS isn't `127.0.0.1`, devhub sets it, waits for it to take effect (up to about 30 seconds) and re-checks resolution; you no longer have to set it at duckdns.org yourself. The option moved to the advanced section of the settings panel and is ticked by default; turn it off only if you use that subdomain for something else. (#39)
+- **"Test connection" now tells why host name resolution fails**: it queries public DNS for the A record and separates "public DNS has no A record", "the A record isn't `127.0.0.1`" and "public DNS already says `127.0.0.1` but this computer can't resolve it". For the last one it then asks your local DNS directly: if the name was queried before the A record was set and the old "no record" answer is still cached (negative caching), it tells you how many minutes until it takes effect and the command to flush the DNS cache, and does not suggest hosts; only a failure that persists and is not a cache (DNS rebinding protection) suggests editing the hosts file. Before, it suggested hosts whatever the cause. (#39)
+- **When devhub will not (or could not) update DNS, it says so**: if you turned automatic setting off, use Cloudflare (you always manage the A record yourself), or an update fails, the test result, the settings panel, the certificate request log and error messages state that devhub will not (could not) update your DNS records, and what you have to do yourself (set it at duckdns.org or under Cloudflare DNS → Records). With automatic setting off the test result offers a one-time "Set A record now" button; in the CLI it is `devhub tls test --set-ip --yes`, and in MCP `devhub_tls test` with `setIp` and `confirm` (it changes public DNS, so the user must agree). (#39)
+- **The hosts file path follows your platform**: `C:\Windows\System32\drivers\etc\hosts` on Windows (edit it as Administrator), `/etc/hosts` on macOS and Linux (needs sudo); the settings panel, CLI, MCP and the HTTPS proxy, troubleshooting and Windows docs agree, and the UI is available in Traditional Chinese, English, Japanese and Korean. (#39)
+
 ## 0.15.5 — 2026-12-01
 
 **Upgrade notes**: updating **requires restarting the devhub server** (managed services are unaffected). Config files are not converted, and agent sessions that are already open are not affected.

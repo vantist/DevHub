@@ -1572,7 +1572,7 @@ async function apiRoutes(req, res, url, op) {
   if (post && a === 'tls' && b === 'test') {
     if (certBusy) throw new HttpError(409, '憑證作業進行中，請稍後再試');
     const body = await readJson(req);
-    return json({ checks: await testConnection({ settings: body.settings, token: body.token || null }).catch((e) => { throw asHttp(e); }) });
+    return json({ checks: await testConnection({ settings: body.settings, token: body.token || null, setIp: body.setIp === true }).catch((e) => { throw asHttp(e); }) });
   }
   if (post && a === 'tls' && b === 'pick-file') return json(await pickEnvFile(await readJson(req)));
   if (post && a === 'tls' && b === 'reveal') return json(await revealKnown(await readJson(req)));

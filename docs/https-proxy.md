@@ -66,7 +66,7 @@ DuckDNS 與 Cloudflare 的憑證是公開信任的，瀏覽器、Firefox、Node.
    格式為單行 `CLOUDFLARE_API_TOKEN=<token>`。檔案請維持 600 權限，且不要放進任何 repo。也可改設環境變數 `CLOUDFLARE_API_TOKEN`。
 5. **設定 proxy.host**：在 `services.json` 填 `"proxy": { "host": "dev.example.com", … }`，重啟 devhub。第一次啟動會自動申請憑證，約需數十秒（頁首 Proxy 列顯示進度）。
 6. 之後以 `https://dev.example.com/<path>` 存取各服務。
-7. 若瀏覽器打不開（網域解析到 127.0.0.1 被 DNS rebinding 防護擋下），在 `/etc/hosts` 加一行 `127.0.0.1 dev.example.com`，見 [troubleshooting.md](troubleshooting.md)。
+7. 若瀏覽器打不開（網域解析到 127.0.0.1 被 DNS rebinding 防護擋下），在 hosts 檔加一行 `127.0.0.1 dev.example.com`（macOS／Linux 是 `/etc/hosts`，Windows 是 `C:\Windows\System32\drivers\etc\hosts`），見 [troubleshooting.md](troubleshooting.md)。Cloudflare 的 A 紀錄 devhub 不會更新，請自己在 Cloudflare 的 DNS → Records 新增 `dev.example.com` 指向 `127.0.0.1`（Proxy status 選 DNS only）。
 
 **憑證與續期**：憑證與 ACME 帳號金鑰存於 `certDir`（預設 `~/.config/devhub/certs/`，目錄 700、金鑰 600）。啟動時距到期還超過 30 天就沿用；devhub 執行期間每 12 小時檢查一次，快到期時自動續期並熱更新，不需重啟。頁首 Proxy 列顯示到期日，並提供手動續期（兩段式確認）。Let's Encrypt 對同一網域有速率限制（每週 5 張重複憑證），手動續期請節制。Token 只在申請當下讀取，不記錄、不顯示、不寫入其他檔案。
 
@@ -77,7 +77,7 @@ DuckDNS 與 Cloudflare 的憑證是公開信任的，瀏覽器、Firefox、Node.
 **不需要外網連入**：DuckDNS 的 A 紀錄指到 `127.0.0.1`，瀏覽器只會連到你自己的機器；只需要本機能**連出**到 `duckdns.org` 與 Let's Encrypt。拿到憑證後 90 天內可離線使用，但續期（到期前 30 天起，每 12 小時檢查）時需要能連出。
 
 1. **註冊並建立子網域**：到 <https://www.duckdns.org> 以 GitHub、Google 等帳號登入，在 domains 欄位輸入想要的名稱（如 `<name>`），按 add domain。
-2. **把 IP 設成 127.0.0.1**：在該網域列的 current ip 填 `127.0.0.1`，按 update ip。也可以跳過這步，改在設定中開 `"duckdnsSetIp": true`，由 devhub 在申請憑證前自動設定。
+2. **把 IP 設成 127.0.0.1**：不用自己做。devhub 預設（`tls.duckdnsSetIp`，沒寫視為 `true`）在測試連線與申請憑證時，發現 A 紀錄不是 `127.0.0.1` 就自動設定並等待生效。只有這個子網域另作他用時才在進階區塊關閉；關閉後 devhub **不會更新你的 DNS 記錄**，請自己在該網域列的 current ip 填 `127.0.0.1`，按 update ip。
 3. **取得 token 並建立 env 檔**：token 在 DuckDNS 首頁上方。
 
    ```sh
@@ -94,8 +94,8 @@ DuckDNS 與 Cloudflare 的憑證是公開信任的，瀏覽器、Firefox、Node.
    "tls": { "dnsProvider": "duckdns" }
    ```
 
-   `proxy.host` 必須是單層的 `<name>.duckdns.org`，否則 Proxy 膠囊的 popover 會顯示原因。`tls.duckdnsEnvFile` 可改 env 檔位置，`tls.duckdnsSetIp` 見上。
-5. **首次啟動**：`node devhub.mjs`。devhub 會設定 DuckDNS 的 TXT 紀錄，等公開 DNS（1.1.1.1、8.8.8.8）查得到才通知 Let's Encrypt 驗證，通常數十秒；最多等約 3 分鐘，逾時會在 Proxy 列顯示錯誤。完成後以 `https://<name>.duckdns.org/<path>` 存取。若打不開，見 [troubleshooting.md](troubleshooting.md) 的 `/etc/hosts`。
+   `proxy.host` 必須是單層的 `<name>.duckdns.org`，否則 Proxy 膠囊的 popover 會顯示原因。`tls.duckdnsEnvFile` 可改 env 檔位置，`tls.duckdnsSetIp`（預設開啟，自動設定 A 紀錄）見上。
+5. **首次啟動**：`node devhub.mjs`。devhub 會設定 DuckDNS 的 TXT 紀錄，等公開 DNS（1.1.1.1、8.8.8.8）查得到才通知 Let's Encrypt 驗證，通常數十秒；最多等約 3 分鐘，逾時會在 Proxy 列顯示錯誤。完成後以 `https://<name>.duckdns.org/<path>` 存取。若打不開，見 [troubleshooting.md](troubleshooting.md) 的 hosts 檔。
 
 **限制與安全**：DuckDNS 一個網域只能有一筆 TXT 紀錄，所以同一個網域不要同時有兩個 devhub 在申請憑證。token 只在申請與續期時讀取，Log、介面、錯誤訊息與請求網址（Proxy Log 內的記錄）一律以 `token=***` 遮蔽。
 
@@ -173,7 +173,7 @@ DuckDNS 與 Cloudflare 的憑證是公開信任的，瀏覽器、Firefox、Node.
 
 ## 設定面板
 
-頁首右側的「設定」圖示按鈕開啟面板，不用手改 `services.json` 就能調整憑證模式（Let's Encrypt／本機 CA／自備憑證）、`proxy.host`、`tls.dnsProvider`、各供應商的 env 檔路徑、token、`tls.txtResolvers`、`tls.duckdnsSetIp` 與憑證目錄。TXT 解析器、A 紀錄與憑證目錄屬進階選項，收在可展開的區塊。
+頁首右側的「設定」圖示按鈕開啟面板，不用手改 `services.json` 就能調整憑證模式（Let's Encrypt／本機 CA／自備憑證）、`proxy.host`、`tls.dnsProvider`、各供應商的 env 檔路徑、token、`tls.txtResolvers`、`tls.duckdnsSetIp` 與憑證目錄。TXT 解析器、「自動把 A 紀錄設為 127.0.0.1」（預設開啟）與憑證目錄屬進階選項，收在可展開的區塊。
 
 ![設定面板](tls-panel.png)
 
@@ -182,9 +182,9 @@ DuckDNS 與 Cloudflare 的憑證是公開信任的，瀏覽器、Firefox、Node.
 - **token 只寫不讀**：輸入框留空＝不變更；畫面只顯示「已設定／未設定」與檔案路徑，API 回應、錯誤訊息與 Log 都不含 token。「清除 token」會在套用時移除該 env 檔中的那一行。寫入為原子寫入（暫存檔 → rename），檔案 600、所在目錄 700，檔案內其他變數與註解原樣保留。同名環境變數（`CLOUDFLARE_API_TOKEN`／`DUCKDNS_TOKEN`）仍優先於檔案，面板會標示。
 - **路徑欄位**：env 檔與憑證目錄留空＝預設路徑（欄位下方標明：macOS／Linux 為 `~/.config/devhub/…`，Windows 為 `%APPDATA%\devhub\…`）。env 檔欄位旁的「選取…」由**執行 devhub 的那台電腦**開原生選檔對話框（macOS `osascript`、Windows PowerShell、Linux `zenity` 或 `kdialog`；瀏覽器拿不到完整路徑所以由伺服器代開），只回傳路徑、不讀檔案內容，路徑仍須在家目錄底下；沒有桌面或缺這些程式時會說明並請你手動輸入。token 標籤與憑證目錄下方的路徑是連結，點擊在 Finder／檔案總管中顯示該檔（Linux 開所在資料夾；檔案尚未建立則開最近的既有目錄）；只能開啟目前設定中的 env 檔與憑證目錄，不接受任意路徑。這兩項是介面專屬（`POST /api/tls/pick-file`、`POST /api/tls/reveal`），CLI 用 `devhub tls show` 取得路徑、用 `--set cfEnvFile=…` 設定。
 - **憑證目錄的實際位置**：面板在欄位下方顯示實際使用的絕對路徑。新建的 Windows 設定檔不再寫死 `~/.config/devhub/certs`，預設與 token 檔同在 `%APPDATA%\devhub`；**既有設定不會被改動**（已寫著 `~/.config/devhub/certs` 的 Windows 使用者，憑證仍在 `C:\Users\<你>\.config\devhub\certs`，面板如實顯示，需要統一時自行改路徑，會搬移現有憑證）。
-- **DuckDNS 專用項目**：「申請前把 A 紀錄設為 127.0.0.1」與「TXT 解析器」（DoH、UDP）只在 DNS 供應商選 duckdns 時出現，標題也寫明「DuckDNS 專用」；Cloudflare 不使用。
+- **DuckDNS 專用項目**：「自動把 A 紀錄設為 127.0.0.1」（預設開啟）與「TXT 解析器」（DoH、UDP）收在進階區塊「DuckDNS 進階：A 紀錄與 TXT 解析器」，只在 DNS 供應商選 duckdns 時出現；Cloudflare 不使用。
 - **套用結果**：寫入或清除 token 成功後，輸入框清空（不回顯），標籤改為「已設定」並顯示「token 已寫入」；任何一步失敗（路徑不可寫、權限、寫入後讀不回）都會在面板顯示含檔案路徑的錯誤，已輸入的 token 保留在輸入框方便重試，不會靜默。
-- **測試連線**（不申請憑證）：Cloudflare 檢查 zone 存在且能讀取 DNS 紀錄（zone 回傳權限資訊時一併確認 DNS 編輯權限，否則註明無法在不寫入下確認）；DuckDNS 沒有唯讀 API，改以 `clear=true` 清除該子網域的 TXT 紀錄（平時為空，A 紀錄不動）來驗證 token 與子網域；另檢查主機名稱是否解析到 `127.0.0.1`，不是的話提示在 `/etc/hosts` 加 `127.0.0.1 <host>`。結果顯示在面板內。
+- **測試連線**（不申請憑證）：Cloudflare 檢查 zone 存在且能讀取 DNS 紀錄（zone 回傳權限資訊時一併確認 DNS 編輯權限，否則註明無法在不寫入下確認）；DuckDNS 沒有唯讀 API，改以 `clear=true` 清除該子網域的 TXT 紀錄（平時為空）來驗證 token 與子網域，接著若 A 紀錄不是 `127.0.0.1` 且 `tls.duckdnsSetIp` 未關閉（預設開啟），會自動設為 `127.0.0.1` 並等待公開 DNS 生效（最多約 30 秒）；另檢查主機名稱是否解析到 `127.0.0.1`。解析失敗時用公開 DoH 查 A 紀錄分辨原因：公開 DNS 沒有 A 紀錄或不是 `127.0.0.1`（DuckDNS 自動設定；關閉、設定失敗或 Cloudflare 時，結果明說「devhub 不會（沒能）更新你的 DNS 記錄」與你要自己做的事，關閉時另有「現在設定 A 紀錄」一次性按鈕，CLI 為 `devhub tls test --set-ip --yes`）；公開 DNS 已是 `127.0.0.1` 但本機解析不到時，直接問本機 DNS：回「沒有答案」且帶 SOA 是負面快取（A 紀錄設定前查過一次，提示剩餘分鐘數與清快取指令，不建議改 hosts）；持續查不到且不是快取（DNS rebinding 防護）才建議改 hosts 檔（Windows `C:\Windows\System32\drivers\etc\hosts` 需系統管理員，macOS／Linux `/etc/hosts` 需 sudo）。結果顯示在面板內。
 - **憑證模式**：選「本機 CA」時面板改顯示根 CA 路徑、SHA-256 指紋與各平台的信任指令（目前平台展開在最上面）；選「自備憑證」顯示憑證檔與私鑰檔欄位；選「Let's Encrypt」才有 DNS 供應商與 token。切換模式後套用會重新簽發／載入憑證並熱更新；只有切到 Let's Encrypt 才需要二次確認。
 - **套用**：先寫 token，再寫 `services.json`（原子寫入）。**Let's Encrypt 模式下，只有主機名稱或 DNS 供應商變更才會重新申請憑證**，且需在頁面內二次確認（伺服器端也強制要求），因為 Let's Encrypt 有申請次數限制；主機名稱變更時若該主機已有仍有效的憑證則直接沿用，只換供應商則強制重新申請以驗證新供應商。成功後熱更新憑證，不用重啟；主機名稱變更後請改開新網址（面板會顯示，需解析到 `127.0.0.1`）。其他欄位變更不申請憑證，憑證目錄變更會把現有憑證與 ACME 帳號金鑰搬到新目錄。
 - **失敗回滾**：憑證申請或寫檔任一步失敗，env 檔還原、不寫設定檔，舊憑證與舊設定繼續運作，面板顯示原因。

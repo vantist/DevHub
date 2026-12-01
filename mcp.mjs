@@ -54,6 +54,7 @@ const P = {
   fromRunning: bool('Save the services devhub is currently running as the stack (not together with members)'),
   set: strs('Field assignments key=value (a.b for nested; JSON-parsable values are JSON; env.* is always text); repeatable', 1000),
   json: { type: 'object', description: 'Whole JSON input (same as CLI --file or stdin); update replaces the whole config, then set applies' },
+  setIp: bool('tls test only: also set the DuckDNS A record to 127.0.0.1 and wait for it to take effect (changes public DNS; needs confirm; Let\'s Encrypt + DuckDNS only)'),
   reissue: bool('Allow reissuing the certificate (required in Let\'s Encrypt mode when hostname or provider changes)'),
   value: { type: 'string', enum: ['on', 'off'], description: 'on or off; omit to query the current state' },
   dryRun: bool('Preview only, write nothing'),
@@ -71,7 +72,7 @@ const FLAG = {
   here: flag('here'), worktree: val('worktree'), wait: (v) => (v === false ? ['--no-wait'] : []), timeout: val('timeout'),
   switch: flag('switch'), keepExisting: flag('keep-existing'), takeover: flag('takeover'), rebuild: flag('rebuild'), force: flag('force'), restart: flag('restart'),
   waitClaim: val('wait-claim'), ttl: val('ttl'), override: flag('override'), tail: val('tail'), since: val('since'), limit: val('limit'), repo: val('repo'), refresh: flag('refresh'), all: flag('all'), remove: flag('remove'), overwrite: flag('overwrite'), initForce: flag('force'),
-  actor: val('actor'), service: val('service'), key: val('key'), fromRunning: flag('from-running'), reissue: flag('reissue'), dryRun: flag('dry-run'), lang: val('lang'),
+  actor: val('actor'), service: val('service'), key: val('key'), fromRunning: flag('from-running'), reissue: flag('reissue'), setIp: flag('set-ip'), dryRun: flag('dry-run'), lang: val('lang'),
   members: (v) => [`--members=${v.join(',')}`], set: (v) => v.map((x) => `--set=${x}`), json: () => ['--file=-'],
 };
 
@@ -157,7 +158,7 @@ export const TOOLS = [
   { name: 'devhub_tls', destructive: true, summary: 'Proxy and certificate settings: show, test, apply. DNS provider tokens (Cloudflare, DuckDNS) are entered only by the user in the admin UI: https://<proxy domain>/devhub/ or http://127.0.0.1:4999 → top-right Settings (設定) → Certificate: Let\'s Encrypt → DNS provider → token field. Never ask for, handle or request pasting a token in chat. show reports each token as set or not set and includes that location; test and proxy status errors carry the same guidance, so relay it to the user. apply rewrites proxy config and may reissue the certificate: needs confirm.',
     actions: {
       show: A('Settings and whether each token is set (never the token)', [], { cmd: ['tls', 'show'] }),
-      test: A('Test a connection with the settings in set (writes nothing)', ['set'], { cmd: ['tls', 'test'] }),
+      test: A('Test a connection with the settings in set (writes nothing unless setIp)', ['set', 'setIp', 'confirm'], { cmd: ['tls', 'test'], consent: (a) => (a.setIp ? '將 DuckDNS 子網域的 A 紀錄改為 127.0.0.1（對外的 DNS 變更）' : null) }),
       apply: A('Apply settings', ['set', 'reissue', 'confirm'], { cmd: ['tls', 'apply'], consent: yes('套用 TLS 設定會改寫 devhub 設定檔，並可能重新申請憑證') }),
     } },
   { name: 'devhub_ca', readOnly: true, summary: 'Local root CA (tls.mode=local-ca, read-only): its path and per-platform trust commands. The commands are only printed; tell the user to run them.',

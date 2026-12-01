@@ -52,7 +52,8 @@ test('程式碼與 HTML 用到的 key 都存在於語系檔', () => {
 test('動態組出來的 key（狀態、動作、步驟、通知檢查）都有翻譯', () => {
   const need = ['running', 'starting', 'building', 'occupied', 'stopping', 'stopped', 'partial'].map((x) => `status.${x}`)
     .concat(['pending', 'starting', 'stopping', 'waiting'].map((x) => `step.${x}`), ['same-worktree', 'occupied', 'protected', 'keep-existing'].map((x) => `step.skip.${x}`))
-    .concat(['macos', 'focus', 'site', 'fullscreen'].map((x) => `notify.check.${x}`));
+    .concat(['macos', 'focus', 'site', 'fullscreen'].map((x) => `notify.check.${x}`))
+    .concat(['localhost', 'ok', 'blocked', 'negCache', 'noA', 'wrongA', 'unknown'].map((x) => `tls.res.${x}`), ['hostsWin', 'hostsUnix', 'setIpOff', 'setIpWait', 'setIpFailed', 'addA'].map((x) => `tls.hint.${x}`), ['resolve', 'duckdnsToken', 'setIp'].map((x) => `tls.chk.name.${x}`), ['duckdnsToken', 'setIp', 'setIpFail', 'setIpLive', 'setIpSlow'].map((x) => `tls.chk.${x}`)); // 測試連線結果依 code 組句
   // 稽核動作：伺服器 AUDIT 與操作（devhub.mjs）用到的 action 名稱
   const src = read('devhub.mjs');
   const actions = new Set([...src.matchAll(/action:\s*'([\w.-]+)'/g)].map((m) => m[1]));

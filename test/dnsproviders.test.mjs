@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { providerName, duckdnsSub, validateTls, maskSecret, loadDuckdnsToken, duckdnsDns, createDnsProvider } from '../dnsproviders.mjs';
+import { providerName, duckdnsSub, validateTls, maskSecret, loadDuckdnsToken, duckdnsDns, createDnsProvider, parseDohA, resolveAPublic } from '../dnsproviders.mjs';
 import { issueWithAcme } from '../certs.mjs';
 import { enableEnvProxy } from '../netproxy.mjs';
 
@@ -147,4 +147,26 @@ test('resolveTxtPublic：一方失敗另一方回空 → 回空陣列；全部�
   await assert.rejects(resolveTxtPublic('n', {}, { udp: fail, doh: fail }), /boom/);
   const dns = duckdnsDns({ host: 'me.duckdns.org', token: TOKEN, fetch: okFetch([]), resolveTxt: (n) => resolveTxtPublic(n, {}, { udp: fail, doh: fail }), sleep: async () => {}, maxAttempts: 3 });
   await assert.rejects(dns.setTxt('n', 'v'), /傳播逾時：3 次/);
+});
+
+test('resolveAPublic：解析 DoH 的 A 紀錄與 NXDOMAIN；任一 DoH 成功即可，全部失敗才丟錯', async () => {
+  assert.deepEqual(parseDohA({ Status: 0, Answer: [{ type: 5, data: 'x.' }, { type: 1, data: '127.0.0.1' }] }), { addrs: ['127.0.0.1'], nxdomain: false });
+  assert.deepEqual(parseDohA({ Status: 3 }), { addrs: [], nxdomain: true });
+  const doh = (map) => async (url) => { const f = map[new URL(url).hostname]; if (f instanceof Error) throw f; return { ok: true, status: 200, json: async () => f }; };
+  const urls = ['https://a.test/q', 'https://b.test/q'];
+  assert.deepEqual(await resolveAPublic('me.duckdns.org', { doh: urls }, { fetch: doh({ 'a.test': { Status: 3 }, 'b.test': { Status: 3 } }) }), { addrs: [], nxdomain: true });
+  assert.deepEqual((await resolveAPublic('me.duckdns.org', { doh: urls }, { fetch: doh({ 'a.test': new Error('timeout'), 'b.test': { Status: 0, Answer: [{ type: 1, data: '127.0.0.1' }] } }) })).addrs, ['127.0.0.1']);
+  await assert.rejects(resolveAPublic('me.duckdns.org', { doh: urls }, { fetch: doh({ 'a.test': new Error('x'), 'b.test': new Error('y') }) }), /x.*y/);
+});
+
+test('A 紀錄：關閉時 log 明說 devhub 不會更新 DNS；更新失敗訊息明說沒能更新與使用者要做的事；Cloudflare 啟動時也 log 說明', async () => {
+  const logs = [];
+  const off = duckdnsDns({ host: 'me.duckdns.org', token: TOKEN, fetch: okFetch([]), resolveTxt: async () => ['d'], sleep: async () => {}, log: (m) => logs.push(m) });
+  await off.setTxt('n', 'd');
+  assert.ok(logs.some((l) => /devhub 不會更新你的 DNS 記錄/.test(l) && l.includes('127.0.0.1')));
+  const ko = duckdnsDns({ host: 'me.duckdns.org', token: TOKEN, setIp: true, fetch: async () => ({ ok: true, status: 200, text: async () => 'KO' }) });
+  await assert.rejects(ko.setIp(), (e) => /devhub 沒能更新你的 DuckDNS A 紀錄/.test(e.message) && /duckdns\.org 把 me\.duckdns\.org 的 IP 設為 127\.0\.0\.1/.test(e.message) && !e.message.includes(TOKEN) && /被拒絕/.test(e.reason));
+  const cf = [];
+  createDnsProvider({ tls: {}, host: 'dev.example.com', files: { cloudflare: 'x', duckdns: 'y' }, env: { CLOUDFLARE_API_TOKEN: 't' }, log: (m) => cf.push(m) });
+  assert.ok(cf.some((l) => /不會更新你的 DNS 記錄/.test(l) && /DNS only/.test(l)));
 });

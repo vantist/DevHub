@@ -25,7 +25,7 @@
     "certFile": "~/certs/dev.crt", "keyFile": "~/certs/dev.key",  // 只有 mode 為 custom 才需要
     "dnsProvider": "cloudflare",       // "cloudflare"（預設）或 "duckdns"
     "duckdnsEnvFile": "~/.config/devhub/duckdns.env",  // duckdns：放 DUCKDNS_TOKEN 的檔案
-    "duckdnsSetIp": false,             // duckdns：true＝申請前由 devhub 把 A 紀錄設成 127.0.0.1
+    "duckdnsSetIp": true,              // duckdns：預設 true（沒寫視為 true）＝測試連線與申請憑證時，A 紀錄不是 127.0.0.1 就由 devhub 設定；只有子網域另作他用才設 false
     "txtResolvers": { "doh": ["https://cloudflare-dns.com/dns-query", "https://dns.google/resolve"], "udp": ["1.1.1.1", "8.8.8.8"] }  // duckdns：傳播檢查用的解析器（選填，預設如左）
   },
   "services": {
@@ -86,7 +86,7 @@
 | `tls.dnsProvider` | DNS-01 供應商：`cloudflare`（預設，沒有 `tls` 區塊時也是它）或 `duckdns`。舊設定不用修改 |
 | `tls.duckdnsEnvFile` | `duckdns` 專用，放 `DUCKDNS_TOKEN` 的檔案，預設 `~/.config/devhub/duckdns.env` |
 | `tls.txtResolvers` | `duckdns` 專用，選填。傳播檢查的解析器：`doh`（DoH 網址，走 proxy）與 `udp`（IP），各自可覆寫，空陣列＝停用 |
-| `tls.duckdnsSetIp` | `duckdns` 專用，預設 `false`。`true` 時申請憑證前先把 A 紀錄設成 `127.0.0.1` |
+| `tls.duckdnsSetIp` | `duckdns` 專用，預設 `true`（沒寫視為 `true`；明確寫 `false` 的保留）。測試連線與申請憑證時，A 紀錄不是 `127.0.0.1` 就由 devhub 設定並等待生效。設成 `false` 後 devhub 不會更新你的 DNS 記錄，要自己到 duckdns.org 設定 |
 | `stacks` | 組合：名稱對應成員陣列，成員寫服務 key；`"@組合名"` 引用另一個組合 |
 
 在介面上編輯服務時，儲存前會驗證 key 唯一、path 與 port 不衝突、`cmd` 不可空白、`cwd` 不可含 `..`、組合無循環引用。

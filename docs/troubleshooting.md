@@ -20,7 +20,7 @@
 
 | 症狀 | 處理 |
 |---|---|
-| 瀏覽器連不到 `dev.example.com`／`<name>.duckdns.org`（公開網址解析到 127.0.0.1 被擋） | 路由器、公司 DNS 或瀏覽器的 DNS rebinding 防護會擋下解析到私有 IP 的公開網域。最直接的解法：在 `/etc/hosts` 加一行 `127.0.0.1 <your-domain>`（例如 `127.0.0.1 <name>.duckdns.org`）。同時確認 DNS 的 A 記錄確實是 `127.0.0.1` |
+| 瀏覽器連不到 `dev.example.com`／`<name>.duckdns.org`（公開網址解析到 127.0.0.1 被擋） | 先在設定面板按「測試連線」，它會用公開 DNS 分辨原因。**公開 DNS 沒有 A 紀錄或不是 `127.0.0.1`**：DuckDNS 由 devhub 自動設定（預設開啟）；你關掉自動設定、設定失敗或使用 Cloudflare 時，devhub 不會（沒能）更新你的 DNS 記錄，請自己到 duckdns.org 把 IP 設為 `127.0.0.1`，或在 Cloudflare 的 DNS → Records 新增 A 紀錄（Proxy status 選 DNS only）。**公開 DNS 已是 `127.0.0.1` 但本機解析不到**：若測試結果說是「負面快取」（本機 DNS 在 A 紀錄設定前查過一次，還在快取舊的「沒有記錄」，通常最多等 10 分鐘），等它過期，或清本機 DNS 快取（Windows `ipconfig /flushdns`、macOS `sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder`、Linux `sudo resolvectl flush-caches`），**不要改 hosts**。若持續查不到且不是快取，才是路由器、公司 DNS 或瀏覽器的 DNS rebinding 防護擋下了解析到私有 IP 的公開網域，這時才改 hosts 檔加一行 `127.0.0.1 <your-domain>`（例如 `127.0.0.1 <name>.duckdns.org`）：macOS／Linux 是 `/etc/hosts`（需 sudo），Windows 是 `C:\Windows\System32\drivers\etc\hosts`（需以系統管理員身分編輯） |
 | 公司網路下憑證申請連不出去 | 啟動時帶 `HTTPS_PROXY`（及必要的 `NO_PROXY`），並確認 Node 為 22.21 以上（或 24.5 以上），見[公司 proxy](https-proxy.md#公司-proxy)。啟動時若印出「不支援 HTTPS_PROXY」就是 Node 太舊 |
 | DuckDNS：「TXT 傳播逾時」 | DoH 與 UDP 兩種查詢都失敗（本機連不到 `cloudflare-dns.com`／`dns.google`，且 UDP 53 被擋），請設好 `HTTPS_PROXY`；或 DuckDNS 服務延遲，重試即可。解析器可在 `tls.txtResolvers` 覆寫，例如 `{ "doh": ["https://dns.example.com/dns-query"], "udp": [] }`（`udp` 設空陣列＝停用 UDP）。DuckDNS：「被拒絕」＝token 錯誤，或 token 與子網域不屬於同一個帳號 |
 

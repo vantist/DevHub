@@ -369,6 +369,8 @@ test('tls：show 只顯示已設定／未設定；token 只能經 stdin／檔案
   const bad = await cj(['tls', 'apply', '--yes', '--set', 'certDir=/etc']);
   assert.equal(bad.code, 1);
   assert.equal((await cli(['tls', 'test', '--clear-token'])).code, 2);
+  assert.equal((await cli(['tls', 'test', '--set-ip'])).code, 8); // 會改對外 DNS，沒有 --yes 不執行
+  assert.equal((await cli(['tls', 'apply', '--yes', '--set-ip'])).code, 2);
 });
 
 test('machine status／start／stop：stop 先列出受影響的容器、要 --yes', NO_PODMAN, async () => {
