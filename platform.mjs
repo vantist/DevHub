@@ -15,6 +15,50 @@ const WIN_EXE = new Set(['git', 'podman', 'docker', 'netstat', 'tasklist', 'task
 /** 經 cmd.exe 時不允許的字元（避免注入或 %VAR% 展開）。 */
 const WIN_UNSAFE = /[%"^&|<>!\r\n]/;
 
+/** Windows OEM code page → TextDecoder 標籤（cmd.exe 與原生 .exe 的錯誤訊息用它輸出；Node 內建 ICU 支援這些標籤）。其餘退回 windows-1252。 */
+const CP_LABELS = { 950: 'big5', 936: 'gbk', 932: 'shift_jis', 949: 'euc-kr', 866: 'ibm866', 874: 'windows-874', 1250: 'windows-1250', 1251: 'windows-1251', 1252: 'windows-1252' };
+const U8 = new TextDecoder('utf-8', { fatal: true });
+const U8LOOSE = new TextDecoder('utf-8');
+
+/** b 是否為「未寫完的 UTF-8 多位元組字元前綴」：前導 0xC2..0xF4、其後皆 0x80..0xBF，且長度小於前導位元組預期的長度。 */
+function utf8Prefix(b) {
+  const n = b[0] >= 0xf0 && b[0] <= 0xf4 ? 4 : b[0] >= 0xe0 ? 3 : b[0] >= 0xc2 && b[0] < 0xe0 ? 2 : 0;
+  return n > 0 && b[0] <= 0xf4 && b.length < n && b.subarray(1).every((x) => (x & 0xc0) === 0x80);
+}
+
+/** 是否為合法 UTF-8；head／tail 為 true 時容許該端的多位元組字元被切斷（Log 分段讀取會切在邊界）：頭端只略過 0x80..0xBF 的延續位元組，尾端只截掉確實是未寫完 UTF-8 前綴的位元組。 */
+function utf8Ish(b, head, tail) {
+  let s = 0;
+  if (head) while (s < 3 && s < b.length && (b[s] & 0xc0) === 0x80) s++;
+  try { U8.decode(b.subarray(s)); return true; } catch { /* 試截掉未寫完的結尾 */ }
+  if (!tail) return false;
+  for (let e = b.length - 1; e > s && e >= b.length - 3; e--) {
+    if (!utf8Prefix(b.subarray(e))) continue;
+    try { U8.decode(b.subarray(s, e)); return true; } catch { return false; }
+  }
+  return false;
+}
+
+/**
+ * 外部指令／Log 的位元組轉文字。逐行判斷：合法 UTF-8 一律照 UTF-8（Node、git 等輸出不會被誤轉）；
+ * 不合法的行才當作 legacy 編碼（Windows OEM code page，如繁中的 CP950＝Big5）解碼。POSIX 不做 legacy 回退（legacy 為 null）。
+ * @param {Buffer|string} buf
+ * @param {string|null} legacy TextDecoder 標籤
+ * @param {boolean} [partial] buf 是檔案中任意切下的片段：頭尾的多位元組字元可能被切斷，該端不當作非法
+ */
+export function decodeOutput(buf, legacy = null, partial = false) {
+  if (typeof buf === 'string') return buf;
+  if (!legacy) return U8LOOSE.decode(buf);
+  const parts = []; let i = 0;
+  while (i < buf.length) {
+    let j = buf.indexOf(0x0a, i); j = j < 0 ? buf.length : j + 1;
+    const line = buf.subarray(i, j);
+    parts.push(utf8Ish(line, partial && i === 0, partial && j === buf.length) ? U8LOOSE.decode(line) : new TextDecoder(legacy).decode(line));
+    i = j;
+  }
+  return parts.join('');
+}
+
 /** 解析 `netstat -ano` 輸出中監聽指定 port 的 PID。不依賴「LISTENING」字樣（各語系翻譯不同），改以遠端位址 :0 判斷。 */
 export function parseNetstatListeners(text, port) {
   const pids = new Set();
@@ -78,6 +122,18 @@ export function createPlatform({
   const warnOnce = (k, m) => { if (!warned.has(k)) { warned.add(k); warn(m); } };
 
   // ---------- 外部指令 ----------
+  /** Windows OEM code page 對應的解碼標籤（chcp 只查一次；失敗退回 windows-1252）。POSIX 為 null。 */
+  let legacyLabel;
+  function legacy() {
+    if (!isWin) return null;
+    if (legacyLabel === undefined) {
+      try { const cp = Number(/(\d+)\s*$/.exec(String(efs('cmd', ['/d', '/c', 'chcp'], { timeout: 5000, windowsHide: true, encoding: 'latin1' })).trim())?.[1]); legacyLabel = cp === 65001 ? null : (CP_LABELS[cp] ?? 'windows-1252'); }
+      catch { legacyLabel = 'windows-1252'; }
+    }
+    return legacyLabel;
+  }
+  /** 位元組轉文字：UTF-8 優先，Windows 上非 UTF-8 的行依系統 code page 解碼。 */
+  const decode = (buf, partial = false) => decodeOutput(buf, isWin && Buffer.isBuffer(buf) ? legacy() : null, partial);
   const q = (a) => (/\s/.test(a) ? `"${a}"` : a);
   /** Windows 上非 .exe 的指令（.cmd shim）要經 shell；回傳 execFile 用的 {file,args,shell}。POSIX 原樣。 */
   function cmdSpec(cmd, args) {
@@ -94,8 +150,12 @@ export function createPlatform({
     return new Promise((resolve, reject) => {
       let spec;
       try { spec = cmdSpec(cmd, args); } catch (err) { return reject(err); }
-      ef(spec.file, spec.args, { timeout, cwd, env: e, maxBuffer: 16 * 1024 * 1024, windowsHide: true, ...(spec.shell ? { shell: true } : {}) }, (err, stdout, stderr) => {
-        if (err) { err.message = `${cmd} ${args.join(' ')} 失敗：${(stderr || err.message).trim()}`; err.stdout = stdout; reject(err); } else resolve({ stdout, stderr });
+      ef(spec.file, spec.args, { timeout, cwd, env: e, maxBuffer: 16 * 1024 * 1024, windowsHide: true, encoding: 'buffer', ...(spec.shell ? { shell: true } : {}) }, (err, stdoutB, stderrB) => {
+        const stdout = decode(stdoutB ?? ''), stderr = decode(stderrB ?? '');
+        if (!err) return resolve({ stdout, stderr });
+        // 指令不存在：直接 execFile 為 ENOENT；經 cmd.exe 為 exit 9009（訊息是系統語系的亂碼來源）。改用 devhub 自己的訊息，呼叫端可依 notFound 顯示多語系文字
+        if (err.code === 'ENOENT' || err.code === 9009) { err.notFound = true; err.message = `找不到 ${cmd} 指令，請確認已安裝並在 PATH 中`; } else err.message = `${cmd} ${args.join(' ')} 失敗：${(stderr || err.message).trim()}`;
+        err.stdout = stdout; err.stderr = stderr; reject(err);
       });
     });
   }
@@ -264,7 +324,7 @@ export function createPlatform({
     return `${port} 綁定失敗：${e.code || e.message}${hint}`;
   }
 
-  return { platform, isWin, path: P, run, cmdSpec, listenerPids, listenerMap, processName, processCommand, protectedHolder, spawnShell, signalGroup, signalPid, signalProcess, pidAlive, groupAlive, svcEnv, configDir, userPath, expandHome, pathKey, samePath, isUnder, nativePath, longPath, launchBreakaway, chmod, bindHost, bindError };
+  return { platform, isWin, decode, path: P, run, cmdSpec, listenerPids, listenerMap, processName, processCommand, protectedHolder, spawnShell, signalGroup, signalPid, signalProcess, pidAlive, groupAlive, svcEnv, configDir, userPath, expandHome, pathKey, samePath, isUnder, nativePath, longPath, launchBreakaway, chmod, bindHost, bindError };
 }
 
 export const plat = createPlatform();

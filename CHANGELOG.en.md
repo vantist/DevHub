@@ -2,6 +2,14 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it.
 
+## 0.15.1
+
+**Upgrade notes**: updating from 0.15.0 **requires restarting the devhub server** (a core change, `coreVersion` 15; managed services are unaffected and keep their pids). **Config and state files are not converted**, and agent sessions that are already open are unaffected.
+
+- **Fixed garbled error messages from external commands on Windows**: without Orca installed, the header hint used to read `'orca' ��…` because cmd.exe on Traditional Chinese Windows reports errors in CP950 (Big5) but they were decoded as UTF-8. Output of external commands (orca, git, podman, docker, glab and so on) is now decoded from bytes, line by line: valid UTF-8 is kept as is and anything else is decoded with the system code page reported by `chcp` (CP950／936／932／949 and others). Service logs and container log streams get the same treatment (one log can mix both encodings). macOS and Linux are unaffected.
+- **A missing command now shows devhub's own localized hint**: when the command cannot be found (`ENOENT`, or exit 9009 through cmd.exe) the header says "the orca command was not found; make sure it is installed and on PATH, or set the `ORCA_CLI_COMMAND` environment variable" (in all four languages) instead of the system's raw message; the state gains an `orcaMissing` field.
+- **No more empty dropdowns when there is no worktree to choose**: with no worktree source, or a project that has no worktree, service rows, project rows (including "Mixed") and the stack editor show "—" instead; nothing changes when worktrees exist.
+- Added Windows decoding tests (simulating Big5／Shift_JIS bytes).
 ## 0.15.0
 
 **Upgrade notes**: updating from 0.14.0 **requires restarting the devhub server** (a core change, `coreVersion` 14; managed services are unaffected and keep their pids). **Config and state files are not converted**, and agent sessions that are already open are unaffected.

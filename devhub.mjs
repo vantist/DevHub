@@ -5,6 +5,7 @@ import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
 import { decideRebuildRestart, staticResponse, ADMIN_ASSETS } from './lib.mjs';
 import { terminate } from './stop.mjs';
@@ -207,6 +208,7 @@ async function refreshGitlabNames(all = true) {
 // ---------- Worktree ----------
 let repoKeys = {}; // Orca repo 名 → origin canonicalKey
 let orcaError = null; // orca CLI 無法使用時的原因；沿用舊清單（沒有舊清單則為空），介面仍可開啟與編輯設定
+let orcaMissing = null; // orca 指令不存在時為指令名稱（介面顯示多語系的安裝提示，不顯示系統原始訊息）
 let orcaStale = null; // orca 這次失敗、沿用上次成功的清單時的原因（清單可能過期）；null＝清單是新的
 let lastOrca = null; // 上一次成功取得的 orca 清單 { groups, keys }
 let worktreeSource = 'none'; // worktree 來源：orca／orca+git（Orca 加上設定的 repos）／git（只有設定的 repos）／none（兩者都沒有）
@@ -243,8 +245,8 @@ async function fetchWorktrees() {
   let orca = null;
   if (!orcaBackoff.blocked()) {
     // 失敗不在這裡立即重試（重試由退避機制 30s 後進行）：有舊清單就沿用並標示過期，不讓服務因此失去 worktree 來源
-    try { orca = await orcaWorktrees(); lastOrca = orca; orcaError = null; orcaStale = null; orcaBackoff.ok(); }
-    catch (e) { orcaBackoff.fail(); if (lastOrca) { orca = lastOrca; orcaError = null; orcaStale = e.message; } else orcaError = e.message; }
+    try { orca = await orcaWorktrees(); lastOrca = orca; orcaError = null; orcaMissing = null; orcaStale = null; orcaBackoff.ok(); }
+    catch (e) { orcaBackoff.fail(); orcaMissing = e.notFound ? ORCA : null; if (lastOrca) { orca = lastOrca; orcaError = null; orcaStale = e.message; } else orcaError = e.message; }
   } else if (lastOrca) orca = lastOrca; // 退避中：不呼叫 orca，沿用上次成功的清單（orcaStale／orcaError 維持上次失敗的原因）
   const { ok: configured, errors: cfgErrors } = normalizeRepos(loadConfig().repos);
   const wanted = Object.fromEntries(Object.entries(configured).filter(([n]) => !orca?.groups[n]));
@@ -873,7 +875,7 @@ async function computeState(refresh) {
     try { stacks[name] = { raw: cfg.stacks[name], members: expandStack(cfg.stacks, name), active: name in liveStacks(cfg, running) }; }
     catch (e) { stacks[name] = { raw: cfg.stacks[name], error: e.message, members: [], active: false }; }
   }
-  return { services, groups: groupServices(services), worktrees, repos: Object.keys(worktrees).sort(), config: { file: SERVICES_FILE, createdFromExample: CONFIG_CREATED }, orcaError, orcaStale, worktreeSource, repoErrors, projects, proxy: proxyStatus(), machine: await timed('machineInfo', machineInfo(cfg)), stacks, jobs };
+  return { services, groups: groupServices(services), worktrees, repos: Object.keys(worktrees).sort(), config: { file: SERVICES_FILE, createdFromExample: CONFIG_CREATED }, orcaError, orcaMissing, orcaStale, worktreeSource, repoErrors, projects, proxy: proxyStatus(), machine: await timed('machineInfo', machineInfo(cfg)), stacks, jobs };
 }
 
 // 狀態快照：背景每 2.5 秒更新一份（無人讀取 15 秒後暫停），GET /api/state 直接回傳，不在請求中計算
@@ -1325,7 +1327,7 @@ function sseTail(req, res, file, initial = true) {
   let offset = 0;
   const readFrom = (start, end) => {
     const fd = fs.openSync(file, 'r');
-    try { const buf = Buffer.alloc(end - start); fs.readSync(fd, buf, 0, buf.length, start); return buf.toString('utf8'); } finally { fs.closeSync(fd); }
+    try { const buf = Buffer.alloc(end - start); fs.readSync(fd, buf, 0, buf.length, start); return plat.decode(buf, true); } finally { fs.closeSync(fd); }
   };
   const tick = () => {
     let size;
@@ -1349,7 +1351,10 @@ function sseCommand(req, res, cmd, args, { cwd } = {}) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
   const send = (text) => text && res.write(`data: ${JSON.stringify(text)}\n\n`);
   const child = spawn(cmd, args, { cwd, env: composeEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
-  for (const out of [child.stdout, child.stderr]) { out.setEncoding('utf8'); out.on('data', send); }
+  for (const out of [child.stdout, child.stderr]) {
+    const sd = new StringDecoder('utf8'); // POSIX：串流分段可能切在多位元組字元中間
+    out.on('data', (b) => send(plat.isWin ? plat.decode(b, true) : sd.write(b)));
+  }
   child.once('error', (e) => send(`[devhub] 無法執行 ${cmd}：${e.message}\n`));
   child.once('exit', (code) => send(`[devhub] ${cmd} 已結束 code=${code}（容器停止或 machine 未執行時會結束，重新開啟 Log 即可再接）\n`));
   const ping = setInterval(() => res.write(': ping\n\n'), 15_000);
@@ -1416,7 +1421,7 @@ function tailLines(file, q) {
   let text = '', mtimeMs = 0;
   try {
     const st = fs.statSync(file), start = Math.max(0, st.size - 4 * 1024 * 1024), fd = fs.openSync(file, 'r');
-    try { const buf = Buffer.alloc(st.size - start); fs.readSync(fd, buf, 0, buf.length, start); text = buf.toString('utf8'); } finally { fs.closeSync(fd); }
+    try { const buf = Buffer.alloc(st.size - start); fs.readSync(fd, buf, 0, buf.length, start); text = plat.decode(buf, true); } finally { fs.closeSync(fd); }
     mtimeMs = st.mtimeMs;
   } catch (e) { if (e.code !== 'ENOENT') throw e; }
   return selectLogLines(text, { tail, since: since ? Date.parse(since) : null, mtimeMs });

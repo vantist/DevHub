@@ -2,7 +2,7 @@
   "name": "devhub",
   "private": true,
   "license": "MIT",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "type": "module",
   "description": "給 AI agent 驅動開發用的本機開發工具（Dev Server 啟動器與內建反向代理）",
   "scripts": {
@@ -20,8 +20,8 @@
     "@modelcontextprotocol/sdk": "1.32.2"
   },
   "devhub": {
-    "coreVersion": 14,
-    "coreHash": "0c7cd230",
+    "coreVersion": 15,
+    "coreHash": "d0f0fd46",
     "configSchema": 5,
     "stateSchema": 2
   }

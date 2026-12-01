@@ -29,6 +29,7 @@ export default {
   'ui.updated': '画面が更新されました。このページを再読み込みすると反映されます（再起動は不要）。',
   'toast.detail': '詳細',
   'cfg.noSource': '使える worktree の取得元がないため、サービスを起動できません。Orca CLI が使えない状態です{err}。設定ファイルにも <code>repos</code>（名前 → メイン checkout のパス）がないため、git での取得に切り替えられません。{bad}',
+  'cfg.orcaMissing': '{cmd} コマンドが見つかりません。インストール済みで PATH に含まれているか確認するか、環境変数 <code>ORCA_CLI_COMMAND</code> を設定してください',
   'cfg.stale': 'worktree 一覧が古い可能性があります：{v}{bad}',
   'cfg.gitSource': 'worktree の取得元：git（設定の <code>repos</code>）。Orca CLI が使えない状態です{err}{bad}',
   'cfg.badRepos': '設定の <code>repos</code> に問題があります{bad}',

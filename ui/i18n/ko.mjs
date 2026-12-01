@@ -29,6 +29,7 @@ export default {
   'ui.updated': '화면이 업데이트되었습니다. 이 페이지를 새로고침하면 적용됩니다(재시작 불필요).',
   'toast.detail': '자세히',
   'cfg.noSource': '사용할 수 있는 worktree 소스가 없어 서비스를 시작할 수 없습니다. Orca CLI를 사용할 수 없습니다{err}. 설정 파일에도 git으로 worktree를 가져올 <code>repos</code>(이름 → 메인 checkout 경로)가 없습니다. {bad}',
+  'cfg.orcaMissing': '{cmd} 명령을 찾을 수 없습니다. 설치되어 있고 PATH에 있는지 확인하거나 환경 변수 <code>ORCA_CLI_COMMAND</code>를 설정하세요',
   'cfg.stale': 'worktree 목록이 오래되었을 수 있습니다: {v}{bad}',
   'cfg.gitSource': 'worktree 소스: git(설정의 <code>repos</code>). Orca CLI를 사용할 수 없습니다{err}{bad}',
   'cfg.badRepos': '설정의 <code>repos</code>에 문제가 있습니다{bad}',

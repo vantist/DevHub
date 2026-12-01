@@ -79,6 +79,7 @@ Windows has no SIGTERM. To stop a service, devhub first runs `taskkill /PID <pid
 ## Known differences
 
 - **The `node_modules` link in worktree initialization** is a junction (it needs neither Developer Mode nor administrator rights); if creating it fails it falls back to a real install. See [configuration.md](configuration.md#worktree-initialization).
+- **Output encoding of external commands**: cmd.exe and native programs write their error messages in the system's OEM code page (CP950 on Traditional Chinese Windows); devhub decodes them using the code page reported by `chcp` (CP950／936／932／949 and others are supported), while valid UTF-8 output is left as is. When a command does not exist (for example Orca is not installed), the header and error messages show devhub's own localized hint instead of the system's raw message.
 
 Service processes have no separate process group; devhub records the root process pid and handles the process tree. If a service detaches from the process tree itself (for example `start` opening another window), stopping can only rely on killing the port listener afterwards. `stopTimeoutSec` is meaningful on Windows only when a graceful stop was delivered.
 

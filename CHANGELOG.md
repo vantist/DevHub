@@ -1,5 +1,13 @@
 # 變更紀錄
 
+## 0.15.1
+
+**升級須知**：從 0.15.0 更新後**需要重啟 devhub 伺服器**（核心變更，`coreVersion` 15；受管服務不受影響、pid 不變）。**不會轉換設定檔與狀態檔**，已開啟的 agent session 不受影響。
+
+- **修復 Windows 上外部指令錯誤訊息亂碼**：沒有安裝 Orca 時，頁首提示曾顯示 `'orca' ��…`——繁中 Windows 的 cmd 以 CP950（Big5）回報錯誤，卻被當成 UTF-8 解碼。外部指令（orca、git、podman、docker、glab 等）的輸出改為位元組後解碼：逐行判斷，合法 UTF-8 照原樣，其餘依 `chcp` 取得的系統 code page 解碼（CP950／936／932／949 等）；服務 Log 與容器 Log 串流也同樣處理（同一份 Log 可混有兩種編碼）。macOS、Linux 不受影響。
+- **指令不存在時改顯示 devhub 自己的多語系提示**：找不到指令（`ENOENT`，或經 cmd.exe 的 exit 9009）時，頁首顯示「找不到 orca 指令，請確認已安裝並在 PATH 中，或設定環境變數 `ORCA_CLI_COMMAND`」（四語系），不再顯示系統原始訊息；狀態新增 `orcaMissing` 欄位。
+- **沒有 worktree 可選時不再顯示空的下拉選單**：沒有 worktree 來源或該專案沒有 worktree 時，服務列、專案列（含「混合」）與組合編輯器改顯示「—」；有 worktree 時行為不變。
+- 新增 Windows 解碼測試（以 Big5／Shift_JIS 位元組模擬）。
 ## 0.15.0
 
 **升級須知**：從 0.14.0 更新後**需要重啟 devhub 伺服器**（核心變更，`coreVersion` 14；受管服務不受影響、pid 不變）。**不會轉換設定檔與狀態檔**，已開啟的 agent session 不受影響。
