@@ -62,3 +62,7 @@ test('文件站相依套件獨立在 docs-site/，plugin 執行期與根 package
   }
   assert.ok(read('.gitignore').includes('docs-site/node_modules/'));
 });
+
+test('editLink.baseUrl 以 docs-site/ 結尾：Starlight 以相對路徑 ../docs/<頁>.md 拼接，否則「編輯此頁」變成 404', () => {
+  assert.match(read('docs-site/astro.config.mjs'), /baseUrl: 'https:\/\/github\.com\/vantist\/DevHub\/edit\/main\/docs-site\/'/);
+});

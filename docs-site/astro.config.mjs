@@ -22,7 +22,7 @@ export default defineConfig({
         ja: { label: '日本語', lang: 'ja' },
         ko: { label: '한국어', lang: 'ko' },
       },
-      editLink: { baseUrl: 'https://github.com/vantist/DevHub/edit/main/' },
+      editLink: { baseUrl: 'https://github.com/vantist/DevHub/edit/main/docs-site/' },
       components: { SocialIcons: './src/components/SiteLinks.astro' },
       customCss: ['../src/ui/tokens.css', './src/styles/theme.css'],
       sidebar: [

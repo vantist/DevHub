@@ -2,7 +2,7 @@
 // 檢查建置好的文件站：站內連結與錨點都存在，且四個語系的頁面一致。
 // 用法：node scripts/check-dist.mjs [建置輸出目錄]（預設 ../public/docs；站外根目錄的頁面如 /changelog/ 只在 ../public 存在時檢查）。
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -15,8 +15,8 @@ const errors = [];
 const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
 if (!existsSync(dist)) { console.error(`✗ 找不到建置輸出：${dist}`); process.exit(1); }
 const files = walk(dist);
-const pages = files.filter((f) => f.endsWith('.html') && !f.includes(`${join(dist, 'pagefind')}`));
-const rel = (f) => f.slice(dist.length + 1);
+const pages = files.filter((f) => f.endsWith('.html') && !f.startsWith(join(dist, 'pagefind') + sep));
+const rel = (f) => f.slice(dist.length + 1).split(sep).join('/'); // Windows 的反斜線統一成 /
 
 // 四語系頁數一致：以繁中（根）的頁面清單為準
 const pageSet = (loc) => new Set(pages.map(rel).filter((p) => p !== '404.html')
@@ -44,8 +44,16 @@ const fileFor = (path) => {
   return existsSync(idx) ? idx : null;
 };
 
+const repoRoot = dirname(siteRoot);
+const EDIT = 'https://github.com/vantist/DevHub/edit/main/';
 for (const page of pages) {
   const html = readFileSync(page, 'utf8');
+  // 「編輯此頁」連結要指到 repo 內真的存在的 docs/ 來源檔（editLink.baseUrl 設錯時會變成 404）
+  for (const m of html.matchAll(/href="(https:\/\/github\.com\/vantist\/DevHub\/edit\/[^"]+)"/g)) {
+    const u = m[1];
+    if (!u.startsWith(`${EDIT}docs/`)) errors.push(`${rel(page)}：編輯連結不在 docs/ 底下 ${u}`);
+    else if (existsSync(join(repoRoot, 'docs')) && !existsSync(join(repoRoot, decodeURI(u.slice(EDIT.length))))) errors.push(`${rel(page)}：編輯連結的來源檔不存在 ${u}`);
+  }
   const here = `/${rel(page).replace(/index\.html$/, '')}`.replace(/^\//, BASE);
   for (const m of html.matchAll(/\s(?:href|src)="([^"]+)"/g)) {
     let href = m[1].replace(/&amp;/g, '&');
@@ -54,7 +62,7 @@ for (const page of pages) {
     const target = path ? path : here;
     if (!target.startsWith('/')) { errors.push(`${rel(page)}：相對連結 ${href}`); continue; }
     // 首頁站的頁面只在整站建置（build:site 之後）時才存在
-    if (!target.startsWith(BASE) && !existsSync(siteRoot + '/index.html')) continue;
+    if (!target.startsWith(BASE) && !existsSync(join(siteRoot, 'index.html'))) continue;
     const f = fileFor(target);
     if (!f) { errors.push(`${rel(page)}：連結目標不存在 ${href}`); continue; }
     if (frag && f.endsWith('.html') && !idsOf(f).has(decodeURI(frag))) errors.push(`${rel(page)}：錨點不存在 ${href}`);
