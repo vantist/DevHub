@@ -338,8 +338,10 @@ test('detectAgent：Claude Code／Codex／Antigravity，AI_AGENT 取第一段，
 });
 
 test('worktreeRoot：git 根目錄，不在 git 內退回 cwd', () => {
-  assert.equal(worktreeRoot('/zzz/sub', () => { throw new Error('not git'); }), path.resolve('/zzz/sub'));
-  assert.equal(worktreeRoot('/zzz/sub', () => '/zzz'), '/zzz');
+  const root = path.join(tmp, 'worktree');
+  const cwd = path.join(root, 'sub');
+  assert.equal(worktreeRoot(cwd, () => { throw new Error('not git'); }), cwd);
+  assert.equal(worktreeRoot(cwd, () => root), root);
 });
 
 test('defaultSession／parseTtl', () => {
