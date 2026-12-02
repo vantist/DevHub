@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createClaims, ClaimError, CLAIM_MAX_TTL_MS } from '../src/server/claims.mjs';
+import { createClaims, ClaimError, CLAIM_MAX_TTL_MS, publicClaim } from '../src/server/claims.mjs';
 import { assertMode } from './platform-helpers.mjs';
 
 const file = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-claims-')), 'claims.json');
@@ -55,4 +55,14 @@ test('持久化：重新載入仍在；檔案 600；損毀的檔案視為空而�
   assert.equal(createClaims({ file: f, now: () => t.now }).get('api').actor, 'agent:a');
   fs.writeFileSync(f, '{broken');
   assert.deepEqual(createClaims({ file: f, now: () => t.now }).list(), []);
+});
+
+test('origin（保留者所在 worktree）：有帶就記錄並對外顯示；舊資料沒有 origin 照樣讀得到', () => {
+  const { f, c } = mk();
+  c.claim({ ...base, origin: '/repo/wt-a', ttlMs: 60_000 });
+  assert.equal(publicClaim(c.get('api')).origin, '/repo/wt-a');
+  fs.writeFileSync(f, JSON.stringify({ web: { service: 'web', worktree: '/w', actor: 'agent', session: 's9', createdAt: 1, expiresAt: 9_999_999 } }));
+  const old = createClaims({ file: f, now: () => 1_000_000 });
+  assert.equal(old.get('web').session, 's9');
+  assert.equal('origin' in publicClaim(old.get('web')), false);
 });

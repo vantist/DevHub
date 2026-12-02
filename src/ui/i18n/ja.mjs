@@ -82,6 +82,7 @@ export default {
   'claim.released': '予約を解除しました', 'claim.unclaimConfirm': 'もう一度押すと予約を解除', 'claim.unclaimTip': '{actor} が {wt} を予約中。クリックで解除',
   'status.running': '実行中', 'status.starting': '起動中', 'status.building': 'ビルド中', 'status.occupied': '使用中', 'status.stopping': '停止中', 'status.stopped': '停止', 'status.partial': '一部実行中',
   'op.auditTip': 'このサービスのアクティビティログを見る', 'op.byActor': '{actor} が {name} を{op}', 'job.byActor': '{actor}：', 'job.restartSuffix': '（再起動）',
+  'svc.open': '開く', 'svc.openTip': '{url} を新しいタブで開く', 'who.where': '場所：{wt}', 'who.session': 'セッション：{session}', 'who.since': '予約日時 {at}', 'occ.line': 'pid {pid} · {name}', 'occ.tip': 'devhub 以外のプロセスがポートを使用中：pid {pid}（{name}）', 'occ.cwd': '作業ディレクトリ：{cwd}',
   'job.summary': '{title}：起動 {started}、スキップ {skipped}、失敗 {failed}', 'job.summaryNotRun': '、未実行 {n}',
   'step.blocked': "未実行：{err}", 'step.depFailed': "依存先が失敗",
   'step.failed': '失敗：{err}', 'step.unknown': '原因不明', 'step.notRun': '未実行（前の手順が失敗）',

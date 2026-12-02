@@ -11,7 +11,7 @@ export class ClaimError extends Error {
 }
 
 /** claim 的對外樣子（介面與 API 回應用）。 */
-export const publicClaim = (c) => c && { service: c.service, worktree: c.worktree, actor: c.actor, session: c.session, createdAt: c.createdAt, expiresAt: c.expiresAt };
+export const publicClaim = (c) => c && { service: c.service, worktree: c.worktree, actor: c.actor, session: c.session, ...(c.origin ? { origin: c.origin } : {}), createdAt: c.createdAt, expiresAt: c.expiresAt };
 
 /** 把保留者與到期時間寫成一句話（hh:mm 用伺服器本機時區）。 */
 export const describeClaim = (c) => `${c.service} 被 ${c.actor} 保留至 ${new Date(c.expiresAt).toTimeString().slice(0, 5)}`;
@@ -41,12 +41,12 @@ export function createClaims({ file, now = Date.now }) {
       if (expired.length) { for (const c of expired) delete data[c.service]; save(); }
       return expired;
     },
-    /** 建立或（同 session）改寫保留；他人持有且未到期 → 409。 */
-    claim({ service, worktree, actor, session, ttlMs = CLAIM_DEFAULT_TTL_MS }) {
+    /** 建立或（同 session）改寫保留；他人持有且未到期 → 409。origin 是保留者所在的 worktree（只供顯示，舊版 CLI 不帶）。 */
+    claim({ service, worktree, actor, session, origin, ttlMs = CLAIM_DEFAULT_TTL_MS }) {
       if (!session) throw new ClaimError('保留需要 session', 400);
       const ms = ttl(ttlMs), cur = live(data[service]) ? data[service] : null;
       if (cur && cur.session !== session) throw new ClaimError(`${describeClaim(cur)}，無法保留`, 409, [cur]);
-      data[service] = { service, worktree, actor, session, createdAt: cur?.createdAt ?? now(), expiresAt: now() + ms };
+      data[service] = { service, worktree, actor, session, ...(origin ? { origin } : {}), createdAt: cur?.createdAt ?? now(), expiresAt: now() + ms };
       save();
       return data[service];
     },

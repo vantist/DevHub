@@ -82,6 +82,7 @@ export default {
   'claim.released': '예약을 해제했습니다', 'claim.unclaimConfirm': '한 번 더 누르면 예약 해제', 'claim.unclaimTip': '{actor}이(가) {wt}을(를) 예약 중. 클릭하면 해제',
   'status.running': '실행 중', 'status.starting': '시작 중', 'status.building': '빌드 중', 'status.occupied': '사용 중', 'status.stopping': '중지 중', 'status.stopped': '중지됨', 'status.partial': '일부 실행 중',
   'op.auditTip': '이 서비스의 활동 기록 보기', 'op.byActor': '{actor}: {name} {op}', 'job.byActor': '{actor}: ', 'job.restartSuffix': ' (재시작)',
+  'svc.open': '열기', 'svc.openTip': '{url}을(를) 새 탭에서 열기', 'who.where': '위치: {wt}', 'who.session': '세션: {session}', 'who.since': '예약 시각 {at}', 'occ.line': 'pid {pid} · {name}', 'occ.tip': 'devhub 밖의 프로세스가 포트를 사용 중: pid {pid} ({name})', 'occ.cwd': '작업 디렉터리: {cwd}',
   'job.summary': '{title}: 시작 {started}, 건너뜀 {skipped}, 실패 {failed}', 'job.summaryNotRun': ', 실행 안 함 {n}',
   'step.blocked': "실행 안 함: {err}", 'step.depFailed': "의존 대상 실패",
   'step.failed': '실패: {err}', 'step.unknown': '알 수 없는 원인', 'step.notRun': '실행 안 함(앞 단계 실패)',

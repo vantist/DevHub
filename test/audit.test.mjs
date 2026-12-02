@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createAudit, describeOp } from '../src/server/audit.mjs';
-import { parseActor } from '../src/server/security.mjs';
+import { parseActor, parseOrigin } from '../src/server/security.mjs';
 import { selectLogLines } from '../src/shared/lib.mjs';
 import { assertMode } from './platform-helpers.mjs';
 
@@ -18,6 +18,16 @@ test('parseActor：沒帶＝ui；agent:名稱 保留；格式不符＝unknown', 
   assert.equal(parseActor('agent'), 'agent');
   assert.equal(parseActor('Agent:<script>'), 'unknown');
   assert.equal(parseActor('agent:' + 'x'.repeat(41)), 'unknown');
+});
+
+test('parseOrigin：絕對路徑（POSIX、Windows）解碼後保留；相對路徑、控制字元、過長、壞編碼＝null', () => {
+  assert.equal(parseOrigin(encodeURIComponent('/Users/me/專案/wt')), '/Users/me/專案/wt');
+  assert.equal(parseOrigin(encodeURIComponent('C:\\src\\wt')), 'C:\\src\\wt');
+  assert.equal(parseOrigin(undefined), null);
+  assert.equal(parseOrigin('rel/path'), null);
+  assert.equal(parseOrigin(encodeURIComponent('/a\nb')), null);
+  assert.equal(parseOrigin('/' + 'x'.repeat(1100)), null);
+  assert.equal(parseOrigin('%E0%A4%A'), null);
 });
 
 test('describeOp：唯讀與下拉選擇不記；操作只留白名單欄位，不含 env 值與 token', () => {

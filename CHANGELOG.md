@@ -2,6 +2,14 @@
 
 每版標題帶發布日期；每一條最後附上對應的 commit 連結。
 
+## 0.19.2 — 2026-12-03
+
+**升級須知**：這版改了伺服器核心，更新 plugin 後要**重啟 devhub 伺服器**（頁首「需重啟伺服器」→「立即重啟 devhub 伺服器」，或 `devhub server restart`）才會顯示佔用者與 agent 來源；受管服務不受影響。重啟前留下的紀錄沒有新資訊，照舊只顯示 actor。
+
+- **看得出是誰在用服務**：服務列狀態下方原本只寫「agent · 14m 前」，現在寫成「Claude Code · feature/checkout · 14m 前」：哪個 agent（CLI 從環境自動辨識 Claude Code、Codex、Antigravity）、從哪個 worktree（顯示分支名）；保留（🔒）也一樣。滑過看 worktree 完整路徑、session 與保留時間。自動辨識不改變 session，升級前的保留照常有效。 (#52)
+- **「佔用」列出佔用 port 的程序**：port 被 devhub 以外的程序佔用時，狀態下方顯示 pid、程序名稱與它的工作目錄所在的 worktree，不必再自己查是哪個程序（Windows 只顯示 pid 與名稱）。 (#52)
+- **從服務列直接開啟網站**：服務在執行時，動作欄多了「開啟」，在新分頁開啟服務；有代理路徑且代理在監聽時開代理網址（HTTPS 優先），否則開 `http://localhost:<port>/`。 (#52)
+
 ## 0.19.1 — 2026-12-01
 
 **升級須知**：只改管理介面，**不需重啟 devhub 伺服器**。更新 plugin 後重新整理管理頁，頁首就會出現「需重啟伺服器」與「立即重啟 devhub 伺服器」；若重新整理後仍看不到（例如執行中的伺服器版本較舊、核心不同），在終端機執行一次 `devhub server restart`，之後就能直接從介面重啟。受管服務、設定檔與已開啟的 agent session 不受影響。

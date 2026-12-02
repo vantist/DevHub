@@ -420,6 +420,20 @@ test('ADMIN_ASSETS：每個對應檔案都存在，tokens.css 以 text/css 提�
   assert.equal(ADMIN_ASSETS['/ui/../devhub.mjs'], undefined);
 });
 
+test('ADMIN_ASSETS：index.html 與前端模組 import 的每個模組都有提供（漏登記會 404，整頁空白）', async () => {
+  const fs = await import('node:fs'), path = await import('node:path');
+  const root = path.dirname(fileURLToPath(new URL('../package.json', import.meta.url)));
+  const missing = [];
+  const pages = [['/', 'src/ui/index.html'], ...Object.entries(ADMIN_ASSETS).filter(([u]) => u.endsWith('.mjs')).map(([u, [f]]) => [u, f])];
+  for (const [url, file] of pages) {
+    for (const m of fs.readFileSync(path.join(root, file), 'utf8').matchAll(/from '(\.{1,2}\/[^']+)'/g)) {
+      const dep = path.posix.join(path.posix.dirname(url.endsWith('/') ? `${url}x` : url), m[1]);
+      if (!ADMIN_ASSETS[dep]) missing.push(`${file} → ${dep}`);
+    }
+  }
+  assert.deepEqual(missing, []);
+});
+
 test('服務編輯器：儲存錯誤自動展開收合區塊並聚焦，區塊數量隨輸入更新（headless Chrome 實測見 commit 說明）', () => {
   const h = readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8');
   assert.match(h, /sv\.error = err\.message; sv\.errRaw = err\.raw; sv\.reveal = true/);

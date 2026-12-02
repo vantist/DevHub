@@ -42,6 +42,18 @@ export function parseActor(value) {
 }
 
 /**
+ * `X-Devhub-Origin`（CLI 送出的所在 worktree 根目錄，encodeURIComponent 過）→ 絕對路徑；缺少或格式不符回傳 null。
+ * 與 actor 一樣只用於顯示，讓介面分辨是哪個 worktree 的 agent；長度與控制字元受限，避免塞進狀態檔的內容失控。
+ */
+export function parseOrigin(value) {
+  if (typeof value !== 'string' || !value || value.length > 3000) return null;
+  let p;
+  try { p = decodeURIComponent(value); } catch { return null; }
+  if (p.length > 1024 || /[\u0000-\u001f\u007f]/.test(p)) return null;
+  return p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\') ? p : null;
+}
+
+/**
  * 管理介面每個回應都帶的安全標頭：
  * - frame-ancestors／X-Frame-Options：不能被任何網站嵌入（防 clickjacking：誘導使用者點到「重啟」「停止」）
  * - CSP：只載入同源資源、只連同源 API、不允許 <base>、表單與 <object>；頁面是單檔，所以保留 inline script／style

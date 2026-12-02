@@ -21,6 +21,10 @@ One row per service, showing state (● running／● occupied／○ stopped), p
 - **Scheduled restart**: when a service has `restartAt` and is running, its state shows "Next restart 04:00" underneath; set the times in the "Scheduled restart" section of the service editor. The rules (only running services are restarted, skipped while an agent holds a claim, missed times are not made up) are in [configuration.md](configuration.md#scheduled-restart).
 
   ![Next restart](../images/en/restart-at-row.png)
+- **Open the service's site**: while a service is running (including "In use"), the Actions column has "Open", which opens the service in a new tab: the proxy URL (HTTPS first) when the service has a proxy path and the proxy is listening, otherwise `http://localhost:<port>/`.
+- **Who is using it**: the line under the state shows who touched the service. Agent operations and claims read like "Claude Code · feature/checkout · 3m ago": which agent (the CLI recognizes Claude Code, Codex and Antigravity from its environment; MCP uses the client name) and which worktree it came from (shown as the branch). An "In use" service gets another line for the process holding the port: pid, process name and the worktree its working directory is in. Hover to see everything: the full worktree path, the session and when the claim was made (on Windows the working directory of an outside process can't be looked up, so only pid and name show). Records left by an older CLI don't have this information and still show just the actor.
+
+  ![Service rows showing who is using each service and the Open button](../images/en/service-who.png)
 
 ## Stop deadline and force stop
 

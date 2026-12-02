@@ -36,7 +36,7 @@ const INTRO = `devhub — 控制本機 devhub（預設 http://127.0.0.1:4999，�
   <服務> 可寫：key（demoapi）、port（5411 或 :5411）、代理路徑（/demoapi，不分大小寫）、顯示名稱（"Demo API"，不分大小寫）
   純數字一律視為 port；找不到或對應多個服務時列出候選（exit 1）。例：devhub restart 3000 --here`;
 
-const OUTRO = `通用：--json 輸出單一 JSON（失敗為 {ok:false,error}）；--actor <名稱>（或 DEVHUB_ACTOR）標示呼叫者，預設 agent。
+const OUTRO = `通用：--json 輸出單一 JSON（失敗為 {ok:false,error}）；--actor <名稱>（或 DEVHUB_ACTOR）標示呼叫者，預設 agent（認得出 Claude Code、Codex、Antigravity 時自動標成 agent:claude-code 等）。
 破壞性或對外的操作（刪除、續期、停止 machine、覆寫他人 claim、套用 TLS 設定）必須 --yes；非互動模式沒有 --yes 一律拒絕（exit 8）。
 exit code：0 成功、1 失敗、2 用法錯誤、3 衝突、4 連不到 devhub、5 被其他 session 保留（可用 --wait-claim 等待；仍不行就回報使用者，不要搶）、6 管理 API 的 port 被非 devhub 的程序占用、7 無法確認 port 上是不是 devhub（稍後重試）、8 需要確認（缺 --yes／--reissue）。
 詳細說明：devhub <指令> --help`;
