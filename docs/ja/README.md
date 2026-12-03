@@ -17,6 +17,7 @@ title: "ドキュメント一覧"
 | [Podman / Docker コンテナ](containers.md) | データベースなどのコンテナをサービスと一緒に起動したいとき、Containerfile／Dockerfile からビルドしたいとき |
 | [agent での使い方](agents.md) | Claude Code、Codex、Antigravity からサービスを再起動させたいとき：plugin のインストール、サーバーコマンドと自動起動、CLI コマンド、MCP サーバー、終了コード、claim、管理 API token、監査 |
 | [CLI と UI の機能対応](cli-parity.md) | UI のある機能がどの CLI コマンドに対応するか、意図的に除外されているものは何かを調べるとき |
+| [制限](limitations.md) | devhub を選ぶ前に、やらないことと既知の制限を確かめるとき |
 | [Windows](windows.md) | Windows で実行するとき、IIS が 443 を使っているとき、停止の挙動が違うとき |
 | [トラブルシューティング](troubleshooting.md) | エラーや異常な動作に遭遇したとき、症状から対処法を探す |
 | [開発とメンテナンス](development.md) | コードを変更する、テストを実行する、ファイル構成とセキュリティモデルを理解する、紹介ページをデプロイするとき |

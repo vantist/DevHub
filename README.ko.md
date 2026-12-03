@@ -113,6 +113,7 @@ Claude Code에서는 `/devhub:update`로 자동 업데이트를 켭니다. 다�
 | [Podman / Docker 컨테이너](https://devhub.vantist.dev/docs/ko/containers/) | 데이터베이스 같은 컨테이너를 서비스와 함께 시작하거나 Containerfile／Dockerfile로 빌드할 때 |
 | [agent에서 사용하기](https://devhub.vantist.dev/docs/ko/agents/) | Claude Code, Codex, Antigravity가 서비스를 재시작하게 할 때: plugin 설치, 서버 명령과 자동 시작, CLI 명령, MCP 서버, 종료 코드, claim, 관리 API token, 감사 |
 | [CLI와 UI 기능 대응](https://devhub.vantist.dev/docs/ko/cli-parity/) | UI의 어떤 기능이 어느 CLI 명령에 대응하는지, 의도적으로 제외된 것은 무엇인지 찾을 때 |
+| [제한 사항](https://devhub.vantist.dev/docs/ko/limitations/) | devhub를 고르기 전에 하지 않는 일과 알려진 제한 사항을 확인할 때 |
 | [Windows](https://devhub.vantist.dev/docs/ko/windows/) | Windows에서 실행할 때, IIS가 443을 점유할 때, 중지 동작이 다를 때 |
 | [문제 해결](https://devhub.vantist.dev/docs/ko/troubleshooting/) | 오류나 이상 동작이 생겼을 때 증상별로 해결 방법을 찾을 때 |
 | [개발과 유지보수](https://devhub.vantist.dev/docs/ko/development/) | 코드를 수정하거나 테스트를 실행할 때, 파일 구조와 보안 모델을 이해할 때, 소개 페이지를 배포할 때 |
