@@ -495,4 +495,4 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 skill 加 CLI 對所有能執行 shell 的 agent 都有效；MCP 提供結構化的 tool 呼叫與 schema，現在涵蓋與 CLI 相同的功能（排除項目見上）。兩者走同一份 CLI 邏輯。
 
 - **有 MCP 的 client 優先用 MCP**（參數有 schema、錯誤與需同意的操作有結構化回應）；CLI 當備援：client 沒有 MCP、MCP 沒連上，或要做 MCP 刻意不提供的事（`logs --follow`、`--reveal`）。
-- **同一個 agent 不要混用 MCP 與 CLI**：兩者的 actor 不同（MCP 是 `mcp:<client>`，CLI 是 `agent`），claim 的 session 由 actor 與 worktree 推導，所以 MCP 保留的服務，同一個 agent 改用 CLI 操作會被擋（exit 5），反之亦然。非得混用時，在 MCP server 的環境與 CLI 都設同一個 `DEVHUB_SESSION`。
+- **同一個 agent 不要混用 MCP 與 CLI**：兩者的 actor 不同（MCP 是 `mcp:<client>`，CLI 是 `agent`，沒指定名稱時自動標成 `agent:claude-code`、`agent:codex` 等，但 session 仍以 `agent` 推導），claim 的 session 由 actor 與 worktree 推導，所以 MCP 保留的服務，同一個 agent 改用 CLI 操作會被擋（exit 5），反之亦然。非得混用時，在 MCP server 的環境與 CLI 都設同一個 `DEVHUB_SESSION`。

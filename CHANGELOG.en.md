@@ -2,6 +2,14 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.19.2 — 2026-12-03
+
+**Upgrade notes**: this release changes the server core, so after updating the plugin, **restart the devhub server** (header "Restart server" → "Restart devhub server now", or `devhub server restart`) to see port holders and where agent actions came from. Managed services are not affected. Records made before the restart don't have the new details and still show just the actor.
+
+- **See who is using a service**: the line under a service's state used to say only "agent · 14m ago"; it now reads "Claude Code · feature/checkout · 14m ago": which agent (the CLI recognizes Claude Code, Codex and Antigravity from its environment) and which worktree it came from (shown as the branch). Claims (🔒) show the same. Hover for the full worktree path, the session and when the claim was made. The automatic recognition doesn't change the session, so claims made before upgrading still hold. (#52)
+- **"In use" names the process holding the port**: when a process outside devhub holds the port, the state shows its pid, process name and the worktree its working directory is in, so you no longer have to look it up yourself (Windows shows only pid and name). (#52)
+- **Open the site straight from the service row**: while a service is running, the Actions column has "Open", which opens it in a new tab: the proxy URL (HTTPS first) when the service has a proxy path and the proxy is listening, otherwise `http://localhost:<port>/`. (#52)
+
 ## 0.19.1 — 2026-12-01
 
 **Upgrade notes**: only the admin UI changes, so updating **does not require restarting the devhub server**. After updating the plugin, reload the admin page and the header shows "Restart server" with a "Restart devhub server now" button. If it still doesn't appear after reloading (for example, the running server is an older version with a different core), run `devhub server restart` once in a terminal; from then on you can restart straight from the UI. Managed services, your config and agent sessions that are already open are not affected.

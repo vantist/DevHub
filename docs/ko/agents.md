@@ -495,4 +495,4 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:이름] [--service <key>] [--sinc
 skill과 CLI의 조합은 셸을 실행할 수 있는 모든 agent에서 동작합니다. MCP는 스키마가 있는 구조화된 도구 호출을 제공하며 이제 CLI와 같은 기능을 포괄합니다(제외 항목은 위 참고). 둘 다 같은 CLI 로직을 거칩니다.
 
 - **MCP가 있는 클라이언트에서는 MCP를 우선**하세요(매개변수에 스키마가 있고 오류와 동의가 필요한 작업에 구조화된 응답이 있음). CLI는 대체 수단으로 씁니다: 클라이언트에 MCP가 없거나, MCP가 연결되지 않았거나, MCP가 일부러 빼 둔 일(`logs --follow`, `--reveal`)을 해야 할 때.
-- **같은 agent에서 MCP와 CLI를 섞어 쓰지 마세요**: 둘의 실행 주체가 다르고(MCP는 `mcp:<client>`, CLI는 `agent`) claim의 세션은 실행 주체와 worktree에서 도출되므로, MCP로 claim한 서비스를 같은 agent가 CLI로 조작하면 막힙니다(exit 5). 반대도 마찬가지입니다. 꼭 섞어야 한다면 MCP 서버의 환경과 CLI 모두에 같은 `DEVHUB_SESSION`을 설정하세요.
+- **같은 agent에서 MCP와 CLI를 섞어 쓰지 마세요**: 둘의 실행 주체가 다르고(MCP는 `mcp:<client>`, CLI는 `agent`이며 이름을 지정하지 않으면 `agent:claude-code`, `agent:codex` 등으로 자동 표시되지만 세션은 여전히 `agent`에서 도출됩니다) claim의 세션은 실행 주체와 worktree에서 도출되므로, MCP로 claim한 서비스를 같은 agent가 CLI로 조작하면 막힙니다(exit 5). 반대도 마찬가지입니다. 꼭 섞어야 한다면 MCP 서버의 환경과 CLI 모두에 같은 `DEVHUB_SESSION`을 설정하세요.

@@ -89,6 +89,7 @@ export default {
   // 狀態與作業
   'status.running': '執行中', 'status.starting': '啟動中', 'status.building': '建置中', 'status.occupied': '佔用', 'status.stopping': '停止中', 'status.stopped': '停止', 'status.partial': '部分執行',
   'op.auditTip': '看這個服務的活動紀錄', 'op.byActor': '由 {actor} {op} {name}', 'job.byActor': '由 {actor} ', 'job.restartSuffix': '（重啟）',
+  'svc.open': '開啟', 'svc.openTip': '在新分頁開啟 {url}', 'who.where': '所在位置：{wt}', 'who.session': 'Session：{session}', 'who.since': '保留於 {at}', 'occ.line': 'pid {pid} · {name}', 'occ.tip': 'port 被 devhub 以外的程序佔用：pid {pid}（{name}）', 'occ.cwd': '工作目錄：{cwd}',
   'job.summary': '{title}：啟動 {started}、略過 {skipped}、失敗 {failed}', 'job.summaryNotRun': '、未執行 {n}',
   'step.blocked': "未執行：{err}", 'step.depFailed': "依賴失敗",
   'step.failed': '失敗：{err}', 'step.unknown': '未知原因', 'step.notRun': '未執行（前一項失敗）',

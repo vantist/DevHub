@@ -274,7 +274,11 @@ test('stop --force：強制結束「停止中」的服務', { skip: process.plat
 test('start --takeover：port 被外部程序占用時接管（走 takeover API）；沒加 --takeover 拒絕', async () => {
   extra = spawn(process.execPath, ['-e', `require('net').createServer().listen(${ports[0]}, '127.0.0.1'); setInterval(()=>{},1000)`], { stdio: 'ignore' });
   await waitFor(() => listening(ports[0]), { what: `port ${ports[0]} 開始監聽` });
-  assert.equal((await svc('api')).status, 'occupied');
+  const occ = await svc('api');
+  assert.equal(occ.status, 'occupied');
+  assert.equal(occ.occupant.pid, extra.pid); // 介面顯示是誰佔用：pid、程序名稱、工作目錄
+  assert.match(occ.occupant.name, /node/i);
+  if (process.platform !== 'win32') assert.equal(occ.occupant.cwd, fs.realpathSync(process.cwd()));
   const no = await cj(['start', 'api', '--worktree', wt.main]);
   assert.equal(no.code, 1);
   assert.match(no.json.results[0].error, /--takeover/);

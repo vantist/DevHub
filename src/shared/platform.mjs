@@ -194,6 +194,13 @@ export function createPlatform({
     return (await run('ps', ['-p', String(pid), '-o', 'command='], { timeout: 5000 })).stdout.trim();
   }
 
+  /** PID 的工作目錄（POSIX 用 lsof；Windows 沒有不需額外權限的查法，回傳空字串）。只用於顯示外部佔用者在哪個目錄啟動。 */
+  async function processCwd(pid) {
+    if (isWin) return '';
+    const { stdout } = await run('lsof', ['-a', '-p', String(pid), '-d', 'cwd', '-Fn'], { timeout: 5000 });
+    return stdout.split('\n').find((l) => l.startsWith('n'))?.slice(1) ?? '';
+  }
+
   /** 受保護程序名稱（找不到回傳 null）。 */
   function protectedHolder(comms) {
     if (!isWin) return posixProtectedHolder(comms);
@@ -326,7 +333,7 @@ export function createPlatform({
     return `${port} 綁定失敗：${e.code || e.message}${hint}`;
   }
 
-  return { platform, isWin, decode, path: P, run, cmdSpec, listenerPids, listenerMap, processName, processCommand, protectedHolder, spawnShell, signalGroup, signalPid, signalProcess, pidAlive, groupAlive, svcEnv, configDir, userPath, expandHome, pathKey, samePath, isUnder, nativePath, longPath, launchBreakaway, chmod, bindHost, bindError };
+  return { platform, isWin, decode, path: P, run, cmdSpec, listenerPids, listenerMap, processName, processCommand, processCwd, protectedHolder, spawnShell, signalGroup, signalPid, signalProcess, pidAlive, groupAlive, svcEnv, configDir, userPath, expandHome, pathKey, samePath, isUnder, nativePath, longPath, launchBreakaway, chmod, bindHost, bindError };
 }
 
 export const plat = createPlatform();

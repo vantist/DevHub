@@ -495,4 +495,4 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名前] [--service <key>] [--sin
 skill と CLI の組み合わせは、シェルを実行できるすべての agent で機能します。MCP はスキーマ付きの構造化されたツール呼び出しを提供し、いまでは CLI と同じ機能をカバーしています（除外項目は上を参照）。どちらも同じ CLI のロジックを通ります。
 
 - **MCP があるクライアントでは MCP を優先**してください（パラメーターにスキーマがあり、エラーや同意が必要な操作に構造化されたレスポンスがあります）。CLI は代替として使います：クライアントに MCP がない、MCP が接続されていない、または MCP が意図的に省いていること（`logs --follow`、`--reveal`）をしたいとき。
-- **同じ agent で MCP と CLI を混ぜないでください**：両者の実行者は異なり（MCP は `mcp:<client>`、CLI は `agent`）、claim のセッションは実行者と worktree から導かれるので、MCP で claim したサービスを同じ agent が CLI で操作するとブロックされます（exit 5）。逆も同様です。どうしても混ぜるときは、MCP サーバーの環境と CLI の両方に同じ `DEVHUB_SESSION` を設定してください。
+- **同じ agent で MCP と CLI を混ぜないでください**：両者の実行者は異なり（MCP は `mcp:<client>`、CLI は `agent`。名前を指定しないと `agent:claude-code`、`agent:codex` などと自動で表示されますが、セッションは引き続き `agent` から導かれます）、claim のセッションは実行者と worktree から導かれるので、MCP で claim したサービスを同じ agent が CLI で操作するとブロックされます（exit 5）。逆も同様です。どうしても混ぜるときは、MCP サーバーの環境と CLI の両方に同じ `DEVHUB_SESSION` を設定してください。

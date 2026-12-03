@@ -29,6 +29,8 @@ button.p:hover:not(:disabled){box-shadow:var(--shadow-2)}
 button.d:hover:not(:disabled){box-shadow:inset 0 0 0 1px var(--danger);color:var(--danger)}
 td button,.hd button,.row button{position:relative}
 td .ab button{padding-inline:var(--space-2)}
+a.btn{display:inline-flex;align-items:center;min-height:28px;padding:0 var(--space-2);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink);text-decoration:none;box-shadow:inset 0 0 0 1px var(--line),var(--shadow-1);transition:box-shadow var(--dur-fast) var(--ease-out)}
+a.btn:hover{box-shadow:inset 0 0 0 1px var(--accent),var(--shadow-1);color:var(--accent)}
 td button::after,.hd button::after,.row button::after{content:"";position:absolute;inset:-4px -2px}
 
 /* 狀態一律「形狀＋文字」：圓＝執行中、空心圓＝停止、菱形＝進行中／部分／占用、方形＝異常 */
@@ -181,6 +183,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 <script type="module">
 import { stackStatus, startButton, jobSummary, groupButtons, wtOptionList, shouldToggleRow, conflictOptions } from './ui/stackstate.mjs';
 import { tickElapsed, formatSeconds, formatElapsed } from './ui/uptime.mjs';
+import { agentName, placeLabel, serviceUrl, canOpen } from './ui/svcinfo.mjs';
 import { proxyPill, certPill, machinePill, worktreeIssue, worktreePill, gonePill, goneServices, updatePill, updateNote, popReduce, canRestartServer, serverRestarted, releaseUrl, changelogUrl, changeHtml } from './ui/headerstate.mjs';
 import { parsePrefs, notifySupport, notifyTestMessage, createNotifier, diffState, KINDS } from './ui/notify.mjs';
 import { clampLogHeight, defaultLogHeight, dockScrollDelta, isAtBottom } from './ui/logdock.mjs';
@@ -206,7 +209,7 @@ async function call(method, url, body) {
   return j;
 }
 const isAgentActor = (a) => /^(agent|mcp)(:|$)/.test(a || ''); // CLI（agent）與 MCP server（mcp）都算 agent 操作
-const actorLabel = (a) => (a === 'ui' ? t('actor.ui') : a === 'system' ? t('actor.system') : String(a).replace(':', t('colon')));
+const actorLabel = (a) => (a === 'ui' ? t('actor.ui') : a === 'system' ? t('actor.system') : agentName(a) ?? String(a).replace(':', t('colon')));
 const errText = (j) => (j.code && has(`err.${j.code}`) ? t(`err.${j.code}`, j.params) : j.error);
 const actText = (a) => (has(`act.${a}`) ? t(`act.${a}`) : a);
 /** 「N 前」：計時元素由 tickElapsed 每秒更新。 */
@@ -531,13 +534,19 @@ let collapsed = new Set();
 try { collapsed = new Set(JSON.parse(localStorage.getItem('devhub.collapsed') || '[]')); } catch { /* 無法讀取就全部展開 */ }
 function saveCollapsed() { try { localStorage.setItem('devhub.collapsed', JSON.stringify([...collapsed])); } catch { /* 不影響功能 */ } }
 
-/** 狀態欄下方：agent 的保留（鎖頭圖示＋倒數，點擊兩段式解除）與最近一次 agent 操作（點擊看該服務的活動紀錄）。 */
+/** 「是誰」的完整說明（hover 顯示）：actor、所在 worktree 完整路徑、session；舊資料沒有的欄位略過。 */
+const whoTip = (x, ...more) => [actorLabel(x.actor), x.origin && t('who.where', { wt: x.origin }), x.session && t('who.session', { session: x.session }), ...more].filter(Boolean).join('\n');
+/** actor 加上所在 worktree 的簡稱（分支名）；舊版 CLI 沒帶 origin 就只有 actor。 */
+const whoText = (x, fallbackWt) => [actorLabel(x.actor), placeLabel(x.origin || fallbackWt, S.worktrees)].filter(Boolean).join(' · ');
+/** 狀態欄下方：外部佔用者（pid、程序、目錄）、agent 的保留（鎖頭圖示＋倒數，點擊兩段式解除）與最近一次 agent 操作（點擊看該服務的活動紀錄）。 */
 function opLines(s) {
-  const o = isAgentActor(s.lastOp?.actor) ? s.lastOp : null, same = o && s.claim?.actor === o.actor;
-  const when = o && `<button data-a="auditsvc" title="${esc(t('op.auditTip'))}">${agoHtml(o.at)}</button>`;
-  const lock = s.claim ? `<button class="lk ${ui.unclaim[s.key] ? 'sure' : ''}" data-a="unclaim" title="${esc(t('claim.unclaimTip', { actor: actorLabel(s.claim.actor), wt: wtLabel(s.repo, s.claim.worktree) }))}">${ui.unclaim[s.key] ? t('claim.unclaimConfirm') : `${ICON.lock}${esc(actorLabel(s.claim.actor))} · <span data-until="${s.claim.expiresAt}">${formatElapsed(s.claim.expiresAt - Date.now())}</span>`}</button>` : '';
-  if (same) return `<div class="op">${lock} · ${when}</div>`; // 保留者就是最近操作者：合成一行
-  return (lock ? `<div class="op">${lock}</div>` : '') + (o ? `<div class="op"><button data-a="auditsvc" title="${esc(t('op.auditTip'))}">${esc(actorLabel(o.actor))} · ${agoHtml(o.at)}</button></div>` : '');
+  const occ = s.status === 'occupied' && s.occupant ? `<div class="op" title="${esc([t('occ.tip', { pid: s.occupant.pid, name: s.occupant.name || '?' }), s.occupant.cwd && t('occ.cwd', { cwd: s.occupant.cwd })].filter(Boolean).join('\n'))}">${esc([t('occ.line', { pid: s.occupant.pid, name: (s.occupant.name || '?').split(/[\\/]/).pop() }), s.occupant.cwd && placeLabel(s.occupant.cwd, S.worktrees)].filter(Boolean).join(' · '))}</div>` : '';
+  const o = isAgentActor(s.lastOp?.actor) ? s.lastOp : null, same = o && s.claim?.actor === o.actor && (s.claim.session === o.session || !o.session);
+  const when = o && `<button data-a="auditsvc" title="${esc(`${whoTip(o)}\n${t('op.auditTip')}`)}">${agoHtml(o.at)}</button>`;
+  const c = s.claim;
+  const lock = c ? `<button class="lk ${ui.unclaim[s.key] ? 'sure' : ''}" data-a="unclaim" title="${esc(whoTip(c, t('who.since', { at: hhmm(c.createdAt) }), t('claim.unclaimTip', { actor: actorLabel(c.actor), wt: wtLabel(s.repo, c.worktree) })))}">${ui.unclaim[s.key] ? t('claim.unclaimConfirm') : `${ICON.lock}${esc(whoText(c, c.worktree))} · <span data-until="${c.expiresAt}">${formatElapsed(c.expiresAt - Date.now())}</span>`}</button>` : '';
+  if (same) return `${occ}<div class="op">${lock} · ${when}</div>`; // 保留者就是最近操作者：合成一行
+  return occ + (lock ? `<div class="op">${lock}</div>` : '') + (o ? `<div class="op"><button data-a="auditsvc" title="${esc(`${whoTip(o)}\n${t('op.auditTip')}`)}">${esc(whoText(o))} · ${agoHtml(o.at)}</button></div>` : '');
 }
 function svcRow(s, child) {
   const ct = isCtr(s);
@@ -560,6 +569,8 @@ function svcRow(s, child) {
     s.status !== 'stopped' && s.status !== 'stopping' ? `<button class="d" data-a="stop" ${(s.busy && s.status !== 'building') || s.protectedBy ? 'disabled' : ''} ${lock ? `title="${esc(t('svc.noStop'))}"` : ''}>${t('btn.stop')}</button>` : '',
   ].join('');
   const bdis = s.busy || s.status === 'building' ? 'disabled' : '';
+  const url = !off && canOpen(s) ? serviceUrl(s, S.proxy) : '';
+  const open = url ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(t('svc.openTip', { url }))}">${t('svc.open')}</a>` : '';
   const extra = [s.prestart && !off ? `<button data-a="rebuild" ${bdis}>${t('btn.rebuild')}</button>` : '', `<button data-sv="edit">${t('btn.edit')}</button>`, `<button class="d" data-sv="del" ${bdis}>${t('btn.delete')}</button>`].join('');
   const nextRestart = s.nextRestartAt ? `<div class="op" title="${esc(t('svc.nextRestartTip'))}">${t('svc.nextRestart', { at: nextAtText(s.nextRestartAt) })}</div>` : '';
   const sd = ui.sdel[s.key], rb = ui.rb[s.key];
@@ -570,7 +581,7 @@ function svcRow(s, child) {
     <td class="n ${child ? 'ch' : ''}">${child ? '' : '<span class="tg-sp"></span>'}${esc(child ? (s.role || s.label) : s.label)}</td><td class="m">${esc(s.path || '—')}</td><td class="m">${s.port ?? '—'}</td>
     <td>${off || (ct && !s.repo) ? '<span class="na">—</span>' : `${wtSelect(`data-sel${gone ? ' class="wm"' : ''}`, s.repo, wt)}${stale}${goneTag}`}</td>
     <td>${kindMark}<span class="dot ${s.status}"></span>${st}${health}${(s.status === 'running' || s.status === 'partial') && s.startedAt ? ` · <span data-since="${s.startedAt}">${formatElapsed(Date.now() - s.startedAt)}</span>` : ''}${opLines(s)}${nextRestart}</td>
-    <td class="act"><div class="ab">${acts}<button data-a="log">Log</button>${extra}</div></td></tr>${panel}`;
+    <td class="act"><div class="ab">${acts}${open}<button data-a="log">Log</button>${extra}</div></td></tr>${panel}`;
 }
 
 function groupRow(g, members) {

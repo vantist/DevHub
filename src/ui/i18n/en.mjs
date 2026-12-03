@@ -82,6 +82,7 @@ export default {
   'claim.released': 'Claim released', 'claim.unclaimConfirm': 'Press again to release', 'claim.unclaimTip': '{actor} claimed {wt}; click to release',
   'status.running': 'Running', 'status.starting': 'Starting', 'status.building': 'Building', 'status.occupied': 'In use', 'status.stopping': 'Stopping', 'status.stopped': 'Stopped', 'status.partial': 'Partly running',
   'op.auditTip': "View this service's activity log", 'op.byActor': '{actor}: {op} {name}', 'job.byActor': '{actor}: ', 'job.restartSuffix': ' (restart)',
+  'svc.open': 'Open', 'svc.openTip': 'Open {url} in a new tab', 'who.where': 'Location: {wt}', 'who.session': 'Session: {session}', 'who.since': 'Claimed at {at}', 'occ.line': 'pid {pid} · {name}', 'occ.tip': 'Port held by a process outside devhub: pid {pid} ({name})', 'occ.cwd': 'Working directory: {cwd}',
   'job.summary': '{title}: started {started}, skipped {skipped}, failed {failed}', 'job.summaryNotRun': ', not run {n}',
   'step.blocked': "Not run: {err}", 'step.depFailed': "a dependency failed",
   'step.failed': 'Failed: {err}', 'step.unknown': 'unknown reason', 'step.notRun': 'Not run (an earlier step failed)',

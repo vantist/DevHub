@@ -26,7 +26,7 @@ test('核心檔案雜湊與 package.json 的 devhub 宣告一致（改了核心�
 test('核心檔案清單：伺服器載入的 .mjs；CLI、MCP、前端模組、hook 不算', () => {
   const core = coreFiles(ROOT);
   for (const f of ['devhub.mjs', 'src/server/main.mjs', 'src/server/migrate.mjs', 'src/shared/release.mjs', 'src/server/assets.mjs', 'src/shared/serverctl.mjs', 'src/server/proxy.mjs', 'src/shared/lib.mjs']) assert.ok(core.includes(f), f);
-  for (const f of ['src/cli/cli.mjs', 'src/cli/cli-admin.mjs', 'src/cli/cliutil.mjs', 'src/cli/clihelp.mjs', 'src/cli/mcp.mjs', 'src/ui/headerstate.mjs', 'src/ui/notify.mjs', 'src/ui/logdock.mjs', 'src/ui/stackstate.mjs', 'src/ui/uptime.mjs']) assert.ok(!core.includes(f), `${f} 不是核心`);
+  for (const f of ['src/cli/cli.mjs', 'src/cli/cli-admin.mjs', 'src/cli/cliutil.mjs', 'src/cli/clihelp.mjs', 'src/cli/mcp.mjs', 'src/ui/headerstate.mjs', 'src/ui/notify.mjs', 'src/ui/logdock.mjs', 'src/ui/stackstate.mjs', 'src/ui/uptime.mjs', 'src/ui/svcinfo.mjs']) assert.ok(!core.includes(f), `${f} 不是核心`);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-core-'));
   fs.writeFileSync(path.join(tmp, 'devhub.mjs'), "import './a.mjs'; const x = await import('./b.mjs');");
   fs.writeFileSync(path.join(tmp, 'a.mjs'), "import { y } from './c.mjs';"); fs.writeFileSync(path.join(tmp, 'b.mjs'), ''); fs.writeFileSync(path.join(tmp, 'c.mjs'), ''); fs.writeFileSync(path.join(tmp, 'other.mjs'), '');

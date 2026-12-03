@@ -15,7 +15,7 @@ import { createSwr, expandStack, planStart, runStart, planRestart, runRestart, p
 import { validateService, isSafeRelPath, serviceReferrers, runPrestart, normalizePrestart, newestMtime } from './svc.mjs';
 import { normalizeEnvFile, loadEnvFiles, mergeServiceEnv, maskEnv, maskServiceConf, normalizeRequires, detectRequires, checkRequires } from './repro.mjs';
 import { readinessOf, createHealthTracker, normalizeHealthcheck, probeOnce, orderByDeps, depsOf, hcOpts, describeHc, pollUntil } from '../shared/health.mjs';
-import { checkAdminRequest, parseActor, ADMIN_SECURITY_HEADERS } from './security.mjs';
+import { checkAdminRequest, parseActor, parseOrigin, ADMIN_SECURITY_HEADERS } from './security.mjs';
 import { configPath, ensureConfig, redactConfig, expandHome } from '../shared/config.mjs';
 import { createAudit, describeOp } from './audit.mjs';
 import { createClaims, ClaimError, publicClaim, describeClaim, CLAIM_DEFAULT_TTL_MS } from './claims.mjs';
@@ -144,10 +144,13 @@ let state = { selected: {}, procs: {}, activeStacks: {}, prestart: {}, lastOp: {
 migrateOnDisk('state', STATE_FILE, '狀態檔');
 try { state = { ...state, ...readVersioned('state', STATE_FILE)?.data }; }
 catch (e) { if (e.code !== 'ENOENT') throw e; }
-/** 記錄服務最近一次操作的來源（actor 只是標示，不是授權依據）；job=true 表示由組合／專案啟動流程觸發，介面改由 job 摘要通知。 */
-function noteOp(keys, op, actor, job = false) {
+/**
+ * 記錄服務最近一次操作的來源（actor 只是標示，不是授權依據）；job=true 表示由組合／專案啟動流程觸發，介面改由 job 摘要通知。
+ * session、origin（呼叫者所在的 worktree）讓介面認得出是哪個 agent；舊版 CLI 不會帶，介面要容許缺少。
+ */
+function noteOp(keys, name, { actor, session, origin }, job = false) {
   state.lastOp ??= {};
-  for (const k of keys) state.lastOp[k] = { actor, op, at: Date.now(), ...(job ? { job: true } : {}) };
+  for (const k of keys) state.lastOp[k] = { actor, op: name, at: Date.now(), ...(session ? { session } : {}), ...(origin ? { origin } : {}), ...(job ? { job: true } : {}) };
   saveState();
 }
 function saveState() {
@@ -296,15 +299,24 @@ const listenerPids = plat.listenerPids;
 
 // 狀態彙整用：全部 port 的監聽者一次查完（POSIX 一次 lsof、Windows 一次 netstat），TTL 內共用；停止／接管等要精確的路徑仍逐 port 即時查
 const LISTENERS = createListenerCache({ load: () => timed('listenerMap', plat.listenerMap()) });
-const pidNames = new Map(); // pid → { name, at }：程序名稱短期快取，避免每次輪詢都跑 ps
+const pidInfo = new Map(); // `${kind}:${pid}` → { value, at }：程序名稱／工作目錄短期快取，避免每次輪詢都跑 ps／lsof
 const PID_NAME_TTL_MS = 30_000;
-async function cachedProcessName(pid) {
-  const hit = pidNames.get(pid);
-  if (hit && Date.now() - hit.at < PID_NAME_TTL_MS) return hit.name;
-  const name = await plat.processName(pid);
-  pidNames.set(pid, { name, at: Date.now() });
-  if (pidNames.size > 500) for (const [k, v] of pidNames) if (Date.now() - v.at >= PID_NAME_TTL_MS) pidNames.delete(k);
-  return name;
+async function cachedPid(kind, pid, load) {
+  const k = `${kind}:${pid}`, hit = pidInfo.get(k);
+  if (hit && Date.now() - hit.at < PID_NAME_TTL_MS) return hit.value;
+  const value = await load(pid);
+  pidInfo.set(k, { value, at: Date.now() });
+  if (pidInfo.size > 500) for (const [key, v] of pidInfo) if (Date.now() - v.at >= PID_NAME_TTL_MS) pidInfo.delete(key);
+  return value;
+}
+const cachedProcessName = (pid) => cachedPid('name', pid, plat.processName);
+
+/** port 被外部程序佔用時，介面顯示是誰：pid、程序名稱、工作目錄（查不到的欄位留空，查詢失敗不影響狀態）。 */
+async function portOccupant(port) {
+  const pid = ((await LISTENERS.get()).get(port) ?? [])[0];
+  if (!pid) return null;
+  const [name, cwd] = await Promise.all([cachedProcessName(pid).catch(() => ''), cachedPid('cwd', pid, plat.processCwd).catch(() => '')]);
+  return { pid, name: name || undefined, cwd: cwd || undefined };
 }
 
 /** port 的監聽者若是受保護的系統程序，回傳其名稱，否則 null。cached=true 用於狀態彙整（共用快取的監聽者清單）；預設即時逐 port 查。 */
@@ -821,12 +833,13 @@ async function serviceStatuses(cfg, routes) {
     const status = stopping.has(r.key) ? 'stopping' : building.has(r.key) && !proc ? 'building' : proc ? (building.has(r.key) ? 'building' : up ? 'running' : 'starting') : up ? 'occupied' : 'stopped';
     // 受保護的系統程序占用：UI 不提供接管／停止；查詢失敗時視為可接管，後端 killPids 仍會再擋一次
     const protectedBy = status === 'occupied' ? await timed(`protectedHolder ${r.key}`, portProtectedHolder(r.port, true).catch(() => null)) : null;
+    const occupant = status === 'occupied' ? await timed(`occupant ${r.key}`, portOccupant(r.port).catch(() => null)) : null;
     const { hc, error: hcError } = hcOf(svc);
     const h = hcError ? { status: 'unhealthy', lastError: hcError } : HEALTH.observe(r.key, hc, proc ? `${proc.pid}:${proc.startedAt}` : null, { port: r.port, runExec: execProbeFor(r.key, svc || {}) }, proc?.startedAt);
     return {
       health: proc ? h?.status : undefined, healthError: h?.status === 'healthy' ? undefined : h?.lastError, healthFailures: h?.failures,
       key: r.key, kind: 'process', path: r.path, port: r.port, repo: svc?.repo || '', configured: !!(svc?.cmd && svc.repo),
-      status, protectedBy, busy: busy.has(r.key), stoppingSince: stopping.get(r.key)?.since, stopTimeoutSec: stopping.get(r.key)?.timeoutSec, pid: proc?.pid, startedAt: proc?.startedAt,
+      status, protectedBy, occupant, busy: busy.has(r.key), stoppingSince: stopping.get(r.key)?.since, stopTimeoutSec: stopping.get(r.key)?.timeoutSec, pid: proc?.pid, startedAt: proc?.startedAt,
       runningWorktree: proc?.worktree, selected: state.selected[r.key] || '',
       prestart: !!svc?.prestart?.length, building: building.get(r.key) || null, lastOp: state.lastOp?.[r.key] || null, claim: publicClaim(CLAIMS.get(r.key)), conf: svc,
     };
@@ -952,7 +965,7 @@ async function stopGroup(project, op) {
   const { keys, services } = await groupKeys(cfg, project);
   const stop = keys.filter((k) => services.find((s) => s.key === k).runningWorktree).reverse();
   enforceClaims(op, stop.map((k) => ({ key: k, action: 'stop' })));
-  noteOp(stop, 'stop', op.actor); op.services = stop;
+  noteOp(stop, 'stop', op); op.services = stop;
   return runStop({ stop }, { ...schedOf(cfg), stop: (k) => exclusive(k, () => stopService(k)) });
 }
 
@@ -1000,7 +1013,7 @@ async function launch(cfg, name, keys, body, register, op) {
   if (plan.conflicts.length) throw new HttpError(409, '成員正被其他組合使用且 worktree 不同', { conflicts: plan.conflicts });
 
   if (register) { state.activeStacks[name] = keys; saveState(); }
-  noteOp(plan.steps.filter((s) => s.action !== 'skip').map((s) => s.key), restart ? 'restart' : 'start', op.actor, true);
+  noteOp(plan.steps.filter((s) => s.action !== 'skip').map((s) => s.key), restart ? 'restart' : 'start', op, true);
   op.services = plan.steps.filter((s) => s.action !== 'skip').map((s) => s.key); op.deferred = true; // 稽核紀錄等整個啟動流程結束再寫
   const job = (jobs[name] = { id: ++jobSeq, state: 'running', actor: op.actor, restart, steps: plan.steps.map((s) => ({ key: s.key, action: s.action, reason: s.reason, takeover: s.takeover, current: s.current, status: 'pending' })) });
   const stepOf = (k) => job.steps.find((s) => s.key === k);
@@ -1032,7 +1045,7 @@ async function stopStack(name, op) {
   const plan = planStop(keys, name, liveStacks(cfg, runningKeys));
   plan.stop = plan.stop.filter((k) => runningKeys.includes(k));
   enforceClaims(op, plan.stop.map((k) => ({ key: k, action: 'stop' })));
-  noteOp(plan.stop, 'stop', op.actor); op.services = plan.stop;
+  noteOp(plan.stop, 'stop', op); op.services = plan.stop;
   const result = await runStop(plan, { ...schedOf(cfg), stop: (k) => exclusive(k, () => stopService(k)) });
   delete state.activeStacks[name];
   saveState();
@@ -1448,7 +1461,7 @@ async function api(req, res, url) {
   let route;
   try { route = url.pathname.split('/').map(decodeURIComponent).slice(2, 5); } catch { throw new HttpError(400, '路徑編碼無效'); }
   const session = String(req.headers['x-devhub-session'] ?? '').trim();
-  const op = { req, actor: parseActor(req.headers['x-devhub-actor']), session: /^[\w.:@-]{1,64}$/.test(session) ? session : null, t0: Date.now(), deferred: false, services: null, worktree: null };
+  const op = { req, actor: parseActor(req.headers['x-devhub-actor']), session: /^[\w.:@-]{1,64}$/.test(session) ? session : null, origin: parseOrigin(req.headers['x-devhub-origin']), t0: Date.now(), deferred: false, services: null, worktree: null };
   op.finish = (ok, error) => {
     if (req.method !== 'GET') { LISTENERS.invalidate(); SNAP.invalidate(); } // 操作完成立即重算快照（組合啟動的 finish 在流程結束時才呼叫）
     try {
@@ -1571,7 +1584,7 @@ async function apiRoutes(req, res, url, op) {
     const held = services.map((k) => CLAIMS.get(k)).filter((c) => c && c.session !== op.session);
     if (held.length) throw new HttpError(409, held.map(describeClaim).join('；'), { claimBlocked: true, claims: held.map(publicClaim) });
     const ttlMs = body.ttlSec === undefined ? CLAIM_DEFAULT_TTL_MS : Number(body.ttlSec) * 1000;
-    try { return json({ claims: services.map((k) => publicClaim(CLAIMS.claim({ service: k, worktree: body.worktree, actor: op.actor, session: op.session, ttlMs }))) }, 201); } catch (e) { throw claimHttp(e); }
+    try { return json({ claims: services.map((k) => publicClaim(CLAIMS.claim({ service: k, worktree: body.worktree, actor: op.actor, session: op.session, origin: op.origin, ttlMs }))) }, 201); } catch (e) { throw claimHttp(e); }
   }
   if (post && a === 'claims' && b && (c === 'renew' || c === 'release')) {
     const body = await readJson(req);
@@ -1648,7 +1661,7 @@ async function apiRoutes(req, res, url, op) {
   if (req.method === 'DELETE' && a === 'services' && b && !c) return json(await removeService(b));
   if (req.method === 'PUT' && a === 'services' && b && c === 'restart-at') { const body = await readJson(req); return json(await editServiceRestartAt(knownKey(b), body.mode, body.times)); }
   if (post && a === 'services' && b && c === 'rebuild') { const body = await readJson(req); const key = knownService(b); if (body.restart) enforceClaims(op, [{ key, action: 'restart' }]);
- noteOp([key], 'rebuild', actor); op.worktree = body.worktree || state.selected[key]; return json(await exclusive(key, () => rebuildService(key, body.worktree || state.selected[key], !!body.restart)).then((outcome) => ({ ok: true, outcome }))); }
+ noteOp([key], 'rebuild', op); op.worktree = body.worktree || state.selected[key]; return json(await exclusive(key, () => rebuildService(key, body.worktree || state.selected[key], !!body.restart)).then((outcome) => ({ ok: true, outcome }))); }
 
   // 單一服務的動作：每條路由各自一個 if（test/cli-parity.test.mjs 逐行解析這些條件，新增路由務必沿用 `a === … && b && c === …` 的寫法）
   if (post && a === 'services' && b && c === 'select') { // 只記錄下拉選擇，不啟停
@@ -1658,9 +1671,9 @@ async function apiRoutes(req, res, url, op) {
   }
   if (post && a === 'services' && b && c === 'forcestop') {
     const key = knownService(b); await readJson(req);
-    const st = stopping.get(key); if (!st) throw new HttpError(409, `${key} 不在停止中`); enforceClaims(op, [{ key, action: 'stop' }]); noteOp([key], 'forcestop', actor); st.ctl.force = true; return json({ ok: true });
+    const st = stopping.get(key); if (!st) throw new HttpError(409, `${key} 不在停止中`); enforceClaims(op, [{ key, action: 'stop' }]); noteOp([key], 'forcestop', op); st.ctl.force = true; return json({ ok: true });
   }
-  if (post && a === 'services' && b && c === 'stop') { const key = knownService(b); await readJson(req); enforceClaims(op, [{ key, action: 'stop' }]); noteOp([key], 'stop', actor);
+  if (post && a === 'services' && b && c === 'stop') { const key = knownService(b); await readJson(req); enforceClaims(op, [{ key, action: 'stop' }]); noteOp([key], 'stop', op);
     { const p = liveProc(key); if (p && missingWorktreeOf(loadConfig().services[key]?.repo, p.worktree, p.startedAt)) op.params = { reason: 'worktreeMissing', from: p.worktree }; }
     if (buildCtl.has(key)) { buildCtl.get(key).abort(); return json({ ok: true, cancelledBuild: true }); } // 建置中按「停止」＝取消建置（啟動流程隨即失敗、不啟動容器）
     await exclusive(key, () => stopService(key)); return json({ ok: true }); }
@@ -1674,7 +1687,7 @@ async function apiRoutes(req, res, url, op) {
     if (prev && !plat.samePath(prev.worktree, wt) && missingWorktreeOf(svc.repo, prev.worktree, prev.startedAt)) op.params = { reason: 'worktreeMissing', from: prev.worktree };
     enforceClaims(op, [{ key, action: c === 'start' ? 'start' : 'restart', wanted: wt }]);
     if (body.guardStack) guardStackSwitch(cfg, key, wt); // CLI 專用：不靜默切換執行中組合正在用的 worktree
-    noteOp([key], c, actor);
+    noteOp([key], c, op);
     await exclusive(key, async () => {
       // restart / takeover 先停再起；start 遇占用會被 startService 拒絕
       if (c === 'restart' && svc.build) await prebuildContainer(key, svc, wt); // 先建置：失敗時舊容器維持執行，不會停了又起不來

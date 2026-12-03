@@ -21,6 +21,10 @@ title: "UI 사용 안내"
 - **정시 재시작**: 서비스에 `restartAt`이 있고 실행 중이면 상태 아래에 "다음 재시작 04:00"이 표시됩니다. 시각은 서비스 편집기의 "정시 재시작" 섹션에서 설정합니다. 규칙(실행 중인 서비스만 재시작, agent가 claim하는 동안 건너뜀, 놓친 시각은 보충하지 않음)은 [configuration.md](configuration.md#정시-재시작)에 있습니다.
 
   ![다음 재시작](../images/en/restart-at-row.png)
+- **서비스 사이트 열기**: 서비스가 실행 중(「사용 중」 포함)이면 작업 열에 「열기」가 있어 서비스를 새 탭에서 엽니다. 프록시 경로가 있고 프록시가 수신 중이면 프록시 URL(HTTPS 우선), 아니면 `http://localhost:<port>/`를 엽니다.
+- **누가 사용 중인지**: 상태 아래에 누가 이 서비스를 다뤘는지 표시합니다. agent의 작업과 claim은 「Claude Code · feature/checkout · 3m 전」처럼 어떤 agent인지(CLI는 환경에서 Claude Code, Codex, Antigravity를 자동으로 알아내고, MCP는 client 이름을 씁니다)와 어느 worktree에서 왔는지(브랜치 이름으로 표시)를 보여 줍니다. 「사용 중」인 서비스에는 port를 점유한 프로세스 줄이 추가됩니다: pid, 프로세스 이름, 작업 디렉터리가 속한 worktree. 마우스를 올리면 worktree 전체 경로, session, claim 시각을 모두 볼 수 있습니다(Windows에서는 외부 프로세스의 작업 디렉터리를 조회할 수 없어 pid와 이름만 표시합니다). 이전 CLI가 남긴 기록에는 이 정보가 없어 지금처럼 actor만 표시합니다.
+
+  ![서비스 행에 누가 사용 중인지와 「열기」 버튼 표시](../images/en/service-who.png)
 
 ## 중지 기한과 강제 중지
 

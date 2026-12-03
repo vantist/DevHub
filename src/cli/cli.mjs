@@ -55,13 +55,29 @@ export function actorHeader(name) {
 }
 
 /**
+ * 沒有用 --actor／DEVHUB_ACTOR 指定名稱時，從環境變數認出是哪個 agent 在呼叫（介面據此顯示 Claude Code、Codex、Antigravity）。
+ * 認不出來回傳空字串（actor 維持 `agent`）。AI_AGENT 是部分 agent 共用的慣例（例如 `claude-code_2-1-0_agent`），取第一段當名稱。
+ */
+export function detectAgent(env) {
+  if (env.CLAUDECODE === '1' || env.CLAUDE_CODE_SESSION_ID) return 'claude-code';
+  if (env.CODEX_THREAD_ID || env.CODEX_SESSION_ID || env.CODEX_SANDBOX || env.CODEX_MANAGED_BY_NPM || env.CODEX_MANAGED_BY_BUN) return 'codex';
+  if (env.ANTIGRAVITY_CONVERSATION_ID || env.ANTIGRAVITY_AGENT) return 'antigravity';
+  return String(env.AI_AGENT || '').split('_')[0];
+}
+
+/** 呼叫者所在的 worktree 根目錄（實際路徑）；不在 git 目錄內就是 cwd。也以 X-Devhub-Origin 送給伺服器，介面據此顯示是哪個 worktree 的 agent。 */
+export function worktreeRoot(cwd, git = gitTop) {
+  let top;
+  try { top = git(cwd); } catch { /* 不在 git 目錄內 */ }
+  return safeReal(top || path.resolve(cwd));
+}
+
+/**
  * 呼叫者的 session：--session ＞ DEVHUB_SESSION ＞ 由（actor, 目前 worktree 根目錄）推導。
  * 推導讓「不同 worktree 的 agent」自動是不同 session、同一個 agent 重複呼叫則穩定不變，不必另外記住 id。
  */
-export function defaultSession(actor, cwd, git = (d) => execFileSync('git', ['-C', d, 'rev-parse', '--show-toplevel'], { timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()) {
-  let top;
-  try { top = git(cwd); } catch { top = path.resolve(cwd); } // 不在 git 目錄內就以 cwd 區分
-  return `s-${createHash('sha1').update(`${actor}|${plat.pathKey(safeReal(top))}`).digest('hex').slice(0, 10)}`;
+export function defaultSession(actor, cwd, git = gitTop) {
+  return `s-${createHash('sha1').update(`${actor}|${plat.pathKey(worktreeRoot(cwd, git))}`).digest('hex').slice(0, 10)}`;
 }
 
 /** ttl 參數：`90`（秒）、`30m`、`2h`；回傳秒數。 */
@@ -108,12 +124,12 @@ export function resolveService(services, token) {
 
 // ---------- HTTP ----------
 /** 只連本機的 http client；非 2xx 轉成 CliError（409 且含 conflicts → CONFLICT），連不上 → DOWN。 */
-export function createClient({ url, actor, session, env = process.env, waitClaimMs = 0, onClaimWait = () => {}, claimPollMs = 3000, signal }) {
+export function createClient({ url, actor, session, origin, env = process.env, waitClaimMs = 0, onClaimWait = () => {}, claimPollMs = 3000, signal }) {
   let u;
   try { u = new URL(url); } catch { throw usage(`DEVHUB_URL 格式錯誤：${url}`); }
   if (u.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(u.hostname)) throw usage(`DEVHUB_URL 只能是本機 http 位址（127.0.0.1 或 localhost）：${url}`);
   const down = () => new CliError(`無法連到 devhub（${url}）。請先啟動：devhub server start（從 clone 啟動則 cd ${ROOT} && nohup node devhub.mjs > .devhub/devhub.log 2>&1 &；位址不同時用 DEVHUB_URL 指定）`, EXIT.DOWN);
-  const opts = (method, p, extra = {}) => ({ hostname: u.hostname, port: u.port || 80, path: p, method, headers: { 'X-Devhub': '1', 'X-Devhub-Api': String(API_VERSION), 'X-Devhub-Actor': actor, ...(session ? { 'X-Devhub-Session': session } : {}), ...tokenHeader(env), ...extra } });
+  const opts = (method, p, extra = {}) => ({ hostname: u.hostname, port: u.port || 80, path: p, method, headers: { 'X-Devhub': '1', 'X-Devhub-Api': String(API_VERSION), 'X-Devhub-Actor': actor, ...(session ? { 'X-Devhub-Session': session } : {}), ...(origin ? { 'X-Devhub-Origin': encodeURIComponent(origin) } : {}), ...tokenHeader(env), ...extra } });
   const netErr = (e) => (['ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH'].includes(e.code) ? down() : new CliError(`連線失敗：${e.message}`));
 
   const once = (method, p, body, { timeoutMs = 35 * 60_000 } = {}) => new Promise((resolve, reject) => {
@@ -1008,14 +1024,16 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), stdin
     if (cmd === 'mcp') { await runStdio({ main, env, cwd, input: stdin, output: stdout }); return EXIT.OK; } // stdio MCP server：stdout 只輸出協定訊息
     if (!COMMANDS[cmd]) throw usage(`未知指令：${cmd}（devhub --help 看用法）`);
     // audit 的 --actor 是篩選條件，呼叫者身分只能由 DEVHUB_ACTOR 指定
-    const actor = actorHeader(cmd === 'audit' ? env.DEVHUB_ACTOR : opts.actor ?? env.DEVHUB_ACTOR);
-    const session = opts.session ?? env.DEVHUB_SESSION ?? defaultSession(actor, cwd);
+    const named = cmd === 'audit' ? env.DEVHUB_ACTOR : opts.actor ?? env.DEVHUB_ACTOR;
+    // session 以「未自動辨識」的 actor 推導：升級前後同一個 agent 的 session 不變，不會被自己先前的保留擋住
+    const origin = worktreeRoot(cwd), base = actorHeader(named), actor = named ? base : actorHeader(detectAgent(env));
+    const session = opts.session || env.DEVHUB_SESSION || defaultSession(base, cwd, () => origin); // 空字串視同沒設
     const waitClaimMs = opts['wait-claim'] === undefined ? 0 : parseWaitClaim(opts['wait-claim']);
     const ctx = {
       opts, json, cwd, stdin, stderr, env, pollMs: 300,
       timeoutSec: opts.timeout === undefined ? 120 : intOpt(opts.timeout, 'timeout', 1),
       session, client: createClient({
-        url: env.DEVHUB_URL || DEFAULT_URL, actor, session, env, waitClaimMs, signal,
+        url: env.DEVHUB_URL || DEFAULT_URL, actor, session, origin, env, waitClaimMs, signal,
         claimPollMs: Number(env.DEVHUB_CLAIM_POLL_MS) || undefined, // 測試用：縮短輪詢間隔
         onClaimWait: (cs, ms) => { if (!json) stderr.write(`${cs.map(describeHeld).join('；') || '服務被保留'}；等待中（最多 ${formatElapsed(ms)}）…\n`); },
       }),

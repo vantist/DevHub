@@ -9,7 +9,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { findWorktree, actorHeader, conflictLines, defaultSession, parseTtl, parseWaitClaim, resolveService } from '../src/cli/cli.mjs';
+import { findWorktree, actorHeader, conflictLines, defaultSession, detectAgent, worktreeRoot, parseTtl, parseWaitClaim, resolveService } from '../src/cli/cli.mjs';
 import { waitFor, hasWorktrees } from './wait.mjs';
 import { writeFakeBin, assertMode } from './platform-helpers.mjs';
 
@@ -175,6 +175,8 @@ test('restart --here（cwd 在 worktree 子目錄）：重啟該 repo 全部服�
   assert.equal(api.runningWorktree, wt.feat);
   assert.equal(api.lastOp.actor, 'agent:tester');
   assert.equal(api.lastOp.op, 'restart');
+  assert.equal(api.lastOp.origin, fs.realpathSync(path.join(wt.feat, 'src/deep'))); // 介面據此顯示是哪個 worktree 的 agent（測試的 worktree 不是 git，退回 cwd）
+  assert.ok(api.lastOp.session);
   assert.equal(await listening(ports[2]), false); // 其他 repo 不受影響
 });
 
@@ -192,6 +194,14 @@ test('--actor 覆寫 DEVHUB_ACTOR；沒帶 header（介面）記為 ui', async (
   assert.equal(await listening(ports[0]), false);
   await raw('POST', '/api/services/web/stop', {});
   assert.equal((await svc('web')).lastOp.actor, 'ui');
+});
+
+test('沒指定 actor：自動辨識 agent（Claude Code），session 仍以未辨識的 actor 推導（升級前後不變）', async () => {
+  assert.equal((await cj(['stop', 'api'], { cwd: wt.feat, extraEnv: { DEVHUB_ACTOR: '', DEVHUB_SESSION: '', CLAUDECODE: '1' } })).code, 0);
+  const o = (await svc('api')).lastOp;
+  assert.equal(o.actor, 'agent:claude-code');
+  assert.equal(o.session, defaultSession('agent', wt.feat));
+  assert.equal(o.origin, fs.realpathSync(wt.feat));
 });
 
 test('已在執行的 start 不重複啟動（skipped）；stop 後重新 start 帶指定 worktree', async () => {
@@ -316,6 +326,23 @@ test('service add／update／delete：以 stdin／--file 輸入 JSON，驗證與
   assert.equal((await cj(['service', 'delete', 'extra', '--yes'])).code, 0);
 });
 
+
+test('detectAgent：Claude Code／Codex／Antigravity，AI_AGENT 取第一段，認不出來為空', () => {
+  assert.equal(detectAgent({ CLAUDECODE: '1' }), 'claude-code');
+  assert.equal(detectAgent({ CODEX_THREAD_ID: 't' }), 'codex');
+  assert.equal(detectAgent({ CODEX_SANDBOX: 'seatbelt' }), 'codex');
+  assert.equal(detectAgent({ ANTIGRAVITY_CONVERSATION_ID: 'c' }), 'antigravity');
+  assert.equal(detectAgent({ AI_AGENT: 'gemini-cli_1-0_agent' }), 'gemini-cli');
+  assert.equal(detectAgent({}), '');
+  assert.equal(actorHeader(detectAgent({})), 'agent');
+});
+
+test('worktreeRoot：git 根目錄，不在 git 內退回 cwd', () => {
+  const root = path.join(tmp, 'worktree');
+  const cwd = path.join(root, 'sub');
+  assert.equal(worktreeRoot(cwd, () => { throw new Error('not git'); }), cwd);
+  assert.equal(worktreeRoot(cwd, () => root), root);
+});
 
 test('defaultSession／parseTtl', () => {
   const git = (d) => (d.startsWith('/a') ? '/a' : (() => { throw new Error('not git'); })());
