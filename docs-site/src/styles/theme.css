@@ -9,3 +9,14 @@
   --sl-color-accent-high: #b9c2ff;
   --sl-color-accent-low: #1c2255;
 }
+
+/* 限制頁：兩欄定義表（左主題、右說明），只用細分隔線；窄螢幕改單欄 */
+.sl-markdown-content dl.limits { display: grid; grid-template-columns: 11rem minmax(0, 1fr); margin-top: 1.5rem; border-bottom: 1px solid var(--line); }
+.sl-markdown-content dl.limits > dt,
+.sl-markdown-content dl.limits > dd { margin: 0; padding: 0.75rem 0; border-top: 1px solid var(--line); }
+.sl-markdown-content dl.limits > dt { font-weight: 600; padding-inline-end: 1rem; }
+.sl-markdown-content dl.limits > dd { color: var(--ink-2); }
+@media (max-width: 40rem) {
+  .sl-markdown-content dl.limits { grid-template-columns: minmax(0, 1fr); }
+  .sl-markdown-content dl.limits > dd { border-top: 0; padding-top: 0; }
+}

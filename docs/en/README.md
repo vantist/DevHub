@@ -17,6 +17,7 @@ The admin UI is available in Traditional Chinese, English, Japanese and Korean; 
 | [Podman / Docker containers](containers.md) | Starting databases and other containers together with services, or building from a Containerfile／Dockerfile |
 | [Using devhub with agents](agents.md) | Letting Claude Code, Codex and Antigravity restart services: plugin installation, server commands and autostart, CLI commands, the MCP server, exit codes, claims, the admin API token, audit |
 | [CLI and UI feature parity](cli-parity.md) | Finding which CLI command matches a UI feature, and which are deliberately excluded |
+| [Limitations](limitations.md) | Before choosing devhub: what it doesn't do and its known limitations |
 | [Windows](windows.md) | Running on Windows, or when IIS holds 443 or stopping behaves differently |
 | [Troubleshooting](troubleshooting.md) | Looking up what to do about an error or odd behavior, by symptom |
 | [Development and maintenance](development.md) | Changing the code, running tests, understanding the file layout and security model, deploying the intro page |

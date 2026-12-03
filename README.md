@@ -111,6 +111,7 @@ Claude Code 執行 `/devhub:update` 開啟自動更新；其他 agent 與手動�
 | [Podman / Docker 容器](https://devhub.vantist.dev/docs/containers/) | 要把資料庫等容器和服務一起啟動，或由 Containerfile／Dockerfile 建置 |
 | [給 agent 使用](https://devhub.vantist.dev/docs/agents/) | 讓 Claude Code、Codex、Antigravity 重啟服務：plugin 安裝、server 指令與自動啟動、CLI 指令、MCP server、exit code、claim、管理 API token、稽核 |
 | [CLI 與介面功能對照](https://devhub.vantist.dev/docs/cli-parity/) | 查某個介面功能對應哪個 CLI 指令、哪些是刻意排除的 |
+| [限制](https://devhub.vantist.dev/docs/limitations/) | 選用前想知道 devhub 不做什麼、有哪些已知限制 |
 | [Windows](https://devhub.vantist.dev/docs/windows/) | 在 Windows 上執行，或遇到 IIS 占用 443、停止行為不同 |
 | [疑難排解](https://devhub.vantist.dev/docs/troubleshooting/) | 遇到錯誤或異常，依症狀查處理方式 |
 | [開發與維護](https://devhub.vantist.dev/docs/development/) | 要改程式、跑測試、了解檔案結構與安全模型、部署介紹首頁 |

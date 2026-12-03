@@ -113,6 +113,7 @@ Claude Code では `/devhub:update` で自動更新をオンにします。ほ�
 | [Podman / Docker コンテナ](https://devhub.vantist.dev/docs/ja/containers/) | データベースなどのコンテナをサービスと一緒に起動したいとき、Containerfile／Dockerfile からビルドしたいとき |
 | [agent での使い方](https://devhub.vantist.dev/docs/ja/agents/) | Claude Code、Codex、Antigravity からサービスを再起動させたいとき：plugin のインストール、サーバーコマンドと自動起動、CLI コマンド、MCP サーバー、終了コード、claim、管理 API token、監査 |
 | [CLI と UI の機能対応](https://devhub.vantist.dev/docs/ja/cli-parity/) | UI のある機能がどの CLI コマンドに対応するか、意図的に除外されているものは何かを調べるとき |
+| [制限](https://devhub.vantist.dev/docs/ja/limitations/) | devhub を選ぶ前に、やらないことと既知の制限を確かめるとき |
 | [Windows](https://devhub.vantist.dev/docs/ja/windows/) | Windows で実行するとき、IIS が 443 を使っているとき、停止の挙動が違うとき |
 | [トラブルシューティング](https://devhub.vantist.dev/docs/ja/troubleshooting/) | エラーや異常な動作に遭遇したとき、症状から対処法を探す |
 | [開発とメンテナンス](https://devhub.vantist.dev/docs/ja/development/) | コードを変更する、テストを実行する、ファイル構成とセキュリティモデルを理解する、紹介ページをデプロイするとき |

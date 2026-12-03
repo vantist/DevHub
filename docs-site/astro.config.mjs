@@ -29,7 +29,7 @@ export default defineConfig({
         { label: '開始使用', translations: { en: 'Get started', ja: 'はじめに', ko: '시작하기' }, items: ['index', 'getting-started'] },
         { label: '使用指南', translations: { en: 'Guides', ja: 'ガイド', ko: '가이드' }, items: ['usage', 'containers', 'https-proxy', 'windows'] },
         { label: '給 agent', translations: { en: 'For agents', ja: 'エージェント向け', ko: '에이전트용' }, items: ['agents'] },
-        { label: '參考', translations: { en: 'Reference', ja: 'リファレンス', ko: '레퍼런스' }, items: ['configuration', 'cli-parity', 'glossary'] },
+        { label: '參考', translations: { en: 'Reference', ja: 'リファレンス', ko: '레퍼런스' }, items: ['configuration', 'cli-parity', 'limitations', 'glossary'] },
         { label: '維護', translations: { en: 'Maintenance', ja: 'メンテナンス', ko: '유지보수' }, items: ['troubleshooting', 'development', 'windows-acceptance'] },
       ],
     }),
