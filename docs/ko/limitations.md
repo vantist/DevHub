@@ -18,7 +18,7 @@ title: "제한 사항"
 <dt>MCP</dt>
 <dd>MCP 서버는 그룹화된 16개 도구입니다(서비스, 스택, 설정, 프록시, TLS 등을 포함). token 쓰기, <code>logs --follow</code>, <code>service show --reveal</code>(MCP는 항상 비밀을 마스킹)은 의도적으로 뺐고, 동의가 필요한 작업에는 <code>confirm</code>이 필요합니다. Claude Code, Codex, Antigravity plugin 모두 자동으로 등록하며, 약 0.147.0 이전 Codex만 설정을 직접 추가해야 합니다.</dd>
 <dt>AI 제안</dt>
-<dd>Claude Code와 Codex만 지원합니다. Antigravity는 devhub 읽기 전용 MCP만 켜고 다른 MCP를 끌 수 없어 감지할 때 "MCP를 격리할 수 없음"으로 표시하고 사용을 거부합니다. Codex는 <code>--ignore-user-config</code>로 실행해 <code>config.toml</code>을 읽지 않습니다(모델, provider 등은 Codex 기본값). 로그의 비밀 마스킹은 흔한 형식만 잡습니다.</dd>
+<dd>Codex는 <code>--ignore-user-config</code>로 실행해 <code>config.toml</code>을 읽지 않습니다(모델, provider 등은 Codex 기본값). Antigravity는 임시 설정 디렉터리로 실행해 사용자의 <code>settings.json</code>, <code>mcp_config.json</code>, plugin을 읽지 않습니다(모델은 Antigravity 기본값). 이는 Antigravity 도움말에 없는 <code>--gemini_dir</code> 매개변수에 기대므로 감지할 때 실제로 시험하며, 이후 버전에서 지원하지 않으면 "MCP를 격리할 수 없음"으로 표시하고 사용을 거부합니다. 로그의 비밀 마스킹은 흔한 형식만 잡습니다.</dd>
 <dt>브라우저 알림</dt>
 <dd>브라우저 알림은 관리 화면 탭이 열려 있는 동안에만 동작합니다(service worker도 서버 푸시도 없음). 백그라운드 탭은 브라우저가 타이머를 제한하므로(Chrome은 약 5분 뒤 분당 한 번으로 줄어듭니다) 알림이 최대 1분 늦을 수 있으며, https 또는 localhost가 필요합니다.</dd>
 <dt>관리 API</dt>

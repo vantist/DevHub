@@ -18,7 +18,7 @@ title: "限制"
 <dt>MCP</dt>
 <dd>MCP server 是 16 個分組 tool（服務、組合、設定、代理、TLS 等都涵蓋），刻意不提供寫入 token、<code>logs --follow</code> 與 <code>service show --reveal</code>（MCP 一律遮蔽秘密）；需要使用者同意的操作要帶 <code>confirm</code>。Claude Code、Codex、Antigravity 的 plugin 都會自動註冊，只有約 0.147.0 以前的舊版 Codex 需手動加入設定。</dd>
 <dt>AI 建議</dt>
-<dd>只支援 Claude Code 與 Codex：Antigravity 無法只開 devhub 唯讀 MCP、關掉其他 MCP，偵測時標成「無法隔離 MCP」並拒絕使用。Codex 以 <code>--ignore-user-config</code> 執行，不讀 <code>config.toml</code>（模型、provider 等用 Codex 預設值）。Log 的秘密遮蔽只擋常見寫法。</dd>
+<dd>Codex 以 <code>--ignore-user-config</code> 執行，不讀 <code>config.toml</code>（模型、provider 等用 Codex 預設值）。Antigravity 以暫存的設定目錄執行，不讀你的 <code>settings.json</code>、<code>mcp_config.json</code> 與 plugin（模型用 Antigravity 預設值）；這靠的是 Antigravity 說明裡沒列出的 <code>--gemini_dir</code> 參數，偵測時會實測，日後版本不支援就標成「無法隔離 MCP」並拒絕使用。Log 的秘密遮蔽只擋常見寫法。</dd>
 <dt>瀏覽器通知</dt>
 <dd>瀏覽器通知只在管理介面分頁開著時運作（沒有 service worker 與後端推播）；背景分頁會被瀏覽器節流計時器（Chrome 約 5 分鐘後降到每分鐘一次），通知可能延遲到一分鐘；需要 https 或 localhost。</dd>
 <dt>管理 API</dt>

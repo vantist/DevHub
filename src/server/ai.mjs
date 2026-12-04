@@ -102,9 +102,32 @@ export const REQUIRED_FLAGS = {
 };
 /**
  * 能否只掛 devhub 唯讀 MCP、關掉其他 MCP（含 plugin 註冊的）：Claude Code 用 --strict-mcp-config＋--mcp-config；Codex 用 --ignore-user-config（不讀 config.toml 的 MCP 與 plugin）＋停用 plugins、apps。
- * Antigravity 的 --settings 不接受 MCP 與 plugin 設定，無法關掉使用者 mcp_config.json 與 plugin 的 MCP（含完整版 devhub），所以拒絕使用。
+ * Antigravity 的 --settings 不接受 MCP 與 plugin 設定，改用 --gemini_dir 指向暫存目錄（設定只有唯讀 devhub 的 mcp_config.json，沒有使用者的 MCP、plugin、hook）；
+ * 登入狀態不在該目錄（沿用系統鑰匙圈），不需複製憑證。--gemini_dir 不在 --help 裡，所以偵測時實際跑一次 `agy mcp list` 確認只看得到暫存設定，看不到就照舊拒絕。
  */
-export const MCP_ISOLATED = { claude: true, codex: true, antigravity: false };
+export const MCP_ISOLATED = { claude: true, codex: true, antigravity: 'probe' };
+/** Antigravity 隔離用的設定目錄參數與探測用的 MCP 名稱。 */
+export const AGY_DIR_FLAG = '--gemini_dir';
+const PROBE_MCP = 'devhub-isolation-probe';
+/** 在 Antigravity 的設定目錄（--gemini_dir）放 mcp_config.json，只含給定的 MCP。 */
+export function writeAgyConfig(dir, servers) {
+  fs.mkdirSync(path.join(dir, 'config'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'config', 'mcp_config.json'), JSON.stringify({ mcpServers: servers }));
+}
+/** `agy mcp list` 的輸出是否只有探測用的 MCP（表頭之外恰好一列）：代表 --gemini_dir 生效、使用者的 MCP 沒載入。 */
+export const onlyProbeMcp = (text) => {
+  const rows = String(text ?? '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !/^NAME\s/.test(l));
+  return rows.length === 1 && rows[0].split(/\s+/)[0] === PROBE_MCP;
+};
+/** 實測 Antigravity 能否隔離 MCP：暫存 --gemini_dir 只放探測用 MCP，`agy mcp list` 只列出它才算成立。不呼叫模型。 */
+async function probeAgyIsolation(cli, { env, exec, tmp }) {
+  const dir = fs.mkdtempSync(path.join(tmp, 'devhub-agy-probe-'));
+  try {
+    writeAgyConfig(dir, { [PROBE_MCP]: { command: process.execPath, args: ['--version'] } });
+    const r = await exec({ cmd: cli, args: [`${AGY_DIR_FLAG}=${dir}`, 'mcp', 'list'], env: agentEnv(env), timeoutMs: 10_000 });
+    return r.code === 0 && onlyProbeMcp(r.stdout);
+  } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* 暫存檔留著無妨 */ } }
+}
 export const missingFlags = (id, help) => REQUIRED_FLAGS[id].flags.filter((f) => !new RegExp(`(^|[\\s,])${f.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')}(?![\\w-])`, 'm').test(help));
 export const versionOf = (text) => /(\d+\.\d+(?:\.\d+)?)/.exec(String(text))?.[1] ?? null;
 
@@ -112,10 +135,10 @@ export const versionOf = (text) => /(\d+\.\d+(?:\.\d+)?)/.exec(String(text))?.[1
  * 偵測本機的 agent CLI：{id, cli, installed, version, supported, missing}。以「路徑＋修改時間」快取，CLI 更新後自動重查。
  * @param {{env?:object, home?:string, platform?:string, system?:boolean, exec?:Function, cache?:Map}} o
  */
-export async function detectAgents({ env = process.env, home = os.homedir(), platform = process.platform, system = true, exec = runCapture, cache = new Map() } = {}) {
+export async function detectAgents({ env = process.env, home = os.homedir(), platform = process.platform, system = true, exec = runCapture, cache = new Map(), tmp = os.tmpdir() } = {}) {
   return Promise.all(AI_AGENTS.map(async (id) => {
     const cli = findCli(AI_CLI[id], { env, home, platform, system });
-    if (!cli) return { id, cli: null, installed: false, version: null, supported: false, missing: [], mcpIsolation: MCP_ISOLATED[id] };
+    if (!cli) return { id, cli: null, installed: false, version: null, supported: false, missing: [], mcpIsolation: MCP_ISOLATED[id] === true };
     let mtime = 0; try { mtime = fs.statSync(cli).mtimeMs; } catch { /* 剛被移除 */ }
     const key = `${cli}|${mtime}`;
     if (!cache.has(key)) {
@@ -123,11 +146,12 @@ export async function detectAgents({ env = process.env, home = os.homedir(), pla
         const [v, h] = await Promise.all([exec({ cmd: cli, args: ['--version'], env: agentEnv(env), timeoutMs: 10_000 }), exec({ cmd: cli, args: REQUIRED_FLAGS[id].help, env: agentEnv(env), timeoutMs: 10_000 })]);
         const help = `${h.stdout}\n${h.stderr}`;
         const missing = help.trim() ? missingFlags(id, help) : REQUIRED_FLAGS[id].flags;
-        return { version: versionOf(`${v.stdout}\n${v.stderr}`), supported: !missing.length && MCP_ISOLATED[id], missing, mcpIsolation: MCP_ISOLATED[id] };
+        const mcpIsolation = MCP_ISOLATED[id] === 'probe' ? await probeAgyIsolation(cli, { env, exec, tmp }) : MCP_ISOLATED[id];
+        return { version: versionOf(`${v.stdout}\n${v.stderr}`), supported: !missing.length && mcpIsolation, missing, mcpIsolation };
       })());
     }
     try { return { id, cli, installed: true, ...(await cache.get(key)) }; }
-    catch (e) { cache.delete(key); return { id, cli, installed: true, version: null, supported: false, missing: [], mcpIsolation: MCP_ISOLATED[id], error: e.message }; }
+    catch (e) { cache.delete(key); return { id, cli, installed: true, version: null, supported: false, missing: [], mcpIsolation: MCP_ISOLATED[id] === true, error: e.message }; }
   }));
 }
 
@@ -149,8 +173,8 @@ export const READ_ONLY = {
   devhub_server: ['Read-only: devhub server status and version.', ['status']],
 };
 
-/** 預設 agent：啟動 devhub 的 agent（無法隔離 MCP 的不算，否則啟用時會先被要求授權一個不能用的 agent），再來是第一個可用、第一個已安裝的。 */
-export const defaultAgent = (source, agents) => (AI_AGENTS.includes(source) && MCP_ISOLATED[source] ? source : agents.find((a) => a.supported)?.id ?? agents.find((a) => a.installed)?.id ?? AI_AGENTS[0]);
+/** 預設 agent：啟動 devhub 的 agent（偵測為無法隔離 MCP 的不算，否則啟用時會先被要求授權一個不能用的 agent），再來是第一個可用、第一個已安裝的。 */
+export const defaultAgent = (source, agents) => (AI_AGENTS.includes(source) && agents.find((a) => a.id === source)?.mcpIsolation !== false ? source : agents.find((a) => a.supported)?.id ?? agents.find((a) => a.installed)?.id ?? AI_AGENTS[0]);
 
 // ---------- 指令組裝 ----------
 /** agent 回覆的結構：codex 的 strict schema 不接受自由形態的物件，所以設定值放在 json 字串裡。 */
@@ -190,20 +214,25 @@ const toml = (v) => (Array.isArray(v) ? `[${v.map(toml).join(', ')}]` : v && typ
 /**
  * 各 agent 的非互動呼叫：唯讀、不可執行工具，MCP 只有 devhub 唯讀 MCP。回傳 {cmd, args, stdin}；提問經 stdin。
  * @param {string} id agent
- * @param {{cli:string, prompt:string, schemaFile:string, outFile:string, mcp:{command:string, args:string[], env:object}}} o mcp 見 readOnlyMcp
+ * Antigravity 另回傳 configDir：呼叫端要先用 writeAgyConfig 在該目錄寫入只含唯讀 devhub 的 MCP 設定。
+ * @param {{cli:string, prompt:string, schemaFile:string, outFile:string, configDir?:string, mcp:{command:string, args:string[], env:object}}} o mcp 見 readOnlyMcp；configDir 是 Antigravity 的暫存設定目錄
  */
-export function buildCommand(id, { cli, prompt, schemaFile, outFile, mcp }) {
+export function buildCommand(id, { cli, prompt, schemaFile, outFile, configDir, mcp }) {
   switch (id) {
     case 'claude': {
       const allowed = [READ_TOOLS, ...MCP_TOOLS.map((t) => `mcp__${MCP_NAME}__${t}`)].join(',');
       return { cmd: cli, stdin: prompt, args: ['--print', '--output-format', 'json', '--json-schema', JSON.stringify(SUGGESTION_SCHEMA), '--permission-mode', 'dontAsk', '--tools', READ_TOOLS, '--allowedTools', allowed, '--disallowedTools', DENY_TOOLS, '--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: { [MCP_NAME]: { type: 'stdio', ...mcp } } }), '--no-session-persistence'] };
     }
     case 'codex': return { cmd: cli, stdin: prompt, args: ['exec', '--ignore-user-config', '--disable', 'plugins', '--disable', 'apps', '-c', `mcp_servers.${MCP_NAME}=${toml({ ...mcp, default_tools_approval_mode: 'approve' })}`, '--sandbox', 'read-only', '--skip-git-repo-check', '--ephemeral', '--color', 'never', '--output-schema', schemaFile, '--output-last-message', outFile, '-'] };
-    case 'antigravity': throw noIsolation(id);
+    case 'antigravity': {
+      if (!configDir) throw noIsolation(id);
+      // 非互動模式無法詢問權限，被拒就結束這一輪：只允許唯讀 devhub 的 tool，以及讀取 agy 自己放 MCP tool 說明的目錄（暫存設定目錄沒有使用者的 settings.json，其餘權限維持預設）
+      return { cmd: cli, stdin: null, configDir, mcpServers: { [MCP_NAME]: mcp }, args: [`${AGY_DIR_FLAG}=${configDir}`, '--output-format', 'json', '--json-schema', schemaFile, '--mode', 'plan', '--sandbox', '--settings', JSON.stringify({ permissions: { allow: [...MCP_TOOLS.map((t) => `mcp(${MCP_NAME}/${t})`), `read_file(${path.join(configDir, 'antigravity-cli', 'mcp')})`] } }), '--print', prompt] };
+    }
     default: throw new AiError(400, `未知的 agent：${id}`, 'aiUnknownAgent', { agent: id });
   }
 }
-const noIsolation = (id) => new AiError(424, `${agentName(id)} 無法只開 devhub 唯讀 MCP、關閉其他 MCP（含 plugin 註冊的完整版 devhub），為避免 agent 能變更設定或啟停服務，AI 建議不使用它：請改用 Claude Code 或 Codex`, 'aiNoMcpIsolation', { agent: id });
+const noIsolation = (id) => new AiError(424, `${agentName(id)} 無法只開 devhub 唯讀 MCP、關閉其他 MCP（含 plugin 註冊的完整版 devhub），為避免 agent 能變更設定或啟停服務，AI 建議不使用它：請更新 ${AI_CLI[id]} 或改用 Claude Code、Codex`, 'aiNoMcpIsolation', { agent: id });
 
 /** 子程序的環境：拿掉呼叫端 agent 的 session 變數（避免被當成巢狀 session），保留登入位置（CLAUDE_CONFIG_DIR、CODEX_HOME）。 */
 export function agentEnv(env = process.env) {
@@ -441,7 +470,8 @@ export function createAiService({ detect, run = runCapture, now = Date.now, time
         const schemaFile = path.join(dir, 'schema.json'), outFile = path.join(dir, 'answer.json');
         fs.writeFileSync(schemaFile, JSON.stringify(SUGGESTION_SCHEMA));
         const work = cwd && fs.existsSync(cwd) ? cwd : fs.mkdtempSync(path.join(dir, 'cwd-')); // 沒有相關專案：空目錄，agent 讀不到其他專案
-        const spec = buildCommand(agent, { cli: info.cli, prompt: buildPrompt({ question: q, context, lang, history: past }), schemaFile, outFile, mcp });
+        const { configDir, mcpServers, ...spec } = buildCommand(agent, { cli: info.cli, prompt: buildPrompt({ question: q, context, lang, history: past }), schemaFile, outFile, configDir: path.join(fs.realpathSync(dir), 'agy'), mcp }); // 實際路徑：agy 以 /private/var 比對權限，macOS 的 tmp 是 /var 的連結
+        if (configDir) writeAgyConfig(configDir, mcpServers);
         mine.phase = 'running';
         const r = await run({ ...spec, env: agentEnv(env), cwd: work, timeoutMs, signal: c.signal, onData: (n) => { mine.outputBytes += n; } });
         if (r.aborted) throw new AiError(499, '已取消', 'aiCancelled');
