@@ -303,7 +303,7 @@ export default {
   "ai.agentMissing": "{name}(설치되지 않음)",
   "ai.agentUnsupported": "{name}(지원되지 않는 버전)",
   "ai.agentNoIsolation": "{name}(MCP를 격리할 수 없음)",
-  "ai.noAgent": "사용할 수 있는 agent가 없습니다. AI 제안에는 Claude Code 또는 Codex가 필요합니다. 둘 중 하나를 설치하거나 업데이트하고 터미널에서 로그인(claude 또는 codex)한 뒤 이 패널을 다시 여세요.",
+  "ai.noAgent": "사용할 수 있는 agent가 없습니다. AI 제안에는 Claude Code, Codex, Antigravity 중 하나가 필요합니다. 하나를 설치하거나 업데이트하고 터미널에서 로그인(claude, codex 또는 agy)한 뒤 이 패널을 다시 여세요.",
   "ai.revoke": "{name} 허용 철회",
   "ai.revoked": "{name} 허용을 철회했습니다",
   "ai.enabledToast": "AI 제안을 사용합니다",

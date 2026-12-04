@@ -304,7 +304,7 @@ export default {
   "ai.agentMissing": "{name} (not installed)",
   "ai.agentUnsupported": "{name} (version not supported)",
   "ai.agentNoIsolation": "{name} (cannot isolate MCP)",
-  "ai.noAgent": "No usable agent: AI suggestions need Claude Code or Codex. Install or update one, sign in from a terminal (claude or codex), then reopen this panel.",
+  "ai.noAgent": "No usable agent: AI suggestions need Claude Code, Codex or Antigravity. Install or update one, sign in from a terminal (claude, codex or agy), then reopen this panel.",
   "ai.revoke": "Revoke consent for {name}",
   "ai.revoked": "Consent for {name} revoked",
   "ai.enabledToast": "AI suggestions enabled",

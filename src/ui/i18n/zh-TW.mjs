@@ -315,7 +315,7 @@ export default {
   "ai.agentMissing": "{name}（未安裝）",
   "ai.agentUnsupported": "{name}（版本不支援）",
   "ai.agentNoIsolation": "{name}（無法隔離 MCP）",
-  "ai.noAgent": "沒有可用的 agent：AI 建議需要 Claude Code 或 Codex。請安裝或更新其中一個並在終端機登入（claude 或 codex），再重新開啟這個面板。",
+  "ai.noAgent": "沒有可用的 agent：AI 建議需要 Claude Code、Codex 或 Antigravity。請安裝或更新其中一個並在終端機登入（claude、codex 或 agy），再重新開啟這個面板。",
   "ai.revoke": "撤銷 {name} 的授權",
   "ai.revoked": "已撤銷 {name} 的授權",
   "ai.enabledToast": "AI 建議已啟用",
