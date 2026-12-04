@@ -95,7 +95,7 @@ export const REQUIRED_FLAGS = {
   codex: { help: ['exec', '--help'], flags: ['--output-schema', '--output-last-message', '--sandbox', '--skip-git-repo-check', '--ephemeral'] },
   antigravity: { help: ['--help'], flags: ['--print', '--output-format', '--json-schema', '--mode', '--sandbox'] },
 };
-export const missingFlags = (id, help) => REQUIRED_FLAGS[id].flags.filter((f) => !new RegExp(`(^|[\\s,])${f.replace(/-/g, '\\-')}(?![\\w-])`, 'm').test(help));
+export const missingFlags = (id, help) => REQUIRED_FLAGS[id].flags.filter((f) => !new RegExp(`(^|[\\s,])${f.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')}(?![\\w-])`, 'm').test(help));
 export const versionOf = (text) => /(\d+\.\d+(?:\.\d+)?)/.exec(String(text))?.[1] ?? null;
 
 /**
@@ -163,6 +163,18 @@ export function agentEnv(env = process.env) {
   return out;
 }
 
+/**
+ * npm 產生的 .cmd 包裝實際執行的 Node 腳本（%dp0% 換成包裝所在目錄）；不是這種包裝或腳本不存在則回傳 null。
+ * cmd.exe 無法安全傳遞含引號的參數（shellLine 會拒絕），而 claude 的 --json-schema、agy 的提問都是這種參數。
+ */
+export function shimScript(cmd, read = (f) => fs.readFileSync(f, 'utf8')) {
+  let text; try { text = read(cmd); } catch { return null; }
+  const m = /"([^"\r\n]*\.(?:js|mjs|cjs))"/i.exec(text);
+  if (!m) return null;
+  const file = m[1].replace(/%~?dp0%?\\?/gi, `${path.dirname(cmd)}${path.sep}`).replace(/[\\/]/g, path.sep);
+  return path.isAbsolute(file) && fs.existsSync(file) ? file : null;
+}
+
 /** 執行指令並收集輸出：{code, stdout, stderr, timedOut, aborted, error}；不丟例外。Windows 的 .cmd 經 cmd.exe（含特殊字元的參數會被拒絕）。 */
 export function runCapture({ cmd, args, stdin = null, env = process.env, cwd, timeoutMs = AI_TIMEOUT_MS, signal, onData = () => {}, spawnFn = spawn }) {
   return new Promise((resolve) => {
@@ -171,8 +183,10 @@ export function runCapture({ cmd, args, stdin = null, env = process.env, cwd, ti
     const onAbort = () => { aborted = true; if (child) killTree(child); };
     try {
       const batch = process.platform === 'win32' && /\.(cmd|bat)$/i.test(cmd);
-      child = batch ? spawnFn(shellLine(cmd, args), [], { env, cwd, windowsHide: true, shell: true, stdio: ['pipe', 'pipe', 'pipe'] })
-        : spawnFn(cmd, args, { env, cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+      const script = batch ? shimScript(cmd) : null; // npm 的 .cmd 包裝：直接用 node 執行，JSON schema 等參數不經 cmd.exe 轉義
+      child = script ? spawnFn(process.execPath, [script, ...args], { env, cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+        : batch ? spawnFn(shellLine(cmd, args), [], { env, cwd, windowsHide: true, shell: true, stdio: ['pipe', 'pipe', 'pipe'] })
+          : spawnFn(cmd, args, { env, cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     } catch (e) { return finish({ code: null, error: e.message }); }
     if (signal?.aborted) onAbort(); else signal?.addEventListener?.('abort', onAbort, { once: true });
     timer = setTimeout(() => { timedOut = true; killTree(child); }, timeoutMs);

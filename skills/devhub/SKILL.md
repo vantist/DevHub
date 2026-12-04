@@ -68,8 +68,7 @@ Needs a confirmation flag as well: CLI `--yes` (without it, exit 8), MCP `confir
 | operation | why |
 |---|---|
 | `proxy renew` | requests a Let's Encrypt certificate; rate limited |
-| `service delete`, `stack delete` | removes config permanently |
-| `machine stop` | stops every container in the machine (show the user the listed containers) |
+| `service delete`, `stack delete`; `machine stop` | removes config permanently; `machine stop` stops every container in the machine (show the user the listed containers) |
 | `tls apply` (incl. `--clear-token`, `--reissue`) | rewrites proxy config, may reissue the certificate |
 | `release <service> --override` | drops someone else's claim |
 | `server restart` (MCP `confirm: true`; CLI needs no `--yes`) | restarts the owner's server |

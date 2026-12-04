@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { AI_AGENTS, CONSENT_VERSION, REQUIRED_FLAGS, AiError, aiSettingsOf, aiSettingsRaw, updateAiSettings, aiGate, detectAgents, missingFlags, versionOf, buildCommand, agentEnv, redactForAgent, buildPrompt, PROMPT_MAX, parseResult, normalizeSuggestion, createAiService } from '../src/server/ai.mjs';
+import { shimScript, AI_AGENTS, CONSENT_VERSION, REQUIRED_FLAGS, AiError, aiSettingsOf, aiSettingsRaw, updateAiSettings, aiGate, detectAgents, missingFlags, versionOf, buildCommand, agentEnv, redactForAgent, buildPrompt, PROMPT_MAX, parseResult, normalizeSuggestion, createAiService } from '../src/server/ai.mjs';
 import { applyRequest, mergedValue, stableJson, diffLines, compactDiff } from '../src/ui/aisuggest.mjs';
 import { describeOp } from '../src/server/audit.mjs';
 import { TOOLS } from '../src/cli/mcp.mjs';
@@ -115,6 +115,17 @@ test('agentEnv：拿掉呼叫端 agent 與 devhub 的 session 變數，保留登
   const e = agentEnv({ PATH: '/usr/bin', CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', CODEX_SANDBOX: 'x', ORCA_X: '1', DEVHUB_TOKEN_FILE: 'f', CLAUDE_CONFIG_DIR: '/c', CODEX_HOME: '/h', HOME: '/home' });
   assert.deepEqual(Object.keys(e).sort(), ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'HOME', 'PATH']);
   assert.ok(e.PATH.startsWith(path.dirname(process.execPath)));
+});
+
+test('shimScript：npm 的 .cmd 包裝改用 node 直接執行腳本（避免 cmd.exe 轉義 JSON 參數）', () => {
+  const dir = tmpDir(), js = path.join(dir, 'node_modules', 'x', 'cli.js');
+  fs.mkdirSync(path.dirname(js), { recursive: true }); fs.writeFileSync(js, '');
+  const shim = path.join(dir, 'claude.cmd');
+  assert.equal(shimScript(shim, () => '@IF EXIST "%dp0%\\node.exe" (\r\n  "%_prog%"  "%dp0%\\node_modules\\x\\cli.js" %*\r\n)'), path.join(dir, 'node_modules', 'x', 'cli.js').replace(/\//g, path.sep));
+  assert.equal(shimScript(shim, () => `@"node" "${js}" %*`), js);
+  assert.equal(shimScript(shim, () => '@echo off\r\nclaude.exe %*'), null);
+  assert.equal(shimScript(shim, () => { throw new Error('ENOENT'); }), null);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 // ---------- 遮蔽與提問 ----------
