@@ -455,6 +455,7 @@ devhub ai enable [--agent claude|codex|antigravity] --yes   # 顯示授權說明
 devhub ai disable                                 # 關閉（授權保留）
 devhub ai revoke [--agent …]                      # 撤銷授權；撤銷使用中的 agent 會一併關閉
 devhub ai ask "這個專案要怎麼加進 devhub" --here --yes   # 也可 --service／--stack／--proxy 指定範圍
+devhub ai ask "那 port 要改成多少" --history turns.json --yes   # 追問：帶前幾輪 [{"question","answer"}]（- 為 stdin）
 ```
 
 - **授權**：授權說明列出會在本機執行 agent CLI、它可能讀取專案目錄與系統資訊、會消耗該 agent 的用量、會送出哪些資料。授權存在設定檔的 `server.ai`，可撤銷；說明有實質變更時需重新同意。
@@ -462,6 +463,7 @@ devhub ai ask "這個專案要怎麼加進 devhub" --here --yes   # 也可 --ser
 - **送出的內容**：問題、遮蔽過的服務與組合設定（**env 值完全不送**，名稱像秘密的欄位與網址內的帳密遮蔽）、相關專案路徑與 `service suggest` 的候選服務。
 - **agent 的限制**：Claude Code 用 `--print --permission-mode dontAsk`、只允許 Read／Grep／Glob、禁用 Bash 與寫檔工具；Codex 用 `exec --sandbox read-only`；Antigravity 用 `--mode plan --sandbox`。工作目錄只會是相關專案（`--here`／`--worktree` 必須是已知的 worktree），沒有就用空的暫存目錄。CLI 太舊、缺少需要的參數時會列出缺哪些、請你更新；未安裝或未登入也會明說。
 - **限流**：一次只跑一個提問、每 10 分鐘最多 10 次、單次逾時 5 分鐘；可取消（CLI 按 Ctrl-C）。管理 API 預設不需 token，啟用 AI 建議時建議 `devhub server token on`。
+- **對話模式**：介面的對話面板與 `ask --history`（MCP 的 `history` 參數）把前幾輪問答一起送出；伺服器只留最後 6 輪、每輪回答 2000 字、合計約 8000 字，從最舊的丟起，並遮蔽網址內的帳密與名稱像秘密的 `NAME=值`。對話本身存在瀏覽器的 localStorage（不在伺服器），CLI／MCP 由呼叫端自己保存。服務焦點的提問另附目前狀態（狀態、健康檢查錯誤、佔用者 pid 與程序名稱；不送 Log）。
 - **套用**：介面以差異預覽呈現每項建議，勾選後按「套用」再確認一次，才經既有 API（`POST`／`PUT /api/services`、`/api/stacks`）寫入並完整驗證；CLI 與 MCP 只回傳建議，由 agent 取得使用者同意後用 `service add／update`、`stack create／update` 套用。
 - 稽核記 `ai.settings`、`ai.ask`（agent、範圍與結果，不記問題內容）。
 

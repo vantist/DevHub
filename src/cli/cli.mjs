@@ -226,7 +226,7 @@ const OPTIONS = {
   'force-switch': { type: 'boolean' }, 'force-older': { type: 'boolean' }, restart: { type: 'boolean' }, tail: { type: 'string' }, follow: { type: 'boolean' }, since: { type: 'string' },
   file: { type: 'string' }, session: { type: 'string' }, ttl: { type: 'string' }, 'wait-claim': { type: 'string' }, claim: { type: 'boolean', default: true }, repo: { type: 'string' }, service: { type: 'string' }, limit: { type: 'string' }, help: { type: 'boolean' }, copy: { type: 'boolean', default: true },
   lang: { type: 'string' }, 'dry-run': { type: 'boolean' }, yes: { type: 'boolean' }, force: { type: 'boolean' }, override: { type: 'boolean' }, set: { type: 'string', multiple: true }, 'token-stdin': { type: 'boolean' }, reveal: { type: 'boolean' }, 'token-file': { type: 'string' }, 'clear-token': { type: 'boolean' }, reissue: { type: 'boolean' }, 'set-ip': { type: 'boolean' },
-  agent: { type: 'string' }, stack: { type: 'string' }, proxy: { type: 'boolean' },
+  agent: { type: 'string' }, stack: { type: 'string' }, proxy: { type: 'boolean' }, history: { type: 'string' },
   all: { type: 'boolean' }, remove: { type: 'boolean' }, overwrite: { type: 'boolean' }, members: { type: 'string' }, 'from-running': { type: 'boolean' }, 'keep-existing': { type: 'boolean' }, switch: { type: 'boolean' }, refresh: { type: 'boolean' }, key: { type: 'string' }, name: { type: 'string' },
 };
 
@@ -1040,6 +1040,17 @@ export function aiResultText(job) {
     ...(changes.length ? ['', '建議的設定變更（尚未寫入）：', ...changes, '', '使用者確認後才套用：服務用 devhub service add／update，組合用 devhub stack create／update（或在管理介面的 AI 建議面板按「套用」）。'] : []),
     ...(r.rejected.length ? ['', `已略過 ${r.rejected.length} 項不合法的建議：${r.rejected.map((x) => `${x.key || '?'}（${x.reason}）`).join('、')}`] : [])].join('\n');
 }
+/** --history <檔案|->：前幾輪對話 [{question, answer}]（舊到新）；長度與遮蔽由伺服器處理。 */
+async function aiHistoryOpt(ctx) {
+  const f = ctx.opts.history;
+  if (f === undefined) return undefined;
+  let raw = '';
+  if (f === '-') { for await (const c of ctx.stdin) raw += c; }
+  else { try { raw = fs.readFileSync(path.resolve(ctx.cwd, f), 'utf8'); } catch (e) { throw usage(`讀不到 ${f}：${e.message}`); } }
+  let h; try { h = JSON.parse(raw); } catch (e) { throw usage(`--history 的 JSON 無效：${e.message}`); }
+  if (!Array.isArray(h) || !h.every((x) => x && typeof x.question === 'string' && (x.answer === undefined || typeof x.answer === 'string'))) throw usage('--history 必須是 [{"question": "…", "answer": "…"}] 的陣列（舊到新）');
+  return h;
+}
 async function cmdAi(ctx, [sub, ...rest]) {
   if (sub === 'status' || sub === undefined) {
     const r = await ctx.client.get('/api/ai');
@@ -1065,15 +1076,15 @@ async function cmdAi(ctx, [sub, ...rest]) {
   }
   if (sub === 'ask') {
     const o = ctx.opts, question = rest.join(' ').trim();
-    if (!question) throw usage('用法：devhub ai ask "<問題>" [--service <服務> | --stack <組合> | --proxy] [--here | --worktree <路徑>] [--agent <agent>] [--yes]');
+    if (!question) throw usage('用法：devhub ai ask "<問題>" [--service <服務> | --stack <組合> | --proxy] [--here | --worktree <路徑>] [--history <檔案|->] [--agent <agent>] [--yes]');
     if ([o.service, o.stack, o.proxy].filter(Boolean).length > 1) throw usage('--service、--stack、--proxy 只能擇一');
     if (o.here && o.worktree) throw usage('--here 與 --worktree 不能同時使用');
-    const agent = aiAgentOpt(ctx), st = await ctx.client.get('/api/ai');
+    const agent = aiAgentOpt(ctx), history = await aiHistoryOpt(ctx), st = await ctx.client.get('/api/ai');
     const context = o.service ? { kind: 'service', key: resolveService((await getState(ctx)).services, o.service) } : o.stack ? { kind: 'stack', key: o.stack } : o.proxy ? { kind: 'proxy' } : { kind: 'general' };
     if (o.here || o.worktree) context.path = o.worktree ? path.resolve(ctx.cwd, o.worktree) : worktreeRoot(ctx.cwd);
     await confirm(ctx, `把問題與遮蔽後的設定（env 值不送）送給 ${PLUGIN_NAMES[agent ?? st.agent]}，會消耗它的用量`);
     const lang = o.lang === 'en' ? 'en' : 'zh-TW';
-    const { job: started } = await ctx.client.request('POST', '/api/ai/ask', { question, context, lang, confirm: true, ...(agent ? { agent } : {}) });
+    const { job: started } = await ctx.client.request('POST', '/api/ai/ask', { question, context, lang, confirm: true, ...(agent ? { agent } : {}), ...(history?.length ? { history } : {}) });
     const cancel = () => { ctx.client.request('POST', '/api/ai/cancel', {}).catch(() => {}); };
     process.once('SIGINT', cancel);
     let job = started;
@@ -1087,7 +1098,7 @@ async function cmdAi(ctx, [sub, ...rest]) {
     } finally { process.removeListener('SIGINT', cancel); }
     return { ok: !!job.ok, ...(job.ok ? {} : { code: EXIT.FAIL }), json: { ok: !!job.ok, job }, text: aiResultText(job) };
   }
-  throw usage('用法：devhub ai status | enable [--agent claude|codex|antigravity] [--yes] | disable | revoke [--agent …] | ask "<問題>" [--service <服務> | --stack <組合> | --proxy] [--here | --worktree <路徑>] [--agent …] [--yes]');
+  throw usage('用法：devhub ai status | enable [--agent claude|codex|antigravity] [--yes] | disable | revoke [--agent …] | ask "<問題>" [--service <服務> | --stack <組合> | --proxy] [--here | --worktree <路徑>] [--history <檔案|->] [--agent …] [--yes]');
 }
 
 const COMMANDS = {

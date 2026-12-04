@@ -29,7 +29,7 @@ import { findContainerfile, hashContext, autoImageTag, buildSpec, buildArgv, man
 import { sanitizeEnv, readEnvPassthrough } from '../shared/cleanenv.mjs';
 import { createUpdateService } from './updatecheck.mjs';
 import { createPluginService, PluginError, sourceAgent } from './plugins.mjs';
-import { AI_AGENTS, AI_TIMEOUT_MS, RATE as AI_RATE, CONSENT_VERSION, CONSENT_POINTS, AiError, aiSettingsOf, aiSettingsRaw, updateAiSettings, aiGate, detectAgents, createAiService, redactForAgent } from './ai.mjs';
+import { AI_AGENTS, AI_TIMEOUT_MS, RATE as AI_RATE, HISTORY_TURNS as AI_HISTORY_TURNS, HISTORY_MAX as AI_HISTORY_MAX, CONSENT_VERSION, CONSENT_POINTS, AiError, aiSettingsOf, aiSettingsRaw, updateAiSettings, aiGate, detectAgents, createAiService, redactForAgent, redactText } from './ai.mjs';
 import { suggestServices } from './suggest.mjs';
 import { readCache as readUpdateCache } from '../cli/pluginupdate.mjs';
 import { createAssets } from './assets.mjs';
@@ -1601,7 +1601,7 @@ async function aiStatus() {
   return {
     enabled: s.enabled, agent: s.agent ?? fallback, defaultAgent: fallback, source, consentVersion: CONSENT_VERSION, consentPoints: CONSENT_POINTS,
     agents: agents.map((a) => ({ ...a, consented: !!s.consents[a.id], consentedAt: s.consents[a.id]?.at ?? null })),
-    requireToken: requireTokenOf(raw), rate: AI_RATE, timeoutSec: AI_TIMEOUT_MS / 1000, job: AI.status(),
+    requireToken: requireTokenOf(raw), rate: AI_RATE, history: { turns: AI_HISTORY_TURNS, max: AI_HISTORY_MAX }, timeoutSec: AI_TIMEOUT_MS / 1000, job: AI.status(),
   };
 }
 /** repo 的某個 worktree（repo 清單中的）；找不到回傳 null。 */
@@ -1625,6 +1625,10 @@ async function aiContext(body) {
     if (typeof c.key !== 'string' || !Object.hasOwn(cfg.services, c.key)) throw new HttpError(404, `找不到服務：${String(c.key).slice(0, 80)}`, { code: 'svcNotFound', params: { key: String(c.key).slice(0, 80) } });
     const svc = cfg.services[c.key];
     out.focus = { service: c.key };
+    try { // 目前狀態（失敗原因常在這裡）：只給狀態、健康檢查與佔用者，不送 Log
+      const [x] = await serviceStatuses(cfg, loadRoutes(cfg).filter((r) => r.key === c.key));
+      if (x) out.observed = { status: x.status, health: x.health ?? null, healthError: x.healthError ? redactText(x.healthError).slice(0, 500) : null, occupant: x.occupant ? { pid: x.occupant.pid, name: x.occupant.name ?? null } : null, engineError: x.engineError ? redactText(x.engineError).slice(0, 500) : null };
+    } catch { /* 狀態取不到不影響提問 */ }
     dir = state.selected[c.key] || liveProc(c.key)?.worktree || (svc.repo ? (await loadWorktrees())[svc.repo]?.find((w) => w.isMain)?.path : null) || null;
   }
   if (kind === 'stack') {
@@ -1770,7 +1774,7 @@ async function apiRoutes(req, res, url, op) {
     const { context, cwd, cfg } = await aiContext(body);
     const lang = typeof body.lang === 'string' && /^[a-z]{2}(-[A-Za-z]{2})?$/.test(body.lang) ? body.lang : 'zh-TW';
     let job;
-    try { job = await AI.ask({ agent, question: body.question, context, cwd, lang, cfg, onDone: (j) => { op.params = { agent: j.agent, result: j.ok ? 'ok' : j.code }; op.finish(j.ok, j.ok ? undefined : j.error); } }); } catch (e) { throw aiHttp(e); }
+    try { job = await AI.ask({ agent, question: body.question, history: body.history, context, cwd, lang, cfg, onDone: (j) => { op.params = { agent: j.agent, result: j.ok ? 'ok' : j.code }; op.finish(j.ok, j.ok ? undefined : j.error); } }); } catch (e) { throw aiHttp(e); }
     op.deferred = true;
     return json({ ok: true, job }, 202);
   }

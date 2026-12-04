@@ -89,7 +89,7 @@ UI와 관리 API의 모든 기능은 `devhub` CLI로 조작할 수 있으므로 
 | devhub 서버 재시작 | 헤더의 "서버 재시작 필요" 알약 → "devhub 서버 지금 재시작" | `POST /api/server/restart` | `devhub server restart` | `devhub_server restart` (needs confirm) | 제외: CLI는 서버를 로컬에서 중지하고 시작하며 실행 중이 아니어도 동작하므로 이 API를 거치지 않습니다. API는 UI 전용이며 서버가 독립 프로세스를 띄워 같은 `devhub server restart`를 실행합니다 |
 | AI 제안: 상태, 감지된 agent CLI와 동의 | 설정 패널 "AI 제안" | `GET /api/ai` | `devhub ai status` | `devhub_ai status` | 대응됨 |
 | AI 제안: 켜기/끄기, agent 전환, 동의와 철회 | 설정 패널 "AI 제안"(켜거나 동의하지 않은 agent로 전환할 때 동의 안내 표시) | `POST /api/ai/settings` | `devhub ai enable`<br>`devhub ai disable`<br>`devhub ai revoke` | `devhub_ai enable`(confirm 필요)<br>`devhub_ai disable`<br>`devhub_ai revoke` | 대응됨 |
-| AI 제안: 질문과 취소 | 서비스 편집기, 스택 편집기, 설정 패널의 "AI 제안" | `POST /api/ai/ask`, `POST /api/ai/cancel` | `devhub ai ask --yes`(Ctrl-C로 취소) | `devhub_ai ask`(confirm 필요) | 대응됨 |
+| AI 제안: 질문과 취소 | 오른쪽 아래 ✦ 대화 패널(이어서 질문 가능), 서비스 행, 스택 카드, 서비스 편집기, 스택 편집기, 설정 패널 옆의 ✦ | `POST /api/ai/ask`, `POST /api/ai/cancel` | `devhub ai ask --yes`(`--history`로 이어서 질문, Ctrl-C로 취소) | `devhub_ai ask`(confirm 필요, `history`로 이어서 질문) | 대응됨 |
 | Claude Code plugin 자동 업데이트 보기와 설정 | (없음) | — | `devhub plugin autoupdate` | `devhub_plugin autoupdate`(`on`／`off`는 사용자가 명시했을 때만) | CLI 전용: 사용자의 Claude Code `settings.json`을 직접 편집하며 관리 API를 거치지 않습니다 |
 | 관리 API의 선택적 token | (없음. 설정 패널은 프록시 진입만 전환) | — | `devhub server token` | 제외: token과 로그인 URL이 출력에 나타나 대화 기록에 남기 때문입니다. CLI에서만 조작합니다 | CLI 전용: 설정과 `admin.token`을 직접 편집하며 관리 API를 거치지 않습니다 |
 | 설정 파일 경로 | 페이지 상단의 설정 파일 안내 | `GET /api/state` | `devhub config path` | `devhub_config path` | 대응됨 |

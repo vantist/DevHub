@@ -2,6 +2,15 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.23.0 — 2026-12-04
+
+**Upgrade notes**: this version changes the server core. After updating the plugin, **restart the devhub server** (header "Restart server" → "Restart devhub server now", or `devhub server restart`) to ask follow-up questions; managed services and the config file are not affected. AI suggestions stay **off by default**.
+
+- **AI suggestions become a chat panel**: every page has a ✦ in the bottom-right corner. Open it to ask, then keep asking follow-ups (for example "Which port then?"); earlier turns are sent along. Switch the agent in the panel header. Drag or collapse the panel; on a narrow screen it goes full screen. The conversation is kept in this browser across page changes and reloads, and + starts a new one. (#57)
+- **Ask right next to a service or stack**: service rows, stack cards, the service and stack editors and the settings panel get a ✦ that attaches that service or stack (a 📎 chip you can remove). A failed service (failing health check, port in use, or its last start failed) shows a highlighted "✦ Ask AI" with the question filled in, and the AI sees its current state. (#57)
+- **Apply suggestions one by one**: each change is a diff card; press "Apply" and confirm in the card to write it, or "Skip". When the feature is off, ✦ shows how to turn it on and the consent terms. (#57)
+- **Follow-ups from the CLI and MCP too**: `devhub ai ask --history <file>` and the `history` parameter of MCP `devhub_ai ask` send the earlier turns, up to 6 turns or about 8,000 characters, with secrets masked. (#57)
+
 ## 0.22.0 — 2026-12-04
 
 **Upgrade notes**: this version changes the server core. After updating the plugin, **restart the devhub server** (header "Restart server" → "Restart devhub server now", or `devhub server restart`); managed services are not affected. Existing `repos` settings keep working, and with Orca you get the same list as before, plus worktrees only git can see.
