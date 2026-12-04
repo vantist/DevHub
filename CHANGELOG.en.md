@@ -2,6 +2,12 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.25.1 — 2026-12-05
+
+**Upgrade notes**: only the admin UI changes, so updating **does not require restarting the devhub server**; reload the admin page after updating the plugin. Managed services and the config file are unaffected.
+
+- **AI suggestions: Enter sends, Shift+Enter adds a new line**: the chat panel and the box opened from an inline ✦ now work like any chat app. Press Enter to send and Shift+Enter for a new line; Enter while an input method is composing only confirms the text. Enter does nothing when the box is empty or a reply is still on its way. Ctrl/⌘+Enter still works, and a hint below the box says so. (#61)
+
 ## 0.25.0 — 2026-12-05
 
 **Upgrade notes**: this version changes the server core. After updating the plugin, **restart the devhub server** (header "Restart server" → "Restart devhub server now", or `devhub server restart`); managed services and the config file are unaffected.

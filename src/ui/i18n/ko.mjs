@@ -325,6 +325,7 @@ export default {
   "ai.pathNone": "지정 안 함(agent가 프로젝트 파일을 읽지 않음)",
   "ai.ph": "예: 이 프로젝트를 devhub에 추가하려면?",
   "ai.send": "보내기",
+  "ai.enterHint": "Enter로 보내고 Shift+Enter로 줄을 바꿉니다.",
   "ai.sendNote": "질문과 가려진 설정(env 값 제외)이 {name}에 전송되며 사용량을 소모합니다.",
   "ai.phase.starting": "{name} 시작 중…",
   "ai.phase.running": "{name}이(가) 생각하는 중…",

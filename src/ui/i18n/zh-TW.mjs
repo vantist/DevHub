@@ -337,6 +337,7 @@ export default {
   "ai.pathNone": "不指定（agent 不讀取專案檔案）",
   "ai.ph": "例如：這個專案要怎麼加進 devhub？",
   "ai.send": "送出",
+  "ai.enterHint": "Enter 送出，Shift+Enter 換行。",
   "ai.sendNote": "問題與遮蔽後的設定（env 值不送）會送給 {name}，並消耗它的用量。",
   "ai.phase.starting": "啟動 {name}…",
   "ai.phase.running": "{name} 思考中…",

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { shimScript, onlyProbeMcp, defaultAgent, readOnlyMcp, MCP_TOOLS, MCP_ISOLATED, AI_AGENTS, CONSENT_VERSION, REQUIRED_FLAGS, AiError, aiSettingsOf, aiSettingsRaw, updateAiSettings, aiGate, detectAgents, missingFlags, versionOf, buildCommand, agentEnv, redactForAgent, buildPrompt, PROMPT_MAX, parseResult, redactText, normalizeHistory, HISTORY_TURNS, HISTORY_MAX, ANSWER_MAX, normalizeSuggestion, createAiService } from '../src/server/ai.mjs';
-import { applyRequest, mergedValue, stableJson, diffLines, compactDiff, parseChat, historyOf, answerText, clampPos, serviceFailed, validCtx, pickAgent, CHAT_KEEP } from '../src/ui/aisuggest.mjs';
+import { applyRequest, mergedValue, stableJson, diffLines, compactDiff, parseChat, historyOf, answerText, clampPos, serviceFailed, validCtx, pickAgent, enterAction, CHAT_KEEP } from '../src/ui/aisuggest.mjs';
 import { describeOp } from '../src/server/audit.mjs';
 import { TOOLS, buildCall } from '../src/cli/mcp.mjs';
 import { aiResultText, main as cliMain } from '../src/cli/cli.mjs';
@@ -557,4 +557,18 @@ let input = ''; process.stdin.on('data', (d) => { input += d; }); process.stdin.
   const off = (await raw(port, 'POST', '/api/ai/settings', { revoke: true })).json;
   assert.deepEqual([off.enabled, off.agents[0].consented], [false, false]);
   assert.equal((await raw(port, 'POST', '/api/ai/ask', q)).json.code, 'aiDisabled', '撤銷後 API 拒絕');
+});
+
+test('enterAction：Enter 送出、Shift+Enter 換行、選字中與空白不送', () => {
+  const k = (o = {}) => ({ key: 'Enter', ...o });
+  assert.equal(enterAction(k(), '問題'), 'send');
+  assert.equal(enterAction(k({ metaKey: true }), '問題'), 'send'); // 原本的 ⌘／Ctrl+Enter 仍可送出
+  assert.equal(enterAction(k({ shiftKey: true }), '問題'), null);
+  assert.equal(enterAction(k({ altKey: true }), '問題'), null);
+  assert.equal(enterAction(k({ isComposing: true }), '問題'), null);
+  assert.equal(enterAction(k({ keyCode: 229 }), '問題'), null);
+  assert.equal(enterAction(k(), ''), 'block');
+  assert.equal(enterAction(k(), '  \n '), 'block');
+  assert.equal(enterAction(k(), '問題', true), 'block');
+  assert.equal(enterAction({ key: 'a' }, '問題'), null);
 });
