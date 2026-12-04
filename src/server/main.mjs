@@ -287,7 +287,7 @@ async function fetchWorktrees() {
     ...Object.entries(found.groups).map(([name, list]) => ({ name, list })),
   ], { samePath: plat.samePath, hidden: orca?.hidden });
   if (!orca) for (const [n, l] of Object.entries(wtSwr.peek() ?? {})) if (wanted[n] && !groups[n]) groups[n] = l; // 設定的 repo 這次讀取失敗：沿用上次的清單
-  const hasGit = Object.keys(git.groups).length > 0 || Object.keys(found.groups).length > 0 || extra;
+  const hasGit = Object.keys(git.groups).length > 0 || extra; // 自動探索的 repo 已被 Orca 完整涵蓋時不算 git 來源
   worktreeSource = orca ? (hasGit ? 'orca+git' : 'orca') : hasGit ? 'git' : 'none';
   setImmediate(() => discoverFromServices(groups)); // 不在這一輪等：登記會再觸發一次重抓
   if (!orca && !hasGit) return wtSwr.peek() ?? {};
@@ -301,8 +301,14 @@ const wtSwr = createSwr({ fetch: fetchWorktrees, ttlMs: WT_TTL_MS });
 /** 預設讀快取（過期則背景重抓，不等 orca）；force 才等重抓完成（連 git 快取一起略過）。 */
 const loadWorktrees = (force = false) => { if (force) wtForceGit = true; return force ? wtSwr.refresh() : wtSwr.get(); };
 
-/** 路徑屬於哪個 repo（等於或位於某個 worktree 之下）；找不到回傳 null。 */
-const repoOwning = (groups, p) => Object.entries(groups).find(([, l]) => l.some((w) => plat.samePath(w.path, p) || plat.isUnder(p, w.path)))?.[0] ?? null;
+/** 路徑屬於哪個 repo（等於或位於某個 worktree 之下）；巢狀 repo（monorepo 內的獨立 repo、submodule）取最深的那個，與 CLI 的 findWorktree 一致；找不到回傳 null。 */
+function repoOwning(groups, p) {
+  let best = null, depth = -1;
+  for (const [n, l] of Object.entries(groups)) for (const w of l) if ((plat.samePath(w.path, p) || plat.isUnder(p, w.path)) && w.path.length > depth) { best = n; depth = w.path.length; }
+  return best;
+}
+/** 有 worktree 正好在路徑 p 的 repo；巢狀 repo 的主 checkout 位於外層 repo 之下，所以登記時不能用 repoOwning。 */
+const repoAt = (groups, p) => Object.entries(groups).find(([, l]) => l.some((w) => plat.samePath(w.path, p)))?.[0] ?? null;
 
 /**
  * 自動探索：登記 dir 所在的 git repo。name 為服務的 repo 名稱（從服務選過的 worktree 探索）時以它命名，否則用主 checkout 的資料夾名稱。
@@ -310,16 +316,16 @@ const repoOwning = (groups, p) => Object.entries(groups).find(([, l]) => l.some(
  */
 async function discoverRepo(dir, name = null) {
   const groups = wtSwr.peek() ?? await loadWorktrees();
-  if (!name) { const o = repoOwning(groups, dir); if (o) return o; }
+  if (!name) { const o = repoAt(groups, dir); if (o) return o; } // dir 是 git 根目錄：只在外層 repo 之下時可能是巢狀 repo，要跑 git 才知道
   const list = (await gitWorktrees({ repos: { x: dir }, run, cache: GIT_CACHE })).groups.x;
   if (!list) return null;
   const main = list.find((w) => w.isMain)?.path ?? list[0].path;
-  const known = repoOwning(groups, main), cfg = normalizeRepos(loadConfig().repos).ok;
+  const known = repoAt(groups, main), cfg = normalizeRepos(loadConfig().repos).ok;
   if (known) {
-    if (!name || groups[name] || !discovered[known] || !plat.samePath(discovered[known], main)) return known;
+    if (!name || Object.hasOwn(groups, name) || !discovered[known] || !plat.samePath(discovered[known], main)) return known;
     delete discovered[known]; // 服務的 repo 名稱還沒有來源：改用服務的名稱，服務才找得到 worktree
-  } else if (name && (groups[name] || cfg[name])) return null;
-  const n = name ?? uniqueRepoName(main, (x) => !!groups[x] || !!cfg[x] || !!discovered[x]);
+  } else if (name && (Object.hasOwn(groups, name) || Object.hasOwn(cfg, name))) return null;
+  const n = name ?? uniqueRepoName(main, (x) => Object.hasOwn(groups, x) || Object.hasOwn(cfg, x) || Object.hasOwn(discovered, x));
   discovered[n] = main;
   saveDiscovered();
   await loadWorktrees(true);
@@ -389,8 +395,8 @@ async function addRepo(body) {
   const same = Object.entries(cfg).find(([, p]) => plat.samePath(expandHome(p), main))?.[0];
   if (same && (!want || want === same)) return { ok: true, name: same, path: main, existed: true };
   if (same) throw new HttpError(409, `這個 repo 已以 ${same} 存進 repo 清單`, { code: 'repoSaved', params: { repo: same } });
-  const name = want || repoOwning(groups, main) || uniqueRepoName(main, (x) => !!groups[x] || !!cfg[x]);
-  if (cfg[name]) throw new HttpError(409, `repo 清單已有同名的 ${name}`, { code: 'repoNameTaken', params: { repo: name } });
+  const name = want || repoAt(groups, main) || uniqueRepoName(main, (x) => Object.hasOwn(groups, x) || Object.hasOwn(cfg, x));
+  if (Object.hasOwn(cfg, name)) throw new HttpError(409, `repo 清單已有同名的 ${name}`, { code: 'repoNameTaken', params: { repo: name } });
   updateConfig((r) => { r.repos = { ...(r.repos && typeof r.repos === 'object' && !Array.isArray(r.repos) ? r.repos : {}), [name]: main }; });
   let changed = false;
   for (const [n, p] of Object.entries(discovered)) if (plat.samePath(p, main)) { delete discovered[n]; changed = true; }
@@ -1732,7 +1738,7 @@ async function apiRoutes(req, res, url, op) {
   if (req.method === 'GET' && a === 'server' && !b) return json({ devhub: true, pid: process.pid, root: ROOT, sourceRoot: process.env.DEVHUB_SOURCE_ROOT || ROOT, runtimeRoot: ROOT, version: VERSION, coreVersion: RELEASE.coreVersion, coreHash: RELEASE.coreHash, assetVersion: ASSETS.current().version, apiVersion: API_VERSION, minCliApi: MIN_CLI_API, configSchema: CONFIG_SCHEMA, stateSchema: STATE_SCHEMA, startedAt: STARTED_AT, autoStart: autoStartOf(loadConfig()), requireToken: requireTokenOf(loadConfig()), adminViaProxy: adminViaProxyOf(loadConfig()), restart: restartingServer ? { state: 'restarting' } : restartFailure ? { state: 'failed', ...restartFailure } : null });
   if (req.method === 'GET' && a === 'repos' && !b) return json(await repoList(op.origin));
   if (post && a === 'repos' && !b) return json(await addRepo(await readJson(req)), 201);
-  if (req.method === 'DELETE' && a === 'repos' && b) return json(await removeRepo(b));
+  if (req.method === 'DELETE' && a === 'repos' && b && !c) return json(await removeRepo(b));
   if (req.method === 'GET' && a === 'update' && !b) return json(UPDATES.status(url.searchParams.get('lang') === 'en' ? 'en' : 'zh'));
   if (post && a === 'update' && b === 'check') return json(await UPDATES.check(url.searchParams.get('lang') === 'en' ? 'en' : 'zh'));
   if (req.method === 'GET' && a === 'plugins' && !b) return json(PLUGINS.status());

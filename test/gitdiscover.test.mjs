@@ -133,6 +133,22 @@ test('repo add 存進設定檔 repos（存主 checkout）、重複加入回報�
   assert.equal(missing.code, 1);
 });
 
+test('巢狀 repo（外層 repo 之下的獨立 git repo）：登記為自己的 repo，current 取最深的那個', async () => {
+  const inner = path.join(mainDir, 'vendor', 'inner');
+  gitInit(inner);
+  const r = await run(['repo', 'list'], inner);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.json.current?.name, 'inner');
+  assert.equal(r.json.current.path, inner);
+  assert.equal((await run(['repo', 'list'], mainDir)).json.current.name, 'app', '外層 repo 照舊');
+});
+
+test('DELETE /api/repos/<名稱>/<多餘路徑> 不會誤刪', async () => {
+  const res = await fetch(`http://127.0.0.1:${port}/api/repos/app/extra`, { method: 'DELETE', headers: { 'X-Devhub': '1', 'Content-Type': 'application/json' } });
+  assert.equal(res.status, 404);
+  assert.ok(JSON.parse(fs.readFileSync(path.join(tmp, 'state', 'discovered-repos.json'), 'utf8')).app);
+});
+
 test('新的 git worktree 在重新整理時出現（略過快取）', async () => {
   const extra = path.join(tmp, 'app-new');
   execFileSync('git', ['-C', mainDir, 'worktree', 'add', '-b', 'new', extra], { stdio: 'ignore' });
