@@ -17,6 +17,8 @@ title: "Limitations"
 <dd>The reproducible environment covers only <code>envFile</code> and tool version <em>checks</em>: it doesn’t install, switch versions or pin the toolchain (use devenv, mise or asdf for that). Versions come from the <code>PATH</code> at devhub startup, so restart devhub after switching; <code>envFile</code> does no variable expansion and supports process services only; auto-detected version files only warn, and <code>global.json</code>’s rollForward is approximated as “same major, not lower”.</dd>
 <dt>MCP</dt>
 <dd>The MCP server is 16 grouped tools (services, stacks, config, proxy, TLS and more are covered); it deliberately omits writing tokens, <code>logs --follow</code> and <code>service show --reveal</code> (MCP always masks secrets), and operations that need your consent require <code>confirm</code>. The Claude Code, Codex and Antigravity plugins all register it automatically; only Codex versions before about 0.147.0 need a manual config entry.</dd>
+<dt>AI suggestions</dt>
+<dd>Only Claude Code and Codex are supported: Antigravity cannot run with only devhub's read-only MCP and every other MCP server off, so detection marks it "cannot isolate MCP" and refuses it. Codex runs with <code>--ignore-user-config</code> and skips <code>config.toml</code> (model, provider and the rest use Codex defaults). Secret masking in logs only catches common patterns.</dd>
 <dt>Browser notifications</dt>
 <dd>Browser notifications work only while the admin UI tab is open (no service worker or server push). Background tabs get their timers throttled by the browser (Chrome drops to once a minute after about 5 minutes), so notifications can be delayed by up to a minute; https or localhost is required.</dd>
 <dt>Management API</dt>

@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { shimScript, AI_AGENTS, CONSENT_VERSION, REQUIRED_FLAGS, AiError, aiSettingsOf, aiSettingsRaw, updateAiSettings, aiGate, detectAgents, missingFlags, versionOf, buildCommand, agentEnv, redactForAgent, buildPrompt, PROMPT_MAX, parseResult, redactText, normalizeHistory, HISTORY_TURNS, HISTORY_MAX, ANSWER_MAX, normalizeSuggestion, createAiService } from '../src/server/ai.mjs';
+import { shimScript, defaultAgent, readOnlyMcp, MCP_TOOLS, MCP_ISOLATED, AI_AGENTS, CONSENT_VERSION, REQUIRED_FLAGS, AiError, aiSettingsOf, aiSettingsRaw, updateAiSettings, aiGate, detectAgents, missingFlags, versionOf, buildCommand, agentEnv, redactForAgent, buildPrompt, PROMPT_MAX, parseResult, redactText, normalizeHistory, HISTORY_TURNS, HISTORY_MAX, ANSWER_MAX, normalizeSuggestion, createAiService } from '../src/server/ai.mjs';
 import { applyRequest, mergedValue, stableJson, diffLines, compactDiff, parseChat, historyOf, answerText, clampPos, serviceFailed, validCtx, CHAT_KEEP } from '../src/ui/aisuggest.mjs';
 import { describeOp } from '../src/server/audit.mjs';
 import { TOOLS, buildCall } from '../src/cli/mcp.mjs';
@@ -61,16 +61,18 @@ test('detectAgents：找不到 CLI、版本、缺少參數（太舊）、快取�
   const home = tmpDir(), bin = path.join(home, 'bin');
   fs.mkdirSync(bin);
   const claude = writeFakeBin(path.join(bin, 'claude'), '#!/bin/sh\n'), codex = writeFakeBin(path.join(bin, 'codex'), '#!/bin/sh\n');
+  writeFakeBin(path.join(bin, 'agy'), '#!/bin/sh\n');
   const calls = [];
   const exec = async ({ cmd, args }) => {
     calls.push([path.basename(cmd).replace(/\.cmd$/, ''), args.join(' ')]);
-    if (args[0] === '--version') return { stdout: cmd.includes('claude') ? '2.1.0 (Claude Code)\n' : 'codex-cli 0.40.1\n', stderr: '' };
-    return { stdout: cmd.includes('claude') ? helpOf('claude') : '  --sandbox <m>\n  --output-schema <f>\n', stderr: '' };
+    if (args[0] === '--version') return { stdout: cmd.includes('claude') ? '2.1.0 (Claude Code)\n' : cmd.includes('agy') ? '1.5.24\n' : 'codex-cli 0.40.1\n', stderr: '' };
+    return { stdout: cmd.includes('claude') ? helpOf('claude') : cmd.includes('agy') ? helpOf('antigravity') : '  --sandbox <m>\n  --output-schema <f>\n', stderr: '' };
   };
   const cache = new Map(), env = { PATH: bin };
   const r = await detectAgents({ env, home, system: false, exec, cache });
-  assert.deepEqual(r.map((a) => [a.id, a.installed, a.version, a.supported]), [['claude', true, '2.1.0', true], ['codex', true, '0.40.1', false], ['antigravity', false, null, false]]);
-  assert.deepEqual(r[1].missing, ['--output-last-message', '--skip-git-repo-check', '--ephemeral']);
+  assert.deepEqual(r.map((a) => [a.id, a.installed, a.version, a.supported, a.mcpIsolation]), [['claude', true, '2.1.0', true, true], ['codex', true, '0.40.1', false, true], ['antigravity', true, '1.5.24', false, false]]);
+  assert.deepEqual(r[1].missing, ['--output-last-message', '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '--disable', '--config']);
+  assert.deepEqual(r[2].missing, [], 'Antigravity 參數齊全仍不支援：無法隔離 MCP');
   assert.ok(calls.some(([c, a]) => c === 'codex' && a === 'exec --help'), 'codex 讀 exec 的 --help');
   const n = calls.length;
   await detectAgents({ env, home, system: false, exec, cache });
@@ -78,10 +80,19 @@ test('detectAgents：找不到 CLI、版本、缺少參數（太舊）、快取�
   const t = new Date(Date.now() + 5000); fs.utimesSync(claude, t, t);
   await detectAgents({ env, home, system: false, exec, cache });
   assert.equal(calls.length, n + 2, 'CLI 更新（修改時間改變）後重查');
+  assert.deepEqual(MCP_ISOLATED, { claude: true, codex: true, antigravity: false });
   const empty = await detectAgents({ env, home, system: false, exec: async () => ({ stdout: '', stderr: '' }), cache: new Map() });
   assert.equal(empty[0].supported, false, '讀不到 --help 視為不支援');
   void codex;
   fs.rmSync(home, { recursive: true, force: true });
+});
+
+test('defaultAgent：啟動 devhub 的 agent 優先，但無法隔離 MCP 的（Antigravity）不當預設', () => {
+  const agents = [{ id: 'claude', installed: true, supported: false }, { id: 'codex', installed: true, supported: true }, { id: 'antigravity', installed: true, supported: false }];
+  assert.equal(defaultAgent('claude', agents), 'claude');
+  assert.equal(defaultAgent('antigravity', agents), 'codex');
+  assert.equal(defaultAgent(null, agents), 'codex');
+  assert.equal(defaultAgent('antigravity', [{ id: 'claude', installed: false, supported: false }]), 'claude');
 });
 
 test('missingFlags／versionOf：整字比對，--tools 不會被 --toolsX 誤判', () => {
@@ -92,8 +103,11 @@ test('missingFlags／versionOf：整字比對，--tools 不會被 --toolsX 誤�
 });
 
 // ---------- 指令組裝 ----------
-test('buildCommand：三個 agent 都是唯讀、不可執行工具；提問經 stdin（Antigravity 經參數）', () => {
-  const o = { cli: '/x/cli', prompt: 'Q', schemaFile: '/t/s.json', outFile: '/t/o.json' };
+test('buildCommand：唯讀、不可執行工具，MCP 只有 devhub 唯讀 MCP；Antigravity 無法隔離 MCP 一律拒絕', () => {
+  const mcp = readOnlyMcp({ DEVHUB_PORT: '5899', DEVHUB_CONFIG: '/c/services.json', DEVHUB_TOKEN_FILE: '/c/t', DEVHUB_OTHER: 'x' }, '/root');
+  assert.deepEqual(mcp, { command: process.execPath, args: [path.join('/root', 'src', 'cli', 'bin.mjs'), 'mcp', '--read-only'], env: { DEVHUB_URL: 'http://127.0.0.1:5899', DEVHUB_CONFIG: '/c/services.json', DEVHUB_TOKEN_FILE: '/c/t' } });
+  assert.equal(readOnlyMcp({}, '/root').env.DEVHUB_URL, 'http://127.0.0.1:4999');
+  const o = { cli: '/x/cli', prompt: 'Q', schemaFile: '/t/s.json', outFile: '/t/o.json', mcp };
   const c = buildCommand('claude', o);
   assert.equal(c.stdin, 'Q');
   const val = (args, f) => args[args.indexOf(f) + 1];
@@ -101,13 +115,22 @@ test('buildCommand：三個 agent 都是唯讀、不可執行工具；提問經 
   assert.equal(val(c.args, '--tools'), 'Read,Grep,Glob');
   for (const t of ['Bash', 'Edit', 'Write', 'WebFetch']) assert.ok(val(c.args, '--disallowedTools').split(',').includes(t), t);
   assert.ok(c.args.includes('--strict-mcp-config') && c.args.includes('--print'));
+  assert.deepEqual(JSON.parse(val(c.args, '--mcp-config')), { mcpServers: { devhub: { type: 'stdio', ...mcp } } }, 'claude 只掛 devhub 唯讀 MCP');
+  const allowed = val(c.args, '--allowedTools').split(',');
+  assert.deepEqual(allowed.filter((t) => t.startsWith('mcp__')), MCP_TOOLS.map((t) => `mcp__devhub__${t}`), 'allowedTools 只多了唯讀 MCP 的 tool');
+  assert.ok(!MCP_TOOLS.includes('devhub_ops') && !MCP_TOOLS.includes('devhub_ai') && !MCP_TOOLS.includes('devhub_config'));
   assert.ok(!c.args.includes('Q'), 'claude 的提問不在命令列');
   assert.doesNotThrow(() => JSON.parse(val(c.args, '--json-schema')));
   const x = buildCommand('codex', o);
   assert.equal(val(x.args, '--sandbox'), 'read-only');
   assert.deepEqual([x.args[0], val(x.args, '--output-schema'), val(x.args, '--output-last-message'), x.args.at(-1), x.stdin], ['exec', '/t/s.json', '/t/o.json', '-', 'Q']);
-  const g = buildCommand('antigravity', o);
-  assert.deepEqual([val(g.args, '--mode'), g.args.includes('--sandbox'), val(g.args, '--print'), g.stdin], ['plan', true, 'Q', null]);
+  assert.ok(x.args.includes('--ignore-user-config'), 'codex 不讀 config.toml（使用者的 MCP 與 plugin 設定）');
+  const disabled = x.args.flatMap((a, i) => (a === '--disable' ? [x.args[i + 1]] : []));
+  assert.deepEqual(disabled, ['plugins', 'apps'], 'codex 停用 plugin（含 devhub 完整版 MCP）與 apps');
+  const cfgs = x.args.flatMap((a, i) => (a === '-c' ? [x.args[i + 1]] : []));
+  assert.equal(cfgs.length, 1);
+  assert.equal(cfgs[0], `mcp_servers.devhub={"command" = ${JSON.stringify(process.execPath)}, "args" = [${JSON.stringify(mcp.args[0])}, "mcp", "--read-only"], "env" = {"DEVHUB_URL" = "http://127.0.0.1:5899", "DEVHUB_CONFIG" = "/c/services.json", "DEVHUB_TOKEN_FILE" = "/c/t"}, "default_tools_approval_mode" = "approve"}`);
+  code(() => buildCommand('antigravity', o), 'aiNoMcpIsolation');
   code(() => buildCommand('nope', o), 'aiUnknownAgent');
 });
 
@@ -237,6 +260,8 @@ test('createAiService：成功、一次一個、未安裝／不支援、問題�
   assert.ok(!fs.existsSync(seen[0].cwd), '結束後暫存目錄已刪除');
   await assert.rejects(svc.ask(askArgs({ agent: 'codex' })), (e) => e.code === 'aiNotInstalled');
   await assert.rejects(svc.ask(askArgs({ agent: 'antigravity' })), (e) => e.code === 'aiUnsupported' && /--mode/.test(e.message));
+  const iso = createAiService({ detect: fakeDetect({ antigravity: { supported: false, mcpIsolation: false } }), run: async () => assert.fail('不可執行'), tmp: tmpDir() });
+  await assert.rejects(iso.ask(askArgs({ agent: 'antigravity' })), (e) => e.code === 'aiNoMcpIsolation' && e.status === 424 && /MCP/.test(e.message));
   await assert.rejects(svc.ask(askArgs({ question: '  ' })), (e) => e.code === 'aiNoQuestion');
   await assert.rejects(svc.ask(askArgs({ question: 'x'.repeat(2001) })), (e) => e.code === 'aiQuestionTooLong');
   await assert.rejects(svc.ask(askArgs({ history: 'nope' })), (e) => e.code === 'aiBadRequest', 'history 格式錯誤在啟動 agent 前拒絕');
@@ -398,7 +423,7 @@ let input = ''; process.stdin.on('data', (d) => { input += d; }); process.stdin.
 
   const st = (await raw(port, 'GET', '/api/ai')).json;
   assert.deepEqual([st.enabled, st.source, st.agent, st.requireToken], [false, 'claude', 'claude', false]);
-  assert.deepEqual(st.agents.find((a) => a.id === 'claude'), { id: 'claude', cli: st.agents[0].cli, installed: true, version: '9.9.9', supported: true, missing: [], consented: false, consentedAt: null });
+  assert.deepEqual(st.agents.find((a) => a.id === 'claude'), { id: 'claude', cli: st.agents[0].cli, installed: true, version: '9.9.9', supported: true, missing: [], mcpIsolation: true, consented: false, consentedAt: null });
   const q = { question: 'How do I add web?', context: { kind: 'service', key: 'api' }, confirm: true };
   assert.equal((await raw(port, 'POST', '/api/ai/ask', q)).json.code, 'aiDisabled');
   assert.equal((await raw(port, 'POST', '/api/ai/settings', { enabled: true })).json.code, 'aiNeedConsent');
@@ -421,6 +446,20 @@ let input = ''; process.stdin.on('data', (d) => { input += d; }); process.stdin.
   assert.match(call.input, /DB_PASSWORD/); assert.match(call.input, /How do I add web\?/);
   assert.equal(call.args[call.args.indexOf('--permission-mode') + 1], 'dontAsk');
   assert.equal(call.claudecode, null, '不帶呼叫端 agent 的 session 變數');
+  // 掛給 agent 的唯讀 MCP 連回同一個伺服器：只列唯讀 tool，讀得到設定、寫入被拒
+  const mcp = JSON.parse(call.args[call.args.indexOf('--mcp-config') + 1]).mcpServers.devhub;
+  assert.deepEqual([mcp.args.slice(1), mcp.env.DEVHUB_URL, mcp.env.DEVHUB_CONFIG], [['mcp', '--read-only'], `http://127.0.0.1:${port}`, cfg]);
+  const rpc = [{ id: 1, method: 'tools/list' }, { id: 2, method: 'tools/call', params: { name: 'devhub_service', arguments: { action: 'list' } } }, { id: 3, method: 'tools/call', params: { name: 'devhub_ops', arguments: { action: 'stop', services: ['api'] } } }];
+  const mp = spawn(mcp.command, mcp.args, { env: { ...process.env, ...mcp.env }, stdio: ['pipe', 'pipe', 'ignore'] });
+  let mout = '';
+  mp.stdout.on('data', (d) => { mout += d; if (mout.trim().split('\n').length >= rpc.length) mp.stdin.end(); }); // stdin 關閉會中止進行中的呼叫：收齊回應才關
+  mp.stdin.write(rpc.map((m) => JSON.stringify({ jsonrpc: '2.0', ...m })).join('\n') + '\n');
+  await new Promise((r) => mp.on('close', r));
+  const res = Object.fromEntries(mout.trim().split('\n').map((l) => JSON.parse(l)).map((m) => [m.id, m]));
+  assert.ok(res[1].result.tools.every((x) => x.annotations.readOnlyHint) && !res[1].result.tools.some((x) => x.name === 'devhub_ops'));
+  assert.equal(res[2].result.isError, false, res[2].result.content[0].text);
+  assert.match(res[2].result.content[0].text, /"api"/);
+  assert.match(res[3].error.message, /唯讀模式不提供 devhub_ops/);
   assert.equal(JSON.parse(fs.readFileSync(cfg, 'utf8')).services.api.port, 5001, 'AI 不直接寫設定');
 
   // 套用：介面以既有 API 寫入（這裡直接用介面會送出的請求）

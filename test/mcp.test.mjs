@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { PassThrough } from 'node:stream';
-import { TOOLS, ALIASES, buildArgv, buildCall, actorOf, toolList, handleMessage, runStdio } from '../src/cli/mcp.mjs';
+import { TOOLS, ALIASES, READ_ONLY_TOOLS, buildArgv, buildCall, callTool, actorOf, toolList, handleMessage, runStdio } from '../src/cli/mcp.mjs';
+import { READ_ONLY } from '../src/server/ai.mjs';
 import { waitFor, hasWorktrees } from './wait.mjs';
 import { writeFakeBin } from './platform-helpers.mjs';
 
@@ -95,6 +96,45 @@ test('需使用者同意的操作：缺 confirm:true 一律拒絕（needsConfirm
   // 不需同意的情況不要求 confirm：一般 release、沒有 switch 的 start
   assert.deepEqual(buildArgv('devhub_claim', { action: 'release', services: ['a'] }), ['release', '--json', '--', 'a']);
   assert.deepEqual(buildArgv('devhub_ops', { action: 'start', services: ['a'] }), ['start', '--json', '--', 'a']);
+});
+
+test('唯讀模式：tools/list 只有允許的 tool 與 action，schema 不含寫入用的 action 與 confirm；寫入、舊名、省略 action 一律拒絕', () => {
+  const ro = toolList({ readOnly: true });
+  assert.deepEqual(ro.map((t) => t.name).sort(), Object.keys(READ_ONLY).sort());
+  const WRITE = ['start', 'restart', 'stop', 'rebuild', 'claim', 'renew', 'release', 'create', 'update', 'rename', 'delete', 'add', 'remove', 'select', 'restart-at', 'import-container', 'set', 'apply', 'rebind', 'renew', 'test', 'autostart', 'proxy-admin', 'enable', 'disable', 'revoke', 'ask', 'env', 'audit', 'export'];
+  for (const t of ro) {
+    const acts = t.inputSchema.properties.action.enum;
+    assert.deepEqual(acts, READ_ONLY[t.name][1], t.name);
+    assert.ok(!acts.some((a) => WRITE.includes(a)), `${t.name} 不含寫入 action`);
+    assert.ok(!t.inputSchema.properties.confirm && !/confirm:true/.test(t.description), `${t.name} 沒有 confirm`);
+    assert.deepEqual(t.inputSchema.required, ['action']);
+    assert.deepEqual([t.annotations.readOnlyHint, t.annotations.destructiveHint], [true, false]);
+  }
+  for (const t of READ_ONLY_TOOLS) for (const [a, spec] of Object.entries(t.actions)) {
+    assert.deepEqual(buildArgv(t.name, { action: a, ...Object.fromEntries((spec.required ?? []).map((k) => [k, 'x'])) }, { readOnly: true }), buildArgv(t.name, { action: a, ...Object.fromEntries((spec.required ?? []).map((k) => [k, 'x'])) }), `${t.name} ${a} 與一般模式相同`);
+  }
+  const rej = (name, args, re) => assert.throws(() => buildCall(name, args, { readOnly: true }), (e) => re.test(e.message), `${name} ${JSON.stringify(args)}`);
+  rej('devhub_ops', { action: 'restart', services: ['api'] }, /唯讀模式不提供 devhub_ops/);
+  rej('devhub_service', { action: 'delete', service: 'api', confirm: true }, /唯讀模式不提供 devhub_service delete/);
+  rej('devhub_service', { action: 'update', service: 'api', set: ['port=1'] }, /唯讀模式不提供 devhub_service update/);
+  rej('devhub_observe', { action: 'env', service: 'api' }, /唯讀模式不提供 devhub_observe env/);
+  rej('devhub_server', { action: 'restart', confirm: true }, /唯讀模式不提供 devhub_server restart/);
+  rej('devhub_ai', { action: 'status' }, /唯讀模式不提供 devhub_ai/);
+  rej('devhub_config', { action: 'export' }, /唯讀模式不提供 devhub_config/);
+  rej('devhub_stop', { services: ['api'] }, /唯讀模式不提供 devhub_stop/);
+  rej('devhub_status', {}, /唯讀模式不提供 devhub_status/);
+  rej('devhub_claim', { services: ['api'] }, /未知參數：services/);
+  rej('devhub_claim', {}, /缺少必要參數：action/);
+  assert.equal(toolList().length, TOOLS.length, '一般模式不受影響');
+});
+
+test('唯讀模式的 logs：content 與 structuredContent 的 Log 都遮蔽秘密；一般模式原樣', async () => {
+  const main = async (argv, { stdout, env: e }) => { stdout.write(JSON.stringify({ ok: true, ro: e.DEVHUB_READ_ONLY ?? null, lines: ['start', 'DB_PASSWORD=hunter2', 'url https://u:pw@h.example/x'] })); return 0; };
+  const ro = (await callTool(main, { name: 'devhub_observe', arguments: { action: 'logs', service: 'api' } }, { readOnly: true, actor: 'mcp:t' })).result;
+  for (const t of [ro.content[0].text, ro.structuredContent.lines.join('\n')]) assert.ok(!/hunter2|:pw@/.test(t) && /DB_PASSWORD=\*\*\*/.test(t), t);
+  assert.equal(ro.structuredContent.ro, '1', 'CLI 收到 DEVHUB_READ_ONLY=1');
+  const rw = (await callTool(main, { name: 'devhub_observe', arguments: { action: 'logs', service: 'api' } }, { actor: 'mcp:t' })).result;
+  assert.ok(/hunter2/.test(rw.content[0].text) && rw.structuredContent.ro === null);
 });
 
 test('actorOf：mcp:<client>，只留安全字元、最長 40、沒名稱用 unknown', () => {
@@ -421,6 +461,34 @@ test('分組 tool：proxy／tls／ca／machine／server／config／plugin 各至
     assert.equal(r.structuredContent.needsConfirm, true, `${t} ${a} 應要求 confirm`);
   }
   assert.equal((await call('devhub_server', { action: 'status' })).isError, false, '被拒絕的 restart 不可動到伺服器');
+});
+
+test('唯讀模式（devhub mcp --read-only）：連同一個 devhub 只看到唯讀 tool，讀取正常、寫入在伺服器端被拒且沒有變更', async () => {
+  const { DEVHUB_SESSION, DEVHUB_ACTOR, ...mcpEnv } = env;
+  const ro = new Client({ name: 'ro-tester', version: '1.0.0' });
+  await ro.connect(new StdioClientTransport({ command: process.execPath, args: [BIN, 'mcp', '--read-only'], cwd: tmp, env: mcpEnv, stderr: 'pipe' }));
+  try {
+    assert.equal(ro.getServerVersion().name, 'devhub-read-only');
+    const { tools } = await ro.listTools();
+    assert.deepEqual(tools.map((t) => t.name).sort(), Object.keys(READ_ONLY).sort());
+    const st = await ro.callTool({ name: 'devhub_observe', arguments: { action: 'status' } });
+    assert.equal(st.isError, false);
+    assert.ok(st.structuredContent.services.some((x) => x.key === 'api'));
+    const show = await ro.callTool({ name: 'devhub_service', arguments: { action: 'show', service: 'api' } });
+    assert.equal(show.isError, false);
+    const del = await ro.callTool({ name: 'devhub_service', arguments: { action: 'delete', service: 'web', confirm: true } });
+    assert.equal(del.isError, true);
+    assert.match(del.content[0].text, /唯讀模式不提供 devhub_service delete/);
+    await assert.rejects(ro.callTool({ name: 'devhub_ops', arguments: { action: 'stop', services: ['api'] } }), /唯讀模式不提供 devhub_ops/);
+    assert.ok((await cliJson(['service', 'list'])).json.services.some((x) => x.key === 'web'), '服務沒被刪');
+  } finally { await ro.close(); }
+});
+
+test('DEVHUB_READ_ONLY=1：CLI 只送 GET，寫入指令在送出前就拒絕（唯讀 MCP 的第二道防線）', async () => {
+  const r = await cliJson(['stack', 'create', 'ro-x', '--members=api'], { DEVHUB_READ_ONLY: '1' });
+  assert.notEqual(r.code, 0);
+  assert.match(r.json.error, /唯讀模式不允許變更（POST \/api\/stacks）/);
+  assert.ok(!(await cliJson(['stack', 'list'], { DEVHUB_READ_ONLY: '1' })).json.stacks?.some?.((x) => x.name === 'ro-x'));
 });
 
 test('協定邊界：未知 tool、未知 method、壞 JSON、ping', async () => {

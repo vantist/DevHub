@@ -1,6 +1,6 @@
 // AI 建議（預設關閉）：呼叫本機 agent CLI（Claude Code、Codex、Antigravity）的非互動模式，取得「說明＋建議的設定變更」的結構化 JSON。
 // 安全界線：功能要先啟用、且對使用的 agent 明確授權（存在設定檔 server.ai，可撤銷）；API 端一律檢查（aiGate）。
-// agent 一律唯讀、不可執行指令與改檔；送出的設定先遮蔽（env 值完全不送）；工作目錄限定為相關專案（沒有就用空的暫存目錄）。
+// agent 一律唯讀、不可執行指令與改檔；MCP 只掛 devhub 唯讀 MCP（devhub mcp --read-only），其他 MCP 全關，做不到的 agent 拒絕使用；送出的設定先遮蔽（env 值完全不送）；工作目錄限定為相關專案（沒有就用空的暫存目錄）。
 // AI 不直接寫設定：建議由介面以差異預覽呈現，使用者按「套用」才經既有 API（含驗證）寫入。零依賴，執行與偵測可注入以便測試。
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,18 +8,19 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { findCli, killTree, shellLine } from './plugins.mjs';
 import { redactConfig, maskUrlCreds, SECRET_KEY_RE } from '../shared/config.mjs';
+import { ROOT } from '../shared/paths.mjs';
 
 /** 支援的 agent（順序即介面列出的順序）與各自的 CLI 指令名稱。 */
 export const AI_AGENTS = ['claude', 'codex', 'antigravity'];
 export const AI_CLI = { claude: 'claude', codex: 'codex', antigravity: 'agy' };
 /** 授權說明的版本：說明內容有實質變更時加一，既有授權隨之失效、要重新同意。 */
-export const CONSENT_VERSION = 1;
+export const CONSENT_VERSION = 2;
 /** 授權說明（CLI、MCP 顯示；介面用 i18n 的 ai.consent.*，內容一致）。 */
 export const CONSENT_POINTS = [
-  '會在這台電腦上執行所選 agent 的 CLI（非互動模式，限制為唯讀、不可執行指令、不可改檔）。',
+  '會在這台電腦上執行所選 agent 的 CLI（非互動模式，限制為唯讀、不可執行指令、不可改檔）；MCP 只開 devhub 的唯讀工具，其他 MCP 一律關閉。',
   'agent 可能讀取相關專案目錄的檔案，以及它自己能取得的系統資訊（例如作業系統、路徑）。',
   '每次提問都會消耗該 agent 帳號的用量或額度。',
-  '送出的內容：你的問題、相關服務與組合的設定（env 值不送，名稱像秘密的欄位與網址內的帳密會遮蔽）、專案路徑與自動推敲的候選服務；agent 會把這些內容送到它的服務供應商。',
+  '送出的內容：你的問題、相關服務與組合的設定（env 值不送，名稱像秘密的欄位與網址內的帳密會遮蔽）、專案路徑與自動推敲的候選服務，以及 agent 經 devhub 唯讀工具查到的服務狀態與 Log 尾端（常見寫法的秘密會遮蔽）；agent 會把這些內容送到它的服務供應商。',
   'AI 只提出建議，不會直接寫入設定；套用前會顯示差異，由你確認。',
 ];
 export const AI_TIMEOUT_MS = 5 * 60_000;
@@ -95,10 +96,15 @@ export function aiGate(settings, agent, fallback = null) {
 // ---------- 偵測 ----------
 /** 每個 agent 需要的參數（以 --help 的輸出檢查；缺少代表版本太舊）。 */
 export const REQUIRED_FLAGS = {
-  claude: { help: ['--help'], flags: ['--print', '--output-format', '--json-schema', '--permission-mode', '--tools', '--disallowedTools', '--strict-mcp-config'] },
-  codex: { help: ['exec', '--help'], flags: ['--output-schema', '--output-last-message', '--sandbox', '--skip-git-repo-check', '--ephemeral'] },
+  claude: { help: ['--help'], flags: ['--print', '--output-format', '--json-schema', '--permission-mode', '--tools', '--disallowedTools', '--strict-mcp-config', '--mcp-config'] },
+  codex: { help: ['exec', '--help'], flags: ['--output-schema', '--output-last-message', '--sandbox', '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '--disable', '--config'] },
   antigravity: { help: ['--help'], flags: ['--print', '--output-format', '--json-schema', '--mode', '--sandbox'] },
 };
+/**
+ * 能否只掛 devhub 唯讀 MCP、關掉其他 MCP（含 plugin 註冊的）：Claude Code 用 --strict-mcp-config＋--mcp-config；Codex 用 --ignore-user-config（不讀 config.toml 的 MCP 與 plugin）＋停用 plugins、apps。
+ * Antigravity 的 --settings 不接受 MCP 與 plugin 設定，無法關掉使用者 mcp_config.json 與 plugin 的 MCP（含完整版 devhub），所以拒絕使用。
+ */
+export const MCP_ISOLATED = { claude: true, codex: true, antigravity: false };
 export const missingFlags = (id, help) => REQUIRED_FLAGS[id].flags.filter((f) => !new RegExp(`(^|[\\s,])${f.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')}(?![\\w-])`, 'm').test(help));
 export const versionOf = (text) => /(\d+\.\d+(?:\.\d+)?)/.exec(String(text))?.[1] ?? null;
 
@@ -109,7 +115,7 @@ export const versionOf = (text) => /(\d+\.\d+(?:\.\d+)?)/.exec(String(text))?.[1
 export async function detectAgents({ env = process.env, home = os.homedir(), platform = process.platform, system = true, exec = runCapture, cache = new Map() } = {}) {
   return Promise.all(AI_AGENTS.map(async (id) => {
     const cli = findCli(AI_CLI[id], { env, home, platform, system });
-    if (!cli) return { id, cli: null, installed: false, version: null, supported: false, missing: [] };
+    if (!cli) return { id, cli: null, installed: false, version: null, supported: false, missing: [], mcpIsolation: MCP_ISOLATED[id] };
     let mtime = 0; try { mtime = fs.statSync(cli).mtimeMs; } catch { /* 剛被移除 */ }
     const key = `${cli}|${mtime}`;
     if (!cache.has(key)) {
@@ -117,13 +123,34 @@ export async function detectAgents({ env = process.env, home = os.homedir(), pla
         const [v, h] = await Promise.all([exec({ cmd: cli, args: ['--version'], env: agentEnv(env), timeoutMs: 10_000 }), exec({ cmd: cli, args: REQUIRED_FLAGS[id].help, env: agentEnv(env), timeoutMs: 10_000 })]);
         const help = `${h.stdout}\n${h.stderr}`;
         const missing = help.trim() ? missingFlags(id, help) : REQUIRED_FLAGS[id].flags;
-        return { version: versionOf(`${v.stdout}\n${v.stderr}`), supported: !missing.length, missing };
+        return { version: versionOf(`${v.stdout}\n${v.stderr}`), supported: !missing.length && MCP_ISOLATED[id], missing, mcpIsolation: MCP_ISOLATED[id] };
       })());
     }
     try { return { id, cli, installed: true, ...(await cache.get(key)) }; }
-    catch (e) { cache.delete(key); return { id, cli, installed: true, version: null, supported: false, missing: [], error: e.message }; }
+    catch (e) { cache.delete(key); return { id, cli, installed: true, version: null, supported: false, missing: [], mcpIsolation: MCP_ISOLATED[id], error: e.message }; }
   }));
 }
+
+/**
+ * devhub 唯讀 MCP（`devhub mcp --read-only`，src/cli/mcp.mjs）提供的 tool 與 action，AI 建議呼叫 agent 時掛的就是它：只列出、只接受這些 tool 與 action，其餘一律拒絕，tools/list 與 schema 也不出現。
+ * 只收讀取：observe env（非秘密的 env 值）、config export、audit（操作參數）不收，因為 AI 建議承諾 env 值不送；舊版 tool 名稱也不收。
+ * 第二道防線：唯讀模式呼叫 CLI 時帶 DEVHUB_READ_ONLY=1，CLI 的 HTTP client 拒絕所有非 GET 請求。
+ */
+export const READ_ONLY = {
+  devhub_observe: ['Read-only: service status (port, worktree, pid, ready flag, port holder), log tail and worktree list.', ['status', 'logs', 'worktrees']],
+  devhub_service: ['Read-only: service list, one service\'s config (env, environment and build.args values masked as ***), and a scan of the project for services not yet registered.', ['list', 'show', 'suggest']],
+  devhub_stack: ['Read-only: stacks and their members and status.', ['list', 'show']],
+  devhub_project: ['Read-only: projects (repos) that have services.', ['list']],
+  devhub_repo: ['Read-only: repos that worktrees come from.', ['list']],
+  devhub_claim: ['Read-only: current claims and their holders.', ['list']],
+  devhub_proxy: ['Read-only: built-in HTTPS proxy status.', ['status']],
+  devhub_tls: ['Read-only: proxy and certificate settings; tokens are reported only as set or not set.', ['show']],
+  devhub_worktree_init: ['Read-only: worktree initialization config and per-worktree records.', ['show']],
+  devhub_server: ['Read-only: devhub server status and version.', ['status']],
+};
+
+/** 預設 agent：啟動 devhub 的 agent（無法隔離 MCP 的不算，否則啟用時會先被要求授權一個不能用的 agent），再來是第一個可用、第一個已安裝的。 */
+export const defaultAgent = (source, agents) => (AI_AGENTS.includes(source) && MCP_ISOLATED[source] ? source : agents.find((a) => a.supported)?.id ?? agents.find((a) => a.installed)?.id ?? AI_AGENTS[0]);
 
 // ---------- 指令組裝 ----------
 /** agent 回覆的結構：codex 的 strict schema 不接受自由形態的物件，所以設定值放在 json 字串裡。 */
@@ -143,20 +170,40 @@ export const SUGGESTION_SCHEMA = {
 };
 const READ_TOOLS = 'Read,Grep,Glob';
 const DENY_TOOLS = 'Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,Task,Agent';
+/** agent 端的 MCP server 名稱與唯讀 tool（Claude Code 的工具名稱是 mcp__<server>__<tool>）。 */
+export const MCP_NAME = 'devhub';
+export const MCP_TOOLS = Object.keys(READ_ONLY);
 
 /**
- * 各 agent 的非互動呼叫：唯讀、不可執行工具。回傳 {cmd, args, stdin}；提問經 stdin（Antigravity 只能經參數）。
- * @param {string} id agent
- * @param {{cli:string, prompt:string, schemaFile:string, outFile:string}} o
+ * 給 agent 掛的 devhub 唯讀 MCP：{command, args, env}。用執行中伺服器的 node 與程式碼（執行期複本只有 src），連回同一個伺服器（port、設定檔、token 檔）。
+ * @param {object} env 伺服器的環境變數
  */
-export function buildCommand(id, { cli, prompt, schemaFile, outFile }) {
+export function readOnlyMcp(env = process.env, root = ROOT) {
+  const e = { DEVHUB_URL: `http://127.0.0.1:${Number(env.DEVHUB_PORT) || 4999}` };
+  for (const k of ['DEVHUB_CONFIG', 'DEVHUB_TOKEN_FILE']) if (env[k]) e[k] = env[k];
+  return { command: process.execPath, args: [path.join(root, 'src', 'cli', 'bin.mjs'), 'mcp', '--read-only'], env: e };
+}
+
+/** TOML 的值（codex -c 用）：字串沿用 JSON 的跳脫（TOML basic string 相容），陣列與 inline table 遞迴。 */
+const toml = (v) => (Array.isArray(v) ? `[${v.map(toml).join(', ')}]` : v && typeof v === 'object' ? `{${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)} = ${toml(x)}`).join(', ')}}` : JSON.stringify(v));
+
+/**
+ * 各 agent 的非互動呼叫：唯讀、不可執行工具，MCP 只有 devhub 唯讀 MCP。回傳 {cmd, args, stdin}；提問經 stdin。
+ * @param {string} id agent
+ * @param {{cli:string, prompt:string, schemaFile:string, outFile:string, mcp:{command:string, args:string[], env:object}}} o mcp 見 readOnlyMcp
+ */
+export function buildCommand(id, { cli, prompt, schemaFile, outFile, mcp }) {
   switch (id) {
-    case 'claude': return { cmd: cli, stdin: prompt, args: ['--print', '--output-format', 'json', '--json-schema', JSON.stringify(SUGGESTION_SCHEMA), '--permission-mode', 'dontAsk', '--tools', READ_TOOLS, '--allowedTools', READ_TOOLS, '--disallowedTools', DENY_TOOLS, '--strict-mcp-config', '--no-session-persistence'] };
-    case 'codex': return { cmd: cli, stdin: prompt, args: ['exec', '--sandbox', 'read-only', '--skip-git-repo-check', '--ephemeral', '--color', 'never', '--output-schema', schemaFile, '--output-last-message', outFile, '-'] };
-    case 'antigravity': return { cmd: cli, stdin: null, args: ['--output-format', 'json', '--json-schema', schemaFile, '--mode', 'plan', '--sandbox', '--print', prompt] };
+    case 'claude': {
+      const allowed = [READ_TOOLS, ...MCP_TOOLS.map((t) => `mcp__${MCP_NAME}__${t}`)].join(',');
+      return { cmd: cli, stdin: prompt, args: ['--print', '--output-format', 'json', '--json-schema', JSON.stringify(SUGGESTION_SCHEMA), '--permission-mode', 'dontAsk', '--tools', READ_TOOLS, '--allowedTools', allowed, '--disallowedTools', DENY_TOOLS, '--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: { [MCP_NAME]: { type: 'stdio', ...mcp } } }), '--no-session-persistence'] };
+    }
+    case 'codex': return { cmd: cli, stdin: prompt, args: ['exec', '--ignore-user-config', '--disable', 'plugins', '--disable', 'apps', '-c', `mcp_servers.${MCP_NAME}=${toml({ ...mcp, default_tools_approval_mode: 'approve' })}`, '--sandbox', 'read-only', '--skip-git-repo-check', '--ephemeral', '--color', 'never', '--output-schema', schemaFile, '--output-last-message', outFile, '-'] };
+    case 'antigravity': throw noIsolation(id);
     default: throw new AiError(400, `未知的 agent：${id}`, 'aiUnknownAgent', { agent: id });
   }
 }
+const noIsolation = (id) => new AiError(424, `${agentName(id)} 無法只開 devhub 唯讀 MCP、關閉其他 MCP（含 plugin 註冊的完整版 devhub），為避免 agent 能變更設定或啟停服務，AI 建議不使用它：請改用 Claude Code 或 Codex`, 'aiNoMcpIsolation', { agent: id });
 
 /** 子程序的環境：拿掉呼叫端 agent 的 session 變數（避免被當成巢狀 session），保留登入位置（CLAUDE_CONFIG_DIR、CODEX_HOME）。 */
 export function agentEnv(env = process.env) {
@@ -254,6 +301,7 @@ export function buildPrompt({ question, context, lang = 'zh-TW', history = [] })
   const head = `You are an assistant inside devhub, a local dev-server launcher with a built-in reverse proxy. Answer the user's question about configuring devhub.
 Rules:
 - You are read-only. Never modify files, never run commands, never call tools that write or execute. You may read files in the current directory to understand the project.
+- The read-only devhub MCP tools (${MCP_TOOLS.join(', ')}) show the actual state: service status, ports and port holders, log tails, masked config, worktrees and repos. Use them when the answer depends on what is running or why something fails; they cannot change anything.
 - devhub applies nothing automatically: propose config changes in "changes"; the user reviews a diff and applies them.
 - Each change: target "service" or "stack", action "add" (new key) or "update" (existing key; give only the fields to change), key, json (a JSON object string with the fields), reason.
 - Environment variable values shown as "<redacted>" are hidden from you; never output "<redacted>", "***" or guessed secrets. Leave existing env values out of updates.
@@ -360,7 +408,7 @@ export function normalizeSuggestion(raw, { services = {}, stacks = {} } = {}) {
  * AI 建議的執行服務：一次只跑一個、每 10 分鐘最多 RATE.max 次；可取消、逾時。
  * @param {{detect:()=>Promise<object[]>, run?:Function, now?:()=>number, timeoutMs?:number, rate?:{windowMs:number,max:number}, env?:object, tmp?:string}} o
  */
-export function createAiService({ detect, run = runCapture, now = Date.now, timeoutMs = AI_TIMEOUT_MS, rate = RATE, env = process.env, tmp = os.tmpdir() }) {
+export function createAiService({ detect, run = runCapture, now = Date.now, timeoutMs = AI_TIMEOUT_MS, rate = RATE, env = process.env, tmp = os.tmpdir(), mcp = readOnlyMcp(env) }) {
   let job = null, ctl = null, seq = 0, starting = false; // starting：偵測 CLI 期間（await）也算忙碌，避免兩個請求同時通過檢查
   const asked = []; // 限流：視窗內的提問時間
   const view = () => (job ? { ...structuredClone(job), elapsedMs: (job.endedAt ?? now()) - job.startedAt } : null);
@@ -382,6 +430,7 @@ export function createAiService({ detect, run = runCapture, now = Date.now, time
     let info;
     try { info = (await detect()).find((a) => a.id === agent); } finally { starting = false; }
     if (!info?.installed) throw new AiError(424, `找不到 ${AI_CLI[agent]} 指令：請先安裝 ${agentName(agent)} 並登入`, 'aiNotInstalled', { agent, cli: AI_CLI[agent] });
+    if (info.mcpIsolation === false) throw noIsolation(agent);
     if (!info.supported) throw new AiError(424, `${agentName(agent)} ${info.version ?? ''} 不支援需要的參數（${info.missing.join('、') || '無法讀取 --help'}）：請更新 ${AI_CLI[agent]}`, 'aiUnsupported', { agent, version: info.version ?? '?', missing: info.missing.join(', ') });
     asked.push(t);
     const mine = job = { id: `${(++seq).toString(36)}-${t.toString(36)}`, state: 'running', agent, version: info.version, phase: 'starting', question: q, turns: past.length, startedAt: t, endedAt: null, outputBytes: 0, ok: null, cancelled: false, result: null, error: null, code: null, params: null };
@@ -392,7 +441,7 @@ export function createAiService({ detect, run = runCapture, now = Date.now, time
         const schemaFile = path.join(dir, 'schema.json'), outFile = path.join(dir, 'answer.json');
         fs.writeFileSync(schemaFile, JSON.stringify(SUGGESTION_SCHEMA));
         const work = cwd && fs.existsSync(cwd) ? cwd : fs.mkdtempSync(path.join(dir, 'cwd-')); // 沒有相關專案：空目錄，agent 讀不到其他專案
-        const spec = buildCommand(agent, { cli: info.cli, prompt: buildPrompt({ question: q, context, lang, history: past }), schemaFile, outFile });
+        const spec = buildCommand(agent, { cli: info.cli, prompt: buildPrompt({ question: q, context, lang, history: past }), schemaFile, outFile, mcp });
         mine.phase = 'running';
         const r = await run({ ...spec, env: agentEnv(env), cwd: work, timeoutMs, signal: c.signal, onData: (n) => { mine.outputBytes += n; } });
         if (r.aborted) throw new AiError(499, '已取消', 'aiCancelled');

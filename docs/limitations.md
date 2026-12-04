@@ -17,6 +17,8 @@ title: "限制"
 <dd>可重現環境只涵蓋 <code>envFile</code> 與工具版本「檢查」：不安裝、不切換版本、不鎖定工具鏈（要這些請用 devenv、mise 或 asdf）；版本取自 devhub 啟動時的 <code>PATH</code>，切換後要重啟 devhub；<code>envFile</code> 不做變數展開、只支援程序服務；自動偵測版本檔只警告，<code>global.json</code> 的 rollForward 以「同 major、不低於」近似。</dd>
 <dt>MCP</dt>
 <dd>MCP server 是 16 個分組 tool（服務、組合、設定、代理、TLS 等都涵蓋），刻意不提供寫入 token、<code>logs --follow</code> 與 <code>service show --reveal</code>（MCP 一律遮蔽秘密）；需要使用者同意的操作要帶 <code>confirm</code>。Claude Code、Codex、Antigravity 的 plugin 都會自動註冊，只有約 0.147.0 以前的舊版 Codex 需手動加入設定。</dd>
+<dt>AI 建議</dt>
+<dd>只支援 Claude Code 與 Codex：Antigravity 無法只開 devhub 唯讀 MCP、關掉其他 MCP，偵測時標成「無法隔離 MCP」並拒絕使用。Codex 以 <code>--ignore-user-config</code> 執行，不讀 <code>config.toml</code>（模型、provider 等用 Codex 預設值）。Log 的秘密遮蔽只擋常見寫法。</dd>
 <dt>瀏覽器通知</dt>
 <dd>瀏覽器通知只在管理介面分頁開著時運作（沒有 service worker 與後端推播）；背景分頁會被瀏覽器節流計時器（Chrome 約 5 分鐘後降到每分鐘一次），通知可能延遲到一分鐘；需要 https 或 localhost。</dd>
 <dt>管理 API</dt>

@@ -128,11 +128,15 @@ export function createClient({ url, actor, session, origin, env = process.env, w
   let u;
   try { u = new URL(url); } catch { throw usage(`DEVHUB_URL 格式錯誤：${url}`); }
   if (u.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(u.hostname)) throw usage(`DEVHUB_URL 只能是本機 http 位址（127.0.0.1 或 localhost）：${url}`);
+  // 唯讀（devhub mcp --read-only 呼叫時帶入）：只送 GET，也不帶來源 repo（伺服器會據此登記 repo 清單）
+  const readOnly = env.DEVHUB_READ_ONLY === '1';
+  if (readOnly) origin = null;
   const down = () => new CliError(`無法連到 devhub（${url}）。請先啟動：devhub server start（從 clone 啟動則 cd ${ROOT} && nohup node devhub.mjs > .devhub/devhub.log 2>&1 &；位址不同時用 DEVHUB_URL 指定）`, EXIT.DOWN);
   const opts = (method, p, extra = {}) => ({ hostname: u.hostname, port: u.port || 80, path: p, method, headers: { 'X-Devhub': '1', 'X-Devhub-Api': String(API_VERSION), 'X-Devhub-Actor': actor, ...(session ? { 'X-Devhub-Session': session } : {}), ...(origin ? { 'X-Devhub-Origin': encodeURIComponent(origin) } : {}), ...tokenHeader(env), ...extra } });
   const netErr = (e) => (['ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH'].includes(e.code) ? down() : new CliError(`連線失敗：${e.message}`));
 
   const once = (method, p, body, { timeoutMs = 35 * 60_000 } = {}) => new Promise((resolve, reject) => {
+    if (readOnly && method !== 'GET') return reject(new CliError(`唯讀模式不允許變更（${method} ${p.split('?')[0]}）`, EXIT.FAIL));
     const data = body === undefined ? null : JSON.stringify(body);
     const headers = method === 'GET' ? {} : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data ?? '') };
     const req = http.request(opts(method, p, headers), (res) => {
@@ -225,7 +229,7 @@ const OPTIONS = {
   wait: { type: 'boolean', default: true }, timeout: { type: 'string' }, rebuild: { type: 'boolean' }, takeover: { type: 'boolean' },
   'force-switch': { type: 'boolean' }, 'force-older': { type: 'boolean' }, restart: { type: 'boolean' }, tail: { type: 'string' }, follow: { type: 'boolean' }, since: { type: 'string' },
   file: { type: 'string' }, session: { type: 'string' }, ttl: { type: 'string' }, 'wait-claim': { type: 'string' }, claim: { type: 'boolean', default: true }, repo: { type: 'string' }, service: { type: 'string' }, limit: { type: 'string' }, help: { type: 'boolean' }, copy: { type: 'boolean', default: true },
-  lang: { type: 'string' }, 'dry-run': { type: 'boolean' }, yes: { type: 'boolean' }, force: { type: 'boolean' }, override: { type: 'boolean' }, set: { type: 'string', multiple: true }, 'token-stdin': { type: 'boolean' }, reveal: { type: 'boolean' }, 'token-file': { type: 'string' }, 'clear-token': { type: 'boolean' }, reissue: { type: 'boolean' }, 'set-ip': { type: 'boolean' },
+  lang: { type: 'string' }, 'dry-run': { type: 'boolean' }, 'read-only': { type: 'boolean' }, yes: { type: 'boolean' }, force: { type: 'boolean' }, override: { type: 'boolean' }, set: { type: 'string', multiple: true }, 'token-stdin': { type: 'boolean' }, reveal: { type: 'boolean' }, 'token-file': { type: 'string' }, 'clear-token': { type: 'boolean' }, reissue: { type: 'boolean' }, 'set-ip': { type: 'boolean' },
   agent: { type: 'string' }, stack: { type: 'string' }, proxy: { type: 'boolean' }, history: { type: 'string' },
   all: { type: 'boolean' }, remove: { type: 'boolean' }, overwrite: { type: 'boolean' }, members: { type: 'string' }, 'from-running': { type: 'boolean' }, 'keep-existing': { type: 'boolean' }, switch: { type: 'boolean' }, refresh: { type: 'boolean' }, key: { type: 'string' }, name: { type: 'string' },
 };
@@ -1024,7 +1028,7 @@ async function cmdPlugin(ctx, [sub, v, ...more]) {
 
 // ---------- AI 建議（預設關閉；需啟用並同意授權說明） ----------
 const AI_IDS = ['claude', 'codex', 'antigravity'];
-const aiAgentText = (a) => `${PLUGIN_NAMES[a.id]}（${a.installed ? `${a.cli}${a.version ? ` ${a.version}` : ''}${a.supported ? '' : `；版本不支援：缺 ${a.missing.join('、')}`}` : '未安裝'}${a.consented ? '；已授權' : ''}）`;
+const aiAgentText = (a) => `${PLUGIN_NAMES[a.id]}（${a.installed ? `${a.cli}${a.version ? ` ${a.version}` : ''}${a.mcpIsolation === false ? '；無法隔離 MCP，不使用' : a.supported ? '' : `；版本不支援：缺 ${a.missing.join('、')}`}` : '未安裝'}${a.consented ? '；已授權' : ''}）`;
 function aiAgentOpt(ctx) {
   const a = ctx.opts.agent;
   if (a !== undefined && !AI_IDS.includes(a)) throw usage(`--agent 只能是 ${AI_IDS.join('、')}`);
@@ -1124,7 +1128,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), stdin
     if (cmd === 'help' && rest[0] && !renderCommandHelp(rest[0])) throw usage(`未知指令：${rest[0]}（devhub --help 看用法）`);
     if (opts.help || cmd === 'help') { stdout.write((renderCommandHelp(cmd === 'help' ? rest[0] : cmd) ?? renderHelp()) + '\n'); return EXIT.OK; }
     if (!cmd) { stderr.write(renderHelp() + '\n'); return EXIT.USAGE; }
-    if (cmd === 'mcp') { await runStdio({ main, env, cwd, input: stdin, output: stdout }); return EXIT.OK; } // stdio MCP server：stdout 只輸出協定訊息
+    if (cmd === 'mcp') { await runStdio({ main, env, cwd, input: stdin, output: stdout, readOnly: !!opts['read-only'] }); return EXIT.OK; } // stdio MCP server：stdout 只輸出協定訊息
     if (!COMMANDS[cmd]) throw usage(`未知指令：${cmd}（devhub --help 看用法）`);
     // audit 的 --actor 是篩選條件，呼叫者身分只能由 DEVHUB_ACTOR 指定
     const named = cmd === 'audit' ? env.DEVHUB_ACTOR : opts.actor ?? env.DEVHUB_ACTOR;

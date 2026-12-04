@@ -121,6 +121,10 @@ devhub logs demoapi --tail 100</code></pre>
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span><span>設定パネル</span></h3>
       <p>ヘッダーの「設定」で、ドメイン、DNS プロバイダー、token を JSON の手編集なしで調整できます。token は書き込み専用で、画面にもログにも表示されません。</p>
     </article>
+    <article class="card">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16v4M17 18h4"/></svg></span><span>AI 提案（既定はオフ）</span></h3>
+      <p>右下やサービス横の ✦ からチャットパネルを開くと、ローカルの Claude Code か Codex が設定の質問に答えます。差分を確認して「適用」を押したときだけ書き込みます。agent に渡すのは devhub の読み取り専用 MCP（状態、port の占有、ログの末尾、マスク済みの設定）だけで、ほかの MCP はすべて無効なので、起動・停止や設定の変更はできません。有効にするには同意が必要です。</p>
+    </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l5 5-5 5M12 18h8"/></svg></span><span>ドッキングするログ</span></h3>
       <p>ログはページ下部にドッキングし、一覧を隠しません。クリックした行は見える位置に残り、強調表示されます。</p>

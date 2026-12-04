@@ -1306,7 +1306,7 @@ const aiOn = () => !!AIS?.enabled;
 const aiReady = () => aiOn() && !!AIS.agents.find((a) => a.id === AIS.agent)?.consented;
 const aiSave = () => { try { localStorage.setItem(AI_CHAT_KEY, JSON.stringify({ turns: aiP.turns.slice(-CHAT_KEEP), ctx: aiP.ctx })); } catch { /* 存不起來：本頁仍可用 */ } };
 async function loadAi() { try { AIS = await call('GET', '/api/ai'); } catch { AIS = null; } renderAiFab(); }
-const aiAgentOpts = (sel) => (AIS?.agents || []).map((a) => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(!a.installed ? t('ai.agentMissing', { name: AI_NAMES[a.id] }) : !a.supported ? t('ai.agentUnsupported', { name: AI_NAMES[a.id] }) : `${AI_NAMES[a.id]}${a.version ? ` ${a.version}` : ''}`)}</option>`).join('');
+const aiAgentOpts = (sel) => (AIS?.agents || []).map((a) => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(!a.installed ? t('ai.agentMissing', { name: AI_NAMES[a.id] }) : a.mcpIsolation === false ? t('ai.agentNoIsolation', { name: AI_NAMES[a.id] }) : !a.supported ? t('ai.agentUnsupported', { name: AI_NAMES[a.id] }) : `${AI_NAMES[a.id]}${a.version ? ` ${a.version}` : ''}`)}</option>`).join('');
 /** 設定面板的 AI 區塊：預設收合，只有開關；啟用後才顯示 agent 與撤銷。 */
 function aiSettingsHtml() {
   if (!AIS) return '';
