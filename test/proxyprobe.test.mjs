@@ -39,12 +39,13 @@ function withNow(t, fn) { const real = Date.now; Date.now = () => t.v; return fn
 
 test('錯誤頁：GET 502 才有自動偵測腳本，CSP 以雜湊只允許這段腳本、只能連回同源；504 與非 GET 維持沒有腳本', () => {
   const h = page();
-  const js = h.match(/<script>([\s\S]*)<\/script>/)[1];
+  const a = h.indexOf('<script>'), b = h.lastIndexOf('</script>');
+  const js = h.slice(a + '<script>'.length, b);
   const hash = createHash('sha256').update(js).digest('base64');
   assert.ok(PAGE_HEADERS['Content-Security-Policy'].includes(`script-src 'sha256-${hash}'`));
   assert.match(PAGE_HEADERS['Content-Security-Policy'], /connect-src 'self'/);
   assert.ok(!/unsafe-inline'[^;]*;?\s*$/.test(PAGE_HEADERS['Content-Security-Policy'].split(';').find((x) => x.includes('script-src'))));
-  assert.ok(!/src=|https?:\/\/(?!127\.0\.0\.1)/.test(h.replace(/<script>[\s\S]*<\/script>/, '')), '不載入外部資源');
+  assert.ok(!/src=|https?:\/\/(?!127\.0\.0\.1)/.test((h.slice(0, a) + h.slice(b))), '不載入外部資源');
   assert.match(h, /id="dhb" href="\/devhub\/"/);
   assert.match(h, /本頁會自動偵測/);
   for (const o of [{ poll: false }, {}]) {
@@ -169,7 +170,7 @@ test('代理探測：帶 X-Devhub-Probe 的 GET 由代理回 JSON、不轉給後
     // 瀏覽器 GET 連不上：錯誤頁帶自動偵測；POST 不帶（重新整理會重送表單）
     const g = await get('/down/', { Accept: 'text/html' });
     assert.equal(g.res.statusCode, 502);
-    assert.match(g.body, /<script>/);
+    assert.ok(g.body.includes('<script>'));
     assert.equal(g.res.headers['content-security-policy'], PAGE_HEADERS['Content-Security-Policy']);
     const post = await get('/down/', { Accept: 'text/html' }, 'POST');
     assert.ok(!post.body.includes('<script'));
