@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { shimScript, readOnlyMcp, MCP_TOOLS, MCP_ISOLATED, AI_AGENTS, CONSENT_VERSION, REQUIRED_FLAGS, AiError, aiSettingsOf, aiSettingsRaw, updateAiSettings, aiGate, detectAgents, missingFlags, versionOf, buildCommand, agentEnv, redactForAgent, buildPrompt, PROMPT_MAX, parseResult, redactText, normalizeHistory, HISTORY_TURNS, HISTORY_MAX, ANSWER_MAX, normalizeSuggestion, createAiService } from '../src/server/ai.mjs';
+import { shimScript, defaultAgent, readOnlyMcp, MCP_TOOLS, MCP_ISOLATED, AI_AGENTS, CONSENT_VERSION, REQUIRED_FLAGS, AiError, aiSettingsOf, aiSettingsRaw, updateAiSettings, aiGate, detectAgents, missingFlags, versionOf, buildCommand, agentEnv, redactForAgent, buildPrompt, PROMPT_MAX, parseResult, redactText, normalizeHistory, HISTORY_TURNS, HISTORY_MAX, ANSWER_MAX, normalizeSuggestion, createAiService } from '../src/server/ai.mjs';
 import { applyRequest, mergedValue, stableJson, diffLines, compactDiff, parseChat, historyOf, answerText, clampPos, serviceFailed, validCtx, CHAT_KEEP } from '../src/ui/aisuggest.mjs';
 import { describeOp } from '../src/server/audit.mjs';
 import { TOOLS, buildCall } from '../src/cli/mcp.mjs';
@@ -85,6 +85,14 @@ test('detectAgents：找不到 CLI、版本、缺少參數（太舊）、快取�
   assert.equal(empty[0].supported, false, '讀不到 --help 視為不支援');
   void codex;
   fs.rmSync(home, { recursive: true, force: true });
+});
+
+test('defaultAgent：啟動 devhub 的 agent 優先，但無法隔離 MCP 的（Antigravity）不當預設', () => {
+  const agents = [{ id: 'claude', installed: true, supported: false }, { id: 'codex', installed: true, supported: true }, { id: 'antigravity', installed: true, supported: false }];
+  assert.equal(defaultAgent('claude', agents), 'claude');
+  assert.equal(defaultAgent('antigravity', agents), 'codex');
+  assert.equal(defaultAgent(null, agents), 'codex');
+  assert.equal(defaultAgent('antigravity', [{ id: 'claude', installed: false, supported: false }]), 'claude');
 });
 
 test('missingFlags／versionOf：整字比對，--tools 不會被 --toolsX 誤判', () => {

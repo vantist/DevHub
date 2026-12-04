@@ -29,7 +29,7 @@ import { findContainerfile, hashContext, autoImageTag, buildSpec, buildArgv, man
 import { sanitizeEnv, readEnvPassthrough } from '../shared/cleanenv.mjs';
 import { createUpdateService } from './updatecheck.mjs';
 import { createPluginService, PluginError, sourceAgent } from './plugins.mjs';
-import { AI_AGENTS, AI_TIMEOUT_MS, RATE as AI_RATE, HISTORY_TURNS as AI_HISTORY_TURNS, HISTORY_MAX as AI_HISTORY_MAX, CONSENT_VERSION, CONSENT_POINTS, AiError, aiSettingsOf, aiSettingsRaw, updateAiSettings, aiGate, detectAgents, createAiService, redactForAgent, redactText } from './ai.mjs';
+import { AI_AGENTS, AI_TIMEOUT_MS, RATE as AI_RATE, HISTORY_TURNS as AI_HISTORY_TURNS, HISTORY_MAX as AI_HISTORY_MAX, CONSENT_VERSION, CONSENT_POINTS, AiError, aiSettingsOf, aiSettingsRaw, updateAiSettings, aiGate, detectAgents, defaultAgent, createAiService, redactForAgent, redactText } from './ai.mjs';
 import { suggestServices } from './suggest.mjs';
 import { readCache as readUpdateCache } from '../cli/pluginupdate.mjs';
 import { createAssets } from './assets.mjs';
@@ -1593,7 +1593,7 @@ const aiSettings = () => aiSettingsOf(readRawConfig());
 /** 預設 agent：啟動 devhub 的 plugin 所屬的 agent（sourceRoot 在 ~/.claude、~/.codex、~/.gemini 底下）；clone 或自訂路徑時取第一個可用的。 */
 async function aiDefaults() {
   const agents = await aiDetect(), source = sourceAgent(SOURCE_ROOT);
-  const fallback = AI_AGENTS.includes(source) ? source : agents.find((a) => a.supported)?.id ?? agents.find((a) => a.installed)?.id ?? AI_AGENTS[0];
+  const fallback = defaultAgent(source, agents);
   return { agents, source, fallback };
 }
 async function aiStatus() {

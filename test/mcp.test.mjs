@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { PassThrough } from 'node:stream';
-import { TOOLS, ALIASES, READ_ONLY_TOOLS, buildArgv, buildCall, actorOf, toolList, handleMessage, runStdio } from '../src/cli/mcp.mjs';
+import { TOOLS, ALIASES, READ_ONLY_TOOLS, buildArgv, buildCall, callTool, actorOf, toolList, handleMessage, runStdio } from '../src/cli/mcp.mjs';
 import { READ_ONLY } from '../src/server/ai.mjs';
 import { waitFor, hasWorktrees } from './wait.mjs';
 import { writeFakeBin } from './platform-helpers.mjs';
@@ -126,6 +126,15 @@ test('唯讀模式：tools/list 只有允許的 tool 與 action，schema 不含�
   rej('devhub_claim', { services: ['api'] }, /未知參數：services/);
   rej('devhub_claim', {}, /缺少必要參數：action/);
   assert.equal(toolList().length, TOOLS.length, '一般模式不受影響');
+});
+
+test('唯讀模式的 logs：content 與 structuredContent 的 Log 都遮蔽秘密；一般模式原樣', async () => {
+  const main = async (argv, { stdout, env: e }) => { stdout.write(JSON.stringify({ ok: true, ro: e.DEVHUB_READ_ONLY ?? null, lines: ['start', 'DB_PASSWORD=hunter2', 'url https://u:pw@h.example/x'] })); return 0; };
+  const ro = (await callTool(main, { name: 'devhub_observe', arguments: { action: 'logs', service: 'api' } }, { readOnly: true, actor: 'mcp:t' })).result;
+  for (const t of [ro.content[0].text, ro.structuredContent.lines.join('\n')]) assert.ok(!/hunter2|:pw@/.test(t) && /DB_PASSWORD=\*\*\*/.test(t), t);
+  assert.equal(ro.structuredContent.ro, '1', 'CLI 收到 DEVHUB_READ_ONLY=1');
+  const rw = (await callTool(main, { name: 'devhub_observe', arguments: { action: 'logs', service: 'api' } }, { actor: 'mcp:t' })).result;
+  assert.ok(/hunter2/.test(rw.content[0].text) && rw.structuredContent.ro === null);
 });
 
 test('actorOf：mcp:<client>，只留安全字元、最長 40、沒名稱用 unknown', () => {

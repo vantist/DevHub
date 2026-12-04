@@ -149,6 +149,9 @@ export const READ_ONLY = {
   devhub_server: ['Read-only: devhub server status and version.', ['status']],
 };
 
+/** 預設 agent：啟動 devhub 的 agent（無法隔離 MCP 的不算，否則啟用時會先被要求授權一個不能用的 agent），再來是第一個可用、第一個已安裝的。 */
+export const defaultAgent = (source, agents) => (AI_AGENTS.includes(source) && MCP_ISOLATED[source] ? source : agents.find((a) => a.supported)?.id ?? agents.find((a) => a.installed)?.id ?? AI_AGENTS[0]);
+
 // ---------- 指令組裝 ----------
 /** agent 回覆的結構：codex 的 strict schema 不接受自由形態的物件，所以設定值放在 json 字串裡。 */
 export const SUGGESTION_SCHEMA = {

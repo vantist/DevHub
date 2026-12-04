@@ -357,8 +357,8 @@ export async function callTool(main, { name, arguments: args }, { env = process.
     ]);
     let j;
     try { j = JSON.parse(out.buf); } catch { return { result: fail(`CLI 輸出不是 JSON（exit ${code}）：${(out.buf || err.buf).slice(0, 500)}`) }; }
+    if (readOnly && Array.isArray(j.lines)) j.lines = j.lines.map((l) => redactText(l)); // 唯讀模式給 AI 建議的 agent：Log 內常見寫法的秘密先遮蔽（text 與 structuredContent 都用遮蔽後的）
     const structured = { ...j, exitCode: code };
-    if (readOnly && Array.isArray(j.lines)) j.lines = j.lines.map((l) => redactText(l)); // 唯讀模式給 AI 建議的 agent：Log 內常見寫法的秘密先遮蔽
     const text = call.lines && Array.isArray(j.lines) ? j.lines.join('\n') || '（沒有 Log）' : JSON.stringify(j, null, 2);
     return { result: { content: [{ type: 'text', text }], structuredContent: structured, isError: code !== 0 } };
   } catch (e) {
