@@ -118,3 +118,18 @@ export function serviceFailed(s, jobs = {}) {
   if (s.health === 'unhealthy' || s.status === 'occupied' || s.engineError) return true;
   return Object.values(jobs || {}).some((j) => j?.state !== 'running' && (j?.steps || []).some((x) => x.key === s.key && x.status === 'failed')) && s.status !== 'running';
 }
+
+/** 自動改選時的順序：Claude Code 優先，其次 Codex。 */
+const AGENT_PREF = ['claude', 'codex'];
+
+/**
+ * 實際要用的 agent：記住的（或伺服器預設的）可用就照用；不可用（未安裝、版本不支援、無法隔離 MCP）就改選第一個可用的，
+ * 讓使用者不必等送出才被拒絕。一個都不能用時回傳 null。
+ * @param {{id:string, supported:boolean}[]} agents GET /api/ai 的 agents
+ * @param {string|null} cur 記住的 agent
+ */
+export function pickAgent(agents = [], cur = null) {
+  const ok = (agents || []).filter((a) => a?.supported);
+  if (ok.some((a) => a.id === cur)) return cur;
+  return (AGENT_PREF.map((id) => ok.find((a) => a.id === id)).find(Boolean) ?? ok[0])?.id ?? null;
+}

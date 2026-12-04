@@ -171,7 +171,7 @@ prestart 的欄位見 [configuration.md](configuration.md#prestart)。服務列�
 
 用一句話提問，devhub 呼叫你選的 agent（面板標題列可切換，預設是啟動 devhub 的那個），顯示說明、步驟與建議的設定變更；可以接著追問，前幾輪會一起送出（最多 6 輪、約 8000 字，秘密遮蔽）。每項變更是一張差異卡，按「套用」並在卡片內再確認一次，才透過原本的儲存流程寫入；原本的 env 值保留不變，不要的按「略過」。對話存在這個瀏覽器（localStorage），換頁、重新整理後保留，按 + 開新對話。面板可拖曳（按兩下標題列回到右下角）、按 – 收合，窄螢幕改為全螢幕；Ctrl／⌘＋Enter 送出，Esc 收合。執行中可取消，agent 未安裝、太舊或未登入時會說明怎麼處理。安全界線與 CLI／MCP 見 [agents.md](agents.md#ai-建議)。
 
-Antigravity 目前無法只開 devhub 唯讀 MCP、關閉其他 MCP，選單上標成「無法隔離 MCP」，不能用來提問；請改用 Claude Code 或 Codex。agent 只能用 devhub 的唯讀工具查實際狀態（服務狀態、port 佔用、Log 尾端、遮蔽後的設定），不能啟停或改設定。
+Antigravity 目前無法只開 devhub 唯讀 MCP、關閉其他 MCP，選單上標成「無法隔離 MCP」並停用，不能用來提問；請改用 Claude Code 或 Codex。未安裝、版本不支援的 agent 同樣停用；之前選的 agent 不能用時，面板會自動改選可用的（Claude Code 優先，其次 Codex），一個都不能用時輸入框停用並說明怎麼安裝。agent 只能用 devhub 的唯讀工具查實際狀態（服務狀態、port 佔用、Log 尾端、遮蔽後的設定），不能啟停或改設定。
 
 ![AI 建議對話面板](ai-suggest.png)
 

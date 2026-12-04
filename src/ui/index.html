@@ -210,7 +210,7 @@ import { proxyPill, certPill, machinePill, worktreeIssue, worktreePill, gonePill
 import { parsePrefs, notifySupport, notifyTestMessage, createNotifier, diffState, KINDS } from './ui/notify.mjs';
 import { clampLogHeight, defaultLogHeight, dockScrollDelta, isAtBottom } from './ui/logdock.mjs';
 import { t, num, setLang, getLang, detectLang, isLang, has, LANGS, locale } from './ui/i18n.mjs';
-import { applyRequest, mergedValue, stableJson, diffLines, compactDiff, parseChat, historyOf, clampPos, serviceFailed, CHAT_KEEP } from './ui/aisuggest.mjs';
+import { applyRequest, mergedValue, stableJson, diffLines, compactDiff, parseChat, historyOf, clampPos, serviceFailed, pickAgent, CHAT_KEEP } from './ui/aisuggest.mjs';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let S = null, last = '';
@@ -1303,18 +1303,23 @@ const AI_CHAT_KEY = 'devhub.ai.chat', AI_POS_KEY = 'devhub.ai.pos';
 const aiP = { open: false, ...parseChat(lsGet(AI_CHAT_KEY)), q: '', path: '', busy: false, error: '', confirm: null, opener: null, pos: null };
 try { const p = JSON.parse(lsGet(AI_POS_KEY)); if (Number.isFinite(p?.x) && Number.isFinite(p?.y)) aiP.pos = p; } catch { /* 沒有記錄：固定在右下角 */ }
 const aiOn = () => !!AIS?.enabled;
-const aiReady = () => aiOn() && !!AIS.agents.find((a) => a.id === AIS.agent)?.consented;
+const aiUsable = (id) => !!AIS?.agents.find((a) => a.id === id)?.supported;
+const aiReady = () => aiOn() && aiUsable(AIS.agent) && !!AIS.agents.find((a) => a.id === AIS.agent)?.consented;
+const aiNone = () => !!AIS && !AIS.agents.some((a) => a.supported);
+/** 記住的（或伺服器預設的）agent 不可用就改選可用的，不等送出才被伺服器拒絕；只改本頁的選擇，伺服器照樣檢查。 */
+const aiFix = (v) => { if (v) v.agent = pickAgent(v.agents, v.agent) ?? v.agent; return v; };
+const aiNoneHtml = () => `<div class="err" role="alert">${esc(t('ai.noAgent'))}</div>`;
 const aiSave = () => { try { localStorage.setItem(AI_CHAT_KEY, JSON.stringify({ turns: aiP.turns.slice(-CHAT_KEEP), ctx: aiP.ctx })); } catch { /* 存不起來：本頁仍可用 */ } };
-async function loadAi() { try { AIS = await call('GET', '/api/ai'); } catch { AIS = null; } renderAiFab(); }
-const aiAgentOpts = (sel) => (AIS?.agents || []).map((a) => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(!a.installed ? t('ai.agentMissing', { name: AI_NAMES[a.id] }) : a.mcpIsolation === false ? t('ai.agentNoIsolation', { name: AI_NAMES[a.id] }) : !a.supported ? t('ai.agentUnsupported', { name: AI_NAMES[a.id] }) : `${AI_NAMES[a.id]}${a.version ? ` ${a.version}` : ''}`)}</option>`).join('');
+async function loadAi() { try { AIS = aiFix(await call('GET', '/api/ai')); } catch { AIS = null; } renderAiFab(); }
+const aiAgentOpts = (sel) => (AIS?.agents || []).map((a) => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''} ${a.supported ? '' : 'disabled'}>${esc(!a.installed ? t('ai.agentMissing', { name: AI_NAMES[a.id] }) : a.mcpIsolation === false ? t('ai.agentNoIsolation', { name: AI_NAMES[a.id] }) : !a.supported ? t('ai.agentUnsupported', { name: AI_NAMES[a.id] }) : `${AI_NAMES[a.id]}${a.version ? ` ${a.version}` : ''}`)}</option>`).join('');
 /** 設定面板的 AI 區塊：預設收合，只有開關；啟用後才顯示 agent 與撤銷。 */
 function aiSettingsHtml() {
   if (!AIS) return '';
   const cur = AIS.agents.find((a) => a.id === AIS.agent);
   return `<details class="grp" data-ai-grp ${tl?.aiOpen ? 'open' : ''}><summary>${t('ai.title')} · ${AIS.enabled ? t('ai.on') : t('ai.off')}</summary>
-    <label class="l"><input type="checkbox" data-ai-en ${AIS.enabled ? 'checked' : ''}> ${t('ai.enable')}</label><div class="src">${t('ai.intro')}</div>
+    <label class="l"><input type="checkbox" data-ai-en ${AIS.enabled ? 'checked' : ''} ${!AIS.enabled && aiNone() ? 'disabled' : ''}> ${t('ai.enable')}</label><div class="src">${t('ai.intro')}</div>${aiNone() ? aiNoneHtml() : ''}
     ${AIS.enabled ? `<label class="l" for="aiAgentSel">${t('ai.agent')}</label><select id="aiAgentSel" data-ai-agent>${aiAgentOpts(AIS.agent)}</select>
-      <div class="row" style="margin-top:8px"><button data-ai-open="proxy">✦ ${t('ai.ask')}</button>${cur?.consented ? `<button data-ai-revoke>${t('ai.revoke', { name: AI_NAMES[AIS.agent] })}</button>` : ''}</div>
+      <div class="row" style="margin-top:8px"><button data-ai-open="proxy">✦ ${t('ai.ask')}</button>${cur?.consented && !aiNone() ? `<button data-ai-revoke>${t('ai.revoke', { name: AI_NAMES[AIS.agent] })}</button>` : ''}</div>
       ${AIS.requireToken ? '' : `<div class="note">${t('ai.tokenTip')}</div>`}` : ''}</details>`;
 }
 /** 授權說明：第一次啟用與切換到未授權的 agent 時顯示，同意才回傳 true。 */
@@ -1333,7 +1338,7 @@ $('#aiConsent').addEventListener('click', (e) => { if (e.target.id === 'aiConsen
 async function aiSettings(body, id) {
   const a = AIS.agents.find((x) => x.id === id);
   if (!a?.consented && !(await aiConsent(id))) return false;
-  AIS = await call('POST', '/api/ai/settings', { ...body, agent: id, ...(a?.consented ? {} : { consent: true }) });
+  AIS = aiFix(await call('POST', '/api/ai/settings', { ...body, agent: id, ...(a?.consented ? {} : { consent: true }) }));
   return true;
 }
 const aiRerender = () => { if (tl) renderTls(); renderAiFab(); if (aiP.open) renderAi(); render.force = true; if (S) render(); };
@@ -1342,7 +1347,7 @@ document.addEventListener('change', async (e) => {
   if (el.dataset?.aiEn !== undefined) {
     try {
       if (el.checked) { if (await aiSettings({ enabled: true }, AIS.agent)) toast(t('ai.enabledToast'), true); }
-      else { AIS = await call('POST', '/api/ai/settings', { enabled: false }); toast(t('ai.disabledToast'), true); }
+      else { AIS = aiFix(await call('POST', '/api/ai/settings', { enabled: false })); toast(t('ai.disabledToast'), true); }
     } catch (err) { toast(err.message); }
     if (tl) tl.aiOpen = true;
     return aiRerender();
@@ -1358,7 +1363,7 @@ $('#tlBody').addEventListener('toggle', (e) => { if (tl && e.target.dataset?.aiG
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-ai-open], button[data-ai-revoke]'); if (!b) return;
   if (b.dataset.aiRevoke !== undefined) {
-    try { const id = AIS.agent; AIS = await call('POST', '/api/ai/settings', { revoke: true, agent: id }); toast(t('ai.revoked', { name: AI_NAMES[id] }), true); } catch (err) { toast(err.message); }
+    try { const id = AIS.agent; AIS = aiFix(await call('POST', '/api/ai/settings', { revoke: true, agent: id })); toast(t('ai.revoked', { name: AI_NAMES[id] }), true); } catch (err) { toast(err.message); }
     return aiRerender();
   }
   const from = b.dataset.aiOpen, key = b.dataset.aiKey ?? b.closest('[data-k]')?.dataset.k ?? b.closest('[data-s]')?.dataset.s;
@@ -1452,14 +1457,14 @@ function aiTurnHtml(x) {
 function aiSetupHtml() {
   if (!AIS) return `<div class="aisetup"><div class="err">${t('ai.unavailable')}</div></div>`;
   return `<div class="aisetup"><b>${t('ai.setupTitle')}</b><div class="src">${t('ai.intro')}</div>
-    <label class="l" for="aiSetupAgent">${t('ai.agent')}</label><select id="aiSetupAgent">${aiAgentOpts(AIS.agent)}</select>
-    <div class="row"><button class="p" data-ai="setup">${t('ai.setupBtn')}</button></div>${AIS.requireToken ? '' : `<div class="note">${t('ai.tokenTip')}</div>`}</div>`;
+    <label class="l" for="aiSetupAgent">${t('ai.agent')}</label><select id="aiSetupAgent" ${aiNone() ? 'disabled' : ''}>${aiAgentOpts(AIS.agent)}</select>${aiNone() ? aiNoneHtml() : ''}
+    <div class="row"><button class="p" data-ai="setup" ${aiNone() ? 'disabled' : ''}>${t('ai.setupBtn')}</button></div>${AIS.requireToken ? '' : `<div class="note">${t('ai.tokenTip')}</div>`}</div>`;
 }
 function renderAi() {
   if (!aiP.open) return;
-  const ready = aiReady(), running = aiP.turns.some((x) => x.state === 'running');
+  const none = aiOn() && aiNone(), ready = aiReady() || none, running = aiP.turns.some((x) => x.state === 'running');
   $('#aiTitle').textContent = `✦ ${t('ai.title')}`;
-  $('#aiTools').innerHTML = `${ready ? `<select data-ai-agent aria-label="${esc(t('ai.agent'))}" title="${esc(t('ai.agent'))}" ${running || aiP.busy ? 'disabled' : ''}>${aiAgentOpts(AIS.agent)}</select>` : ''}
+  $('#aiTools').innerHTML = `${ready && !none ? `<select data-ai-agent aria-label="${esc(t('ai.agent'))}" title="${esc(t('ai.agent'))}" ${running || aiP.busy ? 'disabled' : ''}>${aiAgentOpts(AIS.agent)}</select>` : ''}
     ${aiP.turns.length ? `<button class="x" data-ai="new" aria-label="${esc(t('ai.newChat'))}" title="${esc(t('ai.newChat'))}" ${running ? 'disabled' : ''}>+</button>` : ''}
     <button class="x" data-ai="close" aria-label="${esc(t('ai.collapse'))}" title="${esc(t('ai.collapse'))}">–</button>`;
   $('#aiHead').title = matchMedia('(max-width:640px)').matches ? '' : t('ai.dragTip');
@@ -1473,9 +1478,9 @@ function renderAi() {
   const pathSel = !c && wts.length ? `<details ${aiP.path ? 'open' : ''}><summary>${t('ai.path')}</summary><select id="aiPath" data-ai-path aria-label="${esc(t('ai.path'))}" ${running ? 'disabled' : ''} style="width:100%"><option value="">${t('ai.pathNone')}</option>${wts.map((w) => `<option value="${esc(w.path)}" ${w.path === aiP.path ? 'selected' : ''}>${esc(`${w.repo} · ${w.branch}`)}</option>`).join('')}</select></details>` : '';
   const had = document.activeElement?.id === 'aiQ', sel = had ? [$('#aiQ').selectionStart, $('#aiQ').selectionEnd] : null;
   $('#aiFoot').innerHTML = `${c ? `<div>${aiChip(c, !running)}</div>` : ''}${pathSel}
-    ${aiP.error ? `<div class="err" role="alert">${esc(aiP.error)}</div>` : ''}
-    <textarea id="aiQ" rows="2" maxlength="2000" aria-label="${esc(t('ai.ask'))}" placeholder="${esc(t('ai.ph'))}" ${running ? 'disabled' : ''}>${esc(aiP.q)}</textarea>
-    <div class="row"><span class="src">${t('ai.sendNote', { name: AI_NAMES[AIS.agent] })}</span>${running ? `<button data-ai="cancel">${t('ai.cancel')}</button>` : `<button class="p" data-ai="send" ${aiP.busy ? 'disabled' : ''}>${t('ai.send')}</button>`}</div>`;
+    ${none ? aiNoneHtml() : aiP.error ? `<div class="err" role="alert">${esc(aiP.error)}</div>` : ''}
+    <textarea id="aiQ" rows="2" maxlength="2000" aria-label="${esc(t('ai.ask'))}" placeholder="${esc(t('ai.ph'))}" ${running || none ? 'disabled' : ''}>${esc(aiP.q)}</textarea>
+    <div class="row"><span class="src">${none ? '' : t('ai.sendNote', { name: AI_NAMES[AIS.agent] })}</span>${running ? `<button data-ai="cancel">${t('ai.cancel')}</button>` : `<button class="p" data-ai="send" ${aiP.busy || none ? 'disabled' : ''}>${t('ai.send')}</button>`}</div>`;
   if (had && !running) { const q = $('#aiQ'); q.focus({ preventScroll: true }); q.setSelectionRange(...sel); }
 }
 /** 重新整理或換頁後：進行中的輪次接回輪詢；伺服器上已不是同一個工作就標示遺失。 */
@@ -1495,7 +1500,7 @@ async function pollAi() {
   clearTimeout(pollAi.t);
   const x = aiP.turns.find((y) => y.state === 'running');
   if (!x) return;
-  try { AIS = await call('GET', '/api/ai'); } catch (e) { aiP.error = e.message; }
+  try { AIS = aiFix(await call('GET', '/api/ai')); } catch (e) { aiP.error = e.message; }
   if (AIS?.job?.id === x.jobId) aiTake(x, AIS.job);
   else if (AIS) { Object.assign(x, { state: 'done', ok: false, error: t('ai.lost') }); aiSave(); }
   if (x.state === 'running') pollAi.t = setTimeout(pollAi, 1000);

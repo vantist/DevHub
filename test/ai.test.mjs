@@ -9,7 +9,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { shimScript, defaultAgent, readOnlyMcp, MCP_TOOLS, MCP_ISOLATED, AI_AGENTS, CONSENT_VERSION, REQUIRED_FLAGS, AiError, aiSettingsOf, aiSettingsRaw, updateAiSettings, aiGate, detectAgents, missingFlags, versionOf, buildCommand, agentEnv, redactForAgent, buildPrompt, PROMPT_MAX, parseResult, redactText, normalizeHistory, HISTORY_TURNS, HISTORY_MAX, ANSWER_MAX, normalizeSuggestion, createAiService } from '../src/server/ai.mjs';
-import { applyRequest, mergedValue, stableJson, diffLines, compactDiff, parseChat, historyOf, answerText, clampPos, serviceFailed, validCtx, CHAT_KEEP } from '../src/ui/aisuggest.mjs';
+import { applyRequest, mergedValue, stableJson, diffLines, compactDiff, parseChat, historyOf, answerText, clampPos, serviceFailed, validCtx, pickAgent, CHAT_KEEP } from '../src/ui/aisuggest.mjs';
 import { describeOp } from '../src/server/audit.mjs';
 import { TOOLS, buildCall } from '../src/cli/mcp.mjs';
 import { aiResultText, main as cliMain } from '../src/cli/cli.mjs';
@@ -363,6 +363,18 @@ test('aisuggest 面板：拖曳位置夾在視窗內；失敗的服務判斷', (
   assert.equal(serviceFailed({ ...s, status: 'stopped' }, { all: { state: 'failed', steps: [{ key: 'api', status: 'failed' }] } }), true, '最近啟動失敗');
   assert.equal(serviceFailed({ ...s, status: 'stopped' }, { all: { state: 'running', steps: [{ key: 'api', status: 'failed' }] } }), false, '工作還在跑');
   assert.equal(serviceFailed({ ...s, configured: false, health: 'unhealthy' }), false, '未設定的不算');
+});
+
+test('aisuggest agent：記住的不可用就改選可用的（Claude Code 優先，其次 Codex）；都不可用回傳 null', () => {
+  const ag = (claude, codex, antigravity = false) => [{ id: 'claude', supported: claude }, { id: 'codex', supported: codex }, { id: 'antigravity', supported: antigravity }];
+  assert.equal(pickAgent(ag(true, true), 'antigravity'), 'claude', '無法隔離 MCP 的改選 Claude Code');
+  assert.equal(pickAgent(ag(false, true), 'antigravity'), 'codex', 'Claude Code 不可用改選 Codex');
+  assert.equal(pickAgent(ag(true, true), 'codex'), 'codex', '可用的照用');
+  assert.equal(pickAgent(ag(false, true), 'claude'), 'codex', '未安裝或版本不支援也改選');
+  assert.equal(pickAgent(ag(true, true), null), 'claude', '沒有記住的選擇');
+  assert.equal(pickAgent(ag(false, false, true), 'claude'), 'antigravity', '不在偏好清單的可用 agent 也能選');
+  assert.equal(pickAgent(ag(false, false), 'antigravity'), null, '都不可用');
+  assert.equal(pickAgent(undefined, 'claude'), null);
 });
 
 // ---------- CLI／MCP／稽核 ----------
