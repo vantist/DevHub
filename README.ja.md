@@ -90,7 +90,7 @@ https://github.com/vantist/DevHub/blob/main/docs/ja/agents.md#agent-plugin-と�
 | 定時再起動 | `restartAt` で毎日自動で再起動します。ライセンスが毎日切れる開発サーバーに便利です（[詳細](https://devhub.vantist.dev/docs/ja/configuration/#定時再起動)） |
 | ブラウザー通知 | 予期せぬ停止、ビルドの失敗、ヘルス状態の変化、新バージョンをシステム通知でお知らせします（[詳細](https://devhub.vantist.dev/docs/ja/usage/#ブラウザー通知)） |
 | エージェント向けの CLI と plugin | CLI、MCP、skill、監査ログ、env の値は既定でマスク、任意の管理 API token（[詳細](https://devhub.vantist.dev/docs/ja/agents/)） |
-| AI 提案（既定はオフ） | 右下やサービス横の ✦ からチャットパネルを開き、続けて質問もできます。ローカルの Claude Code、Codex、Antigravity が変更案を出します。差分を確認して「適用」を押したときだけ書き込みます。有効にするには同意が必要です（[詳細](https://devhub.vantist.dev/docs/ja/usage/#ai-提案)） |
+| AI 提案（既定はオフ） | 右下やサービス横の ✦ からチャットパネルを開き、続けて質問もできます。ローカルの Claude Code か Codex が変更案を出します（agent は devhub の読み取り専用ツールで状態を確認するだけです）。差分を確認して「適用」を押したときだけ書き込みます。有効にするには同意が必要です（[詳細](https://devhub.vantist.dev/docs/ja/usage/#ai-提案)） |
 | 4 言語の UI | 繁體中文、English、日本語、한국어。ヘッダーで即時に切り替えられます（[詳細](https://devhub.vantist.dev/docs/ja/usage/#ヘッダー)） |
 
 ![サービスのヘルス状態](docs/images/en/health-status.png)

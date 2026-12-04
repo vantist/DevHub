@@ -4,7 +4,7 @@
 import readline from 'node:readline';
 import { readVersion, ROOT } from '../shared/serverctl.mjs';
 import { parseDuration } from './cliutil.mjs';
-import { CONSENT_POINTS } from '../server/ai.mjs';
+import { CONSENT_POINTS, READ_ONLY, redactText } from '../server/ai.mjs';
 
 const LATEST = '2025-06-18';
 const SUPPORTED = [LATEST, '2025-03-26', '2024-11-05'];
@@ -219,6 +219,14 @@ export const TOOLS = [
     } },
 ];
 
+/** 唯讀模式的 tool：只留允許的 action，標成 readOnly、不需要 confirm 的動作。 */
+export const READ_ONLY_TOOLS = TOOLS.filter((t) => READ_ONLY[t.name]).map((t) => {
+  const [summary, acts] = READ_ONLY[t.name];
+  return { name: t.name, readOnly: true, summary, actions: Object.fromEntries(acts.map((a) => [a, { ...t.actions[a], params: t.actions[a].params.filter((k) => k !== 'confirm') }])) };
+});
+
+const toolsOf = (readOnly) => (readOnly ? READ_ONLY_TOOLS : TOOLS);
+
 /** 舊版 tool 名稱（向下相容，不列在 tools/list）：等同分組 tool 的某個 action，只接受當年的參數（加 confirm 讓需同意的情況可用）。 */
 export const ALIASES = [
   ['devhub_status', 'devhub_observe', 'status', ['service', 'cwd']],
@@ -232,10 +240,10 @@ export const ALIASES = [
 ].map(([name, of, action, only]) => ({ name, of, action, only }));
 
 /** tool 名稱（含舊名）→ { tool, action?, only? }；找不到回傳 null。 */
-export function resolve(name) {
-  const tool = TOOLS.find((t) => t.name === name);
+export function resolve(name, { readOnly = false } = {}) {
+  const tool = toolsOf(readOnly).find((t) => t.name === name);
   if (tool) return { tool };
-  const al = ALIASES.find((x) => x.name === name);
+  const al = readOnly ? null : ALIASES.find((x) => x.name === name);
   return al ? { tool: TOOLS.find((t) => t.name === al.of), action: al.action, only: new Set(al.only) } : null;
 }
 
@@ -255,7 +263,7 @@ function propsOf(tool) {
 const descriptionOf = (tool) => `${tool.summary}\n${Object.entries(tool.actions).map(([n, a]) => `- ${n}: ${a.doc} | params: ${a.params.filter((k) => k !== 'confirm').join(', ') || 'none'}${a.required?.length ? ` | required: ${a.required.join(', ')}` : ''}${a.params.includes('confirm') ? ' | confirm:true when consent is needed' : ''}`).join('\n')}`;
 
 /** MCP tools/list 的內容（舊名不列出，仍可呼叫）。 */
-export const toolList = () => TOOLS.map((t) => ({
+export const toolList = ({ readOnly = false } = {}) => toolsOf(readOnly).map((t) => ({
   name: t.name, description: descriptionOf(t),
   inputSchema: { type: 'object', properties: propsOf(t), required: t.optionalAction ? [] : ['action'], additionalProperties: false },
   annotations: { readOnlyHint: !!t.readOnly, destructiveHint: !!t.destructive, openWorldHint: false },
@@ -280,13 +288,14 @@ function checkType(k, p, v) {
  * 檢查輸入並組出呼叫：{ argv, stdin, cwd }。argv 的順序：基礎指令、`--json`、選項（`--名稱=值`）、`--` 之後才是位置參數與服務名稱（不會被當成選項）。
  * 不合法丟 ArgError；需要使用者同意卻沒給 confirm:true 時 ArgError.extra.needsConfirm 為 true。
  */
-export function buildCall(name, args = {}) {
-  const r = resolve(name);
-  if (!r) throw new ArgError(`未知的 tool：${name}`);
+export function buildCall(name, args = {}, { readOnly = false } = {}) {
+  const r = resolve(name, { readOnly });
+  if (!r) throw new ArgError(readOnly ? `唯讀模式不提供 ${name}` : `未知的 tool：${name}`);
   const { tool } = r, props = propsOf(tool);
   if (!args || typeof args !== 'object' || Array.isArray(args)) throw new ArgError('arguments 必須是物件');
   for (const [k, v] of Object.entries(args)) {
     if (!props[k] || (r.only && !r.only.has(k))) throw new ArgError(`未知參數：${k}`);
+    if (readOnly && k === 'action' && !Object.hasOwn(tool.actions, v)) throw new ArgError(`唯讀模式不提供 ${tool.name} ${String(v).slice(0, 40)}（可用：${Object.keys(tool.actions).join('、')}）`);
     checkType(k, props[k], v);
   }
   let action = r.action ?? args.action;
@@ -296,7 +305,8 @@ export function buildCall(name, args = {}) {
   }
   action ??= tool.optionalAction ? 'claim' : undefined;
   if (!action) throw new ArgError('缺少必要參數：action');
-  const spec = tool.actions[action];
+  const spec = Object.hasOwn(tool.actions, action) ? tool.actions[action] : null;
+  if (!spec) throw new ArgError(readOnly ? `唯讀模式不提供 ${tool.name} ${action}（可用：${Object.keys(tool.actions).join('、')}）` : `未知的 action：${action}`);
   for (const k of Object.keys(args)) if (k !== 'action' && k !== 'cwd' && !spec.params.includes(k) && !(k === 'renew' && action === 'renew')) throw new ArgError(`參數 ${k} 不適用於 action ${action}（適用：${spec.params.join('、') || '無'}）`);
   for (const k of spec.required ?? []) if (args[k] === undefined) throw new ArgError(`缺少必要參數：${k}`);
   if (args.waitClaim !== undefined) {
@@ -315,7 +325,7 @@ export function buildCall(name, args = {}) {
 }
 
 /** 只要 argv 的簡便版（測試與除錯用）。 */
-export const buildArgv = (name, args) => buildCall(name, args).argv;
+export const buildArgv = (name, args, o) => buildCall(name, args, o).argv;
 
 /** 把字串暫存器包成 CLI 的輸出串流。 */
 const sink = () => { const o = { buf: '', write(s) { o.buf += s; return true; } }; return o; };
@@ -328,10 +338,10 @@ export const actorOf = (clientName) => `mcp:${String(clientName || 'unknown').re
  * 執行一次 tool：呼叫 CLI main，回傳 MCP tools/call 的結果。CLI 失敗（非 0）→ isError，內容仍是 CLI 的 JSON（含 error、conflicts、claims、logTail）。
  * @param {typeof import('./cli.mjs').main} main
  */
-export async function callTool(main, { name, arguments: args }, { env = process.env, cwd = process.cwd(), actor, signal }) {
-  if (!resolve(name)) return { error: { code: -32602, message: `未知的 tool：${name}` } };
+export async function callTool(main, { name, arguments: args }, { env = process.env, cwd = process.cwd(), actor, signal, readOnly = false }) {
+  if (!resolve(name, { readOnly })) return { error: { code: -32602, message: readOnly ? `唯讀模式不提供 ${name}` : `未知的 tool：${name}` } };
   let call;
-  try { call = buildCall(name, args ?? {}); } catch (e) {
+  try { call = buildCall(name, args ?? {}, { readOnly }); } catch (e) {
     if (e instanceof ArgError) return { result: fail(e.message, e.extra.needsConfirm ? { needsConfirm: true, exitCode: 8 } : {}) };
     throw e;
   }
@@ -342,12 +352,13 @@ export async function callTool(main, { name, arguments: args }, { env = process.
   if (signal) signal.aborted ? ac.abort() : signal.addEventListener('abort', () => ac.abort(), { once: true });
   try {
     const code = await Promise.race([
-      main(call.argv, { env: { ...env, DEVHUB_ACTOR: actor }, cwd: call.cwd ?? cwd, stdin: stdinOf(call.stdin), stdout: out, stderr: err, signal: ac.signal }),
+      main(call.argv, { env: { ...env, DEVHUB_ACTOR: actor, ...(readOnly ? { DEVHUB_READ_ONLY: '1' } : {}) }, cwd: call.cwd ?? cwd, stdin: stdinOf(call.stdin), stdout: out, stderr: err, signal: ac.signal }),
       new Promise((_, rej) => ac.signal.addEventListener('abort', () => rej(new Error(`超過 ${CALL_LIMIT_MS / 60_000} 分鐘仍未完成（devhub 可能仍在背景處理，用 devhub_observe status 查看）`)))),
     ]);
     let j;
     try { j = JSON.parse(out.buf); } catch { return { result: fail(`CLI 輸出不是 JSON（exit ${code}）：${(out.buf || err.buf).slice(0, 500)}`) }; }
     const structured = { ...j, exitCode: code };
+    if (readOnly && Array.isArray(j.lines)) j.lines = j.lines.map((l) => redactText(l)); // 唯讀模式給 AI 建議的 agent：Log 內常見寫法的秘密先遮蔽
     const text = call.lines && Array.isArray(j.lines) ? j.lines.join('\n') || '（沒有 Log）' : JSON.stringify(j, null, 2);
     return { result: { content: [{ type: 'text', text }], structuredContent: structured, isError: code !== 0 } };
   } catch (e) {
@@ -371,16 +382,16 @@ export async function handleMessage(msg, state, deps) {
     case 'initialize': {
       state.clientName = msg.params?.clientInfo?.name;
       const want = msg.params?.protocolVersion;
-      return reply({ protocolVersion: SUPPORTED.includes(want) ? want : LATEST, capabilities: { tools: {} }, serverInfo: { name: 'devhub', version: deps.version } });
+      return reply({ protocolVersion: SUPPORTED.includes(want) ? want : LATEST, capabilities: { tools: {} }, serverInfo: { name: deps.readOnly ? 'devhub-read-only' : 'devhub', version: deps.version } });
     }
     case 'ping': return reply({});
-    case 'tools/list': return reply({ tools: toolList() });
+    case 'tools/list': return reply({ tools: toolList({ readOnly: deps.readOnly }) });
     case 'tools/call': {
       if (typeof msg.params?.name !== 'string') return error(-32602, '缺少 tool 名稱');
       const ac = new AbortController(), inflight = (state.inflight ??= new Map());
       inflight.set(msg.id, ac);
       try {
-        const r = await callTool(deps.main, msg.params, { env: deps.env, cwd: deps.cwd, actor: actorOf(state.clientName), signal: ac.signal });
+        const r = await callTool(deps.main, msg.params, { env: deps.env, cwd: deps.cwd, actor: actorOf(state.clientName), signal: ac.signal, readOnly: deps.readOnly });
         return r.error ? error(r.error.code, r.error.message) : reply(r.result);
       } finally { inflight.delete(msg.id); }
     }
@@ -389,8 +400,8 @@ export async function handleMessage(msg, state, deps) {
 }
 
 /** 跑 stdio server 直到 stdin 結束；stdout 只輸出協定訊息，診斷一律走 stderr。 */
-export async function runStdio({ main, env = process.env, cwd = process.cwd(), input = process.stdin, output = process.stdout, version = readVersion(ROOT) } = {}) {
-  const state = {}, deps = { main, env, cwd, version }, pending = new Set();
+export async function runStdio({ main, env = process.env, cwd = process.cwd(), input = process.stdin, output = process.stdout, version = readVersion(ROOT), readOnly = false } = {}) {
+  const state = {}, deps = { main, env, cwd, version, readOnly }, pending = new Set();
   const send = (m) => output.write(JSON.stringify(m) + '\n');
   for await (const line of readline.createInterface({ input, crlfDelay: Infinity })) {
     if (!line.trim()) continue;

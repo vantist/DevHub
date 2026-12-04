@@ -2,6 +2,14 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.24.0 — 2026-12-04
+
+**Upgrade notes**: this version changes the server core. After updating the plugin, **restart the devhub server** (header "Restart server" → "Restart devhub server now", or `devhub server restart`); managed services and the config file are unaffected. The AI suggestions consent terms changed, so if you turned the feature on, **agree again** in Settings → AI suggestions.
+
+- **AI suggestions see the real state but can't change anything**: the agent can now check service status, who holds a port, log tails and the masked config on its own, so answers fit what is actually running. It only gets devhub's read-only tools and every other MCP server is off, so it can't start or stop services or change settings. (#58)
+- **Antigravity is paused for AI suggestions**: it can't yet run with only the read-only tools and every other MCP server off (including the full devhub its plugin registers), so the menu marks it "cannot isolate MCP". Use Claude Code or Codex. Codex now runs without reading `config.toml`, so it uses Codex's default model. (#58)
+- **Read-only MCP mode**: `devhub mcp --read-only` offers only reading tools and actions; writes, start/stop and anything that needs confirmation never show up and are always refused. Plain `devhub mcp` is unchanged. (#58)
+
 ## 0.23.0 — 2026-12-04
 
 **Upgrade notes**: this version changes the server core. After updating the plugin, **restart the devhub server** (header "Restart server" → "Restart devhub server now", or `devhub server restart`) to ask follow-up questions; managed services and the config file are not affected. AI suggestions stay **off by default**.

@@ -460,10 +460,11 @@ devhub ai ask "那 port 要改成多少" --history turns.json --yes   # 追問�
 
 - **授權**：授權說明列出會在本機執行 agent CLI、它可能讀取專案目錄與系統資訊、會消耗該 agent 的用量、會送出哪些資料。授權存在設定檔的 `server.ai`，可撤銷；說明有實質變更時需重新同意。
 - **API 端也擋**：未啟用或該 agent 未授權時，`POST /api/ai/ask` 一律回 403（`aiDisabled`／`aiNotConsented`），不只是隱藏介面；送出還需要 `confirm: true`。
-- **送出的內容**：問題、遮蔽過的服務與組合設定（**env 值完全不送**，名稱像秘密的欄位與網址內的帳密遮蔽）、相關專案路徑與 `service suggest` 的候選服務。
-- **agent 的限制**：Claude Code 用 `--print --permission-mode dontAsk`、只允許 Read／Grep／Glob、禁用 Bash 與寫檔工具；Codex 用 `exec --sandbox read-only`；Antigravity 用 `--mode plan --sandbox`。工作目錄只會是相關專案（`--here`／`--worktree` 必須是已知的 worktree），沒有就用空的暫存目錄。CLI 太舊、缺少需要的參數時會列出缺哪些、請你更新；未安裝或未登入也會明說。
+- **送出的內容**：問題、遮蔽過的服務與組合設定（**env 值完全不送**，名稱像秘密的欄位與網址內的帳密遮蔽）、相關專案路徑與 `service suggest` 的候選服務，以及 agent 經唯讀 MCP 查到的服務狀態與 Log 尾端（Log 的常見秘密寫法遮蔽）。
+- **agent 的限制**：Claude Code 用 `--print --permission-mode dontAsk`、只允許 Read／Grep／Glob、禁用 Bash 與寫檔工具；Codex 用 `exec --sandbox read-only`。工作目錄只會是相關專案（`--here`／`--worktree` 必須是已知的 worktree），沒有就用空的暫存目錄。CLI 太舊、缺少需要的參數時會列出缺哪些、請你更新；未安裝或未登入也會明說。
+- **MCP 只有 devhub 唯讀工具**：agent 只掛 `devhub mcp --read-only`（連回同一個 devhub），其他 MCP 全關，可用它查服務狀態、port 佔用、Log 尾端、遮蔽後的設定、worktree 與 repo 清單，但不能啟停或改設定。Claude Code 用 `--strict-mcp-config --mcp-config`；Codex 用 `--ignore-user-config`（不讀 `config.toml`，所以模型與 provider 用 Codex 預設值）並停用 plugins、apps。Antigravity 的 `--settings` 無法關掉使用者與 plugin 註冊的 MCP（包含完整版 devhub），所以偵測時標成「無法隔離 MCP」、拒絕使用（`aiNoMcpIsolation`）。
 - **限流**：一次只跑一個提問、每 10 分鐘最多 10 次、單次逾時 5 分鐘；可取消（CLI 按 Ctrl-C）。管理 API 預設不需 token，啟用 AI 建議時建議 `devhub server token on`。
-- **對話模式**：介面的對話面板與 `ask --history`（MCP 的 `history` 參數）把前幾輪問答一起送出；伺服器只留最後 6 輪、每輪回答 2000 字、合計約 8000 字，從最舊的丟起，並遮蔽網址內的帳密與名稱像秘密的 `NAME=值`。對話本身存在瀏覽器的 localStorage（不在伺服器），CLI／MCP 由呼叫端自己保存。服務焦點的提問另附目前狀態（狀態、健康檢查錯誤、佔用者 pid 與程序名稱；不送 Log）。
+- **對話模式**：介面的對話面板與 `ask --history`（MCP 的 `history` 參數）把前幾輪問答一起送出；伺服器只留最後 6 輪、每輪回答 2000 字、合計約 8000 字，從最舊的丟起，並遮蔽網址內的帳密與名稱像秘密的 `NAME=值`。對話本身存在瀏覽器的 localStorage（不在伺服器），CLI／MCP 由呼叫端自己保存。服務焦點的提問另附目前狀態（狀態、健康檢查錯誤、佔用者 pid 與程序名稱；Log 不主動附上，agent 需要時自己用唯讀 MCP 查）。
 - **套用**：介面以差異預覽呈現每項建議，勾選後按「套用」再確認一次，才經既有 API（`POST`／`PUT /api/services`、`/api/stacks`）寫入並完整驗證；CLI 與 MCP 只回傳建議，由 agent 取得使用者同意後用 `service add／update`、`stack create／update` 套用。
 - 稽核記 `ai.settings`、`ai.ask`（agent、範圍與結果，不記問題內容）。
 
@@ -500,6 +501,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 - 參數寫在各 tool 的 `inputSchema`，tool 說明逐一列出每個 action 的參數與必填；不適用於該 action 的參數會被拒絕。服務寫法與 CLI 相同（key、port、代理路徑、顯示名稱）；`here` 以 MCP server 的 cwd（或參數 `cwd`）找所屬 worktree。Claude Code 啟動 stdio server 時 cwd 是專案目錄；其他 client 若不是，請傳 `cwd`。
 - **需要使用者同意的操作**（刪除服務與組合、`proxy renew`、`tls apply`、`machine stop`、`release` 的 `override`、`switch`、`server restart`）：CLI 的 `--yes` 在 MCP 改為必填 `confirm: true`。沒給時不呼叫 CLI，回 `isError`（`needsConfirm: true`、`exitCode: 8`）；**先向使用者說明並取得明確同意再傳**，不要自行補上。
 - **刻意不提供**：寫入 token（`tls apply` 的 token 由使用者在介面輸入、不經 agent；`server token` 維持 CLI 專屬，避免進對話紀錄）、`logs --follow`（MCP 不能串流，改用 `since` 輪詢）、`service show --reveal`（MCP 一律遮蔽）。理由見 [cli-parity.md](cli-parity.md#排除與刻意的差異)。
+- **唯讀模式**：`devhub mcp --read-only` 只列出、只接受讀取用的 tool 與 action（`devhub_observe` 的 `status`／`logs`／`worktrees`、`devhub_service` 的 `list`／`show`／`suggest`、`devhub_stack` 的 `list`／`show`，以及 `devhub_project`／`devhub_repo`／`devhub_claim` 的 `list`、`devhub_proxy`／`devhub_server` 的 `status`、`devhub_tls`／`devhub_worktree_init` 的 `show`）；其他 action、舊版 tool 名稱與 `devhub_ai` 不出現在 tools/list 與 schema，呼叫一律拒絕。`devhub_observe env`、`devhub_config export`、`devhub_observe audit` 不提供（會帶出非秘密的 env 值或操作參數）；`logs` 的內容先遮蔽常見的秘密寫法。CLI 內部另帶 `DEVHUB_READ_ONLY=1`，只送 GET。AI 建議掛給 agent 的就是這個模式；一般的 `devhub mcp` 不受影響。
 - 標註：`devhub_observe`、`devhub_ca`、`devhub_config` 標 `readOnlyHint`；含停止、刪除、覆寫等操作的 tool 標 `destructiveHint`。
 - 結果：`structuredContent` 是 CLI 的 `--json` 輸出加 `exitCode`；CLI 非 0 時 `isError` 為 `true`，內容仍含 `error`、`conflicts`、`claims`（exit 5 時不要搶，回報使用者）、`logTail`。參數不合法同樣回 `isError`，不是協定錯誤。
 - actor 是 `mcp:<client 名稱>`（取自 initialize 的 `clientInfo.name`），稽核與介面顯示為「mcp：名稱」。
