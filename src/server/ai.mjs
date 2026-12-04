@@ -161,12 +161,12 @@ export async function detectAgents({ env = process.env, home = os.homedir(), pla
  * 第二道防線：唯讀模式呼叫 CLI 時帶 DEVHUB_READ_ONLY=1，CLI 的 HTTP client 拒絕所有非 GET 請求。
  */
 export const READ_ONLY = {
-  devhub_observe: ['Read-only: service status (port, worktree, pid, ready flag, port holder), log tail and worktree list.', ['status', 'logs', 'worktrees']],
+  devhub_observe: ['Read-only: service status (port, worktree, pid, ready flag, port holder, claim holder and reason), log tail and worktree list.', ['status', 'logs', 'worktrees']],
   devhub_service: ['Read-only: service list, one service\'s config (env, environment and build.args values masked as ***), and a scan of the project for services not yet registered.', ['list', 'show', 'suggest']],
   devhub_stack: ['Read-only: stacks and their members and status.', ['list', 'show']],
   devhub_project: ['Read-only: projects (repos) that have services.', ['list']],
   devhub_repo: ['Read-only: repos that worktrees come from.', ['list']],
-  devhub_claim: ['Read-only: current claims and their holders.', ['list']],
+  devhub_claim: ['Read-only: current claims, their holders and reasons (what each holder is doing).', ['list']],
   devhub_proxy: ['Read-only: built-in HTTPS proxy status.', ['status']],
   devhub_tls: ['Read-only: proxy and certificate settings; tokens are reported only as set or not set.', ['show']],
   devhub_worktree_init: ['Read-only: worktree initialization config and per-worktree records.', ['show']],

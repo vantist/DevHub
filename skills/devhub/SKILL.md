@@ -24,8 +24,8 @@ Once per repo, before your first `restart --here`: `devhub repo list --json` (MC
 
 ## Test your change
 
-1. Restart your worktree's services: `devhub restart --here --json` (run from the worktree or a subdirectory).
-   Done when exit code is 0, JSON `ok` is `true` and every step has `status: "up"`. This call also claims the services, so other agents cannot switch them away.
+1. Restart your worktree's services: `devhub restart --here --reason "<what you test, which PR or branch>" --json` (run from the worktree or a subdirectory; MCP: `reason`, required with `here`).
+   Done when exit code is 0, JSON `ok` is `true` and every step has `status: "up"`. This call also claims the services, so other agents cannot switch them away. The reason tells the owner and blocked agents what you are doing, e.g. `--reason "testing the login flow of PR #60"`; always pass one.
    - A service already running from another worktree or the main checkout is expected: `devhub status` names it in `worktreeBranch`. `--here` moves it to your directory. Do not start a second server or pick another port.
    - One service only: `devhub restart <service> --here`. Add `--rebuild` when its prestart build depends on files you changed.
    - Exit 1 with "目前目錄不屬於任何已知的 worktree": the directory is not in a git repo; retry with `--worktree <path>`.
@@ -56,7 +56,7 @@ The session-start hint says so for a web project with no registered service. Run
 | 2 | usage error | check `devhub <command> --help` |
 | 3 | conflict: a running stack uses the service from another worktree | stop and report to the user; add `--force-switch` only if the user agrees |
 | 4 | devhub server unreachable | ask the user whether to start it; run `devhub server start` only after a yes (details in [references/server.md](references/server.md)) |
-| 5 | service claimed by another session (`claims` in the JSON names the holder and expiry) | do not take it over; wait with `--wait-claim 5m` (MCP: `waitClaim`, max 5 minutes), still 5 then report to the user |
+| 5 | service claimed by another session (`claims` in the JSON names the holder, expiry and `reason`) | do not take it over; wait with `--wait-claim 5m` (MCP: `waitClaim`, max 5 minutes), still 5 then report to the user |
 | 6 | management port (default 4999) held by a non-devhub process | stop and report the port and pid; leave that process alone |
 | 7 | cannot tell whether the port is devhub (timeout) | retry once later; still 7 then report. Treat it as neither occupied nor stopped |
 | 8 | consent flag missing (`--yes`; MCP `confirm`) | ask the user, see below |

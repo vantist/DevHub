@@ -79,6 +79,7 @@ export default {
   'notify.testSent': 'Test notification sent. If you did not see it, check:\n{list}',
   'claim.proceed': 'Proceed anyway', 'claim.blockedTitle': 'Action blocked by a claim', 'claim.heldItem': '{actor} claimed {service}', 'claim.backToPage': '. Return to the page to confirm',
   'claim.heldBy': 'This service is claimed by {actor} until {time}: {service}', 'claim.proceedAsk': 'Proceed anyway? (The claim is released once you act.)',
+  'claim.reason': 'Reason: {reason}', 'claim.noReason': 'No reason given',
   'claim.released': 'Claim released', 'claim.unclaimConfirm': 'Press again to release', 'claim.unclaimTip': '{actor} claimed {wt}; click to release',
   'status.running': 'Running', 'status.starting': 'Starting', 'status.building': 'Building', 'status.occupied': 'In use', 'status.stopping': 'Stopping', 'status.stopped': 'Stopped', 'status.partial': 'Partly running',
   'op.auditTip': "View this service's activity log", 'op.byActor': '{actor}: {op} {name}', 'job.byActor': '{actor}: ', 'job.restartSuffix': ' (restart)',

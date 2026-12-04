@@ -38,6 +38,7 @@ const P = {
   force: bool('Force-end a service stuck in "stopping"'),
   restart: bool('Restart the service after the build'),
   waitClaim: str('How long to wait when another session holds the claim, e.g. 30, 90, 2m (max 5 minutes; keep it at or under 120 seconds). Acquires and continues when the holder releases or expires; still exit 5 on timeout. Omit to not wait'),
+  reason: str('Why you claim: one short sentence on what you are doing and which PR or branch, e.g. "testing the login flow of PR #60". Shown to the owner and to agents your claim blocks. Max 200 characters'),
   ttl: str('Claim lifetime, e.g. 90, 30m, 2h (default 30 minutes, max 4 hours)'),
   renew: bool('Extend your existing claim (needs services); same as action=renew'),
   override: bool('Drop another session\'s claim (needs confirm; only when the user says so)'),
@@ -79,7 +80,7 @@ const val = (f) => (v) => [`--${f}=${v}`];
 const FLAG = {
   here: flag('here'), worktree: val('worktree'), wait: (v) => (v === false ? ['--no-wait'] : []), timeout: val('timeout'),
   switch: flag('switch'), keepExisting: flag('keep-existing'), takeover: flag('takeover'), rebuild: flag('rebuild'), force: flag('force'), restart: flag('restart'),
-  waitClaim: val('wait-claim'), ttl: val('ttl'), override: flag('override'), tail: val('tail'), since: val('since'), limit: val('limit'), repo: val('repo'), refresh: flag('refresh'), name: val('name'), all: flag('all'), remove: flag('remove'), overwrite: flag('overwrite'), initForce: flag('force'),
+  waitClaim: val('wait-claim'), reason: val('reason'), ttl: val('ttl'), override: flag('override'), tail: val('tail'), since: val('since'), limit: val('limit'), repo: val('repo'), refresh: flag('refresh'), name: val('name'), all: flag('all'), remove: flag('remove'), overwrite: flag('overwrite'), initForce: flag('force'),
   actor: val('actor'), service: val('service'), key: val('key'), fromRunning: flag('from-running'), reissue: flag('reissue'), setIp: flag('set-ip'), dryRun: flag('dry-run'), lang: val('lang'),
   agent: val('agent'), stack: val('stack'), proxy: flag('proxy'), history: () => ['--history=-'],
   members: (v) => [`--members=${v.join(',')}`], set: (v) => v.map((x) => `--set=${x}`), json: () => ['--file=-'],
@@ -96,10 +97,10 @@ const launch = (cmd, doc) => A(doc, ['name', ...LAUNCH, 'confirm'], { cmd, pos: 
 
 /** Grouped tools. destructive: some action stops, deletes or overwrites something; readOnly: every action is read-only. */
 export const TOOLS = [
-  { name: 'devhub_ops', destructive: true, summary: 'Start, stop, restart or rebuild services. devhub manages the owner\'s local servers, one instance per service: to test in your worktree use restart with here:true, which moves a service running elsewhere (status shows which worktree) to your directory instead of opening another port or starting a second server. It claims the services for you, waits until ready, and on failure returns the failed services\' log tail (logTail). Held by another session (exit 5) or in use by a stack on another worktree (exit 3): stop and report, do not take over or switch. Release the claim when done (devhub_claim release). switch needs confirm.',
+  { name: 'devhub_ops', destructive: true, summary: 'Start, stop, restart or rebuild services. devhub manages the owner\'s local servers, one instance per service: to test in your worktree use restart with here:true, which moves a service running elsewhere (status shows which worktree) to your directory instead of opening another port or starting a second server. It claims the services for you (pass reason: what you are doing and which PR or branch), waits until ready, and on failure returns the failed services\' log tail (logTail). Held by another session (exit 5; claims names the holder and reason) or in use by a stack on another worktree (exit 3): stop and report, do not take over or switch. Release the claim when done (devhub_claim release). switch needs confirm.',
     actions: {
-      start: A('Start services (already running: skipped)', ['services', ...LAUNCH, 'takeover', 'rebuild', 'confirm'], { cmd: ['start'], names: 'services', consent: switchConsent, yes: false }),
-      restart: A('Restart services and wait until ready', ['services', ...LAUNCH, 'takeover', 'rebuild', 'confirm'], { cmd: ['restart'], names: 'services', consent: switchConsent, yes: false }),
+      start: A('Start services (already running: skipped); with here, reason is required', ['services', ...LAUNCH, 'reason', 'takeover', 'rebuild', 'confirm'], { cmd: ['start'], names: 'services', consent: switchConsent, yes: false, needsReason: (a) => !!a.here }),
+      restart: A('Restart services and wait until ready; with here, reason is required', ['services', ...LAUNCH, 'reason', 'takeover', 'rebuild', 'confirm'], { cmd: ['restart'], names: 'services', consent: switchConsent, yes: false, needsReason: (a) => !!a.here }),
       stop: A('Stop services; devhub itself keeps running', ['services', ...TGT, 'takeover', 'force', 'waitClaim'], { cmd: ['stop'], names: 'services' }),
       rebuild: A('Run only the prestart build (containers: rebuild the image)', ['service', 'restart', ...TGT], { cmd: ['rebuild'], pos: ['service'], required: ['service'] }),
     } },
@@ -111,13 +112,13 @@ export const TOOLS = [
       worktrees: A('Worktrees of every known repo (git first, Orca adds names)', ['repo', 'refresh'], { cmd: ['worktrees'] }),
       audit: A('Audit log (filter by actor, service key, time)', ['actor', 'service', 'since', 'limit'], { cmd: ['audit'] }),
     } },
-  { name: 'devhub_claim', destructive: true, summary: 'Claims keep other sessions from switching your services away (30 minutes by default, max 4 hours). devhub_ops restart with here already claims; use this to renew, release or inspect. Release your claim when done. Held by someone else (exit 5): never take it over; wait with waitClaim, then report to the user. release with override needs confirm. Omitting action means claim.',
+  { name: 'devhub_claim', destructive: true, summary: 'Claims keep other sessions from switching your services away (30 minutes by default, max 4 hours). devhub_ops restart with here already claims; use this to renew, release or inspect. Always pass reason: one sentence on what you are doing and which PR or branch. Release your claim when done. Held by someone else (exit 5; claims shows who and why): never take it over; wait with waitClaim, then report to the user. release with override needs confirm. Omitting action means claim.',
     optionalAction: true,
     actions: {
-      claim: A('Claim services; waitClaim waits for another session\'s claim', ['services', ...TGT, 'ttl', 'waitClaim', 'renew'], { cmd: ['claim'], names: 'services' }),
-      renew: A('Extend your own claim', ['services', ...TGT, 'ttl'], { cmd: ['claim', 'renew'], names: 'services', required: ['services'] }),
+      claim: A('Claim services (reason required); waitClaim waits for another session\'s claim', ['services', ...TGT, 'reason', 'ttl', 'waitClaim', 'renew'], { cmd: ['claim'], names: 'services', needsReason: () => true }),
+      renew: A('Extend your own claim; reason replaces the shown reason', ['services', ...TGT, 'ttl', 'reason'], { cmd: ['claim', 'renew'], names: 'services', required: ['services'] }),
       release: A('Release your claim; override drops someone else\'s', ['services', ...TGT, 'override', 'confirm'], { cmd: ['release'], names: 'services', consent: (a) => (a.override ? '--override 會解除其他 session 的保留（寫入稽核紀錄），擁有者或其他 agent 的工作可能被切走' : null) }),
-      list: A('All claims and their holders', [], { cmd: ['claims'] }),
+      list: A('All claims, their holders and reasons', [], { cmd: ['claims'] }),
     } },
   { name: 'devhub_project', destructive: true, summary: 'Act on all services of one project (repo) at once. switch needs confirm.',
     actions: {
@@ -309,6 +310,8 @@ export function buildCall(name, args = {}, { readOnly = false } = {}) {
   if (!spec) throw new ArgError(readOnly ? `唯讀模式不提供 ${tool.name} ${action}（可用：${Object.keys(tool.actions).join('、')}）` : `未知的 action：${action}`);
   for (const k of Object.keys(args)) if (k !== 'action' && k !== 'cwd' && !spec.params.includes(k) && !(k === 'renew' && action === 'renew')) throw new ArgError(`參數 ${k} 不適用於 action ${action}（適用：${spec.params.join('、') || '無'}）`);
   for (const k of spec.required ?? []) if (args[k] === undefined) throw new ArgError(`缺少必要參數：${k}`);
+  // 保留原因：agent 一律要寫（舊名 alias 不接受 reason，維持舊行為）；伺服器端仍接受沒帶原因的舊版 client
+  if (!r.only && spec.needsReason?.(args) && !args.reason?.trim()) throw new ArgError('缺少必要參數：reason（保留原因：一句話說明在做什麼、哪個 PR／分支，例如 "testing the login flow of PR #60"）');
   if (args.waitClaim !== undefined) {
     let sec;
     try { sec = parseDuration(args.waitClaim, 'wait-claim'); } catch (e) { throw new ArgError(e.message.replace('--wait-claim', '參數 waitClaim')); }

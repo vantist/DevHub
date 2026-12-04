@@ -20,7 +20,7 @@ title: "介面操作"
 
   ![下次重啟](restart-at-row.png)
 - **開啟服務網站**：服務在執行（含「佔用」）時，動作欄有「開啟」，在新分頁開啟服務：有代理路徑且代理在監聽時開代理網址（HTTPS 優先），否則開 `http://localhost:<port>/`。
-- **是誰在用**：狀態下方顯示是誰動了這個服務。agent 的操作與保留寫成「Claude Code · feature/checkout · 3m 前」：哪個 agent（CLI 從環境自動辨識 Claude Code、Codex、Antigravity；MCP 依 client 名稱）、從哪個 worktree（顯示分支名）。「佔用」的服務另一行列出佔用 port 的程序：pid、程序名稱與它的工作目錄所在的 worktree。滑過看完整資訊：worktree 完整路徑、session、保留時間（Windows 查不到外部程序的工作目錄，只顯示 pid 與名稱）。舊版 CLI 留下的紀錄沒有這些資訊，照舊只顯示 actor。
+- **是誰在用**：狀態下方顯示是誰動了這個服務。agent 的操作與保留寫成「Claude Code · feature/checkout · 3m 前」：哪個 agent（CLI 從環境自動辨識 Claude Code、Codex、Antigravity；MCP 依 client 名稱）、從哪個 worktree（顯示分支名）。「佔用」的服務另一行列出佔用 port 的程序：pid、程序名稱與它的工作目錄所在的 worktree。agent 保留時，下一行顯示它寫的原因（例如「測 PR #60 的登入流程」），過長截斷，滑過看全文；沒寫原因的保留不多佔一行，滑過鎖頭會顯示「未提供原因」。滑過看完整資訊：worktree 完整路徑、session、保留原因、保留時間（Windows 查不到外部程序的工作目錄，只顯示 pid 與名稱）。舊版 CLI 留下的紀錄沒有這些資訊，照舊只顯示 actor。
 
   ![服務列顯示是誰在用與開啟按鈕](service-who.png)
 

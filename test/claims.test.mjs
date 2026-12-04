@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createClaims, ClaimError, CLAIM_MAX_TTL_MS, publicClaim } from '../src/server/claims.mjs';
+import { createClaims, ClaimError, CLAIM_MAX_TTL_MS, CLAIM_REASON_MAX, publicClaim, describeClaim, cleanReason } from '../src/server/claims.mjs';
 import { assertMode } from './platform-helpers.mjs';
 
 const file = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-claims-')), 'claims.json');
@@ -65,4 +65,43 @@ test('origin（保留者所在 worktree）：有帶就記錄並對外顯示；�
   const old = createClaims({ file: f, now: () => 1_000_000 });
   assert.equal(old.get('web').session, 's9');
   assert.equal('origin' in publicClaim(old.get('web')), false);
+});
+
+test('reason：記錄並對外顯示；同 session 重新保留沒帶時沿用、有帶時取代；renew 可更新；被擋下的訊息帶原因', () => {
+  const { c } = mk();
+  c.claim({ ...base, reason: '測 PR #60 的登入流程', ttlMs: 60_000 });
+  assert.equal(publicClaim(c.get('api')).reason, '測 PR #60 的登入流程');
+  c.claim({ ...base, ttlMs: 60_000 });
+  assert.equal(c.get('api').reason, '測 PR #60 的登入流程');
+  c.claim({ ...base, reason: 'feature/login', ttlMs: 60_000 });
+  assert.equal(c.get('api').reason, 'feature/login');
+  c.renew({ service: 'api', session: 's1', reason: '改測登出' });
+  assert.equal(c.get('api').reason, '改測登出');
+  c.renew({ service: 'api', session: 's1' });
+  assert.equal(c.get('api').reason, '改測登出');
+  assert.throws(() => c.claim({ ...base, session: 's2', actor: 'agent:b' }), (e) => e.status === 409 && /原因：改測登出/.test(e.message) && e.claims[0].reason === '改測登出');
+});
+
+test('reason：沒帶（舊版 client）照樣接受並標示未提供；舊資料沒有 reason 照樣讀得到', () => {
+  const { f, c } = mk();
+  c.claim({ ...base, ttlMs: 60_000 });
+  assert.equal('reason' in publicClaim(c.get('api')), false);
+  assert.match(describeClaim(c.get('api')), /（未提供原因）$/);
+  fs.writeFileSync(f, JSON.stringify({ web: { service: 'web', worktree: '/w', actor: 'agent', session: 's9', createdAt: 1, expiresAt: 9_999_999 } }));
+  const old = createClaims({ file: f, now: () => 1_000_000 });
+  assert.equal(old.get('web').reason, undefined);
+  assert.equal('reason' in publicClaim(old.get('web')), false);
+});
+
+test('reason 清理：去控制字元與雙向控制字元、收空白、截斷；非字串 400；空白視為未提供', () => {
+  assert.equal(cleanReason('  a\n\tb\u001b[31mc\u202ed  '), 'a b [31mc d');
+  assert.equal(cleanReason('   '), undefined);
+  assert.equal(cleanReason(undefined), undefined);
+  assert.equal(cleanReason(null), undefined);
+  assert.throws(() => cleanReason(42), (e) => e instanceof ClaimError && e.status === 400);
+  const long = cleanReason('字'.repeat(500));
+  assert.equal([...long].length, CLAIM_REASON_MAX);
+  assert.ok(long.endsWith('…'));
+  assert.equal(cleanReason('😀'.repeat(CLAIM_REASON_MAX)), '😀'.repeat(CLAIM_REASON_MAX)); // 以 code point 計，不切斷 surrogate pair
+  assert.equal(cleanReason('<img src=x onerror=alert(1)>'), '<img src=x onerror=alert(1)>'); // 存原文，顯示端跳脫
 });

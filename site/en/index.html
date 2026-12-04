@@ -68,7 +68,7 @@
     <div class="feat">
     <article class="card full">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5"/></svg></span><span>MCP, CLI, skill, claims and audit for agents</span></h3>
-      <p>An agent works through MCP, CLI or a skill: restart all the services of a worktree or just one (specify it by service name, port or proxy path), start and stop stacks, read status and logs, and switch which worktree a service uses (it asks you first when that affects running services).</p>
+      <p>An agent works through MCP, CLI or a skill: restart all the services of a worktree or just one (specify it by service name, port or proxy path), start and stop stacks, read status and logs, and switch which worktree a service uses (it asks you first when that affects running services). A claim says why (for example "testing the login flow of PR #60"), so you and any agent it blocks can see what it is doing.</p>
       <pre><code>devhub restart --here --json
 devhub restart 5411
 devhub restart /webApi --here

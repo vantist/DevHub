@@ -60,6 +60,7 @@ UI と管理 API のすべての機能は `devhub` CLI から操作できるの�
 | プロキシのログ（follow） | ヘッダーの Proxy →「ログ」 | `GET /api/proxy/logs` | `devhub proxy logs --follow` | 対象外：MCP はストリーミングできません。`since` パラメーターを付けて `devhub_proxy logs` をポーリングしてください | 対応済み |
 | 監査ログの検索と絞り込み | ヘッダーの「アクティビティログ」 | `GET /api/audit` | `devhub audit` | `devhub_observe audit` | 対応済み |
 | サービスを claim する | （claim できるのは agent だけ） | `POST /api/claims` | `devhub claim <service>` | `devhub_claim claim` | 対応済み |
+| claim の理由 | サービス行の🔒の次の行、ブロック時の確認ダイアログ | `POST /api/claims` の `reason`（任意） | `devhub claim <service> --reason <テキスト>` | `devhub_claim claim` の `reason`（必須） | 対応済み |
 | claim を延長 | （agent のみ） | `POST /api/claims/:key/renew` | `devhub claim renew <service>` | `devhub_claim renew` | 対応済み |
 | 自分の claim を解放 | サービス行の 🔒 | `POST /api/claims/:key/release` | `devhub release <service>` | `devhub_claim release` | 対応済み |
 | claim の一覧 | サービス行の 🔒 | `GET /api/claims` | `devhub claims` | `devhub_claim list` | 対応済み |

@@ -68,7 +68,7 @@
     <div class="feat">
     <article class="card full">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5"/></svg></span><span>에이전트를 위한 MCP, CLI, skill, 예약, 감사</span></h3>
-      <p>에이전트는 MCP, CLI, skill로 작업합니다. 한 worktree의 모든 서비스 또는 하나만 재시작(서비스 이름, port, 프록시 경로로 지정), 스택 시작과 중지, 상태와 로그 확인, 서비스가 쓰는 worktree 전환(실행 중인 서비스에 영향을 줄 때는 먼저 사용자에게 묻습니다).</p>
+      <p>에이전트는 MCP, CLI, skill로 작업합니다. 한 worktree의 모든 서비스 또는 하나만 재시작(서비스 이름, port, 프록시 경로로 지정), 스택 시작과 중지, 상태와 로그 확인, 서비스가 쓰는 worktree 전환(실행 중인 서비스에 영향을 줄 때는 먼저 사용자에게 묻습니다). 서비스를 예약할 때는 이유(예: 「PR #60 로그인 흐름 테스트」)를 적으므로, 사용자도 막힌 에이전트도 무엇을 하는지 알 수 있습니다.</p>
       <pre><code>devhub restart --here --json
 devhub restart 5411
 devhub restart /webApi --here

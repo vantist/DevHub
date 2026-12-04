@@ -28,7 +28,7 @@
 
 ## Claims
 
-`devhub claims` lists holders and expiry (default 30 minutes, max 4 hours; `--ttl 2h`). Extend your own with `devhub claim renew`. Free yours with `devhub release --here`. Another session's claim: wait with `--wait-claim`, otherwise report. `--override` is only for when the user says so.
+`devhub claims` lists holders, expiry and reasons (default 30 minutes, max 4 hours; `--ttl 2h`). Every claim you make (`claim`, `restart --here`, `start --here`) takes `--reason "<one sentence>"`: what you are doing and which PR or branch, at most 200 characters, no secrets. A blocked session sees it, so mention what lets them judge how long you need. Extend your own with `devhub claim renew` (add `--reason` to change it). Free yours with `devhub release --here`. Another session's claim: wait with `--wait-claim`, otherwise report. `--override` is only for when the user says so.
 
 ## Audit
 

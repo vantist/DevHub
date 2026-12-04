@@ -2,6 +2,13 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.26.0 — 2026-12-05
+
+**Upgrade notes**: this release changes the server core, so updating the plugin **requires restarting the devhub server** (header "Server restart needed" → "Restart devhub server now", or `devhub server restart`) before reasons are recorded; managed services, the config file and existing claims are not affected. Agents pick up the new guidance in a new session.
+
+- **Claims say why**: when an agent claims a service it adds one sentence on what it is doing and which PR or branch (for example "testing the login flow of PR #60"). The CLI takes `--reason` (on `claim`, `claim renew` and `start`/`restart --here`); MCP requires `reason` when claiming. Older agents that send no reason can still claim, shown as "No reason given". A reason is at most 200 characters and control characters are removed. (#62)
+- **See who is doing what**: the line under a service row's lock shows the claim reason, truncated when long, with the full text on hover; the confirm dialog shown when a claim blocks you includes it too. Agents that get blocked see the holder and reason in the message, and so do `devhub claims` and `devhub status` (including the read-only MCP), so they can decide whether to wait or report to you. (#62)
+
 ## 0.25.1 — 2026-12-05
 
 **Upgrade notes**: only the admin UI changes, so updating **does not require restarting the devhub server**; reload the admin page after updating the plugin. Managed services and the config file are unaffected.
