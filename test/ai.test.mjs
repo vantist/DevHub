@@ -570,5 +570,6 @@ test('enterAction：Enter 送出、Shift+Enter 換行、選字中與空白不送
   assert.equal(enterAction(k(), ''), 'block');
   assert.equal(enterAction(k(), '  \n '), 'block');
   assert.equal(enterAction(k(), '問題', true), 'block');
+  assert.equal(enterAction(k(), null), 'block');
   assert.equal(enterAction({ key: 'a' }, '問題'), null);
 });

@@ -144,5 +144,5 @@ export function pickAgent(agents = [], cur = null) {
  */
 export function enterAction(e, text = '', busy = false) {
   if (e?.key !== 'Enter' || e.shiftKey || e.altKey || e.isComposing || e.keyCode === 229) return null;
-  return String(text).trim() && !busy ? 'send' : 'block';
+  return String(text ?? '').trim() && !busy ? 'send' : 'block';
 }
