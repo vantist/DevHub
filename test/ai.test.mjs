@@ -210,6 +210,16 @@ test('createAiService：成功、一次一個、未安裝／不支援、問題�
   await assert.rejects(svc.ask(askArgs({ question: 'x'.repeat(2001) })), (e) => e.code === 'aiQuestionTooLong');
 });
 
+test('createAiService：偵測 CLI 期間的第二個提問也回 aiBusy（不會同時啟動兩支）', async () => {
+  let release; const gate = new Promise((r) => { release = r; });
+  let runs = 0;
+  const svc = createAiService({ detect: async () => { await gate; return fakeDetect()(); }, run: async () => { runs++; return claudeOut(); }, tmp: tmpDir() });
+  const first = svc.ask(askArgs());
+  await assert.rejects(svc.ask(askArgs()), (e) => e.code === 'aiBusy');
+  release(); await first; await done(svc);
+  assert.equal(runs, 1);
+});
+
 test('createAiService：相關專案目錄當工作目錄；限流；取消；逾時；失敗結果', async () => {
   const proj = tmpDir(); let t = 1_000_000;
   let mode = 'ok';

@@ -64,7 +64,7 @@ const P = {
   confirm: bool('Pass true only after the user explicitly agreed; without it the call errors'),
   op: { type: 'string', enum: ['list', 'add', 'remove', 'set', 'clear'], description: 'Scheduled restart operation: list, add, remove, set (replace all) or clear (clear and list need no times)' },
   times: strs('Restart times HH:MM (24-hour, server local time), several allowed, e.g. ["04:00", "13:30"]. Adding an existing time or removing a missing one is ignored', 20),
-  question: str('The question in natural language, e.g. "How do I add this project to devhub?" (max 1000 characters here)'),
+  question: str('The question in natural language, e.g. "How do I add this project to devhub?" (max 2000 characters)'),
   agent: { type: 'string', enum: ['claude', 'codex', 'antigravity'], description: 'Agent CLI to use: claude (Claude Code), codex or antigravity (agy). Default: the configured one' },
   stack: str('Stack name the question is about'),
   proxy: bool('The question is about the proxy and certificate settings'),

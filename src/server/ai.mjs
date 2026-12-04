@@ -110,7 +110,7 @@ export async function detectAgents({ env = process.env, home = os.homedir(), pla
     const key = `${cli}|${mtime}`;
     if (!cache.has(key)) {
       cache.set(key, (async () => {
-        const [v, h] = await Promise.all([exec({ cmd: cli, args: ['--version'], env, timeoutMs: 10_000 }), exec({ cmd: cli, args: REQUIRED_FLAGS[id].help, env, timeoutMs: 10_000 })]);
+        const [v, h] = await Promise.all([exec({ cmd: cli, args: ['--version'], env: agentEnv(env), timeoutMs: 10_000 }), exec({ cmd: cli, args: REQUIRED_FLAGS[id].help, env: agentEnv(env), timeoutMs: 10_000 })]);
         const help = `${h.stdout}\n${h.stderr}`;
         const missing = help.trim() ? missingFlags(id, help) : REQUIRED_FLAGS[id].flags;
         return { version: versionOf(`${v.stdout}\n${v.stderr}`), supported: !missing.length, missing };
@@ -332,7 +332,7 @@ export function normalizeSuggestion(raw, { services = {}, stacks = {} } = {}) {
  * @param {{detect:()=>Promise<object[]>, run?:Function, now?:()=>number, timeoutMs?:number, rate?:{windowMs:number,max:number}, env?:object, tmp?:string}} o
  */
 export function createAiService({ detect, run = runCapture, now = Date.now, timeoutMs = AI_TIMEOUT_MS, rate = RATE, env = process.env, tmp = os.tmpdir() }) {
-  let job = null, ctl = null, seq = 0;
+  let job = null, ctl = null, seq = 0, starting = false; // starting：偵測 CLI 期間（await）也算忙碌，避免兩個請求同時通過檢查
   const history = [];
   const view = () => (job ? { ...structuredClone(job), elapsedMs: (job.endedAt ?? now()) - job.startedAt } : null);
 
@@ -341,14 +341,16 @@ export function createAiService({ detect, run = runCapture, now = Date.now, time
    * @param {{agent:string, question:string, context:object, cwd?:string|null, lang?:string, cfg:{services:object, stacks:object}, onDone?:Function}} o
    */
   async function ask({ agent, question, context, cwd = null, lang, cfg, onDone = () => {} }) {
-    if (job?.state === 'running') throw new AiError(409, '已有 AI 建議進行中，請等它完成或取消', 'aiBusy');
+    if (job?.state === 'running' || starting) throw new AiError(409, '已有 AI 建議進行中，請等它完成或取消', 'aiBusy');
     const q = typeof question === 'string' ? question.trim() : '';
     if (!q) throw new AiError(400, '請輸入問題', 'aiNoQuestion');
     if (q.length > QUESTION_MAX) throw new AiError(400, `問題太長（上限 ${QUESTION_MAX} 字）`, 'aiQuestionTooLong', { max: QUESTION_MAX });
     const t = now();
     while (history.length && history[0] <= t - rate.windowMs) history.shift();
     if (history.length >= rate.max) throw new AiError(429, `提問太頻繁：每 ${Math.round(rate.windowMs / 60_000)} 分鐘最多 ${rate.max} 次`, 'aiRateLimited', { max: rate.max, minutes: Math.round(rate.windowMs / 60_000), retryAfterSec: Math.ceil((history[0] + rate.windowMs - t) / 1000) });
-    const info = (await detect()).find((a) => a.id === agent);
+    starting = true;
+    let info;
+    try { info = (await detect()).find((a) => a.id === agent); } finally { starting = false; }
     if (!info?.installed) throw new AiError(424, `找不到 ${AI_CLI[agent]} 指令：請先安裝 ${agentName(agent)} 並登入`, 'aiNotInstalled', { agent, cli: AI_CLI[agent] });
     if (!info.supported) throw new AiError(424, `${agentName(agent)} ${info.version ?? ''} 不支援需要的參數（${info.missing.join('、') || '無法讀取 --help'}）：請更新 ${AI_CLI[agent]}`, 'aiUnsupported', { agent, version: info.version ?? '?', missing: info.missing.join(', ') });
     history.push(t);
