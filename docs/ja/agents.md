@@ -279,7 +279,8 @@ CLI にログの「クリア」はありません。UI の「クリア」は画�
 **claim**
 
 ```sh
-devhub claim --here / devhub release --here / devhub claims        # 下の「claim」を参照
+devhub claim --here --reason "PR #60 のログインフローを検証"       # 理由を添えて claim。下の「claim」を参照
+devhub release --here / devhub claims
 devhub release <サービス> --override --yes           # 他者の claim を手動で解放します（監査ログに書き込まれます）
 ```
 
@@ -413,6 +414,8 @@ MCP（`devhub_service`。`op` と `times` は `restart-at` にだけ適用され
 
 複数の agent がそれぞれ自分の worktree で作業するとき、claim によって、互いに同じサービスを切り替えてしまうのを防ぎます。`devhub restart --here` は既定で、まずその repo のサービスを claim し（`--no-claim` でオフ）、TTL（既定は 30 分。`--ttl` で指定、上限は 4 時間）か `devhub release` まで保持します。保持者は `devhub claim renew` で延長できます。claim されたサービスは、ほかのセッションが停止、再起動、worktree の切り替えをできません（409 が返り、CLI は exit 5 で、保持者と期限が示されます）。同じ worktree での start は影響を受けません。セッションは既定で実行者と worktree から導かれ、`--session` か `DEVHUB_SESSION` で指定できます。データは設定ファイルの隣の `claims.json` に保存され、自動で失効します。
 
+**claim の理由**：`--reason "<一文>"`（MCP では `reason`）で、何をしているか、どの PR／ブランチかを書きます。例：`--reason "PR #60 のログインフローを検証"`。`claim`、`claim renew`（理由を更新）、`start`／`restart --here` の自動 claim で使えます。ブロックされた session へのメッセージ（`api 被 agent:claude-code 保留至 14:30（原因：PR #60 のログインフローを検証）`）、`claims`、`status`（JSON の `claim.reason`）、読み取り専用 MCP、管理画面に表示されます。MCP の `devhub_claim claim` と、`here` を付けた `devhub_ops start`／`restart` では必須です。CLI と API は古い client との互換のため理由なしでも受け付けます（「理由の記載なし」と表示）。理由は最大 200 文字で、サーバーが制御文字を取り除き、空白をまとめ、超えた分を切り詰めます。同じ session が理由なしで claim し直すと、元の理由を引き継ぎます。
+
 **claim を待つ**：`--wait-claim <時間>`（`--ttl` と同じ形式：`90`、`30m`、`2h`。上限は 30 分）を付けると、他者の claim にブロックされても、すぐには exit 5 になりません。CLI は保持者が解放するか claim が期限切れになるまで待ち、取得したら元の操作を続けます。タイムアウトしたときは、どれだけ待ったかと現在の保持者を示して、やはり exit 5 になります。`claim`、`start`／`stop`／`restart`（`--here` の自動 claim を含む）、`project`、`stack` で使えます。付けなければ何も変わりません。例：`devhub restart api --here --wait-claim 5m`。
 - キューではありません。CLI は数秒ごとに（ゆらぎを加え、保持者の claim が期限切れになった瞬間にも）リクエストを再送し、誰が取得するかはサーバーがアトミックに決めます。待っている人が複数いるとき、誰が勝つかは保証されません（先着順にするには FIFO のキューが必要です）。devhub サーバーの再起動は不要です。
 - 待っている間は何も保持していないので、Ctrl+C でそのまま終了できます。自分で再試行のループを書かないでください。claim を奪わないでください。JSON でないモードでは stderr に保持者と期限が表示されます。`--json` は最後に単一の JSON を出力し、`waitedMs` が加わります（失敗時も）。
@@ -483,7 +486,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名前] [--service <key>] [--sin
 |---|---|---|---|
 | `devhub_ops` | `start`、`restart`、`stop`、`rebuild` | `start`、`restart`、`stop`、`rebuild` | `services`、`here`、`worktree`、`wait`、`timeout`、`switch`、`keepExisting`、`takeover`、`rebuild`、`force` |
 | `devhub_observe` | `status`、`logs`、`env`、`worktrees`、`audit` | 同名 | 読み取り専用。`logs` は `since` でポーリング（`--follow` はありません） |
-| `devhub_claim` | `claim`、`renew`、`release`、`list` | `claim`、`claim renew`、`release`、`claims` | `action` を省略すると `claim`。`release` の `override` には `confirm` が必要。`claim` の `waitClaim` は他者の claim を待ちます（上限 5 分） |
+| `devhub_claim` | `claim`、`renew`、`release`、`list` | `claim`、`claim renew`、`release`、`claims` | `action` を省略すると `claim`。`claim` には `reason`（claim の理由）が必須。`release` の `override` には `confirm` が必要。`claim` の `waitClaim` は他者の claim を待ちます（上限 5 分） |
 | `devhub_worktree_init` | `show`、`suggest`、`set`、`apply` | `worktree-init …` | `repo`、`service`、`all`、`here`/`worktree`、`set`、`json`、`remove`、`overwrite`、`initForce`。`suggest` に `all` を付けるとすべてのプロジェクトを一度に見られ、`service` を付けると 1 つのサービスだけを提案します。`set` に `all` を付けると複数のプロジェクトを一度に書き込みます（プロジェクト単位。サービス単位は `devhub_service update` を使います） |
 | `devhub_project` | `list`、`start`、`restart`、`stop` | `project …` | `name` はプロジェクトまたは repo |
 | `devhub_repo` | `list`、`add`、`remove` | `repo …` | `add` は `path`（既定は cwd）と `name`。`list` の `current` が null か `saved: false` なら、追加するかを先にユーザーに確認 |

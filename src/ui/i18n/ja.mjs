@@ -79,6 +79,7 @@ export default {
   'notify.testSent': 'テスト通知を送信しました。表示されない場合は、次を確認してください：\n{list}',
   'claim.proceed': 'それでも操作する', 'claim.blockedTitle': '予約により操作がブロックされました', 'claim.heldItem': '{actor} が {service} を予約しています', 'claim.backToPage': '。ページに戻って確認してください',
   'claim.heldBy': 'このサービスは {actor} が {time} まで予約しています：{service}', 'claim.proceedAsk': 'それでも操作しますか？（操作すると予約は解除されます）',
+  'claim.reason': '理由：{reason}', 'claim.noReason': '理由の記載なし',
   'claim.released': '予約を解除しました', 'claim.unclaimConfirm': 'もう一度押すと予約を解除', 'claim.unclaimTip': '{actor} が {wt} を予約中。クリックで解除',
   'status.running': '実行中', 'status.starting': '起動中', 'status.building': 'ビルド中', 'status.occupied': '使用中', 'status.stopping': '停止中', 'status.stopped': '停止', 'status.partial': '一部実行中',
   'op.auditTip': 'このサービスのアクティビティログを見る', 'op.byActor': '{actor} が {name} を{op}', 'job.byActor': '{actor}：', 'job.restartSuffix': '（再起動）',

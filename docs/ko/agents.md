@@ -279,7 +279,8 @@ CLI에는 로그 "지우기"가 없습니다. UI의 "지우기"는 화면만 비
 **claim**
 
 ```sh
-devhub claim --here / devhub release --here / devhub claims        # 아래 "claim" 참고
+devhub claim --here --reason "PR #60 로그인 흐름 테스트"           # 이유를 적어 claim, 아래 "claim" 참고
+devhub release --here / devhub claims
 devhub release <서비스> --override --yes             # 다른 사람의 claim을 수동으로 해제합니다(감사 로그에 기록됨)
 ```
 
@@ -413,6 +414,8 @@ MCP(`devhub_service`. `op`와 `times`는 `restart-at`에만 적용됩니다):
 
 여러 agent가 각자 자기 worktree에서 작업할 때 claim은 서로 같은 서비스를 다른 곳으로 전환해 버리는 것을 막습니다. `devhub restart --here`는 기본적으로 먼저 그 repo의 서비스를 claim하며(`--no-claim`으로 끔) TTL(기본 30분. `--ttl`로 지정, 상한 4시간) 또는 `devhub release`까지 유지합니다. 보유자는 `devhub claim renew`로 연장할 수 있습니다. claim된 서비스는 다른 세션이 중지, 재시작, worktree 전환을 할 수 없습니다(409가 반환되고 CLI는 exit 5이며 보유자와 만료 시각이 표시됩니다). 같은 worktree의 start는 영향을 받지 않습니다. 세션은 기본적으로 실행 주체와 worktree에서 도출되며 `--session`이나 `DEVHUB_SESSION`으로 지정할 수 있습니다. 데이터는 설정 파일 옆의 `claims.json`에 저장되며 자동으로 만료됩니다.
 
+**claim 이유**: `--reason "<한 문장>"`(MCP는 `reason`)으로 무엇을 하는지, 어느 PR/브랜치인지 적습니다. 예: `--reason "PR #60 로그인 흐름 테스트"`. `claim`, `claim renew`(이유 갱신), `start`/`restart --here`의 자동 claim에서 쓸 수 있습니다. 막힌 session이 받는 메시지(`api 被 agent:claude-code 保留至 14:30（原因：PR #60 로그인 흐름 테스트）`), `claims`, `status`(JSON의 `claim.reason`), 읽기 전용 MCP, 관리 화면에 표시됩니다. MCP의 `devhub_claim claim`과 `here`를 붙인 `devhub_ops start`/`restart`에서는 필수입니다. CLI와 API는 이전 client와의 호환을 위해 이유 없이도 받습니다("이유 없음"으로 표시). 이유는 최대 200자이며, 서버가 제어 문자를 없애고 공백을 하나로 합치고 넘치는 부분을 자릅니다. 같은 session이 이유 없이 다시 claim하면 기존 이유를 유지합니다.
+
 **claim 기다리기**: `--wait-claim <시간>`(`--ttl`과 같은 형식: `90`, `30m`, `2h`. 상한 30분)을 붙이면 다른 사람의 claim에 막혀도 곧바로 exit 5가 되지 않습니다. CLI는 보유자가 해제하거나 claim이 만료될 때까지 기다린 뒤 이를 얻어 원래 작업을 이어 갑니다. 시간 초과 시에는 얼마나 기다렸는지와 현재 보유자를 알리며 여전히 exit 5입니다. `claim`, `start`／`stop`／`restart`(`--here`의 자동 claim 포함), `project`, `stack`에서 쓸 수 있습니다. 붙이지 않으면 아무것도 달라지지 않습니다. 예: `devhub restart api --here --wait-claim 5m`.
 - 대기열이 아닙니다. CLI는 몇 초마다(지터를 더하고 보유자의 claim이 만료되는 순간에도) 요청을 다시 보내며 누가 얻을지는 서버가 원자적으로 결정합니다. 기다리는 사람이 여러 명일 때 누가 이길지는 보장되지 않습니다(선착순으로 하려면 FIFO 대기열이 필요합니다). devhub 서버 재시작은 필요 없습니다.
 - 기다리는 동안에는 아무것도 보유하지 않으므로 Ctrl+C로 그냥 끝내면 됩니다. 직접 재시도 루프를 만들지 마세요. claim을 빼앗지도 마세요. JSON이 아닌 모드에서는 stderr에 보유자와 만료 시각이 표시됩니다. `--json`은 마지막에 JSON 하나를 출력하며 `waitedMs`가 추가됩니다(실패 시에도).
@@ -483,7 +486,7 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:이름] [--service <key>] [--sinc
 |---|---|---|---|
 | `devhub_ops` | `start`, `restart`, `stop`, `rebuild` | `start`, `restart`, `stop`, `rebuild` | `services`, `here`, `worktree`, `wait`, `timeout`, `switch`, `keepExisting`, `takeover`, `rebuild`, `force` |
 | `devhub_observe` | `status`, `logs`, `env`, `worktrees`, `audit` | 같은 이름 | 읽기 전용. `logs`는 `since`로 폴링(`--follow` 없음) |
-| `devhub_claim` | `claim`, `renew`, `release`, `list` | `claim`, `claim renew`, `release`, `claims` | `action`을 생략하면 `claim`. `release`의 `override`에는 `confirm` 필요. `claim`의 `waitClaim`은 다른 사람의 claim을 기다림(상한 5분) |
+| `devhub_claim` | `claim`, `renew`, `release`, `list` | `claim`, `claim renew`, `release`, `claims` | `action`을 생략하면 `claim`. `claim`에는 `reason`(claim 이유) 필수. `release`의 `override`에는 `confirm` 필요. `claim`의 `waitClaim`은 다른 사람의 claim을 기다림(상한 5분) |
 | `devhub_worktree_init` | `show`, `suggest`, `set`, `apply` | `worktree-init …` | `repo`, `service`, `all`, `here`/`worktree`, `set`, `json`, `remove`, `overwrite`, `initForce`. `suggest`에 `all`을 붙이면 모든 프로젝트를 한꺼번에 보고 `service`를 붙이면 서비스 하나만 제안합니다. `set`에 `all`을 붙이면 여러 프로젝트를 한꺼번에 기록합니다(프로젝트 단위. 서비스 단위는 `devhub_service update` 사용) |
 | `devhub_project` | `list`, `start`, `restart`, `stop` | `project …` | `name`은 프로젝트 또는 repo |
 | `devhub_repo` | `list`, `add`, `remove` | `repo …` | `add`는 `path`(기본 cwd)와 `name`. `list`의 `current`가 null이거나 `saved: false`면 추가할지 먼저 사용자에게 확인 |

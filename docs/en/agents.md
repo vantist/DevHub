@@ -279,7 +279,8 @@ The CLI has no log "clear": the UI's "Clear" only empties the screen and leaves 
 **Claims**
 
 ```sh
-devhub claim --here / devhub release --here / devhub claims        # see "Claims" below
+devhub claim --here --reason "testing the login flow of PR #60"   # claim and say why, see "Claims" below
+devhub release --here / devhub claims
 devhub release <service> --override --yes            # manually release someone else's claim (written to the audit log)
 ```
 
@@ -413,6 +414,8 @@ MCP (`devhub_service`; `op` and `times` apply only to `restart-at`):
 
 When several agents each work in their own worktree, a claim prevents them from switching the same service away from each other: `devhub restart --here` first claims that repo's services by default (`--no-claim` turns it off), held until the TTL (default 30 minutes, set with `--ttl`, up to 4 hours) or `devhub release`; the holder can extend it with `devhub claim renew`. For a claimed service, other sessions can't stop, restart or switch its worktree (a 409 is returned, CLI exit 5, naming the holder and expiry); a start on the same worktree is unaffected. The session is derived from the actor and worktree by default, and can be set with `--session` or `DEVHUB_SESSION`. The data is stored in `claims.json` next to the config file and expires automatically.
 
+**Claim reason**: `--reason "<one sentence>"` (MCP `reason`) says what you are doing and which PR or branch, e.g. `--reason "testing the login flow of PR #60"`. It works on `claim`, `claim renew` (replaces the reason) and the automatic claim of `start`/`restart --here`. Sessions that get blocked see it in the message (`api 被 agent:claude-code 保留至 14:30（原因：testing the login flow of PR #60）`), and so do `claims`, `status` (`claim.reason` in JSON), the read-only MCP and the admin UI. MCP requires it on `devhub_claim claim` and on `devhub_ops start`/`restart` with `here`; the CLI and API still accept a claim without one so older clients keep working (shown as "No reason given"). A reason is at most 200 characters; the server removes control characters, collapses whitespace and truncates the rest. Claiming again from the same session without a reason keeps the earlier one.
+
 **Waiting for a claim**: with `--wait-claim <duration>` (same format as `--ttl`: `90`, `30m`, `2h`; max 30 minutes), being blocked by someone else's claim doesn't exit 5 immediately. The CLI waits until the holder releases or the claim expires, then acquires it and carries on with the original action; on timeout it still exits 5, saying how long it waited and who holds it now. Works with `claim`, `start`／`stop`／`restart` (including the automatic claim of `--here`), `project` and `stack`; without it nothing changes. Example: `devhub restart api --here --wait-claim 5m`.
 - It is not a queue: every few seconds (with jitter, and right when the holder's claim expires) the CLI re-sends the request and the server decides atomically who gets it; with several waiters, who wins is not guaranteed (first-come-first-served would need a FIFO queue). No devhub server restart is needed.
 - Nothing is held while waiting, so Ctrl+C simply ends it; don't write your own retry loop, and don't grab the claim. In non-JSON mode stderr shows the holder and expiry; `--json` prints a single JSON at the end with an extra `waitedMs` (also on failure).
@@ -483,7 +486,7 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:name] [--service <key>] [--since 
 |---|---|---|---|
 | `devhub_ops` | `start`, `restart`, `stop`, `rebuild` | `start`, `restart`, `stop`, `rebuild` | `services`, `here`, `worktree`, `wait`, `timeout`, `switch`, `keepExisting`, `takeover`, `rebuild`, `force` |
 | `devhub_observe` | `status`, `logs`, `env`, `worktrees`, `audit` | same names | read-only; poll `logs` with `since` (no `--follow`) |
-| `devhub_claim` | `claim`, `renew`, `release`, `list` | `claim`, `claim renew`, `release`, `claims` | omitted `action` = `claim`; `override` on `release` needs `confirm`; `waitClaim` on `claim` waits for someone else's claim (max 5 minutes) |
+| `devhub_claim` | `claim`, `renew`, `release`, `list` | `claim`, `claim renew`, `release`, `claims` | omitted `action` = `claim`; `claim` requires `reason` (why you claim); `override` on `release` needs `confirm`; `waitClaim` on `claim` waits for someone else's claim (max 5 minutes) |
 | `devhub_worktree_init` | `show`, `suggest`, `set`, `apply` | `worktree-init …` | `repo`, `service`, `all`, `here`/`worktree`, `set`, `json`, `remove`, `overwrite`, `initForce`; `suggest` with `all` looks at every project at once and with `service` suggests for one service only, `set` with `all` writes several projects at once (project level; use `devhub_service update` for the service level) |
 | `devhub_project` | `list`, `start`, `restart`, `stop` | `project …` | `name` is a project or repo |
 | `devhub_repo` | `list`, `add`, `remove` | `repo …` | `add` takes `path` (default cwd) and `name`; when `list` returns `current` null or `saved: false`, ask the user whether to add it first |

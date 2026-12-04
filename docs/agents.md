@@ -279,7 +279,8 @@ Log 沒有 CLI「清除」：介面的「清除」只清空畫面，不動 Log �
 **保留（claim）**
 
 ```sh
-devhub claim --here / devhub release --here / devhub claims        # 見下方「保留 claim」
+devhub claim --here --reason "測 PR #60 的登入流程"                # 保留並寫明原因，見下方「保留 claim」
+devhub release --here / devhub claims
 devhub release <服務> --override --yes               # 人工解除他人的保留（寫入稽核）
 ```
 
@@ -413,6 +414,8 @@ MCP（`devhub_service`，`op` 與 `times` 只適用於 `restart-at`）：
 
 多個 agent 各在自己的 worktree 工作時，用 claim 避免互相切走同一服務：`devhub restart --here` 預設先保留該 repo 的服務（`--no-claim` 關閉），保留到 TTL（預設 30 分鐘，`--ttl` 可指定，上限 4 小時）或 `devhub release`；持有者可 `devhub claim renew` 延長。被保留的服務，其他 session 不能停止、重啟或切換 worktree（回傳 409，CLI exit 5，說明持有者與到期時間）；同 worktree 的 start 不受影響。session 預設由 actor 與 worktree 推導，可用 `--session` 或 `DEVHUB_SESSION` 指定。資料存在設定檔旁的 `claims.json`，到期自動失效。
 
+**保留原因**：`--reason "<一句話>"`（MCP `reason`）寫明在做什麼、哪個 PR／分支，例如 `--reason "測 PR #60 的登入流程"`；`claim`、`claim renew`（更新原因）與 `start`／`restart --here` 的自動保留都可帶。其他 session 被擋下時的訊息（`api 被 agent:claude-code 保留至 14:30（原因：測 PR #60 的登入流程）`）、`claims`、`status`（JSON 的 `claim.reason`）、唯讀 MCP 與管理介面都會顯示。MCP 的 `devhub_claim claim` 與 `here` 的 `devhub_ops start`／`restart` 必填；CLI 與 API 為了相容舊版 client 仍接受沒帶原因（顯示「未提供原因」）。原因最多 200 字，伺服器會移除控制字元、空白收成一格，超過截斷；同 session 重新保留沒帶原因時沿用原本的。
+
 **等待保留**：加 `--wait-claim <時間>`（格式同 `--ttl`：`90`、`30m`、`2h`；上限 30 分鐘）時，被他人保留不會立刻 exit 5，而是等到持有者 release 或保留到期，取得後繼續原本的動作；逾時仍回 exit 5，訊息寫明等了多久與目前持有者。適用 `claim`、`start`／`stop`／`restart`（含 `--here` 的自動保留）、`project`、`stack`；不加時行為不變。例：`devhub restart api --here --wait-claim 5m`。
 - 不是排隊：CLI 每隔數秒（含抖動，並在持有者到期時立刻）重送請求，由伺服器原子判斷誰取得；同時有多個等待者時誰先拿到不保證（要先來先得需另做 FIFO 佇列）。不需要重啟 devhub 伺服器。
 - 等待期間不持有任何保留，Ctrl+C 直接結束即可；不要自己寫重試迴圈、也不要搶。非 JSON 模式在 stderr 顯示持有者與到期時間；`--json` 只在結束輸出單一 JSON，並多一個 `waitedMs`（失敗時也有）。
@@ -483,7 +486,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 |---|---|---|---|
 | `devhub_ops` | `start`、`restart`、`stop`、`rebuild` | `start`、`restart`、`stop`、`rebuild` | `services`、`here`、`worktree`、`wait`、`timeout`、`switch`、`keepExisting`、`takeover`、`rebuild`、`force` |
 | `devhub_observe` | `status`、`logs`、`env`、`worktrees`、`audit` | 同名 | 唯讀；`logs` 用 `since` 輪詢（沒有 `--follow`） |
-| `devhub_claim` | `claim`、`renew`、`release`、`list` | `claim`、`claim renew`、`release`、`claims` | 省略 `action`＝`claim`；`release` 的 `override` 需 `confirm`；`claim` 的 `waitClaim` 等待他人的保留（上限 5 分鐘） |
+| `devhub_claim` | `claim`、`renew`、`release`、`list` | `claim`、`claim renew`、`release`、`claims` | 省略 `action`＝`claim`；`claim` 必填 `reason`（保留原因）；`release` 的 `override` 需 `confirm`；`claim` 的 `waitClaim` 等待他人的保留（上限 5 分鐘） |
 | `devhub_worktree_init` | `show`、`suggest`、`set`、`apply` | `worktree-init …` | `repo`、`service`、`all`、`here`／`worktree`、`set`、`json`、`remove`、`overwrite`、`initForce`；`suggest` 加 `all` 一次看所有專案、加 `service` 只推敲單一服務、`set` 加 `all` 一次寫入多個專案（專案層；服務層用 `devhub_service update`） |
 | `devhub_project` | `list`、`start`、`restart`、`stop` | `project …` | `name` 為專案或 repo |
 | `devhub_repo` | `list`、`add`、`remove` | `repo …` | `add` 的 `path`（預設 cwd）、`name`；`list` 的 `current` 為 null 或 `saved: false` 時先問使用者要不要加入 |

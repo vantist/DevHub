@@ -5,16 +5,31 @@ import { writeJsonAtomic } from '../shared/lib.mjs';
 
 export const CLAIM_DEFAULT_TTL_MS = 30 * 60_000;
 export const CLAIM_MAX_TTL_MS = 4 * 3600_000;
+/** 保留原因的長度上限（字元，以 code point 計）。 */
+export const CLAIM_REASON_MAX = 200;
+
+/**
+ * 清理保留原因：去控制字元與雙向文字控制字元（避免終端機跳脫序列與顯示順序被竄改）、空白收成一格、截斷到上限。
+ * 沒給或清理後是空字串回傳 undefined（舊版 client 不帶，視為未提供）；不是字串丟 400。顯示端仍要自行跳脫 HTML。
+ */
+export function cleanReason(v) {
+  if (v === undefined || v === null) return undefined;
+  if (typeof v !== 'string') throw new ClaimError('reason 必須是文字', 400);
+  const s = v.replace(/[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, ' ').replace(/\s+/g, ' ').trim();
+  if (!s) return undefined;
+  const cps = [...s];
+  return cps.length > CLAIM_REASON_MAX ? `${cps.slice(0, CLAIM_REASON_MAX - 1).join('')}…` : s;
+}
 
 export class ClaimError extends Error {
   constructor(message, status = 409, claims = []) { super(message); this.status = status; this.claims = claims; }
 }
 
 /** claim 的對外樣子（介面與 API 回應用）。 */
-export const publicClaim = (c) => c && { service: c.service, worktree: c.worktree, actor: c.actor, session: c.session, ...(c.origin ? { origin: c.origin } : {}), createdAt: c.createdAt, expiresAt: c.expiresAt };
+export const publicClaim = (c) => c && { service: c.service, worktree: c.worktree, actor: c.actor, session: c.session, ...(c.origin ? { origin: c.origin } : {}), ...(c.reason ? { reason: c.reason } : {}), createdAt: c.createdAt, expiresAt: c.expiresAt };
 
-/** 把保留者與到期時間寫成一句話（hh:mm 用伺服器本機時區）。 */
-export const describeClaim = (c) => `${c.service} 被 ${c.actor} 保留至 ${new Date(c.expiresAt).toTimeString().slice(0, 5)}`;
+/** 把保留者、到期時間與原因寫成一句話（hh:mm 用伺服器本機時區），讓被擋下的 agent 知道對方在做什麼。 */
+export const describeClaim = (c) => `${c.service} 被 ${c.actor} 保留至 ${new Date(c.expiresAt).toTimeString().slice(0, 5)}（${c.reason ? `原因：${c.reason}` : '未提供原因'}）`;
 
 /**
  * @param {{file:string, now?:()=>number}} o
@@ -41,21 +56,26 @@ export function createClaims({ file, now = Date.now }) {
       if (expired.length) { for (const c of expired) delete data[c.service]; save(); }
       return expired;
     },
-    /** 建立或（同 session）改寫保留；他人持有且未到期 → 409。origin 是保留者所在的 worktree（只供顯示，舊版 CLI 不帶）。 */
-    claim({ service, worktree, actor, session, origin, ttlMs = CLAIM_DEFAULT_TTL_MS }) {
+    /**
+     * 建立或（同 session）改寫保留；他人持有且未到期 → 409。origin 是保留者所在的 worktree（只供顯示，舊版 CLI 不帶）。
+     * reason 是保留原因（舊版 client 不帶）；同 session 重新保留沒帶原因時沿用原本的。
+     */
+    claim({ service, worktree, actor, session, origin, reason, ttlMs = CLAIM_DEFAULT_TTL_MS }) {
       if (!session) throw new ClaimError('保留需要 session', 400);
-      const ms = ttl(ttlMs), cur = live(data[service]) ? data[service] : null;
+      const ms = ttl(ttlMs), why = cleanReason(reason), cur = live(data[service]) ? data[service] : null;
       if (cur && cur.session !== session) throw new ClaimError(`${describeClaim(cur)}，無法保留`, 409, [cur]);
-      data[service] = { service, worktree, actor, session, ...(origin ? { origin } : {}), createdAt: cur?.createdAt ?? now(), expiresAt: now() + ms };
+      const keep = why ?? cur?.reason;
+      data[service] = { service, worktree, actor, session, ...(origin ? { origin } : {}), ...(keep ? { reason: keep } : {}), createdAt: cur?.createdAt ?? now(), expiresAt: now() + ms };
       save();
       return data[service];
     },
-    /** 持有者延長：從現在起再算 ttl。 */
-    renew({ service, session, ttlMs = CLAIM_DEFAULT_TTL_MS }) {
-      const ms = ttl(ttlMs), cur = live(data[service]) ? data[service] : null;
+    /** 持有者延長：從現在起再算 ttl；有帶 reason 時一併更新原因。 */
+    renew({ service, session, reason, ttlMs = CLAIM_DEFAULT_TTL_MS }) {
+      const ms = ttl(ttlMs), why = cleanReason(reason), cur = live(data[service]) ? data[service] : null;
       if (!cur) throw new ClaimError(`${service} 沒有有效的保留`, 404);
       if (cur.session !== session) throw new ClaimError(`${describeClaim(cur)}，只有持有者能延長`, 409, [cur]);
       cur.expiresAt = now() + ms;
+      if (why) cur.reason = why;
       save();
       return cur;
     },

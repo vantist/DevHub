@@ -1,10 +1,13 @@
 // 操作稽核紀錄：所有改變狀態的管理操作 append 一筆 JSON Line。只記欄位名稱與必要識別，不記 token、env 值或請求內文。
 import fs from 'node:fs';
 import path from 'node:path';
+import { cleanReason } from './claims.mjs';
 
 export const AUDIT_MAX_ENTRIES = 5000;
 export const AUDIT_MAX_AGE_MS = 30 * 86_400_000;
 
+/** 保留原因照伺服器存的樣子記（同一套清理）；格式錯誤的請求會被拒絕，這裡不記。 */
+const auditReason = (v) => { try { return cleanReason(v); } catch { return undefined; } };
 const names = (o) => (o && typeof o === 'object' ? Object.keys(o).sort() : []);
 /** 單一服務動作；select（下拉選擇）只是介面偏好，不記。 */
 const SERVICE_ACTIONS = ['start', 'restart', 'takeover', 'stop', 'forcestop'];
@@ -44,8 +47,8 @@ export function describeOp(method, [a, b, c], body = {}) {
     return null;
   }
   if (a === 'claims' && method === 'POST') {
-    if (!b) return { action: 'claim', worktree: wt, services: Array.isArray(body.services) ? body.services : undefined, params: { ttlSec: body.ttlSec } };
-    if (c === 'renew') return { action: 'claim.renew', target: b, params: { ttlSec: body.ttlSec } };
+    if (!b) return { action: 'claim', worktree: wt, services: Array.isArray(body.services) ? body.services : undefined, params: { ttlSec: body.ttlSec, claimReason: auditReason(body.reason) } };
+    if (c === 'renew') return { action: 'claim.renew', target: b, params: { ttlSec: body.ttlSec, claimReason: auditReason(body.reason) } };
     if (c === 'release') return { action: 'claim.release', target: b };
     return null;
   }

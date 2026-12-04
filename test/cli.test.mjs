@@ -155,7 +155,7 @@ test('status --json：格式與欄位；未知名稱 exit 1', async () => {
   assert.equal(api.port, ports[0]);
   assert.equal(api.external, false);
   assert.equal(api.pid, null);
-  assert.deepEqual(Object.keys(api).sort(), ['busy', 'external', 'key', 'kind', 'label', 'lastOp', 'path', 'pid', 'port', 'project', 'protectedBy', 'ready', 'repo', 'selectedWorktree', 'startedAt', 'status', 'uptimeSec', 'worktree', 'worktreeBranch'].sort());
+  assert.deepEqual(Object.keys(api).sort(), ['busy', 'claim', 'external', 'key', 'kind', 'label', 'lastOp', 'path', 'pid', 'port', 'project', 'protectedBy', 'ready', 'repo', 'selectedWorktree', 'startedAt', 'status', 'uptimeSec', 'worktree', 'worktreeBranch'].sort());
   const stack = await cj(['status', 'S']);
   assert.deepEqual(stack.json.services.map((s) => s.key), ['api', 'web']);
   assert.equal(stack.json.stack.name, 'S');
@@ -407,6 +407,50 @@ test('claim 到期自動失效；ttl 上限 4 小時', async () => {
   assert.equal((await cj(['claim', 'api', '--worktree', wt.main, '--ttl', '5h'], A)).code, 1);
 });
 
+test('claim --reason：claims、status、被擋下的訊息（文字與 JSON）都帶原因；沒帶照樣可保留並標示未提供', async () => {
+  const c = await cj(['claim', 'api', '--worktree', wt.feat, '--reason', '測 PR #60 的登入流程'], A);
+  assert.equal(c.code, 0, c.stdout);
+  assert.equal(c.json.claims[0].reason, '測 PR #60 的登入流程');
+  assert.equal((await cj(['claims'], B)).json.claims[0].reason, '測 PR #60 的登入流程');
+  assert.match((await cli(['claims'], B)).stdout, /測 PR #60 的登入流程/);
+  const st = await cj(['status', 'api'], B);
+  assert.equal(st.json.services[0].claim.reason, '測 PR #60 的登入流程');
+  assert.equal(st.json.services[0].claim.actor, 'agent:alice');
+  assert.match((await cli(['status'], B)).stdout, /保留中：\n {2}api 被 agent:alice 保留至 \d\d:\d\d（原因：測 PR #60 的登入流程）/);
+  const blocked = await cj(['restart', 'api', '--worktree', wt.main], B);
+  assert.equal(blocked.code, 5);
+  assert.match(blocked.json.error, /原因：測 PR #60 的登入流程/);
+  assert.equal(blocked.json.claims[0].reason, '測 PR #60 的登入流程');
+  const txt = await cli(['claim', 'api', '--worktree', wt.main, '--reason', 'x'], B);
+  assert.equal(txt.code, 5);
+  assert.match(txt.stderr, /原因：測 PR #60 的登入流程/);
+  assert.equal((await cj(['claim', 'renew', 'api', '--reason', '改測登出'], A)).json.claims[0].reason, '改測登出');
+  await cj(['release', 'api'], A);
+  const none = await cj(['claim', 'api', '--worktree', wt.main], A); // 舊版 client 的樣子：沒帶 reason
+  assert.equal(none.code, 0);
+  assert.equal('reason' in none.json.claims[0], false);
+  assert.equal((await cj(['status', 'api'], B)).json.services[0].claim.reason, null);
+  assert.match((await cj(['stop', 'api'], B)).json.error, /未提供原因/);
+  await cj(['release', 'api'], A);
+});
+
+test('restart --here --reason：自動保留帶原因；API 拒絕非文字的 reason、清理控制字元並截斷', async () => {
+  const r = await cj(['restart', 'api', '--here', '--no-wait', '--reason', 'feature/login 驗證'], { ...A, cwd: wt.feat });
+  assert.equal(r.code, 0, r.stdout);
+  assert.equal(r.json.claim.reason, 'feature/login 驗證');
+  assert.equal((await svc('api')).claim.reason, 'feature/login 驗證');
+  await cj(['release', 'api'], A);
+  assert.match((await rawAs('agent:x', 'sess-X', 'POST', '/api/claims', { services: ['api'], worktree: wt.main, reason: 42 })).error, /reason 必須是文字/);
+  assert.equal((await cj(['claims'], A)).json.claims.length, 0); // 格式錯誤不會留下保留
+  const ok = await rawAs('agent:x', 'sess-X', 'POST', '/api/claims', { services: ['api'], worktree: wt.main, reason: `<script>alert(1)</script>\u001b[2J${'x'.repeat(400)}` });
+  const why = ok.claims[0].reason;
+  assert.ok(why.startsWith('<script>alert(1)</script> [2J'));
+  assert.equal([...why].length, 200);
+  assert.equal(why.includes('\u001b'), false);
+  await rawAs('agent:x', 'sess-X', 'POST', '/api/claims/api/release', {});
+  await cj(['stop', 'api'], A);
+});
+
 const C = { extraEnv: { DEVHUB_SESSION: 'sess-C', DEVHUB_ACTOR: 'carol', DEVHUB_CLAIM_POLL_MS: '100' } };
 const Bw = { extraEnv: { ...B.extraEnv, DEVHUB_CLAIM_POLL_MS: '100' } };
 const holder = async (k) => (await cj(['claims'], A)).json.claims.find((c) => c.service === k)?.actor;
@@ -442,7 +486,7 @@ test('--wait-claim：非 JSON 模式在 stderr 顯示持有者與等待訊息；
   assert.equal((await cj(['claim', 'api', '--worktree', wt.main], A)).code, 0);
   const t = await cli(['claim', 'api', '--worktree', wt.main, '--wait-claim', '1s'], Bw);
   assert.equal(t.code, 5);
-  assert.match(t.stderr, /api 被 agent:alice 保留至 \d\d:\d\d；等待中/);
+  assert.match(t.stderr, /api 被 agent:alice 保留至 \d\d:\d\d（未提供原因）；等待中/);
   const t0 = Date.now();
   assert.equal((await cj(['claim', 'api', '--worktree', wt.main], B)).code, 5);
   assert.ok(Date.now() - t0 < 900);

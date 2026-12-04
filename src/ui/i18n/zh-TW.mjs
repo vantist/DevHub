@@ -85,6 +85,7 @@ export default {
   // 保留（claim）
   'claim.proceed': '仍要操作', 'claim.blockedTitle': '操作被保留擋下', 'claim.heldItem': '{actor} 保留了 {service}', 'claim.backToPage': '，回到頁面確認',
   'claim.heldBy': '此服務被 {actor} 保留至 {time}：{service}', 'claim.proceedAsk': '仍要操作？（操作後該保留失效）',
+  'claim.reason': '原因：{reason}', 'claim.noReason': '未提供原因',
   'claim.released': '已解除保留', 'claim.unclaimConfirm': '再按一次解除保留', 'claim.unclaimTip': '{actor} 保留 {wt}；點擊解除',
   // 狀態與作業
   'status.running': '執行中', 'status.starting': '啟動中', 'status.building': '建置中', 'status.occupied': '佔用', 'status.stopping': '停止中', 'status.stopped': '停止', 'status.partial': '部分執行',

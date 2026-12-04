@@ -18,7 +18,7 @@ import { readinessOf, createHealthTracker, normalizeHealthcheck, probeOnce, orde
 import { checkAdminRequest, parseActor, parseOrigin, ADMIN_SECURITY_HEADERS } from './security.mjs';
 import { configPath, ensureConfig, redactConfig, expandHome } from '../shared/config.mjs';
 import { createAudit, describeOp } from './audit.mjs';
-import { createClaims, ClaimError, publicClaim, describeClaim, CLAIM_DEFAULT_TTL_MS } from './claims.mjs';
+import { createClaims, ClaimError, publicClaim, describeClaim, cleanReason, CLAIM_DEFAULT_TTL_MS } from './claims.mjs';
 import { buildTable, createProxy, createFront, httpsRedirectLocation, cleanIp } from './proxy.mjs';
 import { certDir, ensureCert, issueWithAcme, ensurePrivateDir, DIRECTORY } from './certs.mjs';
 import { createDnsProvider, validateTls } from './dnsproviders.mjs';
@@ -1814,20 +1814,22 @@ async function apiRoutes(req, res, url, op) {
     if (!/^(agent|mcp)(:|$)/.test(op.actor)) throw new HttpError(400, '只有 agent 能保留服務（介面請直接操作）');
     if (!op.session) throw new HttpError(400, '保留需要 X-Devhub-Session（CLI 會自動帶）');
     if (typeof body.worktree !== 'string') throw new HttpError(400, 'worktree 必須是路徑');
+    let reason; // 選填（舊版 client 不帶）；先驗證，被他人保留時也不會吞掉格式錯誤
+    try { reason = cleanReason(body.reason); } catch (e) { throw claimHttp(e); }
     const cfg = loadConfig();
     for (const k of services) { knownService(k); await resolveWorktree(cfg.services[k].repo, body.worktree); }
     sweepClaims();
     const held = services.map((k) => CLAIMS.get(k)).filter((c) => c && c.session !== op.session);
     if (held.length) throw new HttpError(409, held.map(describeClaim).join('；'), { claimBlocked: true, claims: held.map(publicClaim) });
     const ttlMs = body.ttlSec === undefined ? CLAIM_DEFAULT_TTL_MS : Number(body.ttlSec) * 1000;
-    try { return json({ claims: services.map((k) => publicClaim(CLAIMS.claim({ service: k, worktree: body.worktree, actor: op.actor, session: op.session, origin: op.origin, ttlMs }))) }, 201); } catch (e) { throw claimHttp(e); }
+    try { return json({ claims: services.map((k) => publicClaim(CLAIMS.claim({ service: k, worktree: body.worktree, actor: op.actor, session: op.session, origin: op.origin, reason, ttlMs }))) }, 201); } catch (e) { throw claimHttp(e); }
   }
   if (post && a === 'claims' && b && (c === 'renew' || c === 'release')) {
     const body = await readJson(req);
     knownService(b);
     sweepClaims();
     try {
-      if (c === 'renew') return json({ claim: publicClaim(CLAIMS.renew({ service: b, session: op.session, ttlMs: body.ttlSec === undefined ? CLAIM_DEFAULT_TTL_MS : Number(body.ttlSec) * 1000 })) });
+      if (c === 'renew') return json({ claim: publicClaim(CLAIMS.renew({ service: b, session: op.session, reason: body.reason, ttlMs: body.ttlSec === undefined ? CLAIM_DEFAULT_TTL_MS : Number(body.ttlSec) * 1000 })) });
       // 介面的人工解除可解除他人的；CLI 要明確帶 override（並由稽核紀錄標出被解除的持有者）
       const override = body.override === true && op.actor !== 'ui';
       const r = CLAIMS.release({ service: b, session: op.session, force: op.actor === 'ui' || override });

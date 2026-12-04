@@ -228,7 +228,7 @@ const OPTIONS = {
   json: { type: 'boolean' }, actor: { type: 'string' }, here: { type: 'boolean' }, worktree: { type: 'string' },
   wait: { type: 'boolean', default: true }, timeout: { type: 'string' }, rebuild: { type: 'boolean' }, takeover: { type: 'boolean' },
   'force-switch': { type: 'boolean' }, 'force-older': { type: 'boolean' }, restart: { type: 'boolean' }, tail: { type: 'string' }, follow: { type: 'boolean' }, since: { type: 'string' },
-  file: { type: 'string' }, session: { type: 'string' }, ttl: { type: 'string' }, 'wait-claim': { type: 'string' }, claim: { type: 'boolean', default: true }, repo: { type: 'string' }, service: { type: 'string' }, limit: { type: 'string' }, help: { type: 'boolean' }, copy: { type: 'boolean', default: true },
+  file: { type: 'string' }, session: { type: 'string' }, ttl: { type: 'string' }, 'wait-claim': { type: 'string' }, reason: { type: 'string' }, claim: { type: 'boolean', default: true }, repo: { type: 'string' }, service: { type: 'string' }, limit: { type: 'string' }, help: { type: 'boolean' }, copy: { type: 'boolean', default: true },
   lang: { type: 'string' }, 'dry-run': { type: 'boolean' }, 'read-only': { type: 'boolean' }, yes: { type: 'boolean' }, force: { type: 'boolean' }, override: { type: 'boolean' }, set: { type: 'string', multiple: true }, 'token-stdin': { type: 'boolean' }, reveal: { type: 'boolean' }, 'token-file': { type: 'string' }, 'clear-token': { type: 'boolean' }, reissue: { type: 'boolean' }, 'set-ip': { type: 'boolean' },
   agent: { type: 'string' }, stack: { type: 'string' }, proxy: { type: 'boolean' }, history: { type: 'string' },
   all: { type: 'boolean' }, remove: { type: 'boolean' }, overwrite: { type: 'boolean' }, members: { type: 'string' }, 'from-running': { type: 'boolean' }, 'keep-existing': { type: 'boolean' }, switch: { type: 'boolean' }, refresh: { type: 'boolean' }, key: { type: 'string' }, name: { type: 'string' },
@@ -416,10 +416,12 @@ async function claimTargets(ctx, names, st, tgt) {
 
 async function claimServices(ctx, names, st, tgt) {
   const ttlSec = ctx.opts.ttl === undefined ? undefined : parseTtl(ctx.opts.ttl), claims = [];
-  for (const [worktree, services] of await claimTargets(ctx, names, st, tgt)) claims.push(...(await ctx.client.request('POST', '/api/claims', { services, worktree, ttlSec })).claims);
+  for (const [worktree, services] of await claimTargets(ctx, names, st, tgt)) claims.push(...(await ctx.client.request('POST', '/api/claims', { services, worktree, ttlSec, reason: ctx.opts.reason })).claims);
   return claims;
 }
-const describeHeld = (c) => `${c.service} 被 ${c.actor} 保留至 ${hhmm(c.expiresAt)}`;
+/** 保留原因（舊伺服器或舊版 client 沒有）。 */
+const reasonText = (c) => (c.reason ? `原因：${c.reason}` : '未提供原因');
+const describeHeld = (c) => `${c.service} 被 ${c.actor} 保留至 ${hhmm(c.expiresAt)}（${reasonText(c)}）`;
 const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
 const claimText = (claims) => `已保留 ${claims.map((c) => c.service).join('、')} 至 ${hhmm(Math.min(...claims.map((c) => c.expiresAt)))}（devhub release 可提前解除）`;
 
@@ -429,7 +431,7 @@ async function cmdClaim(ctx, rest) {
     const names = rest.slice(1).map((n) => resolveService(st.services, n));
     if (!names.length) throw usage('用法：devhub claim renew <服務...> [--ttl 30m]');
     const ttlSec = ctx.opts.ttl === undefined ? undefined : parseTtl(ctx.opts.ttl), claims = [];
-    for (const k of names) claims.push((await ctx.client.request('POST', `/api/claims/${enc(k)}/renew`, { ttlSec })).claim);
+    for (const k of names) claims.push((await ctx.client.request('POST', `/api/claims/${enc(k)}/renew`, { ttlSec, reason: ctx.opts.reason })).claim);
     return { ok: true, json: { ok: true, session: ctx.session, claims }, text: `已延長：${claimText(claims)}` };
   }
   const claims = await claimServices(ctx, rest.map((n) => resolveService(st.services, n)), st, tgt);
@@ -449,7 +451,7 @@ async function cmdRelease(ctx, names) {
 async function cmdClaims(ctx) {
   const [{ claims }, st] = await Promise.all([ctx.client.get('/api/claims'), getState(ctx)]);
   const rows = claims.map((c) => ({ ...c, branch: branchOf(st, c.worktree), mine: c.session === ctx.session }));
-  return { ok: true, json: { ok: true, session: ctx.session, claims: rows }, text: rows.length ? table(rows, [['服務', (r) => r.service], ['持有者', (r) => r.actor + (r.mine ? '（我）' : '')], ['worktree', (r) => r.branch], ['到期', (r) => `${hhmm(r.expiresAt)}（剩 ${formatElapsed(r.expiresAt - Date.now())}）`]]) : '沒有任何保留' };
+  return { ok: true, json: { ok: true, session: ctx.session, claims: rows }, text: rows.length ? table(rows, [['服務', (r) => r.service], ['持有者', (r) => r.actor + (r.mine ? '（我）' : '')], ['worktree', (r) => r.branch], ['到期', (r) => `${hhmm(r.expiresAt)}（剩 ${formatElapsed(r.expiresAt - Date.now())}）`], ['原因', (r) => r.reason || '（未提供）']]) : '沒有任何保留' };
 }
 
 /** stop --force：強制結束「正在停止中」的服務（等同介面的強制停止）。 */
@@ -485,7 +487,7 @@ async function cmdOp(ctx, op, names) {
 /** 自動保留的結果附在輸出上：保留在操作結束後仍有效，直到 TTL 或 release。 */
 function withClaim(r, claimed) {
   if (!claimed) return r;
-  return { ...r, json: { ...r.json, claim: { session: claimed[0].session, expiresAt: Math.min(...claimed.map((c) => c.expiresAt)), services: claimed.map((c) => c.service) } }, text: `${r.text}\n${claimText(claimed)}` };
+  return { ...r, json: { ...r.json, claim: { session: claimed[0].session, expiresAt: Math.min(...claimed.map((c) => c.expiresAt)), services: claimed.map((c) => c.service), ...(claimed[0].reason ? { reason: claimed[0].reason } : {}) } }, text: `${r.text}\n${claimText(claimed)}` };
 }
 
 // ----- 唯讀 -----
@@ -505,6 +507,7 @@ function statusRow(st, s) {
     ...(s.worktreeMissing ? { worktreeMissing: true, worktreeMissingReason: s.worktreeMissing } : {}), // 服務還在跑，但所在 worktree 已被刪除（dir＝目錄不存在；source＝來源清單沒有它）
     worktree: isCtr(s) ? null : s.runningWorktree || null, worktreeBranch: isCtr(s) ? null : branchOf(st, s.runningWorktree) || null, selectedWorktree: s.selected || null,
     busy: s.busy, lastOp: s.lastOp,
+    claim: s.claim ? { actor: s.claim.actor, session: s.claim.session, worktree: s.claim.worktree, expiresAt: s.claim.expiresAt, reason: s.claim.reason ?? null } : null, // 誰保留、做什麼（reason 為 null＝未提供）
   };
 }
 
@@ -520,9 +523,10 @@ async function cmdStatus(ctx, [arg]) {
     else throw new CliError(`找不到服務或組合：${name}`);
   }
   const text = table(rows, [['服務', (r) => r.key], ['類型', (r) => r.kind], ['狀態', (r) => (r.external ? 'occupied（外部）' : r.members ? `${r.status} ${r.members.running}/${r.members.total}` : r.status)], ['port', (r) => r.port ?? '-'], ['worktree', (r) => r.worktreeBranch || '-'], ['pid', (r) => r.pid ?? '-'], ['執行時間', (r) => (r.uptimeSec == null ? '-' : formatElapsed(r.uptimeSec * 1000))], ['最近操作', (r) => lastOpText(r.lastOp)]]);
-  const gone = rows.filter((r) => r.worktreeMissing);
+  const gone = rows.filter((r) => r.worktreeMissing), held = rows.filter((r) => r.claim);
+  const heldText = held.length ? `\n保留中：\n${held.map((r) => `  ${describeHeld({ ...r.claim, service: r.key })}${r.claim.session === ctx.session ? '（我）' : ''}`).join('\n')}` : '';
   const goneText = gone.length ? `\n⚠ ${gone.map((r) => `${r.key}（${r.worktree}）`).join('、')} 正在執行，但所在的 worktree 已被刪除。先問使用者，再用 devhub restart <服務> --worktree <主 checkout 或其他 worktree> 切換重啟，或 devhub stop <服務> 停止；不要自行決定切換。` : '';
-  return { ok: true, json: { ok: true, services: rows, ...(stack ? { stack } : {}), orcaError: st.orcaError, worktreeSource: st.worktreeSource }, text: (stack ? `組合 ${name}（${stack.active ? '執行中' : '未啟動'}）\n` : '') + text + goneText };
+  return { ok: true, json: { ok: true, services: rows, ...(stack ? { stack } : {}), orcaError: st.orcaError, worktreeSource: st.worktreeSource }, text: (stack ? `組合 ${name}（${stack.active ? '執行中' : '未啟動'}）\n` : '') + text + heldText + goneText };
 }
 
 /** 環境快照：服務實際的 cwd、宣告的環境變數（敏感值遮蔽）、envFile、工具版本檢查。 */

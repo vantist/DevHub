@@ -25,17 +25,26 @@ const FAKE = path.join(ROOT, 'test/testdata/fakesvc.mjs');
 test('buildArgv：選項在前、位置參數與服務名稱在 `--` 之後（不會被當成旗標）；舊名與分組名產生相同參數', () => {
   const want = ['restart', '--json', '--here', '--no-wait', '--timeout=30', '--', 'api', '--takeover'];
   assert.deepEqual(buildArgv('devhub_restart', { services: ['api', '--takeover'], here: true, wait: false, timeout: 30 }), want);
-  assert.deepEqual(buildArgv('devhub_ops', { action: 'restart', services: ['api', '--takeover'], here: true, wait: false, timeout: 30 }), want);
+  assert.deepEqual(buildArgv('devhub_ops', { action: 'restart', services: ['api', '--takeover'], here: true, wait: false, timeout: 30, reason: 'PR #1' }), ['restart', '--json', '--here', '--no-wait', '--timeout=30', '--reason=PR #1', '--', 'api', '--takeover']);
   assert.deepEqual(buildArgv('devhub_ops', { action: 'restart', services: ['api'], switch: true, confirm: true }), ['restart', '--json', '--switch', '--', 'api']);
   assert.deepEqual(buildArgv('devhub_status', {}), ['status', '--json']);
   assert.deepEqual(buildArgv('devhub_observe', { action: 'logs', service: '--follow', tail: 2, since: '2026-01-01T00:00:00Z' }), ['logs', '--json', '--tail=2', '--since=2026-01-01T00:00:00Z', '--', '--follow']);
-  assert.deepEqual(buildArgv('devhub_claim', { services: ['api'], here: true, waitClaim: '2m' }), ['claim', '--json', '--here', '--wait-claim=2m', '--', 'api']);
+  assert.deepEqual(buildArgv('devhub_claim', { services: ['api'], here: true, waitClaim: '2m', reason: 'r' }), ['claim', '--json', '--here', '--reason=r', '--wait-claim=2m', '--', 'api']);
   assert.deepEqual(buildArgv('devhub_ops', { action: 'restart', services: ['api'], waitClaim: '90' }), ['restart', '--json', '--wait-claim=90', '--', 'api']);
-  assert.throws(() => buildArgv('devhub_claim', { services: ['api'], waitClaim: '6m' }), /上限 5 分鐘/);
-  assert.throws(() => buildArgv('devhub_claim', { services: ['api'], waitClaim: 'x' }), /waitClaim/);
+  assert.throws(() => buildArgv('devhub_claim', { services: ['api'], waitClaim: '6m', reason: 'r' }), /上限 5 分鐘/);
+  assert.throws(() => buildArgv('devhub_claim', { services: ['api'], waitClaim: 'x', reason: 'r' }), /waitClaim/);
   assert.throws(() => buildArgv('devhub_observe', { action: 'status', waitClaim: '1m' }), /未知參數/);
   assert.deepEqual(buildArgv('devhub_claim', { services: ['api'], renew: true, ttl: '5m' }), ['claim', 'renew', '--json', '--ttl=5m', '--', 'api']);
-  assert.deepEqual(buildArgv('devhub_claim', { action: 'claim', services: ['api'], here: true }), ['claim', '--json', '--here', '--', 'api']);
+  assert.deepEqual(buildArgv('devhub_claim', { action: 'claim', services: ['api'], here: true, reason: '--測 PR #60' }), ['claim', '--json', '--here', '--reason=--測 PR #60', '--', 'api']);
+  // reason：claim 與 here 的 start／restart 必填；renew 可選；舊名 alias 不接受（維持舊行為）
+  assert.throws(() => buildArgv('devhub_claim', { services: ['api'], here: true }), /缺少必要參數：reason/);
+  assert.throws(() => buildArgv('devhub_claim', { action: 'claim', services: ['api'], reason: '  ' }), /缺少必要參數：reason/);
+  assert.throws(() => buildArgv('devhub_ops', { action: 'restart', services: ['api'], here: true }), /缺少必要參數：reason/);
+  assert.throws(() => buildArgv('devhub_ops', { action: 'start', here: true }), /缺少必要參數：reason/);
+  assert.deepEqual(buildArgv('devhub_ops', { action: 'restart', services: ['api'], worktree: '/w' }), ['restart', '--json', '--worktree=/w', '--', 'api']); // 沒有 here 不會自動保留
+  assert.deepEqual(buildArgv('devhub_claim', { action: 'renew', services: ['api'], reason: 'x' }), ['claim', 'renew', '--json', '--reason=x', '--', 'api']);
+  assert.throws(() => buildArgv('devhub_ops', { action: 'stop', services: ['api'], reason: 'x' }), /不適用/);
+  assert.throws(() => buildArgv('devhub_restart', { services: ['api'], reason: 'x' }), /未知參數：reason/);
   assert.deepEqual(buildArgv('devhub_stop', { services: ['api'], force: true }), ['stop', '--json', '--force', '--', 'api']);
   assert.deepEqual(buildArgv('devhub_stack', { action: 'create', name: 's1', members: ['a', '@b'] }), ['stack', 'create', '--json', '--members=a,@b', '--', 's1']);
   assert.deepEqual(buildArgv('devhub_stack', { action: 'rename', name: 'a', newName: 'b' }), ['stack', 'rename', '--json', '--', 'a', 'b']);
@@ -169,15 +178,15 @@ test('取消：notifications/cancelled 中止對應 request 的 CLI（signal）�
   const seen = [];
   const main = (argv, { signal }) => new Promise((res) => { seen.push(argv[0]); signal.addEventListener('abort', () => res(1), { once: true }); });
   const state = {}, deps = { main, env: {}, cwd: '/', version: 't' };
-  const p = handleMessage({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'devhub_claim', arguments: { services: ['a'], here: true, waitClaim: '1m' } } }, state, deps);
-  const other = handleMessage({ jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'devhub_claim', arguments: { services: ['b'], here: true } } }, state, deps);
+  const p = handleMessage({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'devhub_claim', arguments: { services: ['a'], here: true, waitClaim: '1m', reason: 'r' } } }, state, deps);
+  const other = handleMessage({ jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'devhub_claim', arguments: { services: ['b'], here: true, reason: 'r' } } }, state, deps);
   assert.equal(await handleMessage({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 7 } }, state, deps), null);
   assert.equal((await Promise.race([p, sleep(1000).then(() => null)]))?.id, 7); // 7 被中止而結束
   assert.equal(state.inflight.has(8), true); // 8 不受影響
   // stdin 關閉
   const input = new PassThrough(), lines = [], output = { write: (s) => lines.push(s) };
   const run = runStdio({ main, env: {}, cwd: '/', input, output, version: 't' });
-  input.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'devhub_claim', arguments: { services: ['a'], here: true, waitClaim: '1m' } } }) + '\n');
+  input.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'devhub_claim', arguments: { services: ['a'], here: true, waitClaim: '1m', reason: 'r' } } }) + '\n');
   await sleep(50);
   input.end();
   await Promise.race([run, sleep(2000).then(() => assert.fail('stdin 關閉後仍卡在等待'))]);
@@ -318,10 +327,11 @@ test('waitClaim 等待中 client 取消：之後持有者 release 也不會取�
 });
 
 test('devhub_claim／claims／release：保留、列表、續期、解除；他人 session 被擋 exit 5（不搶）', async () => {
-  const c = await call('devhub_claim', { services: ['web'], worktree: wt.main, ttl: '10m' });
+  const c = await call('devhub_claim', { services: ['web'], worktree: wt.main, ttl: '10m', reason: '測 PR #60 的登入流程' });
   assert.equal(c.isError, false, JSON.stringify(c.structuredContent));
   assert.equal(c.structuredContent.claims[0].service, 'web');
   assert.equal(c.structuredContent.claims[0].actor, 'mcp:mcp-tester');
+  assert.equal(c.structuredContent.claims[0].reason, '測 PR #60 的登入流程');
   const list = await call('devhub_claims', {});
   assert.deepEqual(list.structuredContent.claims.filter((x) => x.mine).map((x) => x.service).sort(), ['api', 'web']);
   const renewed = await call('devhub_claim', { services: ['web'], renew: true, ttl: '20m' });
@@ -330,16 +340,28 @@ test('devhub_claim／claims／release：保留、列表、續期、解除；他�
   // 另一個 session（CLI，sess-cli）不能停止被 MCP session 保留的服務
   const blocked = await cliJson(['stop', 'web']);
   assert.equal(blocked.code, 5);
+  assert.match(blocked.json.error, /mcp:mcp-tester 保留至 \d\d:\d\d（原因：測 PR #60 的登入流程）/);
   const rel = await call('devhub_release', { services: ['web', 'api'] });
   assert.deepEqual(rel.structuredContent.released.sort(), ['api', 'web']);
   assert.deepEqual((await call('devhub_claims', {})).structuredContent.claims, []);
   // 反向：CLI session 持有時，MCP 的 restart／claim 被擋
-  assert.equal((await cliJson(['claim', 'web', '--worktree', wt.main])).code, 0);
+  assert.equal((await cliJson(['claim', 'web', '--worktree', wt.main, '--reason', 'feature/x 驗證'])).code, 0);
   const r = await call('devhub_restart', { services: ['web'], worktree: wt.main });
   assert.equal(r.isError, true);
   assert.equal(r.structuredContent.exitCode, 5);
-  assert.ok(r.structuredContent.claims?.length);
-  assert.equal((await call('devhub_claim', { services: ['web'], worktree: wt.main })).structuredContent.exitCode, 5);
+  assert.equal(r.structuredContent.claims[0].reason, 'feature/x 驗證');
+  assert.match(r.content[0].text, /原因：feature\/x 驗證/);
+  // 唯讀 MCP（AI 建議掛的）也看得到持有者與原因
+  const { DEVHUB_SESSION: _s, DEVHUB_ACTOR: _a, ...roEnv } = env;
+  const ro = new Client({ name: 'ro-tester', version: '1.0.0' });
+  await ro.connect(new StdioClientTransport({ command: process.execPath, args: [BIN, 'mcp', '--read-only'], cwd: wt.feat, env: roEnv, stderr: 'pipe' }));
+  try {
+    const rl = await ro.callTool({ name: 'devhub_claim', arguments: { action: 'list' } });
+    assert.equal(rl.structuredContent.claims.find((x) => x.service === 'web').reason, 'feature/x 驗證');
+    const rs = await ro.callTool({ name: 'devhub_observe', arguments: { action: 'status', service: 'web' } });
+    assert.deepEqual([rs.structuredContent.services[0].claim.actor, rs.structuredContent.services[0].claim.reason], ['agent:cli-tester', 'feature/x 驗證']);
+  } finally { await ro.close(); }
+  assert.equal((await call('devhub_claim', { services: ['web'], worktree: wt.main, reason: 'r' })).structuredContent.exitCode, 5);
   const other = await call('devhub_release', { services: ['web'] }); // 不能解除別人的保留
   assert.ok(!other.structuredContent.released?.length, JSON.stringify(other.structuredContent));
   assert.equal((await cliJson(['release', 'web'])).code, 0);
@@ -382,13 +404,13 @@ test('分組 tool：devhub_ops start／stop、devhub_observe status／logs／env
 });
 
 test('分組 tool：devhub_claim 的 action（claim／renew／list／release），省略 action＝claim', async () => {
-  assert.equal((await call('devhub_claim', { action: 'claim', services: ['web'], worktree: wt.main })).isError, false);
+  assert.equal((await call('devhub_claim', { action: 'claim', services: ['web'], worktree: wt.main, reason: 'r' })).isError, false);
   assert.equal((await call('devhub_claim', { action: 'renew', services: ['web'], ttl: '20m' })).isError, false);
   const list = await call('devhub_claim', { action: 'list' });
   assert.deepEqual(list.structuredContent.claims.filter((c) => c.mine && c.service === 'web').length, 1);
   const rel = await call('devhub_claim', { action: 'release', services: ['web'] });
   assert.deepEqual(rel.structuredContent.released, ['web']);
-  assert.equal((await call('devhub_claim', { services: ['web'], worktree: wt.main })).isError, false); // 舊版呼叫：沒有 action
+  assert.equal((await call('devhub_claim', { services: ['web'], worktree: wt.main, reason: 'r' })).isError, false); // 舊版呼叫：沒有 action
   assert.deepEqual((await call('devhub_claim', { action: 'release', services: ['web'] })).structuredContent.released, ['web']);
 });
 
