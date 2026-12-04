@@ -2,6 +2,13 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.24.1 — 2026-12-05
+
+**Upgrade notes**: only the admin UI changes, so updating **does not require restarting the devhub server**; reload the admin page after updating the plugin. Managed services and the config file are unaffected.
+
+- **Unusable agents can't be picked, instead of failing on send**: in the AI suggestions agent menu, agents that aren't installed, run an unsupported version or can't isolate MCP are now greyed out with the reason. If the agent you picked before can't be used, the chat panel, the inline ✦ and the Settings panel switch to a usable one (Claude Code first, then Codex). Availability comes from devhub's detection, so an agent becomes selectable again once it can be used. (#59)
+- **Clear message when no agent is usable**: the input box and Send are disabled, with a note to install or update Claude Code or Codex, sign in from a terminal, then reopen the panel. The server still refuses unusable agents. (#59)
+
 ## 0.24.0 — 2026-12-04
 
 **Upgrade notes**: this version changes the server core. After updating the plugin, **restart the devhub server** (header "Restart server" → "Restart devhub server now", or `devhub server restart`); managed services and the config file are unaffected. The AI suggestions consent terms changed, so if you turned the feature on, **agree again** in Settings → AI suggestions.

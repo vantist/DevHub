@@ -303,6 +303,7 @@ export default {
   "ai.agentMissing": "{name}（未インストール）",
   "ai.agentUnsupported": "{name}（未対応のバージョン）",
   "ai.agentNoIsolation": "{name}（MCP を分離できません）",
+  "ai.noAgent": "使えるエージェントがありません。AI 提案には Claude Code または Codex が必要です。どちらかをインストールまたは更新してターミナルでログイン（claude または codex）し、このパネルを開き直してください。",
   "ai.revoke": "{name} の許可を取り消す",
   "ai.revoked": "{name} の許可を取り消しました",
   "ai.enabledToast": "AI 提案を有効にしました",
