@@ -121,6 +121,10 @@ devhub logs demoapi --tail 100</code></pre>
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span><span>Settings panel</span></h3>
       <p>“Settings” in the header adjusts the domain, DNS provider and token without hand-editing JSON. The token is write-only and never appears on screen or in logs.</p>
     </article>
+    <article class="card">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16v4M17 18h4"/></svg></span><span>AI suggestions (off by default)</span></h3>
+      <p>The ✦ in the corner or next to a service opens a chat panel where Claude Code or Codex on your machine answers config questions; changes are shown as a diff and written only when you press "Apply". The agent gets only devhub's read-only MCP (status, port holders, log tails, masked config) with every other MCP server off, so it can't start, stop or change anything. Needs your consent to turn on.</p>
+    </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l5 5-5 5M12 18h8"/></svg></span><span>Docked logs</span></h3>
       <p>Logs dock at the bottom of the page without covering the list; the row you clicked stays visible and highlighted.</p>

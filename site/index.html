@@ -121,6 +121,10 @@ devhub logs demoapi --tail 100</code></pre>
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span><span>設定面板</span></h3>
       <p>頁首「設定」不必手改 JSON 就能調整網域、DNS 供應商與 token。token 只寫不讀，畫面與 Log 都不會出現。</p>
     </article>
+    <article class="card">
+      <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16v4M17 18h4"/></svg></span><span>AI 建議（預設關閉）</span></h3>
+      <p>右下角或服務旁的 ✦ 開對話面板，由本機的 Claude Code 或 Codex 回答設定問題，差異預覽後你按「套用」才寫入。agent 只掛 devhub 的唯讀 MCP（查狀態、port 佔用、Log 尾端、遮蔽後的設定），其他 MCP 全關，不能啟停或改設定；需要你同意授權才啟用。</p>
+    </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l5 5-5 5M12 18h8"/></svg></span><span>Log 停靠</span></h3>
       <p>Log 停在頁面下方，不遮住列表；被點擊的那一列保持可見並加上標示。</p>
