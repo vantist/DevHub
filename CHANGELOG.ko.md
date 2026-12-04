@@ -2,6 +2,15 @@
 
 원본은 번체 중국어판([`CHANGELOG.md`](CHANGELOG.md))이며, 이 파일은 그 한국어 번역입니다. 각 버전 제목에는 릴리스 날짜가 붙고, 각 항목 끝에는 해당 커밋 링크가 있습니다.
 
+## 0.22.0 — 2026-12-04
+
+**업그레이드 안내**: 이 버전은 서버 코어를 바꿉니다. plugin을 업데이트한 뒤 **devhub 서버를 재시작**하세요(헤더 "서버 재시작 필요" → "devhub 서버 지금 재시작", 또는 `devhub server restart`). 관리 중인 서비스는 영향을 받지 않습니다. 기존 `repos` 설정은 그대로 동작하며, Orca를 쓰는 경우에도 목록은 그대로이고 git으로만 보이는 worktree가 더해질 뿐입니다.
+
+- **Orca 없이도 모두 사용 가능**: worktree를 `git worktree list` 기준으로 가져오며, Orca는 프로젝트 이름만 보완합니다. Claude Code, Codex 등이 git으로 만든 worktree도 목록에 나타나고, Orca에서 보관한 것은 계속 표시하지 않습니다. (#56)
+- **repos를 직접 적지 않아도 됨**: 에이전트가 repo에서 devhub를 호출하면(`claim`, `start`, `status` 등) 그 repo를 기억하므로 `--here`가 바로 동작합니다. 서비스가 사용한 worktree로도 그 repo를 다시 찾습니다. (#56)
+- **repo 목록**: 헤더의 “⋯” → “repo 목록”에서 각 repo와 소스를 보고, 자동 발견한 repo를 목록에 저장하거나 경로를 입력해 추가하거나 제거할 수 있습니다. CLI `devhub repo list|add|remove`와 MCP `devhub_repo`로도 할 수 있습니다. 아직 저장하지 않은 repo에서 에이전트가 처음 devhub를 쓸 때는 추가할지 먼저 묻습니다. (#56)
+- **git 실행 감소**: git 결과는 `.git`이 바뀔 때까지 캐시하며 매번 다시 실행하지 않습니다. “worktree 새로고침”과 `devhub worktrees --refresh`는 캐시를 건너뛰고 바로 다시 가져옵니다. (#56)
+
 ## 0.21.0 — 2026-12-04
 
 **업그레이드 안내**: 이 버전은 서버 코어를 변경했으므로 플러그인을 업데이트한 뒤 **devhub 서버를 재시작**(헤더의 재시작 필 → "지금 devhub 서버 재시작", 또는 `devhub server restart`)해야 "백엔드가 응답하지 않습니다" 페이지가 자동으로 확인합니다. 관리 대상 서비스와 설정 파일은 영향을 받지 않습니다.

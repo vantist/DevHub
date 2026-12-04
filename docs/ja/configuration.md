@@ -17,7 +17,7 @@ title: "設定リファレンス"
   "stackTimeoutSec": 120,              // スタックの起動時、各メンバーの port が準備完了になるまで待つ秒数
   "stackConcurrency": 4,               // 任意：スタックまたはプロジェクトが同時に起動／再起動／停止するサービスの最大数（既定は 4。0 または未設定 = 既定、1 = 1 つずつ）
   "server": { "autoStart": false },    // 任意：agent セッション開始時に devhub を自動起動する（既定は false）。agents.md を参照。requireToken と adminViaProxy もあります。下の表を参照
-  "repos": { "my-app": "~/code/my-app" },  // 任意：Orca がないとき git で worktree を取得する（名前 → メイン checkout のパス）
+  "repos": { "my-app": "~/code/my-app" },  // 任意：repo リスト（名前 → メイン checkout のパス）。worktree は git から取得し、エージェントの呼び出し時にも自動検出する
   "proxy": {
     "host": "dev.example.com",         // 開発用ドメイン。空文字列 = プロキシを無効化
     "cfEnvFile": "~/.config/devhub/cf.env",   // CLOUDFLARE_API_TOKEN を入れたファイル
@@ -36,7 +36,7 @@ title: "設定リファレンス"
     "myApi": {
       "path": "/myapp-api", "port": 5001, "stripPrefix": true,   // プロキシのルート
       "role": "backend",               // 表示用の役割の接尾辞
-      "repo": "my-project",            // Orca のプロジェクト名（orca repo list の displayName）
+      "repo": "my-project",            // repo 名（repos の名前、自動検出したフォルダー名、または Orca の displayName）
       "cwd": "src/Api",                // worktree 内のサブディレクトリ
       "cmd": "dotnet run --launch-profile Api",   // /bin/sh -c で実行（Windows では cmd.exe /d /s /c）
       "env": { "PORT": "5001" }        // 任意、環境変数
@@ -56,7 +56,7 @@ title: "設定リファレンス"
 | `server.autoStart` | 任意。既定は `false`。`true` = devhub が動いていないとき、Claude Code の SessionStart の hook が自動で起動します。`devhub server autostart on\|off` か UI の「設定」で切り替えます。[agents.md](agents.md#サーバーの起動と自動起動)を参照 |
 | `server.requireToken` | 任意。既定は `false`（これまでと同じ動作）。`true` = 管理 API に token が必要になります。CLI／MCP は自動で `admin.token` を読んで `X-Devhub-Token` を送り、Web は `devhub server token url` の URL でログインして cookie に交換します。`devhub server token on\|off\|regenerate\|url` で管理します。[development.md](development.md#管理-api-token任意)を参照 |
 | `server.adminViaProxy` | 任意。既定は `true`。`false` = プロキシのドメイン上の `/devhub/` は 404 を返し、管理 UI は `http://127.0.0.1:4999` だけになります。`devhub server proxy-admin on\|off` か設定パネルで切り替えます |
-| `repos` | 任意。名前とメイン checkout のパスの対応。[getting-started.md](getting-started.md#orca-なしで-repos-を使う)を参照 |
+| `repos` | 任意。名前とメイン checkout のパスの対応。`devhub repo add`／`remove` または管理画面の「repo リスト」で管理します。[getting-started.md](getting-started.md#repo-リストと-worktree-のソース)を参照 |
 | `containerEngine` | 任意。`podman`（既定）または `docker`。[containers.md](containers.md)を参照 |
 | `services.<key>` | key はサービスの識別子で、一意である必要があります。`path` と `port` のあるサービスだけがプロキシのルートになります |
 | `path` | パスのプレフィックス。`/` で始まる必要があります。`/x` と `/x/*` の両方に、大文字小文字を区別せず一致します。`/devhub` は使えません（管理 UI 用に予約） |

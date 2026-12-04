@@ -36,9 +36,9 @@ title: "疑難排解"
 |---|---|
 | 啟動或接管時 port 被系統程序占用 | devhub 拒絕接管系統程序。典型例子是 macOS 的 `ControlCenter`（AirPlay 接收器）占用 5000：系統設定 → 一般 → AirDrop 與 Handoff → 關閉「AirPlay 接收器」，或改用其他 port |
 | 服務起不來、說缺工具版本或 envFile | 看 `devhub env <服務> --here`（或編輯器的「環境快照」）：列出實際的 cwd、環境變數來源與工具版本檢查。`requires` 不符時依建議用 nvm／fnm／mise／asdf 切換版本後 `devhub server restart`（devhub 繼承的是它啟動時的 `PATH`）；`.nvmrc` 這類自動偵測到的不符只會在 Log 警告，不會擋啟動 |
-| 頁首「worktree 來源」膠囊是橘點（沒有 worktree 來源） | Orca 沒裝、不在 `PATH` 或沒在執行，且設定檔沒有 `repos`。點開膠囊看原因與解法：裝好 Orca，或在設定檔加 `repos`（見 [getting-started.md](getting-started.md#沒有-orca-時使用-repos)）。修正後到頁首「更多」選單按「重新整理 worktree」 |
+| 頁首「worktree 來源」膠囊是橘點（沒有 worktree 來源） | devhub 還不認得任何 repo：沒有 Orca、設定檔沒有 `repos`，也還沒有 agent 在 repo 內呼叫過。點開膠囊看原因與解法：從頁首「更多」選單的「repo 清單」加入 repo（或 `devhub repo add`、在設定檔加 `repos`，見 [getting-started.md](getting-started.md#repo-清單與-worktree-來源)），或裝好 Orca。修正後到頁首「更多」選單按「重新整理 worktree」 |
 | 頁首顯示「worktree 清單可能過期：…」 | `orca` 這次執行失敗（已自動重試一次），目前沿用上次成功的清單，服務仍可啟動。看訊息中的原因；若是 session 變數相關錯誤，確認 devhub 是 0.3.1 以上（`devhub server restart`），舊版會繼承過期的 agent session 環境變數 |
-| 頁首「worktree 來源」膠囊顯示綠點「worktree：git」 | 不是錯誤：Orca 不可用，目前改用設定檔 `repos` 以 `git worktree list` 取得。要用 Orca 就裝好並啟動它 |
+| 頁首「worktree 來源」膠囊顯示綠點「worktree：git」 | 不是錯誤：Orca 不可用，worktree 以 git 取得（設定檔 `repos` 與自動探索的 repo）。要用 Orca 就裝好並啟動它 |
 | 顯示的是路徑名而非 GitLab 專案名 | 正常。`glab` 查不到（沒安裝、沒登入或連不上）會退回 origin 路徑名（逾時 5 秒），修好後按「重新整理 worktree」即更新；結果快取在 `.devhub/gitlab-names.json` |
 
 ## CLI 與 agent

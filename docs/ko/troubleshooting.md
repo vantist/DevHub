@@ -36,9 +36,9 @@ title: "문제 해결"
 |---|---|
 | 시작하거나 인수할 때 port를 시스템 프로세스가 점유하고 있음 | devhub는 시스템 프로세스를 인수하지 않습니다. 대표적인 경우는 macOS의 `ControlCenter`(AirPlay 수신기)가 5000을 점유하는 것입니다: 시스템 설정 → 일반 → AirDrop 및 Handoff → "AirPlay 수신기"를 끄거나 다른 port를 사용하세요 |
 | 서비스가 시작되지 않고 도구 버전 또는 envFile이 없다고 표시됨 | `devhub env <service> --here`(또는 편집기의 "환경 스냅샷")를 실행하세요. 실제 cwd, 환경 변수의 출처, 도구 버전 확인이 나열됩니다. `requires`가 맞지 않으면 안내에 따라 nvm／fnm／mise／asdf로 버전을 바꾼 뒤 `devhub server restart`를 실행하세요(devhub는 시작될 때의 `PATH`를 상속합니다). `.nvmrc` 같은 파일에서 자동 감지한 버전의 불일치는 로그에 경고만 남기고 시작을 막지 않습니다 |
-| 헤더의 "worktree 소스" 알약이 주황색임(worktree 소스 없음) | Orca가 설치되어 있지 않거나, `PATH`에 없거나, 실행 중이 아니고 설정에도 `repos`가 없습니다. 알약을 열면 이유와 해결 방법이 나옵니다: Orca를 설치하거나 설정에 `repos`를 추가하세요([getting-started.md](getting-started.md#orca-없이-repos-사용하기) 참고). 해결한 뒤 헤더의 "더보기" 메뉴에서 "worktree 새로고침"을 누릅니다 |
+| 헤더의 "worktree 소스" 알약이 주황색임(worktree 소스 없음) | devhub가 아직 아는 repo가 없습니다: Orca가 없고 설정에 `repos`도 없으며, 에이전트가 repo 안에서 호출한 적도 없습니다. 알약을 열면 이유와 해결 방법이 나옵니다: 헤더의 "더보기" 메뉴에서 "repo 목록"으로 repo를 추가하거나(또는 `devhub repo add`, 설정에 `repos` 추가. [getting-started.md](getting-started.md#repo-목록과-worktree-소스) 참고) Orca를 설치하세요. 해결한 뒤 헤더의 "더보기" 메뉴에서 "worktree 새로고침"을 누릅니다 |
 | 헤더에 "worktree 목록이 오래되었을 수 있음: …"이 표시됨 | 이번에 `orca`가 실패했고(devhub는 이미 한 번 다시 시도했습니다) 마지막으로 성공한 목록을 사용하고 있습니다. 서비스는 계속 시작할 수 있습니다. 메시지의 이유를 읽어 보세요. 세션 변수와 관련된 오류라면 devhub가 0.3.1 이상인지 확인하세요(`devhub server restart`). 이전 버전은 오래된 agent 세션 환경 변수를 상속합니다 |
-| 헤더의 "worktree 소스" 알약에 초록색 "worktree: git"이 표시됨 | 오류가 아닙니다. Orca를 쓸 수 없어서 devhub가 설정의 `repos`에 대해 `git worktree list`를 사용하고 있습니다. Orca를 쓰려면 설치하고 실행하세요 |
+| 헤더의 "worktree 소스" 알약에 초록색 "worktree: git"이 표시됨 | 오류가 아닙니다. Orca를 쓸 수 없어서 worktree를 git으로 가져오고 있습니다(설정의 `repos`와 자동 발견한 repo). Orca를 쓰려면 설치하고 실행하세요 |
 | GitLab 프로젝트 이름 대신 경로 이름이 표시됨 | 정상입니다. `glab`으로 조회할 수 없으면(설치되지 않음, 로그인하지 않음, 연결 불가) devhub는 origin의 경로 이름으로 대체합니다(5초 타임아웃). 고친 뒤 "worktree 새로고침"을 누르면 갱신됩니다. 결과는 `.devhub/gitlab-names.json`에 캐시됩니다 |
 
 ## CLI와 agent

@@ -107,7 +107,7 @@ Claude Code では `/devhub:update` で自動更新をオンにします。ほ�
 
 | ドキュメント | 読むタイミング |
 |---|---|
-| [インストールと初回セットアップ](https://devhub.vantist.dev/docs/ja/getting-started/) | 初めてインストールするとき、設定ファイルの場所を知りたいとき、Orca なしで worktree を取得したいとき |
+| [インストールと初回セットアップ](https://devhub.vantist.dev/docs/ja/getting-started/) | 初めてインストールするとき、設定ファイルの場所を知りたいとき、repo リストと worktree のソース |
 | [設定リファレンス](https://devhub.vantist.dev/docs/ja/configuration/) | `services.json` のフィールド、prestart、スタック、依存関係とヘルスチェック、準備完了モデル、envFile とツールのバージョン要件、コンテナの kind、環境変数を調べるとき |
 | [UI の使い方](https://devhub.vantist.dev/docs/ja/usage/) | サービスマトリクス、スタック、worktree の切り替え、ログ、エディター、アクティビティログの使い方を知りたいとき |
 | [HTTPS リバースプロキシ](https://devhub.vantist.dev/docs/ja/https-proxy/) | 各サービスで開発用ドメインと HTTPS を共有したいとき：Let's Encrypt（Cloudflare／DuckDNS）、ローカルの自己署名 CA、独自の証明書、高度なルーティング（サブドメイン、ヘッダー、タイムアウト、HTTP/2）、設定パネル、社内プロキシ |

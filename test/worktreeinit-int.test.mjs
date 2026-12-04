@@ -28,7 +28,7 @@ const req = (method, p, body) => new Promise((resolve, reject) => {
   r.on('error', reject); r.end(data);
 });
 const state = async () => (await req('GET', '/api/state?refresh=1')).json;
-const cli = (args, input) => new Promise((resolve) => { const c = spawn(process.execPath, [BIN, ...args], { env }); let o = '', e = ''; c.stdout.on('data', (d) => { o += d; }); c.stderr.on('data', (d) => { e += d; }); c.on('close', (code) => resolve({ code, out: o, err: e })); if (input !== undefined) c.stdin.end(input); else c.stdin.end(); });
+const cli = (args, input) => new Promise((resolve) => { const c = spawn(process.execPath, [BIN, ...args], { env, cwd: tmp }); let o = '', e = ''; c.stdout.on('data', (d) => { o += d; }); c.stderr.on('data', (d) => { e += d; }); c.on('close', (code) => resolve({ code, out: o, err: e })); if (input !== undefined) c.stdin.end(input); else c.stdin.end(); });
 const logOf = async (k) => (await req('GET', `/api/logs/${k}/text?tail=200`)).json.lines.join('\n');
 const setCfg = (mut) => { const j = JSON.parse(fs.readFileSync(cfgFile, 'utf8')); mut(j); fs.writeFileSync(cfgFile, JSON.stringify(j)); };
 const startApp = (wt) => req('POST', '/api/services/app/start', { worktree: wt });

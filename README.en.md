@@ -107,7 +107,7 @@ The admin UI is available in Traditional Chinese, English, Japanese and Korean; 
 
 | Document | When to read it |
 |---|---|
-| [Installation and first-time setup](https://devhub.vantist.dev/docs/en/getting-started/) | First install, finding the config file location, getting worktrees without Orca |
+| [Installation and first-time setup](https://devhub.vantist.dev/docs/en/getting-started/) | First install, finding the config file location, the repo list and worktree sources |
 | [Configuration reference](https://devhub.vantist.dev/docs/en/configuration/) | Looking up `services.json` fields, prestart, stacks, dependencies and health checks, the readiness model, envFile and tool version requirements, container kinds, environment variables |
 | [Using the UI](https://devhub.vantist.dev/docs/en/usage/) | Learning the service matrix, stacks, worktree switching, logs, the editor and the activity log |
 | [HTTPS reverse proxy](https://devhub.vantist.dev/docs/en/https-proxy/) | Letting services share a development domain with HTTPS: Let's Encrypt (Cloudflare／DuckDNS), local self-signed CA, your own certificate, advanced routing (subdomains, headers, timeouts, HTTP/2), the Settings panel, corporate proxy |

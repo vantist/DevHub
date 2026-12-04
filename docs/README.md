@@ -8,7 +8,7 @@ title: "文件導覽"
 
 | 文件 | 什麼時候看 |
 |---|---|
-| [安裝與首次設定](getting-started.md) | 第一次安裝、要找設定檔位置、沒有 Orca 怎麼取得 worktree |
+| [安裝與首次設定](getting-started.md) | 第一次安裝、要找設定檔位置、repo 清單與 worktree 來源 |
 | [設定檔參考](configuration.md) | 查 `services.json` 欄位、prestart、組合、依賴與健康檢查、就緒模型、envFile 與工具版本需求、容器 kind、環境變數 |
 | [介面操作](usage.md) | 學服務矩陣、組合、worktree 切換、Log、編輯器與活動紀錄的用法 |
 | [HTTPS 反向代理](https-proxy.md) | 要讓各服務共用開發網域與 HTTPS：Let's Encrypt（Cloudflare／DuckDNS）、本機自簽 CA、自備憑證、進階路由（子網域、標頭、逾時、HTTP/2）、設定面板、公司 proxy |

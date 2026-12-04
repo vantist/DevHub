@@ -6,7 +6,7 @@ title: "설치와 첫 설정"
 
 # 설치와 첫 설정
 
-목차: [요구 사항](#요구-사항)・[설치와 시작](#설치와-시작)・[server 명령으로 관리하기](#server-명령으로-관리하기)・[설정 파일 위치](#설정-파일-위치)・[Orca 없이 repos 사용하기](#orca-없이-repos-사용하기)・[443과 80 바인딩](#443과-80-바인딩)
+목차: [요구 사항](#요구-사항)・[설치와 시작](#설치와-시작)・[server 명령으로 관리하기](#server-명령으로-관리하기)・[설정 파일 위치](#설정-파일-위치)・[repo 목록과 worktree 소스](#repo-목록과-worktree-소스)・[443과 80 바인딩](#443과-80-바인딩)
 
 ## 요구 사항
 
@@ -14,7 +14,7 @@ title: "설치와 첫 설정"
 |---|---|
 | Node.js | 20 이상. 회사 프록시를 거치는 외부 연결(`HTTPS_PROXY`)에는 **Node 22.21 이상(또는 24.5 이상)** 이 필요합니다. [https-proxy.md](https-proxy.md#회사-프록시)를 참고하세요. CLI의 `--no-wait`와 `--no-claim`은 `util.parseArgs`의 `allowNegative`를 사용하므로 Node 20.16 이상(또는 22.4 이상)이 필요합니다 |
 | 운영 체제 | macOS, Linux(`lsof`, `ps`, `sh` 필요). Windows 10／11에서는 네이티브로 실행됩니다(WSL 불필요, [windows.md](windows.md) 참고). Windows에서 devhub는 내장된 `netstat`, `tasklist`, `taskkill`, `icacls`를 사용합니다 |
-| Orca CLI | devhub는 `orca worktree list`와 `orca repo list`로 각 프로젝트의 worktree를 가져오는 것을 우선합니다. `PATH`에 있거나 `ORCA_CLI_COMMAND`로 지정해야 합니다. **선택**: Orca가 없으면 devhub는 설정의 `repos`에 대해 `git worktree list`를 사용합니다(아래 참고). 둘 다 없어도 관리 UI는 열리고 설정을 편집할 수 있으며, 헤더의 "worktree 소스" 알약이 주황색이 되어 이유와 해결 방법이 담긴 팝오버가 열립니다(닫을 수 있는 알림 카드도 뜹니다). 다만 서비스는 시작할 수 없습니다 |
+| Orca CLI | **선택**. worktree는 항상 `git worktree list`로 가져오며 Orca 없이도 모두 동작합니다. Orca가 있으면(`PATH`의 `orca`, 또는 `ORCA_CLI_COMMAND`로 지정) `orca worktree list`와 `orca repo list`로 프로젝트 이름을 보완합니다. devhub가 아직 아는 repo가 없을 때도 관리 UI는 열리고 설정을 편집할 수 있으며, 헤더의 "worktree 소스" 알약이 주황색이 되어 이유와 해결 방법이 담긴 팝오버가 열립니다(닫을 수 있는 알림 카드도 뜹니다). 다만 서비스는 시작할 수 없습니다([아래 참고](#repo-목록과-worktree-소스)) |
 | glab | 선택. GitLab에서 프로젝트 표시 이름을 조회하는 데 사용합니다. 없거나 조회에 실패하면 devhub는 origin의 경로 이름으로 대체합니다 |
 | 도메인과 DNS 공급자 | HTTPS 프록시를 쓸 때만 필요합니다. 도메인이 없으면 무료 DuckDNS, Cloudflare에 도메인이 있으면 Cloudflare를 씁니다. 로컬 CA는 오프라인이거나 회사 네트워크가 외부 접속을 막을 때만 사용하세요. 순서와 비교는 [https-proxy.md](https-proxy.md#권장-순서)를 참고하세요. `proxy.host`를 설정하지 않으면 프록시는 꺼지고 나머지 기능은 평소처럼 동작하며 `http://127.0.0.1:4999`도 계속 사용할 수 있습니다 |
 
@@ -96,9 +96,15 @@ cp services.example.json ~/.config/devhub/services.json
 
 이후의 모든 변경(UI에서의 편집 포함)은 이 파일에 다시 기록됩니다. 임시 파일과 이름 변경을 이용한 원자적 쓰기입니다. 필드는 [configuration.md](configuration.md)를 참고하세요.
 
-## Orca 없이 repos 사용하기
+## repo 목록과 worktree 소스
 
-각 프로젝트의 메인 checkout을 설정에 추가하면 devhub가 `git worktree list --porcelain`으로 모든 worktree를 가져옵니다.
+worktree는 항상 `git worktree list --porcelain`으로 가져오며, Orca는 이름만 보완합니다. devhub는 다음 소스에서 repo를 알아내며, 같은 경로는 한 번만 표시합니다.
+
+| 소스 | 내용 |
+|---|---|
+| 설정의 `repos` | 계속 유지되는 이름 붙은 repo 목록(이름 → 메인 checkout 경로). 이름은 서비스의 `repo` 필드입니다 |
+| 자동 발견 | 에이전트가 worktree에서 devhub를 호출하면(`claim`, `start`, `status` 등) 그 repo를 폴더 이름으로 기록합니다. 서비스가 선택했거나 실행 중인 worktree도 서비스의 `repo` 이름으로 기록합니다. devhub 상태 디렉터리에만 저장됩니다 |
+| Orca(선택) | 프로젝트 이름과 Orca가 아는 worktree를 보완합니다. Claude Code, Codex 등이 git으로 만든 worktree는 git에서 가져오며, Orca에서 보관한 것은 표시하지 않습니다 |
 
 ```jsonc
 {
@@ -109,9 +115,13 @@ cp services.example.json ~/.config/devhub/services.json
 }
 ```
 
-이름은 서비스의 `repo` 필드입니다. Orca가 있으면 그쪽이 우선이며 `repos`는 Orca에 없는 프로젝트만 채웁니다. 헤더의 "worktree 소스" 알약이 어느 소스를 쓰고 있는지 알려 줍니다(초록색 "worktree: git"은 오류가 아닙니다). worktree는 `git worktree add`로 추가하며 30초 안에 나타납니다. 바로 반영하려면 "worktree 새로고침"을 누르세요. git 소스에는 Orca의 "보관됨" 개념이 없으므로 worktree는 `git worktree prune` 뒤에야 사라집니다.
+repo를 목록에 저장하려면 관리 UI의 “⋯” → “repo 목록”을 열거나(자동 발견한 repo에서 “목록에 저장”을 누르거나 repo 안 아무 디렉터리의 경로를 입력), `devhub repo add [경로] [--name 이름]`(MCP `devhub_repo add`)을 실행하세요. `devhub repo list`는 각 repo의 소스와 현재 디렉터리의 repo가 저장되었는지를 보여 줍니다.
 
-worktree 소스가 전혀 없을 때(Orca를 쓸 수 없고 설정에 `repos`도 없을 때) 헤더의 "worktree 소스" 알약이 주황색이 됩니다. 열면 이유와 해결 방법이 나옵니다. 처음에는 닫을 수 있는 알림 카드도 나타납니다(브라우저별로 기억되며 이유가 바뀌면 다시 표시됩니다). Windows에서는 cmd의 "내부 또는 외부 명령으로 인식되지 않습니다" 메시지(어느 언어든)를 명령이 없는 것으로 처리하며, devhub는 cmd의 문구 대신 자체적으로 현지화한 설명을 표시합니다.
+![repo 목록](../images/en/repo-list.png)
+
+git 결과는 `.git`이 바뀔 때까지(worktree 추가·삭제, 브랜치 전환, worktree 디렉터리 삭제) 캐시되므로 매번 git을 실행하지 않습니다. “worktree 새로고침”과 `devhub worktrees --refresh`는 캐시를 건너뜁니다. worktree는 `git worktree add`로 추가하면 30초 안에 나타납니다. git 소스에는 Orca의 “보관됨” 개념이 없으므로 worktree는 `git worktree prune` 뒤에야 사라집니다. 헤더의 “worktree 소스” 알약이 어느 소스를 쓰고 있는지 알려 줍니다(초록색 “worktree: git”은 오류가 아닙니다. Orca를 쓰며 문제가 없으면 표시되지 않습니다).
+
+devhub가 아직 아는 repo가 하나도 없을 때(Orca도 `repos`도 없고 에이전트도 아직 호출하지 않았을 때) 알약이 주황색이 됩니다. 열면 이유와 해결 방법이 나옵니다. 처음에는 닫을 수 있는 알림 카드도 나타납니다(브라우저별로 기억되며 이유가 바뀌면 다시 표시됩니다). Windows에서는 cmd의 "내부 또는 외부 명령으로 인식되지 않습니다" 메시지(어느 언어든)를 `orca`가 없는 것으로 처리하며, devhub는 cmd의 문구 대신 자체적으로 현지화한 설명을 표시합니다.
 
 ![worktree 소스 알약과 그 설명](../images/en/worktree-source.png)
 

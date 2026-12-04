@@ -30,7 +30,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const safeReal = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
 
 /**
- * 由目前目錄找出所屬的 Orca worktree：cwd 等於或位於 worktree 之下（子目錄也算）；巢狀時取最深的。
+ * 由目前目錄找出所屬的 worktree：cwd 等於或位於 worktree 之下（子目錄也算）；巢狀時取最深的。
  * 兩邊都先 realpath（macOS 的 /var → /private/var、symlink 都能對上），再以 plat.pathKey 比對（Windows 不分磁碟代號與路徑大小寫、分隔符號）。找不到回傳 null。
  * @param {Record<string,{path:string, branch:string}[]>} worktrees repo → worktree 清單（/api/state 的 worktrees）
  * @returns {{repo:string, path:string, branch:string}|null}
@@ -227,7 +227,7 @@ const OPTIONS = {
   file: { type: 'string' }, session: { type: 'string' }, ttl: { type: 'string' }, 'wait-claim': { type: 'string' }, claim: { type: 'boolean', default: true }, repo: { type: 'string' }, service: { type: 'string' }, limit: { type: 'string' }, help: { type: 'boolean' }, copy: { type: 'boolean', default: true },
   lang: { type: 'string' }, 'dry-run': { type: 'boolean' }, yes: { type: 'boolean' }, force: { type: 'boolean' }, override: { type: 'boolean' }, set: { type: 'string', multiple: true }, 'token-stdin': { type: 'boolean' }, reveal: { type: 'boolean' }, 'token-file': { type: 'string' }, 'clear-token': { type: 'boolean' }, reissue: { type: 'boolean' }, 'set-ip': { type: 'boolean' },
   agent: { type: 'string' }, stack: { type: 'string' }, proxy: { type: 'boolean' },
-  all: { type: 'boolean' }, remove: { type: 'boolean' }, overwrite: { type: 'boolean' }, members: { type: 'string' }, 'from-running': { type: 'boolean' }, 'keep-existing': { type: 'boolean' }, switch: { type: 'boolean' }, refresh: { type: 'boolean' }, key: { type: 'string' },
+  all: { type: 'boolean' }, remove: { type: 'boolean' }, overwrite: { type: 'boolean' }, members: { type: 'string' }, 'from-running': { type: 'boolean' }, 'keep-existing': { type: 'boolean' }, switch: { type: 'boolean' }, refresh: { type: 'boolean' }, key: { type: 'string' }, name: { type: 'string' },
 };
 
 /** 取得 JSON 輸入：--file（`-` 為 stdin），否則讀 stdin（互動終端機不讀，直接報用法）。 */
@@ -253,7 +253,7 @@ async function resolveTarget(ctx, st) {
   if (o.here && o.worktree) throw usage('--here 與 --worktree 不能同時使用');
   if (o.here) {
     const hit = findWorktree(st.worktrees, ctx.cwd);
-    if (!hit) throw new CliError(`目前目錄不屬於任何 Orca worktree：${ctx.cwd}（Orca 沒在執行或此目錄不在已登錄的 repo 內？）`);
+    if (!hit) throw new CliError(`目前目錄不屬於任何已知的 worktree：${ctx.cwd}（不在 git repo 內？用 devhub repo add <repo 路徑> 加入，或改用 --worktree <路徑>）`);
     return hit;
   }
   if (o.worktree) {
@@ -825,6 +825,28 @@ async function cmdWorktrees(ctx) {
   return { ok: true, json: { ok: true, worktrees: wts, orcaError: st.orcaError, worktreeSource: st.worktreeSource }, text: Object.entries(wts).map(([r, l]) => `${r}\n${l.map((w) => `  ${w.branch}${w.isMain ? '（主）' : ''}  ${w.path}`).join('\n')}`).join('\n') };
 }
 
+const SOURCE_LABEL = { orca: 'Orca', config: 'repos', discovered: '自動探索（未存進清單）' };
+/** repo 清單：list（預設）、add [路徑] [--name]、remove <名稱>。自動探索的 repo 存進設定檔的 repos 後才是長期清單。 */
+async function cmdRepo(ctx, [sub = 'list', arg]) {
+  if (sub === 'list') {
+    const r = await ctx.client.get('/api/repos');
+    const L = r.repos.map((x) => `${x.name}${x.name === r.current?.name ? '（目前）' : ''}　${SOURCE_LABEL[x.source] ?? x.source}　${x.path}`);
+    if (!r.current) L.push(`目前目錄不在任何 repo 內：${ctx.cwd}`);
+    else if (!r.current.saved) L.push(`目前的 repo ${r.current.name} 還沒存進 repos：devhub repo add`);
+    return { ok: true, json: { ok: true, ...r }, text: L.join('\n') || '沒有任何 repo' };
+  }
+  if (sub === 'add') {
+    const dir = path.resolve(ctx.cwd, arg ?? '.');
+    const r = await ctx.client.request('POST', '/api/repos', { path: dir, ...(ctx.opts.name ? { name: ctx.opts.name } : {}) });
+    return { ok: true, json: r, text: r.existed ? `${r.name} 已在 repos（${r.path}）` : `✔ 已加入 repos：${r.name} → ${r.path}` };
+  }
+  if (sub === 'remove' && arg) {
+    const r = await ctx.client.request('DELETE', `/api/repos/${enc(arg)}`);
+    return { ok: true, json: { ok: true, name: r.name }, text: `✔ 已從 repos 移除 ${r.name}` };
+  }
+  throw usage('用法：devhub repo list|add [路徑] [--name <名稱>]|remove <名稱>（devhub repo --help）');
+}
+
 async function cmdAudit(ctx) {
   const o = ctx.opts, q = new URLSearchParams({ limit: String(o.limit === undefined ? 50 : intOpt(o.limit, 'limit', 1)) });
   if (o.actor) q.set('actor', o.actor);
@@ -1070,7 +1092,7 @@ async function cmdAi(ctx, [sub, ...rest]) {
 
 const COMMANDS = {
   ai: cmdAi,
-  status: cmdStatus, env: cmdEnv, claim: cmdClaim, release: cmdRelease, claims: cmdClaims, logs: cmdLogs, rebuild: cmdRebuild, stack: cmdStack, service: cmdService, worktrees: cmdWorktrees, proxy: cmdProxy, audit: cmdAudit, server: cmdServer, plugin: cmdPlugin, project: cmdProject, 'worktree-init': cmdWorktreeInit, tls: cmdTls, ca: cmdCa, machine: cmdMachine, config: cmdConfig,
+  status: cmdStatus, env: cmdEnv, claim: cmdClaim, release: cmdRelease, claims: cmdClaims, logs: cmdLogs, rebuild: cmdRebuild, stack: cmdStack, service: cmdService, worktrees: cmdWorktrees, repo: cmdRepo, proxy: cmdProxy, audit: cmdAudit, server: cmdServer, plugin: cmdPlugin, project: cmdProject, 'worktree-init': cmdWorktreeInit, tls: cmdTls, ca: cmdCa, machine: cmdMachine, config: cmdConfig,
   start: (c, a) => cmdOp(c, 'start', a), stop: (c, a) => cmdOp(c, 'stop', a), restart: (c, a) => cmdOp(c, 'restart', a),
 };
 

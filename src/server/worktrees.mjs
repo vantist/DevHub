@@ -1,5 +1,7 @@
-// git 備援的 worktree 來源：設定檔的 repos（名稱 → 主 checkout 路徑），以 `git worktree list --porcelain` 取得。
-// 沒有 Orca（例如 Windows 同事）時使用；有 Orca 時以 Orca 為準，只補 Orca 沒有的 repo。
+// git 的 worktree 來源：設定檔的 repos、自動探索的 repo（agent 呼叫時登記、服務選過的 worktree）與 Orca 各 repo 的主 checkout，
+// 一律以 `git worktree list --porcelain` 取得；Orca 只補顯示名稱，沒有 Orca 也完整運作。結果依 .git 的變動快取，不必每次都跑 git。
+import fs from 'node:fs';
+import path from 'node:path';
 import { plat as defaultPlat } from '../shared/platform.mjs';
 
 /** 解析 `git worktree list --porcelain`：第一筆為主 worktree；略過 bare 與已失效（prunable）的。 */
@@ -29,24 +31,96 @@ export function normalizeRepos(repos) {
 export const stripCredentials = (u) => u.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^@/]*@/i, '$1');
 
 /**
- * 以 git 取得各 repo 的 worktree。單一 repo 失敗只記錄在 errors，不影響其他 repo。
+ * 快取簽章：主 checkout 的 .git/HEAD、.git/worktrees 與各 worktree 的 HEAD 的 mtime（新增／移除 worktree、切換分支都會變），
+ * 加上已知 worktree 目錄是否還在（直接刪目錄不會動到 .git）。.git 不是目錄（例如 submodule）時回傳 null，只靠較短的 TTL。
+ */
+export function gitSignature(main, list, fsx = fs) {
+  const g = path.join(main, '.git');
+  try { if (!fsx.statSync(g).isDirectory()) return null; } catch { return null; }
+  const mtime = (p) => { try { return fsx.statSync(p).mtimeMs; } catch { return 0; } };
+  const parts = [mtime(path.join(g, 'HEAD')), mtime(path.join(g, 'worktrees'))];
+  let names = [];
+  try { names = fsx.readdirSync(path.join(g, 'worktrees')).sort(); } catch { /* 沒有其他 worktree */ }
+  for (const n of names) parts.push(n, mtime(path.join(g, 'worktrees', n, 'HEAD')));
+  for (const w of list) parts.push(fsx.existsSync(w.path) ? 1 : 0);
+  return parts.join('|');
+}
+
+/**
+ * 每個 repo 目錄的 git 結果快取：簽章（見 gitSignature）沒變且未超過 ttlMs 就沿用；沒有簽章時只沿用 shortTtlMs。force 一律重跑。
+ * @returns {{get:(dir:string, load:()=>Promise<{list:{path:string,isMain:boolean}[]}>, force?:boolean)=>Promise<any>, clear:()=>void}}
+ */
+export function createGitCache({ ttlMs = 10 * 60_000, shortTtlMs = 30_000, now = Date.now, sig = gitSignature } = {}) {
+  const m = new Map();
+  return {
+    async get(dir, load, force = false) {
+      const hit = m.get(dir), age = hit ? now() - hit.at : Infinity;
+      if (!force && hit && (hit.sig === null ? age < shortTtlMs : age < ttlMs && sig(hit.main, hit.value.list) === hit.sig)) return hit.value;
+      const value = await load();
+      const main = value.list.find((w) => w.isMain)?.path ?? value.list[0]?.path;
+      m.set(dir, { value, at: now(), main, sig: main ? sig(main, value.list) : null });
+      return value;
+    },
+    clear: () => m.clear(),
+  };
+}
+
+/**
+ * 以 git 取得各 repo 的 worktree。單一 repo 失敗只記錄在 errors，不影響其他 repo。有 cache 時依 .git 的變動沿用上次結果。
  * @returns {Promise<{groups:Record<string,{path:string,branch:string,isMain:boolean}[]>, remotes:Record<string,string>, errors:string[]}>}
  */
-export async function gitWorktrees({ repos, run, plat = defaultPlat, expandHome = plat.expandHome }) {
+export async function gitWorktrees({ repos, run, plat = defaultPlat, expandHome = plat.expandHome, cache = null, force = false }) {
   const groups = {}, remotes = {}, errors = [];
   await Promise.all(Object.entries(repos).map(async ([name, p]) => {
     const dir = expandHome(p);
-    try {
+    const load = async () => {
       const list = parseWorktreePorcelain((await run('git', ['-C', dir, 'worktree', 'list', '--porcelain'], { timeout: 10_000 })).stdout, plat);
       if (!list.length) throw new Error('沒有任何 worktree');
-      groups[name] = list.sort((a, b) => b.isMain - a.isMain || a.branch.localeCompare(b.branch));
-    } catch (e) { errors.push(`repos.${name}（${dir}）：${e.message}`); return; }
+      let remote = '';
+      try { remote = stripCredentials((await run('git', ['-C', dir, 'config', '--get', 'remote.origin.url'], { timeout: 5000 })).stdout.trim()); } catch { /* 沒有 origin 就沒有 GitLab 專案名稱 */ }
+      return { list, remote };
+    };
     try {
-      const url = (await run('git', ['-C', dir, 'config', '--get', 'remote.origin.url'], { timeout: 5000 })).stdout.trim();
-      if (url) remotes[name] = stripCredentials(url);
-    } catch { /* 沒有 origin 就沒有 GitLab 專案名稱 */ }
+      const { list, remote } = cache ? await cache.get(dir, load, force) : await load();
+      groups[name] = list.map((w) => ({ ...w })).sort((a, b) => b.isMain - a.isMain || a.branch.localeCompare(b.branch));
+      if (remote) remotes[name] = remote;
+    } catch (e) { errors.push(`repos.${name}（${dir}）：${e.message}`); }
   }));
   return { groups, remotes, errors };
+}
+
+/**
+ * 把 git 取得的 worktree 併入既有清單，以路徑為鍵去重（Windows 路徑不分大小寫，由 samePath 決定）：
+ * - into：併入指定的既有 repo（Orca 的 repo 加上 git 才看得到的 worktree，例如 Claude Code、Codex 以 git 開的），名稱與既有欄位不變；
+ * - 其餘：與既有 repo 共用任一路徑就略過（同一個 repo 已經列出），名稱已被占用也略過，否則成為新的 repo。
+ * hidden 是 Orca 已封存的路徑，git 也列出時不顯示。回傳是否有新增任何 worktree。
+ * @param {Record<string,{path:string}[]>} groups 會被就地修改
+ * @param {{name:string, list:{path:string}[], into?:string}[]} adds
+ */
+export function mergeWorktrees(groups, adds, { samePath, hidden = [] }) {
+  const has = (list, p) => list.some((w) => samePath(w.path, p));
+  const all = () => Object.values(groups).flat();
+  let added = false;
+  for (const { name, list, into } of adds) {
+    const fresh = list.filter((w) => !has(hidden, w.path));
+    if (into) {
+      const target = groups[into];
+      if (!target) continue;
+      for (const w of fresh) if (!has(target, w.path) && !has(all(), w.path)) { target.push(w); added = true; }
+      continue;
+    }
+    if (groups[name] || fresh.some((w) => has(all(), w.path)) || !fresh.length) continue;
+    groups[name] = fresh; added = true;
+  }
+  return added;
+}
+
+/** 自動探索的 repo 名稱：主 checkout 的資料夾名稱；已被使用就加 -2、-3…。 */
+export function uniqueRepoName(main, taken, plat = defaultPlat) {
+  const base = plat.path.basename(main) || 'repo';
+  let n = base;
+  for (let i = 2; taken(n); i++) n = `${base}-${i}`;
+  return n;
 }
 
 /**

@@ -18,13 +18,17 @@ devhub manages the owner's local dev servers: one running instance per service. 
 
 Below, `devhub` means whichever CLI form you use. MCP maps one-to-one: `devhub restart --here` is `devhub_ops {action: "restart", here: true}`. In Codex and Antigravity the MCP server's cwd is the plugin directory, so pass `cwd: "<worktree path>"` whenever you use `here`.
 
+## First use in a repo
+
+Once per repo, before your first `restart --here`: `devhub repo list --json` (MCP `devhub_repo {action: "list"}`). If `current` is `null` or `current.saved` is `false`, ask the user whether to add this repo to devhub's repo list; they choose how: you run `devhub repo add` (MCP `devhub_repo {action: "add"}`), the admin UI "⋯ → Repo list", or `repos` in the config file. Add only after a yes; a no is fine, the discovered repo keeps working. Sources, naming, removing: [references/repos.md](references/repos.md).
+
 ## Test your change
 
 1. Restart your worktree's services: `devhub restart --here --json` (run from the worktree or a subdirectory).
    Done when exit code is 0, JSON `ok` is `true` and every step has `status: "up"`. This call also claims the services, so other agents cannot switch them away.
    - A service already running from another worktree or the main checkout is expected: `devhub status` names it in `worktreeBranch`. `--here` moves it to your directory. Do not start a second server or pick another port.
    - One service only: `devhub restart <service> --here`. Add `--rebuild` when its prestart build depends on files you changed.
-   - Exit 1 with "目前目錄不屬於任何 Orca worktree": retry with `--worktree <path>`.
+   - Exit 1 with "目前目錄不屬於任何已知的 worktree": the directory is not in a git repo; retry with `--worktree <path>`.
 2. Read the address: `devhub status --json`. Use the reported `port`; `ready: true` means the service answers.
 3. On failure, read `logTail` in the output (last 50 lines of each failed service), fix, and rerun step 1. More lines: `devhub logs <service> --tail 200`.
    If startup is blocked by a missing tool version or envFile, run `devhub env <service> --here` for the real environment and suggestions. devhub never installs tools; ask the user before installing or switching versions.
@@ -57,13 +61,11 @@ The session-start hint says so for a web project with no registered service. Run
 | 7 | cannot tell whether the port is devhub (timeout) | retry once later; still 7 then report. Treat it as neither occupied nor stopped |
 | 8 | consent flag missing (`--yes`; MCP `confirm`) | ask the user, see below |
 
-With 3 or 5, never loop on retries and never `stop` a claimed service. `--force-switch` has no effect on 5.
+With 3 or 5, never loop on retries and never `stop` a claimed service; `--force-switch` has no effect on 5.
 
 ## Ask the user first
 
-These affect the owner's environment or cost something external. Run them only after the user explicitly agrees.
-
-Needs a confirmation flag as well: CLI `--yes` (without it, exit 8), MCP `confirm: true` (without it, an error). Add the flag only after the user agreed.
+These affect the owner's environment or cost something external. Run them only after the user explicitly agrees; anything not listed here you can run without asking. Needs a confirmation flag as well: CLI `--yes` (without it, exit 8), MCP `confirm: true` (without it, an error). Add the flag only after the user agreed.
 
 | operation | why |
 |---|---|
@@ -82,10 +84,9 @@ Ask first, but there is no confirmation flag (passing one is an error):
 |---|---|
 | `server start`, `server autostart on\|off` | background process / changes session-start behavior |
 | `plugin autoupdate on\|off` | edits the user's `~/.claude/settings.json` |
+| `repo add`, `repo remove` | changes the user's repo list (config `repos`) |
 | `worktree-init set --all --overwrite` | replaces existing project configs |
 | installing or switching tool versions | devhub never does this itself |
-
-Anything not listed here you can run without asking.
 
 ## Never
 
@@ -96,8 +97,6 @@ Anything not listed here you can run without asking.
 - Stop a process that holds a port which belongs to no configured service; report it.
 
 ## References
-
-Read the one that matches your task:
 
 - [references/commands.md](references/commands.md): full command table, naming a service, identity, `--json` shape.
 - [references/onboarding.md](references/onboarding.md): adding a project that is not in devhub (`service suggest`).

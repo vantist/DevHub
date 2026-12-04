@@ -222,6 +222,7 @@ devhub rebuild api --restart     # prestart를 강제 실행합니다(컨테이�
 ```sh
 devhub project list                                  # 프로젝트 행(UI의 프로젝트 그룹)
 devhub project start|restart|stop <프로젝트|repo>    # 일괄 작업. --worktree <경로> 또는 --here로 worktree 지정
+devhub repo list|add|remove                         # repo 목록. add [경로] [--name <이름>]으로 설정의 repos에 저장
 devhub stack list|show|start|stop|restart <이름>
 devhub stack create <이름> --members a,b,@다른스택    # 또는 --from-running(실행 중인 서비스를 스택으로 저장), --file <경로>
 devhub stack update <이름> --members a,b    devhub stack rename <이전 이름> <새 이름>    devhub stack delete <이름> --yes
@@ -323,7 +324,7 @@ devhub mcp                      # stdio MCP 서버(아래 "MCP 서버" 참고. �
 
 사용자의 명시적인 동의 없이는 다음 작업을 실행하지 마세요. CLI는 `--yes`가 없으면 항상 거부하고 이유를 설명합니다(exit 8. 대화형 터미널에서는 확인을 요청): `proxy renew`, `service delete`, `stack delete`, `machine stop`, `tls apply`(인증서 재요청), `release --override`.
 
-`--here`는 현재 디렉터리(하위 디렉터리 포함)를 Orca의 repo와 worktree에 대응시킵니다. `--wait`(기본 켜짐)는 port가 대기를 시작하거나 실패할 때까지 기다리고 `--no-wait`는 기다리지 않으며 `--timeout <초>`로 타임아웃을 설정합니다(기본 120). 외부 프로세스가 점유한 port를 건드리는 것은 `--takeover`뿐입니다. 실패하면 그 서비스 로그의 마지막 50줄이 출력됩니다.
+`--here`는 현재 디렉터리(하위 디렉터리 포함)를 repo와 worktree에 대응시킵니다(git으로 가져옴. 목록에 아직 없는 repo는 첫 호출 때 자동 발견). `--wait`(기본 켜짐)는 port가 대기를 시작하거나 실패할 때까지 기다리고 `--no-wait`는 기다리지 않으며 `--timeout <초>`로 타임아웃을 설정합니다(기본 120). 외부 프로세스가 점유한 port를 건드리는 것은 `--takeover`뿐입니다. 실패하면 그 서비스 로그의 마지막 50줄이 출력됩니다.
 
 모든 명령이 `--json`을 지원합니다(성공이든 실패든 JSON 객체 하나).
 
@@ -473,7 +474,7 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:이름] [--service <key>] [--sinc
 
 ## MCP 서버
 
-`devhub mcp`는 stdio MCP 서버입니다. CLI의 작업을 범주별로 15개의 도구로 묶으며 각 도구는 `action` 매개변수로 하위 작업을 구분합니다. MCP를 지원하는 클라이언트가 직접 호출할 수 있습니다. 각 action은 CLI 인자를 만들어 같은 `src/cli/cli.mjs`의 `main`을 호출할 뿐(`--json`)이므로 동작, 종료 코드, claim 규칙이 CLI와 완전히 같으며 별도의 로직은 없습니다. CLI와 MCP의 항목별 대응은 [cli-parity.md](cli-parity.md)를 참고하세요(테스트로 강제됩니다).
+`devhub mcp`는 stdio MCP 서버입니다. CLI의 작업을 범주별로 16개의 도구로 묶으며 각 도구는 `action` 매개변수로 하위 작업을 구분합니다. MCP를 지원하는 클라이언트가 직접 호출할 수 있습니다. 각 action은 CLI 인자를 만들어 같은 `src/cli/cli.mjs`의 `main`을 호출할 뿐(`--json`)이므로 동작, 종료 코드, claim 규칙이 CLI와 완전히 같으며 별도의 로직은 없습니다. CLI와 MCP의 항목별 대응은 [cli-parity.md](cli-parity.md)를 참고하세요(테스트로 강제됩니다).
 
 | 도구 | 액션 | 대응하는 CLI | 비고 |
 |---|---|---|---|
@@ -482,6 +483,7 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:이름] [--service <key>] [--sinc
 | `devhub_claim` | `claim`, `renew`, `release`, `list` | `claim`, `claim renew`, `release`, `claims` | `action`을 생략하면 `claim`. `release`의 `override`에는 `confirm` 필요. `claim`의 `waitClaim`은 다른 사람의 claim을 기다림(상한 5분) |
 | `devhub_worktree_init` | `show`, `suggest`, `set`, `apply` | `worktree-init …` | `repo`, `service`, `all`, `here`/`worktree`, `set`, `json`, `remove`, `overwrite`, `initForce`. `suggest`에 `all`을 붙이면 모든 프로젝트를 한꺼번에 보고 `service`를 붙이면 서비스 하나만 제안합니다. `set`에 `all`을 붙이면 여러 프로젝트를 한꺼번에 기록합니다(프로젝트 단위. 서비스 단위는 `devhub_service update` 사용) |
 | `devhub_project` | `list`, `start`, `restart`, `stop` | `project …` | `name`은 프로젝트 또는 repo |
+| `devhub_repo` | `list`, `add`, `remove` | `repo …` | `add`는 `path`(기본 cwd)와 `name`. `list`의 `current`가 null이거나 `saved: false`면 추가할지 먼저 사용자에게 확인 |
 | `devhub_stack` | `list`, `show`, `create`, `update`, `rename`, `delete`, `start`, `restart`, `stop` | `stack …` | `members`, `fromRunning`, `json`. `delete`에는 `confirm` 필요 |
 | `devhub_service` | `list`, `show`, `add`, `update`, `delete`, `select`, `suggest`, `restart-at`, `containers`, `import-container` | `service …` | `set`, `json`. `restart-at`은 `service`, `op`(`list`／`add`／`remove`／`set`／`clear`), `times`(하나 이상의 HH:MM)를 받음. `show`는 항상 마스킹. `delete`에는 `confirm` 필요 |
 | `devhub_proxy` | `status`, `rebind`, `renew`, `logs` | `proxy …` | `renew`에는 `confirm` 필요 |

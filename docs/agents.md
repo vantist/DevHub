@@ -222,6 +222,7 @@ devhub rebuild api --restart     # 強制 prestart（容器服務為重建映像
 ```sh
 devhub project list                                  # 專案列（介面上的專案分組）
 devhub project start|restart|stop <專案|repo>        # 整批操作；--worktree <路徑> 或 --here 指定 worktree
+devhub repo list|add|remove                         # repo 清單；add [路徑] [--name <名稱>] 存進設定檔 repos
 devhub stack list|show|start|stop|restart <名稱>
 devhub stack create <名稱> --members a,b,@其他組合    # 或 --from-running（把執行中的服務存成組合）、--file <路徑>
 devhub stack update <名稱> --members a,b    devhub stack rename <舊名> <新名>    devhub stack delete <名稱> --yes
@@ -323,7 +324,7 @@ devhub mcp                      # stdio MCP server（見下方「MCP server」�
 
 下列操作沒有使用者明確同意不執行；CLI 沒有 `--yes` 一律拒絕並說明原因（exit 8，互動終端機則詢問）：`proxy renew`、`service delete`、`stack delete`、`machine stop`、`tls apply`（重新申請憑證）、`release --override`。
 
-`--here` 以目前目錄（含子目錄）對應 Orca 的 repo 與 worktree。`--wait`（預設開啟）等到 port 監聽或失敗才回傳，`--no-wait` 不等，`--timeout <秒>` 設逾時（預設 120）。`--takeover` 才會動外部程序占用的 port。失敗時印出該服務 Log 最後 50 行。
+`--here` 以目前目錄（含子目錄）對應 repo 與 worktree（以 git 取得；目前 repo 還不在清單時，第一次呼叫會自動探索）。`--wait`（預設開啟）等到 port 監聽或失敗才回傳，`--no-wait` 不等，`--timeout <秒>` 設逾時（預設 120）。`--takeover` 才會動外部程序占用的 port。失敗時印出該服務 Log 最後 50 行。
 
 所有指令支援 `--json`（成功與失敗都輸出單一 JSON）：
 
@@ -473,7 +474,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 
 ## MCP server
 
-`devhub mcp` 是 stdio MCP server：依類別把 CLI 的操作包成 15 個 tool，每個用 `action` 參數區分子操作，供支援 MCP 的 client 直接呼叫。每個 action 只是組出 CLI 參數後呼叫同一份 `src/cli/cli.mjs` 的 `main`（`--json`），所以行為、exit code、claim 規則與 CLI 完全一致，沒有另一套邏輯。CLI 與 MCP 的逐項對照見 [cli-parity.md](cli-parity.md)（測試強制）。
+`devhub mcp` 是 stdio MCP server：依類別把 CLI 的操作包成 16 個 tool，每個用 `action` 參數區分子操作，供支援 MCP 的 client 直接呼叫。每個 action 只是組出 CLI 參數後呼叫同一份 `src/cli/cli.mjs` 的 `main`（`--json`），所以行為、exit code、claim 規則與 CLI 完全一致，沒有另一套邏輯。CLI 與 MCP 的逐項對照見 [cli-parity.md](cli-parity.md)（測試強制）。
 
 | tool | action | 對應 CLI | 備註 |
 |---|---|---|---|
@@ -482,6 +483,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 | `devhub_claim` | `claim`、`renew`、`release`、`list` | `claim`、`claim renew`、`release`、`claims` | 省略 `action`＝`claim`；`release` 的 `override` 需 `confirm`；`claim` 的 `waitClaim` 等待他人的保留（上限 5 分鐘） |
 | `devhub_worktree_init` | `show`、`suggest`、`set`、`apply` | `worktree-init …` | `repo`、`service`、`all`、`here`／`worktree`、`set`、`json`、`remove`、`overwrite`、`initForce`；`suggest` 加 `all` 一次看所有專案、加 `service` 只推敲單一服務、`set` 加 `all` 一次寫入多個專案（專案層；服務層用 `devhub_service update`） |
 | `devhub_project` | `list`、`start`、`restart`、`stop` | `project …` | `name` 為專案或 repo |
+| `devhub_repo` | `list`、`add`、`remove` | `repo …` | `add` 的 `path`（預設 cwd）、`name`；`list` 的 `current` 為 null 或 `saved: false` 時先問使用者要不要加入 |
 | `devhub_stack` | `list`、`show`、`create`、`update`、`rename`、`delete`、`start`、`restart`、`stop` | `stack …` | `members`、`fromRunning`、`json`；`delete` 需 `confirm` |
 | `devhub_service` | `list`、`show`、`add`、`update`、`delete`、`select`、`suggest`、`restart-at`、`containers`、`import-container` | `service …` | `set`、`json`；`restart-at` 用 `service`、`op`（`list`／`add`／`remove`／`set`／`clear`）、`times`（可多個 HH:MM）；`show` 一律遮蔽；`delete` 需 `confirm` |
 | `devhub_proxy` | `status`、`rebind`、`renew`、`logs` | `proxy …` | `renew` 需 `confirm` |

@@ -151,7 +151,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
     <button class="ib" data-audit data-i18n-attr="aria-label:hdr.audit,data-tip:hdr.audit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg></button>
     <button class="ib" data-px="settings" id="pxSettings" data-i18n-attr="aria-label:hdr.settings,data-tip:hdr.settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
     <button class="ib" id="wtiOpen" data-i18n-attr="aria-label:wti.title,data-tip:wti.title"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11c0 4-6 3-11.3 6"/></svg></button>
-    <span class="pa"><button class="ib" id="pillMore" data-pop="More" aria-expanded="false" aria-haspopup="dialog" aria-controls="popMore" data-i18n-attr="aria-label:hdr.more,data-tip:hdr.more"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button><div class="pop r" id="popMore" role="dialog" data-i18n-attr="aria-label:hdr.more" tabindex="-1" hidden><div class="acts"><button id="refresh" data-i18n="more.refresh"></button><button id="chkUpdate" data-i18n="more.checkUpdate" hidden></button></div><div class="ntf" id="ntf"></div></div></span>
+    <span class="pa"><button class="ib" id="pillMore" data-pop="More" aria-expanded="false" aria-haspopup="dialog" aria-controls="popMore" data-i18n-attr="aria-label:hdr.more,data-tip:hdr.more"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button><div class="pop r" id="popMore" role="dialog" data-i18n-attr="aria-label:hdr.more" tabindex="-1" hidden><div class="acts"><button id="refresh" data-i18n="more.refresh"></button><button id="reposOpen" data-i18n="repo.title"></button><button id="chkUpdate" data-i18n="more.checkUpdate" hidden></button></div><div class="ntf" id="ntf"></div></div></span>
   </div>
 </header>
 
@@ -179,6 +179,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 <div class="modal" id="srestarting"><div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="srTitle"><h3 id="srTitle" data-i18n="srv.restartingTitle"></h3><div class="note" id="srMsg" style="white-space:pre-wrap"></div><div class="foot" id="srFoot" hidden><button data-src="reload" data-i18n="btn.reload"></button></div></div></div>
 <div class="modal" id="mconfirm"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="mcTitle"><h3 id="mcTitle" data-i18n="mc.title"></h3><div id="mcBody"></div></div></div>
 <div class="modal" id="launchDlg"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="lnTitle"><h3 id="lnTitle"></h3><div id="lnBody"></div><div class="foot"><button id="lnNo" data-i18n="btn.cancel"></button><button class="p" id="lnOk"></button></div></div></div>
+<div class="modal" id="repos"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="rpTitle"><h3 id="rpTitle" data-i18n="repo.title"></h3><div id="rpBody"></div></div></div>
 <div class="modal" id="wti"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="wtTitle"><h3 id="wtTitle" data-i18n="wti.title"></h3><div id="wtBody"></div></div></div>
 <div class="modal" id="ai"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="aiTitle"><h3 id="aiTitle" data-i18n="ai.title"></h3><div id="aiBody"></div></div></div>
 <div class="modal" id="aiConsent"><div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="acTitle"><h3 id="acTitle"></h3><div id="acBody"></div><div class="foot"><button data-acc="cancel" data-i18n="btn.cancel"></button><button class="p" data-acc="ok" data-i18n="ai.consent.ok"></button></div></div></div>
@@ -1582,6 +1583,44 @@ $('#tlBody').addEventListener('click', async (e) => {
   }
 });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && tl && !tl.busy) closeTls(); });
+
+// ---------- repo 清單 ----------
+// worktree 以 git 取得：agent 呼叫時自動探索的 repo 只記在 devhub 狀態，「存進清單」寫進設定檔的 repos；Orca 的專案由 Orca 管理。
+let rp = null; // { repos, busy, error, path }
+async function loadRepos() { rp.repos = (await call('GET', '/api/repos')).repos; }
+async function openRepos() {
+  setPop(null);
+  rp = { repos: null, busy: true, error: '', path: '' }; $('#repos').classList.add('open'); renderRepos();
+  try { await loadRepos(); } catch (e) { rp.error = e.message; }
+  if (rp) { rp.busy = false; renderRepos(); $('#rpPath')?.focus(); }
+}
+function closeRepos() { rp = null; $('#repos').classList.remove('open'); }
+async function repoAct(fn, okMsg) {
+  rp.busy = true; rp.error = ''; renderRepos();
+  try { const r = await fn(); await loadRepos(); toast(okMsg(r), true); load(); } catch (e) { if (rp) rp.error = e.message; }
+  if (rp) { rp.busy = false; renderRepos(); }
+}
+function renderRepos() {
+  const b = rp.busy, row = (r) => `<div class="row"><b>${esc(r.name)}</b><code class="src" style="flex:1;overflow-wrap:anywhere">${esc(r.path ?? '')}</code>${r.source === 'orca' ? '<span class="src">Orca</span>' : r.saved ? `<button data-rp="rm" data-n="${esc(r.name)}" ${b ? 'disabled' : ''}>${t('btn.remove')}</button>` : `<button class="p" data-rp="save" data-p="${esc(r.path ?? '')}" ${b ? 'disabled' : ''}>${t('repo.save')}</button>`}</div>`;
+  $('#rpBody').innerHTML = `<div class="src">${t('repo.intro')}</div>
+    ${rp.error ? `<div class="err" role="alert">${esc(rp.error)}</div>` : ''}
+    ${rp.repos ? rp.repos.map(row).join('') || `<div class="note">${t('repo.empty')}</div>` : rp.error ? '' : `<div class="note">${t('wti.loading')}</div>`}
+    <form class="row" id="rpAdd"><input type="text" id="rpPath" style="flex:1" value="${esc(rp.path)}" placeholder="${esc(t('repo.pathPh'))}" aria-label="${esc(t('repo.pathPh'))}"><button class="p" ${b ? 'disabled' : ''}>${t('repo.add')}</button></form>
+    <div class="foot"><button data-rp="close" ${b ? 'disabled' : ''}>${t('btn.close')}</button></div>`;
+}
+$('#reposOpen').addEventListener('click', openRepos);
+$('#rpBody').addEventListener('input', (e) => { if (rp && e.target.id === 'rpPath') rp.path = e.target.value; });
+$('#rpBody').addEventListener('submit', (e) => {
+  e.preventDefault(); if (!rp || rp.busy || !rp.path.trim()) return;
+  repoAct(() => call('POST', '/api/repos', { path: rp.path.trim() }), (r) => { if (rp) rp.path = ''; return t(r.existed ? 'repo.existed' : 'repo.added', { name: r.name }); });
+});
+$('#rpBody').addEventListener('click', (e) => {
+  const btn = e.target.closest('button'), a = btn?.dataset.rp; if (!a || !rp) return;
+  if (a === 'close') return closeRepos();
+  if (a === 'save') return repoAct(() => call('POST', '/api/repos', { path: btn.dataset.p }), (r) => t('repo.added', { name: r.name }));
+  if (a === 'rm') return repoAct(() => call('DELETE', `/api/repos/${enc(btn.dataset.n)}`), (r) => t('repo.removed', { name: r.name }));
+});
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && rp && !rp.busy) closeRepos(); });
 
 // ---------- worktree 初始化（專案層設定頁） ----------
 // 每個專案可檢視與編輯專案層設定（複製清單、相依性策略），看到哪些服務覆蓋了它與合併後實際生效的結果；「帶入建議」依各服務 cwd／envFile 推敲，

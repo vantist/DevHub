@@ -2,6 +2,15 @@
 
 每版標題帶發布日期；每一條最後附上對應的 commit 連結。
 
+## 0.22.0 — 2026-12-04
+
+**升級須知**：這版改了伺服器核心，更新 plugin 後要**重啟 devhub 伺服器**（頁首「需重啟伺服器」→「立即重啟 devhub 伺服器」，或 `devhub server restart`）才會生效；受管服務不受影響。既有的 `repos` 設定照舊有效，用 Orca 的結果不變，只是多了 git 才看得到的 worktree。
+
+- **沒有 Orca 也能完整使用**：worktree 改以 `git worktree list` 為準，Orca 只補專案名稱；Claude Code、Codex 等以 git 開的 worktree 也會出現在清單，Orca 封存的照舊不顯示。 (#56)
+- **不必再手填 repos**：agent 從某個 repo 呼叫 devhub（`claim`、`start`、`status` 等）時會自動記下這個 repo，`--here` 直接可用；服務選過的 worktree 也能找回它所屬的 repo。 (#56)
+- **repo 清單**：頁首「⋯」→「repo 清單」列出每個 repo 與來源，可把自動探索的 repo 存進清單、輸入路徑加入，或移除；CLI `devhub repo list|add|remove`、MCP `devhub_repo` 也能做到。agent 第一次在還沒存進清單的 repo 使用 devhub 時，會先問你要不要加入。 (#56)
+- **少跑 git**：git 的結果依 `.git` 的變動快取，不再每次都重跑；「重新整理 worktree」與 `devhub worktrees --refresh` 會略過快取立即重抓。 (#56)
+
 ## 0.21.0 — 2026-12-04
 
 **升級須知**：這版改了伺服器核心，更新 plugin 後要**重啟 devhub 伺服器**（頁首「需重啟伺服器」→「立即重啟 devhub 伺服器」，或 `devhub server restart`）後，「後端沒有回應」頁才會自動偵測；受管服務與設定檔不受影響。

@@ -2,6 +2,15 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.22.0 — 2026-12-04
+
+**Upgrade notes**: this version changes the server core. After updating the plugin, **restart the devhub server** (header "Restart server" → "Restart devhub server now", or `devhub server restart`); managed services are not affected. Existing `repos` settings keep working, and with Orca you get the same list as before, plus worktrees only git can see.
+
+- **Works fully without Orca**: worktrees now come from `git worktree list`, and Orca only adds project names. Worktrees Claude Code, Codex and others create with git show up in the list; worktrees archived in Orca stay hidden. (#56)
+- **No more hand-written repos**: when an agent calls devhub from a repo (`claim`, `start`, `status` and so on), devhub remembers that repo, so `--here` just works; a worktree a service has used also leads devhub back to its repo. (#56)
+- **Repo list**: “⋯” → “Repo list” in the header shows every repo and its source; save a discovered repo to the list, add one by path, or remove one. The CLI `devhub repo list|add|remove` and MCP `devhub_repo` do the same. The first time an agent uses devhub in a repo that is not saved yet, it asks you whether to add it. (#56)
+- **Less git**: git results are cached until `.git` changes instead of being rerun every time; “Refresh worktrees” and `devhub worktrees --refresh` skip the cache and reload right away. (#56)
+
 ## 0.21.0 — 2026-12-04
 
 **Upgrade notes**: this release changes the server core. After updating the plugin, **restart the devhub server** (the header's "Server restart needed" → "Restart devhub server now", or `devhub server restart`) for the "backend is not responding" page to start checking automatically. Managed services and the config file are not affected.

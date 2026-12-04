@@ -39,6 +39,9 @@ UI と管理 API のすべての機能は `devhub` CLI から操作できるの�
 | プロジェクト行：すべて起動／再起動 | プロジェクト行の「すべて起動」と「すべて再起動」 | `POST /api/groups/:name/start` | `devhub project start <project>`<br>`devhub project restart <project>` | `devhub_project start`<br>`devhub_project restart` | 対応済み |
 | プロジェクト行：すべて停止 | プロジェクト行の「すべて停止」 | `POST /api/groups/:name/stop` | `devhub project stop <project>` | `devhub_project stop` | 対応済み |
 | プロジェクト一覧 | プロジェクト行 | `GET /api/state` | `devhub project list` | `devhub_project list` | 対応済み |
+| repo リスト（ソース、メイン checkout、現在のディレクトリの repo が保存済みか） | ヘッダーの「その他」→「repo リスト」 | `GET /api/repos` | `devhub repo list` | `devhub_repo list` | 対応済み |
+| repo をリストに保存（設定の `repos`、メイン checkout を保存） | 「repo リスト」の「リストに保存」と「追加」 | `POST /api/repos` | `devhub repo add [パス] [--name <名前>]` | `devhub_repo add` | 対応済み |
+| リストから repo を削除 | 「repo リスト」の「削除」 | `DELETE /api/repos/:name` | `devhub repo remove <名前>` | `devhub_repo remove` | 対応済み |
 | 競合時に既存を保つか切り替えるか | プロジェクト行とスタックカードの競合パネル | `POST /api/groups/:name/start`<br>`POST /api/stacks/:name/start` | `devhub project start <project> --keep-existing`<br>`devhub stack start <name> --switch` | `devhub_project start`<br>`devhub_stack start` | 対応済み |
 | スタックの一覧と状態 | スタックカード | `GET /api/state` | `devhub stack list`<br>`devhub stack show <name>` | `devhub_stack list`<br>`devhub_stack show` | 対応済み |
 | スタック：起動／再起動 | スタックカードの「起動」と「再起動」 | `POST /api/stacks/:name/start` | `devhub stack start <name>`<br>`devhub stack restart <name>` | `devhub_stack start`<br>`devhub_stack restart` | 対応済み |

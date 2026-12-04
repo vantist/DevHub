@@ -50,7 +50,7 @@ const P = {
   remove: bool('Remove the project\'s worktreeInit config'),
   overwrite: bool('With all, also overwrite projects that already have a config (default: skip them)'),
   initForce: bool('Redo copies and links already done, and reinstall dependencies devhub installed before'),
-  refresh: bool('Skip the cache and reload from Orca now'),
+  refresh: bool('Skip the cache and reload from git (and Orca) now'),
   actor: str('Filter by actor: ui, agent, mcp or agent:<name>'),
   members: strs('Stack members: service keys or @other-stack; array order is start order'),
   fromRunning: bool('Save the services devhub is currently running as the stack (not together with members)'),
@@ -68,6 +68,7 @@ const P = {
   agent: { type: 'string', enum: ['claude', 'codex', 'antigravity'], description: 'Agent CLI to use: claude (Claude Code), codex or antigravity (agy). Default: the configured one' },
   stack: str('Stack name the question is about'),
   proxy: bool('The question is about the proxy and certificate settings'),
+  path: str('Directory inside the repo; relative paths resolve against cwd (default: cwd)'),
   cwd: str('Caller\'s working directory (default: the MCP server\'s cwd); here resolves the worktree from it'),
 };
 
@@ -77,7 +78,7 @@ const val = (f) => (v) => [`--${f}=${v}`];
 const FLAG = {
   here: flag('here'), worktree: val('worktree'), wait: (v) => (v === false ? ['--no-wait'] : []), timeout: val('timeout'),
   switch: flag('switch'), keepExisting: flag('keep-existing'), takeover: flag('takeover'), rebuild: flag('rebuild'), force: flag('force'), restart: flag('restart'),
-  waitClaim: val('wait-claim'), ttl: val('ttl'), override: flag('override'), tail: val('tail'), since: val('since'), limit: val('limit'), repo: val('repo'), refresh: flag('refresh'), all: flag('all'), remove: flag('remove'), overwrite: flag('overwrite'), initForce: flag('force'),
+  waitClaim: val('wait-claim'), ttl: val('ttl'), override: flag('override'), tail: val('tail'), since: val('since'), limit: val('limit'), repo: val('repo'), refresh: flag('refresh'), name: val('name'), all: flag('all'), remove: flag('remove'), overwrite: flag('overwrite'), initForce: flag('force'),
   actor: val('actor'), service: val('service'), key: val('key'), fromRunning: flag('from-running'), reissue: flag('reissue'), setIp: flag('set-ip'), dryRun: flag('dry-run'), lang: val('lang'),
   agent: val('agent'), stack: val('stack'), proxy: flag('proxy'),
   members: (v) => [`--members=${v.join(',')}`], set: (v) => v.map((x) => `--set=${x}`), json: () => ['--file=-'],
@@ -106,7 +107,7 @@ export const TOOLS = [
       status: A('Status, port, worktree (the worktree or main checkout it currently runs from), pid, uptime and ready flag of services and stacks; omit service for all', ['service'], { cmd: ['status'], pos: ['service'] }),
       logs: A('Tail of a service log', ['service', 'tail', 'since'], { cmd: ['logs'], pos: ['service'], required: ['service'], lines: true }),
       env: A('Real cwd, environment variables, envFile, tool-version checks and readiness probe (secrets masked)', ['service', ...TGT], { cmd: ['env'], pos: ['service'], required: ['service'] }),
-      worktrees: A('Worktrees registered in Orca', ['repo', 'refresh'], { cmd: ['worktrees'] }),
+      worktrees: A('Worktrees of every known repo (git first, Orca adds names)', ['repo', 'refresh'], { cmd: ['worktrees'] }),
       audit: A('Audit log (filter by actor, service key, time)', ['actor', 'service', 'since', 'limit'], { cmd: ['audit'] }),
     } },
   { name: 'devhub_claim', destructive: true, summary: 'Claims keep other sessions from switching your services away (30 minutes by default, max 4 hours). devhub_ops restart with here already claims; use this to renew, release or inspect. Release your claim when done. Held by someone else (exit 5): never take it over; wait with waitClaim, then report to the user. release with override needs confirm. Omitting action means claim.',
@@ -123,6 +124,12 @@ export const TOOLS = [
       start: launch(['project', 'start'], 'Start every service (name: project or repo)'),
       restart: launch(['project', 'restart'], 'Restart every service'),
       stop: A('Stop every service', ['name', 'waitClaim'], { cmd: ['project', 'stop'], pos: ['name'], required: ['name'] }),
+    } },
+  { name: 'devhub_repo', summary: 'Repo list that worktrees come from (git; Orca optional). A repo is discovered automatically when you call devhub from it, but only saved repos (config `repos`) are permanent and named. When current is null or current.saved is false, ask the user whether to add it, then add.',
+    actions: {
+      list: A('Repos with source (orca, config, discovered), main checkout path and saved flag; current is the repo that contains cwd', [], { cmd: ['repo', 'list'] }),
+      add: A('Save the repo that contains path to config repos (stores the main checkout); name defaults to the listed or folder name', ['path', 'name'], { cmd: ['repo', 'add'], pos: ['path'] }),
+      remove: A('Remove a repo from config repos (or from the discovered list); Orca repos cannot be removed here', ['name'], { cmd: ['repo', 'remove'], pos: ['name'], required: ['name'] }),
     } },
   { name: 'devhub_stack', destructive: true, summary: 'Stacks (named sets of services): list, create, edit, rename, delete, start, stop. delete and switch need confirm.',
     actions: {

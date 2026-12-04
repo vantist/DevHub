@@ -17,7 +17,7 @@ Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#
   "stackTimeoutSec": 120,              // when a stack starts, seconds to wait for each member's port to be ready
   "stackConcurrency": 4,               // optional: max services starting/restarting/stopping at once for a stack or project (default 4; 0 or unset = default; 1 = one at a time)
   "server": { "autoStart": false },    // optional: start devhub automatically when an agent session begins (default false), see agents.md; there are also requireToken and adminViaProxy, see the table below
-  "repos": { "my-app": "~/code/my-app" },  // optional: get worktrees with git when there is no Orca (name → main checkout path)
+  "repos": { "my-app": "~/code/my-app" },  // optional: the repo list (name → main checkout path); worktrees come from git, and repos are also discovered when agents call devhub
   "proxy": {
     "host": "dev.example.com",         // your dev domain; empty string = proxy disabled
     "cfEnvFile": "~/.config/devhub/cf.env",   // file holding CLOUDFLARE_API_TOKEN
@@ -36,7 +36,7 @@ Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#
     "myApi": {
       "path": "/myapp-api", "port": 5001, "stripPrefix": true,   // proxy route
       "role": "backend",               // role suffix for display
-      "repo": "my-project",            // Orca project name (displayName in orca repo list)
+      "repo": "my-project",            // repo name (a name in repos, a discovered folder name, or Orca's displayName)
       "cwd": "src/Api",                // subdirectory inside the worktree
       "cmd": "dotnet run --launch-profile Api",   // run with /bin/sh -c (cmd.exe /d /s /c on Windows)
       "env": { "PORT": "5001" }        // optional, environment variables
@@ -56,7 +56,7 @@ Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#
 | `server.autoStart` | Optional, default `false`. `true` = Claude Code's SessionStart hook starts devhub automatically when it isn't running; toggle it with `devhub server autostart on\|off` or "Settings" in the UI, see [agents.md](agents.md#starting-the-server-and-autostart) |
 | `server.requireToken` | Optional, default `false` (behavior as before). `true` = the management API needs a token: the CLI／MCP read `admin.token` automatically and send `X-Devhub-Token`, and the web logs in with the URL from `devhub server token url` and exchanges it for a cookie; manage it with `devhub server token on\|off\|regenerate\|url`, see [development.md](development.md#admin-api-token-optional) |
 | `server.adminViaProxy` | Optional, default `true`. `false` = `/devhub/` on the proxy domain returns 404 and the admin UI is only at `http://127.0.0.1:4999`; toggle it with `devhub server proxy-admin on\|off` or the Settings panel |
-| `repos` | Optional. Names map to main checkout paths, see [getting-started.md](getting-started.md#using-repos-without-orca) |
+| `repos` | Optional. Names map to main checkout paths; manage it with `devhub repo add`/`remove` or “Repo list” in the admin UI, see [getting-started.md](getting-started.md#repo-list-and-worktree-sources) |
 | `containerEngine` | Optional, `podman` (default) or `docker`, see [containers.md](containers.md) |
 | `services.<key>` | The key is the service identifier and must be unique. Only a service with `path` and `port` becomes a proxy route |
 | `path` | Path prefix, which must start with `/`. Matches both `/x` and `/x/*`, case-insensitively. `/devhub` can't be used (reserved for the admin UI) |

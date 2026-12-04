@@ -17,7 +17,7 @@ title: "設定檔參考"
   "stackTimeoutSec": 120,              // 組合啟動時，等每個成員 port 就緒的逾時秒數
   "stackConcurrency": 4,               // 選填：組合／專案啟動、重啟、停止同時進行的服務數上限（預設 4；0 或未設＝預設；1＝逐一）
   "server": { "autoStart": false },    // 選填：agent session 開始時自動啟動 devhub（預設 false），見 agents.md；另有 requireToken、adminViaProxy，見下表
-  "repos": { "my-app": "~/code/my-app" },  // 選用：沒有 Orca 時，以 git 取得 worktree（名稱 → 主 checkout 路徑）
+  "repos": { "my-app": "~/code/my-app" },  // 選用：repo 清單（名稱 → 主 checkout 路徑），以 git 取得 worktree；agent 呼叫時也會自動探索
   "proxy": {
     "host": "dev.example.com",         // 你的開發網域；空字串＝不啟用代理
     "cfEnvFile": "~/.config/devhub/cf.env",   // 放 CLOUDFLARE_API_TOKEN 的檔案
@@ -36,7 +36,7 @@ title: "設定檔參考"
     "myApi": {
       "path": "/myapp-api", "port": 5001, "stripPrefix": true,   // 代理路由
       "role": "後端",                  // 顯示用的角色後綴
-      "repo": "my-project",            // Orca 的專案名稱（orca repo list 的 displayName）
+      "repo": "my-project",            // repo 名稱（repos 的名稱、自動探索的資料夾名稱，或 Orca 的 displayName）
       "cwd": "src/Api",                // worktree 內的子目錄
       "cmd": "dotnet run --launch-profile Api",   // 以 /bin/sh -c 執行（Windows 為 cmd.exe /d /s /c）
       "env": { "PORT": "5001" }        // 選填，環境變數
@@ -56,7 +56,7 @@ title: "設定檔參考"
 | `server.requireToken` | 選用，預設 `false`（行為與過去相同）。`true`＝管理 API 需要 token：CLI／MCP 自動讀 `admin.token` 帶 `X-Devhub-Token`，網頁用 `devhub server token url` 的網址登入換 cookie；用 `devhub server token on\|off\|regenerate\|url` 管理，見 [development.md](development.md#管理-api-token選用) |
 | `server.adminViaProxy` | 選用，預設 `true`。`false`＝代理網域的 `/devhub/` 回 404，管理介面只能用 `http://127.0.0.1:4999`；`devhub server proxy-admin on\|off` 或設定面板切換 |
 | `server.autoStart` | 選用，預設 `false`。`true`＝Claude Code 的 SessionStart hook 在 devhub 未執行時自動啟動它；可用 `devhub server autostart on\|off` 或介面「設定」切換，見 [agents.md](agents.md#啟動伺服器與自動啟動) |
-| `repos` | 選用。名稱對應主 checkout 路徑，見 [getting-started.md](getting-started.md#沒有-orca-時使用-repos) |
+| `repos` | 選用。名稱對應主 checkout 路徑；用 `devhub repo add`／`remove` 或介面「repo 清單」管理，見 [getting-started.md](getting-started.md#repo-清單與-worktree-來源) |
 | `containerEngine` | 選用，`podman`（預設）或 `docker`，見 [containers.md](containers.md) |
 | `services.<key>` | key 是服務識別名，唯一。有 `path` 與 `port` 才會成為代理路由 |
 | `path` | 路徑前綴，必須以 `/` 開頭。同時比對 `/x` 與 `/x/*`，不分大小寫。不可使用 `/devhub`（保留給管理介面） |
