@@ -69,6 +69,7 @@ const P = {
   stack: str('Stack name the question is about'),
   proxy: bool('The question is about the proxy and certificate settings'),
   path: str('Directory inside the repo; relative paths resolve against cwd (default: cwd)'),
+  history: { type: 'array', maxItems: 100, items: { type: 'object', properties: { question: { type: 'string' }, answer: { type: 'string', description: 'The earlier answer (its summary is enough)' } }, required: ['question'] }, description: 'Earlier turns of this conversation, oldest first, for a follow-up question. The server keeps the last 6 turns (about 8000 characters) and masks secrets' },
   cwd: str('Caller\'s working directory (default: the MCP server\'s cwd); here resolves the worktree from it'),
 };
 
@@ -80,7 +81,7 @@ const FLAG = {
   switch: flag('switch'), keepExisting: flag('keep-existing'), takeover: flag('takeover'), rebuild: flag('rebuild'), force: flag('force'), restart: flag('restart'),
   waitClaim: val('wait-claim'), ttl: val('ttl'), override: flag('override'), tail: val('tail'), since: val('since'), limit: val('limit'), repo: val('repo'), refresh: flag('refresh'), name: val('name'), all: flag('all'), remove: flag('remove'), overwrite: flag('overwrite'), initForce: flag('force'),
   actor: val('actor'), service: val('service'), key: val('key'), fromRunning: flag('from-running'), reissue: flag('reissue'), setIp: flag('set-ip'), dryRun: flag('dry-run'), lang: val('lang'),
-  agent: val('agent'), stack: val('stack'), proxy: flag('proxy'),
+  agent: val('agent'), stack: val('stack'), proxy: flag('proxy'), history: () => ['--history=-'],
   members: (v) => [`--members=${v.join(',')}`], set: (v) => v.map((x) => `--set=${x}`), json: () => ['--file=-'],
 };
 
@@ -202,7 +203,7 @@ export const TOOLS = [
       enable: A('Enable and consent for an agent (default: the configured one). Read the consent terms to the user first', ['agent', 'confirm'], { cmd: ['ai', 'enable'], consent: (a) => `啟用 AI 建議並授權使用 ${a.agent ?? '目前設定的 agent'}：${CONSENT_POINTS.join(' ')}` }),
       disable: A('Turn the feature off (consents are kept)', [], { cmd: ['ai', 'disable'] }),
       revoke: A('Revoke the consent for an agent (default: the configured one); turns the feature off when it is the active agent', ['agent'], { cmd: ['ai', 'revoke'] }),
-      ask: A('Ask a question and wait for the answer (up to 5 minutes). Scope with service, stack or proxy; here or worktree points the agent at a project directory (must be a known worktree)', ['question', 'service', 'stack', 'proxy', ...TGT, 'agent', 'lang', 'confirm'], { cmd: ['ai', 'ask'], pos: ['question'], required: ['question'], consent: (a) => `把問題與遮蔽後的設定（env 值不送）送給 ${a.agent ?? '目前設定的 agent'}，會消耗它的用量` }),
+      ask: A('Ask a question and wait for the answer (up to 5 minutes). For a follow-up pass the earlier turns as history. Scope with service, stack or proxy; here or worktree points the agent at a project directory (must be a known worktree)', ['question', 'service', 'stack', 'proxy', ...TGT, 'history', 'agent', 'lang', 'confirm'], { cmd: ['ai', 'ask'], pos: ['question'], required: ['question'], consent: (a) => `把問題與遮蔽後的設定（env 值不送）送給 ${a.agent ?? '目前設定的 agent'}，會消耗它的用量` }),
     } },
   { name: 'devhub_config', readOnly: true, summary: 'devhub config file (read-only): path and export. Fields named token, secret, password and similar are masked as ***; secrets written by hand inside a cmd string are not detected, so check before pasting the export.',
     actions: {
@@ -270,6 +271,7 @@ function checkType(k, p, v) {
       : p.type === 'boolean' ? typeof v === 'boolean'
         : p.type === 'integer' ? Number.isInteger(v) && v >= (p.minimum ?? 0)
           : p.type === 'object' ? !!v && typeof v === 'object' && !Array.isArray(v) && JSON.stringify(v).length <= JSON_INPUT_LIMIT
+            : p.items?.type === 'object' ? Array.isArray(v) && v.length <= (p.maxItems ?? 50) && v.every((x) => x && typeof x === 'object' && !Array.isArray(x) && (p.items.required ?? []).every((r) => typeof x[r] === 'string')) && JSON.stringify(v).length <= JSON_INPUT_LIMIT
             : Array.isArray(v) && v.length <= 50 && v.every((x) => typeof x === 'string' && x.length > 0 && x.length <= (p.items.maxLength ?? 200));
   if (!ok) throw new ArgError(`參數 ${k} 的型別或範圍不正確（需要 ${p.enum ? p.enum.join('／') : p.type}）`);
 }
@@ -309,7 +311,7 @@ export function buildCall(name, args = {}) {
   const flags = spec.params.filter((k) => FLAG[k] && args[k] !== undefined && !spec.pos?.includes(k)).flatMap((k) => FLAG[k](args[k]));
   const names = spec.names ? args[spec.names] ?? [] : [];
   const argv = [...spec.cmd, '--json', ...flags, ...(what && spec.yes !== false ? ['--yes'] : []), ...(pos.length || names.length ? ['--', ...pos, ...names] : [])];
-  return { argv, stdin: args.json && spec.params.includes('json') ? JSON.stringify(args.json) : '', cwd: args.cwd, lines: !!spec.lines };
+  return { argv, stdin: args.json && spec.params.includes('json') ? JSON.stringify(args.json) : args.history && spec.params.includes('history') ? JSON.stringify(args.history) : '', cwd: args.cwd, lines: !!spec.lines };
 }
 
 /** 只要 argv 的簡便版（測試與除錯用）。 */

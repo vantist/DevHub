@@ -455,6 +455,7 @@ devhub ai enable [--agent claude|codex|antigravity] --yes   # 同意事項を表
 devhub ai disable                                 # オフ（同意は保持）
 devhub ai revoke [--agent …]                      # 同意を取り消す。使用中の agent を取り消すと機能もオフ
 devhub ai ask "このプロジェクトを devhub に追加するには？" --here --yes   # --service／--stack／--proxy で範囲指定も可
+devhub ai ask "ではポートは何にすればいい？" --history turns.json --yes   # 追加の質問：前のやり取り [{"question","answer"}]（- は stdin）
 ```
 
 - **同意**：同意事項には、このコンピューターで agent CLI を実行すること、プロジェクトディレクトリとシステム情報を読む可能性、その agent の利用枠を消費すること、送信するデータが書かれています。同意は設定ファイルの `server.ai` に保存され、取り消せます。内容に実質的な変更があれば再同意が必要です。
@@ -462,6 +463,7 @@ devhub ai ask "このプロジェクトを devhub に追加するには？" --he
 - **送信する内容**：質問、マスク済みのサービスとスタックの設定（**env の値は一切送らない**。秘密らしい名前のフィールドと URL 内の認証情報はマスク）、関連プロジェクトのパスと `service suggest` の候補。
 - **agent の制限**：Claude Code は `--print --permission-mode dontAsk`、Read／Grep／Glob のみ許可し Bash と書き込み系ツールを禁止。Codex は `exec --sandbox read-only`。Antigravity は `--mode plan --sandbox`。作業ディレクトリは関連プロジェクトだけ（`--here`／`--worktree` は既知の worktree であること）で、なければ空の一時ディレクトリです。CLI が古く必要なオプションがない場合は不足分を示して更新を求め、未インストールや未ログインもそのように伝えます。
 - **制限**：同時に 1 件、10 分あたり最大 10 回、1 回のタイムアウトは 5 分。キャンセル可能（CLI は Ctrl-C）。管理 API は既定で token 不要なので、AI 提案を有効にするときは `devhub server token on` を推奨します。
+- **会話モード**：UI のチャットパネルと `ask --history`（MCP の `history` パラメーター）は前のやり取りも一緒に送ります。サーバーは最後の 6 往復、回答ごとに 2000 文字、合計約 8000 文字までを古い順に削って残し、URL 内の認証情報と秘密らしい名前の `NAME=値` をマスクします。会話そのものはブラウザの localStorage に保存され（サーバーには置かない）、CLI／MCP は呼び出し側が保持します。サービスについての質問には現在の状態（状態、ヘルスチェックのエラー、占有しているプロセスの pid と名前。ログは送らない）も添えます。
 - **適用**：UI は各提案を差分で表示し、チェックして「適用」を押し、もう一度確認して初めて既存の API（`POST`／`PUT /api/services`、`/api/stacks`）で書き込み、完全に検証します。CLI と MCP は提案を返すだけで、agent がユーザーの同意を得てから `service add／update`、`stack create／update` で適用します。
 - 監査には `ai.settings`、`ai.ask`（agent、範囲、結果。質問の内容は記録しない）が残ります。
 

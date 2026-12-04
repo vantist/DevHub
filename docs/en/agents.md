@@ -455,6 +455,7 @@ devhub ai enable [--agent claude|codex|antigravity] --yes   # shows the consent 
 devhub ai disable                                 # turn off (consents kept)
 devhub ai revoke [--agent …]                      # revoke a consent; revoking the active agent also turns the feature off
 devhub ai ask "How do I add this project to devhub?" --here --yes   # or scope with --service / --stack / --proxy
+devhub ai ask "Which port should it use then?" --history turns.json --yes   # follow-up: earlier turns [{"question","answer"}] (- for stdin)
 ```
 
 - **Consent**: the terms say the agent CLI runs on this machine, it may read the project directory and system information, it uses that agent's quota, and which data is sent. Consent is stored in `server.ai` in the config file and can be revoked; a material change to the terms asks again.
@@ -462,6 +463,7 @@ devhub ai ask "How do I add this project to devhub?" --here --yes   # or scope w
 - **What is sent**: the question, the redacted service and stack config (**env values are never sent**; secret-looking fields and credentials in URLs are masked), the related project path and the candidates from `service suggest`.
 - **Agent restrictions**: Claude Code runs with `--print --permission-mode dontAsk`, only Read/Grep/Glob allowed, Bash and write tools denied; Codex with `exec --sandbox read-only`; Antigravity with `--mode plan --sandbox`. The working directory is only ever the related project (`--here` / `--worktree` must be a known worktree), otherwise an empty temp directory. A CLI too old for the needed flags lists what is missing and asks you to update; not installed or not logged in is reported as such.
 - **Limits**: one question at a time, at most 10 per 10 minutes, 5-minute timeout; cancellable (Ctrl-C in the CLI). The management API needs no token by default; turn on `devhub server token on` when you enable AI suggestions.
+- **Conversation**: the UI chat panel and `ask --history` (the MCP `history` parameter) send the earlier turns along. The server keeps the last 6 turns, 2,000 characters per answer and about 8,000 in total, dropping the oldest first, and masks URL credentials and secret-looking `NAME=value` pairs. The conversation itself lives in the browser's localStorage (not on the server); CLI and MCP callers keep their own. A question about a service also carries its current state (status, health check error, occupying pid and process name; no logs).
 - **Applying**: the UI shows each suggestion as a diff; tick the ones you want, press "Apply" and confirm once more, and only then are they written through the existing APIs (`POST` / `PUT /api/services`, `/api/stacks`) with full validation. The CLI and MCP only return suggestions; the agent applies them with `service add/update` or `stack create/update` after the user agrees.
 - The audit log records `ai.settings` and `ai.ask` (agent, scope and result; never the question).
 

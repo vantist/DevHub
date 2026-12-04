@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { findCli, killTree, shellLine } from './plugins.mjs';
-import { redactConfig } from '../shared/config.mjs';
+import { redactConfig, maskUrlCreds, SECRET_KEY_RE } from '../shared/config.mjs';
 
 /** 支援的 agent（順序即介面列出的順序）與各自的 CLI 指令名稱。 */
 export const AI_AGENTS = ['claude', 'codex', 'antigravity'];
@@ -27,6 +27,10 @@ export const QUESTION_MAX = 2000;
 /** 送給 agent 的內容上限（字元）：Windows 的命令列長度上限約 32K，Antigravity 的提問走參數。 */
 export const PROMPT_MAX = 24_000;
 export const RATE = { windowMs: 10 * 60_000, max: 10 };
+/** 對話模式帶入的前幾輪：最多幾輪、每輪回答的長度、合計長度（字元）；超過時從最舊的丟起。 */
+export const HISTORY_TURNS = 6;
+export const ANSWER_MAX = 2000;
+export const HISTORY_MAX = 8000;
 const OUT_MAX = 2 * 1024 * 1024;
 const MAX_CHANGES = 20;
 
@@ -211,6 +215,29 @@ export function redactForAgent(conf) {
   return out;
 }
 
+/**
+ * 自由文字的秘密遮蔽（前幾輪的問題與回答）：網址內的帳密、名稱像秘密的 `NAME=值`、`NAME: 值`、`"name": "值"` 的值換成 ***。
+ * 只能擋常見寫法；送出前介面也提示使用者不要貼秘密。
+ */
+export function redactText(s) {
+  const kv = /(["']?)([A-Za-z_][\w.-]{0,63})\1(\s*[:=]\s*)(["']?)([^\s"',;}]+)\4/g;
+  return maskUrlCreds(String(s ?? '')).replace(kv, (m, q, k, sep, q2, v) => (SECRET_KEY_RE.test(k) && v !== '***' ? `${q}${k}${q}${sep}${q2}***${q2}` : m));
+}
+
+/**
+ * 對話模式的前幾輪（{question, answer}[]，舊到新）：驗證型別、截斷、遮蔽秘密，只留最後 HISTORY_TURNS 輪且合計不超過 HISTORY_MAX。
+ * 格式不符丟 400；沒給回傳空陣列（單次提問，與 0.20.0 相同）。
+ */
+export function normalizeHistory(h) {
+  if (h === undefined || h === null) return [];
+  if (!Array.isArray(h) || h.length > 100 || !h.every((x) => x && typeof x === 'object' && typeof x.question === 'string' && (x.answer === undefined || typeof x.answer === 'string'))) {
+    throw new AiError(400, 'history 必須是 {question, answer} 的陣列', 'aiBadRequest');
+  }
+  const out = h.slice(-HISTORY_TURNS).map((x) => ({ question: redactText(x.question.trim().slice(0, QUESTION_MAX)), answer: redactText((x.answer ?? '').trim().slice(0, ANSWER_MAX)) })).filter((x) => x.question);
+  while (out.length && out.reduce((n, x) => n + x.question.length + x.answer.length, 0) > HISTORY_MAX) out.shift();
+  return out;
+}
+
 const FIELD_GUIDE = `devhub service config fields (services.json → services.<key>):
 - key: letters first, then letters, digits, _ or -. repo: project (repo) name as listed by Orca or the "repos" setting.
 - Process service: cwd (path relative to the worktree), cmd (shell command), port (integer), path (proxy route like "/app"), stripPrefix (bool), label, role.
@@ -220,10 +247,10 @@ const FIELD_GUIDE = `devhub service config fields (services.json → services.<k
 Stacks (stacks.<name>): {"members": ["key", "@other-stack"]} in start order.`;
 
 /**
- * 組出提問：規則、欄位說明、遮蔽過的設定與使用者的問題。lang 決定回覆語言。超過 PROMPT_MAX 時截掉設定內容（問題與規則保留）。
- * @param {{question:string, context:object, lang?:string}} o
+ * 組出提問：規則、欄位說明、遮蔽過的設定、前幾輪對話與使用者的問題。lang 決定回覆語言。超過 PROMPT_MAX 時截掉設定內容（問題、對話與規則保留）。
+ * @param {{question:string, context:object, lang?:string, history?:{question:string, answer:string}[]}} o history 須先經 normalizeHistory
  */
-export function buildPrompt({ question, context, lang = 'zh-TW' }) {
+export function buildPrompt({ question, context, lang = 'zh-TW', history = [] }) {
   const head = `You are an assistant inside devhub, a local dev-server launcher with a built-in reverse proxy. Answer the user's question about configuring devhub.
 Rules:
 - You are read-only. Never modify files, never run commands, never call tools that write or execute. You may read files in the current directory to understand the project.
@@ -233,9 +260,11 @@ Rules:
 - Never propose deleting anything. Keep the list short (at most ${MAX_CHANGES} changes); use an empty list when no config change is needed.
 - "summary" answers the question in plain language; "steps" lists what the user should do, in order.
 - Write summary, steps and reason in the language with BCP 47 tag "${lang}".
+- When an earlier conversation is given, treat the new question as a follow-up; the current context below is the latest state (earlier suggestions may already be applied).
 
 ${FIELD_GUIDE}`;
-  const tail = `\n\nUser question:\n${question}`;
+  const past = history.length ? `\n\nEarlier conversation (oldest first; answers are summaries):\n${history.map((x, i) => `[${i + 1}] User: ${x.question}\n[${i + 1}] Assistant: ${x.answer || '(no answer)'}`).join('\n')}` : '';
+  const tail = `${past}\n\nUser question:\n${question}`;
   let ctx = JSON.stringify(context, null, 1);
   const room = PROMPT_MAX - head.length - tail.length - 80;
   if (ctx.length > room) ctx = `${ctx.slice(0, Math.max(0, room))}\n…(truncated)`;
@@ -333,28 +362,29 @@ export function normalizeSuggestion(raw, { services = {}, stacks = {} } = {}) {
  */
 export function createAiService({ detect, run = runCapture, now = Date.now, timeoutMs = AI_TIMEOUT_MS, rate = RATE, env = process.env, tmp = os.tmpdir() }) {
   let job = null, ctl = null, seq = 0, starting = false; // starting：偵測 CLI 期間（await）也算忙碌，避免兩個請求同時通過檢查
-  const history = [];
+  const asked = []; // 限流：視窗內的提問時間
   const view = () => (job ? { ...structuredClone(job), elapsedMs: (job.endedAt ?? now()) - job.startedAt } : null);
 
   /**
    * 開始一次提問（背景執行，回傳工作快照）。呼叫前必須已通過 aiGate。
-   * @param {{agent:string, question:string, context:object, cwd?:string|null, lang?:string, cfg:{services:object, stacks:object}, onDone?:Function}} o
+   * @param {{agent:string, question:string, context:object, cwd?:string|null, lang?:string, history?:object[], cfg:{services:object, stacks:object}, onDone?:Function}} o
    */
-  async function ask({ agent, question, context, cwd = null, lang, cfg, onDone = () => {} }) {
+  async function ask({ agent, question, context, cwd = null, lang, history, cfg, onDone = () => {} }) {
     if (job?.state === 'running' || starting) throw new AiError(409, '已有 AI 建議進行中，請等它完成或取消', 'aiBusy');
     const q = typeof question === 'string' ? question.trim() : '';
     if (!q) throw new AiError(400, '請輸入問題', 'aiNoQuestion');
     if (q.length > QUESTION_MAX) throw new AiError(400, `問題太長（上限 ${QUESTION_MAX} 字）`, 'aiQuestionTooLong', { max: QUESTION_MAX });
+    const past = normalizeHistory(history);
     const t = now();
-    while (history.length && history[0] <= t - rate.windowMs) history.shift();
-    if (history.length >= rate.max) throw new AiError(429, `提問太頻繁：每 ${Math.round(rate.windowMs / 60_000)} 分鐘最多 ${rate.max} 次`, 'aiRateLimited', { max: rate.max, minutes: Math.round(rate.windowMs / 60_000), retryAfterSec: Math.ceil((history[0] + rate.windowMs - t) / 1000) });
+    while (asked.length && asked[0] <= t - rate.windowMs) asked.shift();
+    if (asked.length >= rate.max) throw new AiError(429, `提問太頻繁：每 ${Math.round(rate.windowMs / 60_000)} 分鐘最多 ${rate.max} 次`, 'aiRateLimited', { max: rate.max, minutes: Math.round(rate.windowMs / 60_000), retryAfterSec: Math.ceil((asked[0] + rate.windowMs - t) / 1000) });
     starting = true;
     let info;
     try { info = (await detect()).find((a) => a.id === agent); } finally { starting = false; }
     if (!info?.installed) throw new AiError(424, `找不到 ${AI_CLI[agent]} 指令：請先安裝 ${agentName(agent)} 並登入`, 'aiNotInstalled', { agent, cli: AI_CLI[agent] });
     if (!info.supported) throw new AiError(424, `${agentName(agent)} ${info.version ?? ''} 不支援需要的參數（${info.missing.join('、') || '無法讀取 --help'}）：請更新 ${AI_CLI[agent]}`, 'aiUnsupported', { agent, version: info.version ?? '?', missing: info.missing.join(', ') });
-    history.push(t);
-    const mine = job = { id: `${(++seq).toString(36)}-${t.toString(36)}`, state: 'running', agent, version: info.version, phase: 'starting', question: q, startedAt: t, endedAt: null, outputBytes: 0, ok: null, cancelled: false, result: null, error: null, code: null, params: null };
+    asked.push(t);
+    const mine = job = { id: `${(++seq).toString(36)}-${t.toString(36)}`, state: 'running', agent, version: info.version, phase: 'starting', question: q, turns: past.length, startedAt: t, endedAt: null, outputBytes: 0, ok: null, cancelled: false, result: null, error: null, code: null, params: null };
     const c = ctl = new AbortController();
     (async () => {
       const dir = fs.mkdtempSync(path.join(tmp, 'devhub-ai-'));
@@ -362,7 +392,7 @@ export function createAiService({ detect, run = runCapture, now = Date.now, time
         const schemaFile = path.join(dir, 'schema.json'), outFile = path.join(dir, 'answer.json');
         fs.writeFileSync(schemaFile, JSON.stringify(SUGGESTION_SCHEMA));
         const work = cwd && fs.existsSync(cwd) ? cwd : fs.mkdtempSync(path.join(dir, 'cwd-')); // 沒有相關專案：空目錄，agent 讀不到其他專案
-        const spec = buildCommand(agent, { cli: info.cli, prompt: buildPrompt({ question: q, context, lang }), schemaFile, outFile });
+        const spec = buildCommand(agent, { cli: info.cli, prompt: buildPrompt({ question: q, context, lang, history: past }), schemaFile, outFile });
         mine.phase = 'running';
         const r = await run({ ...spec, env: agentEnv(env), cwd: work, timeoutMs, signal: c.signal, onData: (n) => { mine.outputBytes += n; } });
         if (r.aborted) throw new AiError(499, '已取消', 'aiCancelled');

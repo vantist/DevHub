@@ -169,9 +169,11 @@ Off by default. Tick "Enable AI suggestions" in "Settings → AI suggestions" an
 
 ![Consent terms](../images/en/ai-consent.png)
 
-Once on, the service editor, the stack editor and the settings panel get "AI suggestions": ask a question in one sentence, and devhub calls the agent you picked (by default the one that started devhub) and shows an explanation, steps and proposed config changes. Each change is shown as a diff; tick the ones you want, press "Apply selected" and confirm once more, and only then are they saved through the usual save path. Existing env values are kept. You can cancel while it runs, and if the agent is missing, too old or not logged in, you're told what to do. Safety limits, CLI and MCP: [agents.md](agents.md#ai-suggestions).
+Every page has a ✦ button in the bottom-right corner that opens the AI suggestions chat panel. Service rows, stack cards, the service editor, the stack editor and the settings panel also have a ✦ that opens the same panel with that service, stack or the proxy settings attached (shown as a 📎 chip you can remove). A failed service (failing health check, port in use, or its last start failed) shows a highlighted "✦ Ask AI" with the question filled in. While the feature is off or not consented, the ✦ is still there and opens "Turn on AI suggestions" with the same consent terms.
 
-![AI suggestions with diff preview](../images/en/ai-suggest.png)
+Ask a question in one sentence and devhub calls the agent you picked (switch it in the panel header; by default the one that started devhub) and shows an explanation, steps and proposed config changes. You can ask follow-up questions: the earlier turns are sent along (up to 6 turns, about 8,000 characters, with secrets masked). Each change is a diff card: press "Apply" and confirm in the card, and only then is it saved through the usual save path. Existing env values are kept; press "Skip" for the ones you don't want. The conversation is kept in this browser (localStorage) across page changes and reloads; + starts a new one. Drag the panel to move it (double-click the header to return it to the corner), press – to collapse it; on a narrow screen it goes full screen. Ctrl/⌘+Enter sends, Esc collapses. You can cancel while it runs, and if the agent is missing, too old or not logged in, you're told what to do. Safety limits, CLI and MCP: [agents.md](agents.md#ai-suggestions).
+
+![AI suggestions chat panel](../images/en/ai-suggest.png)
 
 ## Activity log
 

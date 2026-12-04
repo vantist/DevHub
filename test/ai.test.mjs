@@ -8,11 +8,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { shimScript, AI_AGENTS, CONSENT_VERSION, REQUIRED_FLAGS, AiError, aiSettingsOf, aiSettingsRaw, updateAiSettings, aiGate, detectAgents, missingFlags, versionOf, buildCommand, agentEnv, redactForAgent, buildPrompt, PROMPT_MAX, parseResult, normalizeSuggestion, createAiService } from '../src/server/ai.mjs';
-import { applyRequest, mergedValue, stableJson, diffLines, compactDiff } from '../src/ui/aisuggest.mjs';
+import { shimScript, AI_AGENTS, CONSENT_VERSION, REQUIRED_FLAGS, AiError, aiSettingsOf, aiSettingsRaw, updateAiSettings, aiGate, detectAgents, missingFlags, versionOf, buildCommand, agentEnv, redactForAgent, buildPrompt, PROMPT_MAX, parseResult, redactText, normalizeHistory, HISTORY_TURNS, HISTORY_MAX, ANSWER_MAX, normalizeSuggestion, createAiService } from '../src/server/ai.mjs';
+import { applyRequest, mergedValue, stableJson, diffLines, compactDiff, parseChat, historyOf, answerText, clampPos, serviceFailed, validCtx, CHAT_KEEP } from '../src/ui/aisuggest.mjs';
 import { describeOp } from '../src/server/audit.mjs';
-import { TOOLS } from '../src/cli/mcp.mjs';
-import { aiResultText } from '../src/cli/cli.mjs';
+import { TOOLS, buildCall } from '../src/cli/mcp.mjs';
+import { aiResultText, main as cliMain } from '../src/cli/cli.mjs';
 import { waitFor } from './wait.mjs';
 import { writeFakeBin } from './platform-helpers.mjs';
 
@@ -146,6 +146,37 @@ test('buildPrompt：含規則、語言、問題；設定過長時截斷但保留
 });
 
 // ---------- 結果解析 ----------
+test('redactText：網址帳密與名稱像秘密的 NAME=值、"name": "值" 遮蔽，其他不動', () => {
+  assert.equal(redactText('DB_PASSWORD=hunter2 PORT=5000'), 'DB_PASSWORD=*** PORT=5000');
+  assert.equal(redactText('{"apiKey": "abc", "port": 1}'), '{"apiKey": "***", "port": 1}');
+  assert.equal(redactText('API_TOKEN: xyz'), 'API_TOKEN: ***');
+  assert.equal(redactText('postgres://app:pw@db/x'), 'postgres://app:***@db/x');
+  assert.equal(redactText('改用 6106 port'), '改用 6106 port');
+});
+
+test('normalizeHistory：型別驗證、只留最後幾輪、截斷、合計上限從最舊的丟、遮蔽秘密', () => {
+  assert.deepEqual(normalizeHistory(undefined), []);
+  code(() => normalizeHistory('x'), 'aiBadRequest');
+  code(() => normalizeHistory([{ question: 1 }]), 'aiBadRequest');
+  code(() => normalizeHistory([{ question: 'q', answer: {} }]), 'aiBadRequest');
+  const many = Array.from({ length: 10 }, (_, i) => ({ question: `q${i}`, answer: `a${i}` }));
+  const h = normalizeHistory(many);
+  assert.equal(h.length, HISTORY_TURNS); assert.equal(h.at(-1).question, 'q9');
+  assert.equal(normalizeHistory([{ question: 'q', answer: 'x'.repeat(ANSWER_MAX + 50) }])[0].answer.length, ANSWER_MAX);
+  const big = normalizeHistory(Array.from({ length: 6 }, (_, i) => ({ question: `q${i}`, answer: 'y'.repeat(1900) })));
+  assert.ok(big.reduce((n, x) => n + x.question.length + x.answer.length, 0) <= HISTORY_MAX);
+  assert.equal(big.at(-1).question, 'q5', '丟最舊的');
+  assert.deepEqual(normalizeHistory([{ question: 'set TOKEN=abc', answer: 'use postgres://u:p@h' }]), [{ question: 'set TOKEN=***', answer: 'use postgres://u:***@h' }]);
+  assert.deepEqual(normalizeHistory([{ question: '  ' }]), [], '空問題略過');
+});
+
+test('buildPrompt：有前幾輪時附在問題前，舊到新；超過上限仍保留對話與問題', () => {
+  const p = buildPrompt({ question: 'and then?', context: { big: 'z'.repeat(PROMPT_MAX) }, history: [{ question: 'first q', answer: 'first a' }] });
+  assert.ok(p.length <= PROMPT_MAX);
+  assert.match(p, /Earlier conversation[\s\S]*\[1\] User: first q\n\[1\] Assistant: first a[\s\S]*User question:\nand then\?$/);
+  assert.ok(!buildPrompt({ question: 'q', context: {} }).includes('Earlier conversation'));
+});
+
 test('parseResult：三種輸出格式、未登入、失敗、無法解析', () => {
   const S = { summary: 's', steps: [], changes: [] };
   assert.deepEqual(parseResult('claude', { code: 0, stdout: JSON.stringify({ type: 'result', is_error: false, structured_output: S }), stderr: '' }), S);
@@ -208,6 +239,11 @@ test('createAiService：成功、一次一個、未安裝／不支援、問題�
   await assert.rejects(svc.ask(askArgs({ agent: 'antigravity' })), (e) => e.code === 'aiUnsupported' && /--mode/.test(e.message));
   await assert.rejects(svc.ask(askArgs({ question: '  ' })), (e) => e.code === 'aiNoQuestion');
   await assert.rejects(svc.ask(askArgs({ question: 'x'.repeat(2001) })), (e) => e.code === 'aiQuestionTooLong');
+  await assert.rejects(svc.ask(askArgs({ history: 'nope' })), (e) => e.code === 'aiBadRequest', 'history 格式錯誤在啟動 agent 前拒絕');
+  const j2 = await svc.ask(askArgs({ history: [{ question: 'earlier', answer: 'PASSWORD=abc' }] }));
+  assert.equal(j2.turns, 1);
+  await done(svc);
+  assert.match(seen.at(-1).stdin, /\[1\] User: earlier\n\[1\] Assistant: PASSWORD=\*\*\*/, '前幾輪帶入且遮蔽');
 });
 
 test('createAiService：偵測 CLI 期間的第二個提問也回 aiBusy（不會同時啟動兩支）', async () => {
@@ -270,6 +306,40 @@ test('aisuggest：差異預覽（鍵排序、只留變動附近）', () => {
   assert.deepEqual(diffLines('', 'x').map((l) => l.op), ['+']);
 });
 
+test('aisuggest 對話：讀回 localStorage 時丟掉格式不符的輪次、只留最後 CHAT_KEEP 輪；context 驗證', () => {
+  assert.deepEqual(parseChat(null), { turns: [], ctx: null });
+  assert.deepEqual(parseChat('{bad'), { turns: [], ctx: null });
+  assert.deepEqual(parseChat('{"turns": 1}'), { turns: [], ctx: null });
+  const many = Array.from({ length: CHAT_KEEP + 5 }, (_, i) => ({ id: `t${i}`, q: `q${i}`, state: 'done', ok: true }));
+  const r = parseChat(JSON.stringify({ turns: [{ q: 'no id' }, { id: 'x', q: 'bad ctx', ctx: { kind: 'service' } }, ...many], ctx: { kind: 'stack', key: 'all' } }));
+  assert.equal(r.turns.length, CHAT_KEEP); assert.equal(r.turns.at(-1).q, `q${CHAT_KEEP + 4}`);
+  assert.deepEqual(r.turns[0].decided, {}, '補上 decided');
+  assert.deepEqual(r.ctx, { kind: 'stack', key: 'all' });
+  assert.equal(parseChat(JSON.stringify({ turns: [], ctx: { kind: 'evil' } })).ctx, null);
+  assert.deepEqual([validCtx({ kind: 'general' }), validCtx({ kind: 'service', key: '' }), validCtx(null)], [true, false, false]);
+});
+
+test('aisuggest 對話：下一輪帶入的前幾輪只取成功的、含建議與使用者是否套用', () => {
+  const ok = (q, extra = {}) => ({ id: q, q, state: 'done', ok: true, result: { summary: `S-${q}`, steps: [], changes: [{ target: 'service', action: 'update', key: 'api', value: { port: 1 } }], rejected: [] }, decided: {}, ...extra });
+  const turns = [ok('a', { decided: { 0: 'applied' } }), { id: 'f', q: 'failed', state: 'done', ok: false }, { id: 'r', q: 'running', state: 'running' }, ok('b'), ok('c')];
+  const h = historyOf(turns, 2);
+  assert.deepEqual(h.map((x) => x.question), ['b', 'c'], '最多 max 輪，略過失敗與進行中');
+  assert.match(answerText(turns[0]), /^S-a\nProposed changes:\nupdate service api \{"port":1\} \(applied by user\)$/);
+  assert.equal(answerText({ q: 'x' }), '');
+});
+
+test('aisuggest 面板：拖曳位置夾在視窗內；失敗的服務判斷', () => {
+  assert.deepEqual(clampPos(-50, 9999, 400, 600, 1200, 800), { x: 8, y: 192 });
+  assert.deepEqual(clampPos(100, 100, 400, 600, 300, 500), { x: 8, y: 8 }, '視窗比面板小時貼左上');
+  const s = { key: 'api', configured: true, status: 'running' };
+  assert.equal(serviceFailed(s), false);
+  assert.equal(serviceFailed({ ...s, health: 'unhealthy' }), true);
+  assert.equal(serviceFailed({ ...s, status: 'occupied' }), true);
+  assert.equal(serviceFailed({ ...s, status: 'stopped' }, { all: { state: 'failed', steps: [{ key: 'api', status: 'failed' }] } }), true, '最近啟動失敗');
+  assert.equal(serviceFailed({ ...s, status: 'stopped' }, { all: { state: 'running', steps: [{ key: 'api', status: 'failed' }] } }), false, '工作還在跑');
+  assert.equal(serviceFailed({ ...s, configured: false, health: 'unhealthy' }), false, '未設定的不算');
+});
+
 // ---------- CLI／MCP／稽核 ----------
 test('MCP 與 CLI 一致：devhub_ai 的 enable／ask 需 confirm，status 不需要；稽核不記問題內容', () => {
   const tool = TOOLS.find((x) => x.name === 'devhub_ai');
@@ -278,12 +348,19 @@ test('MCP 與 CLI 一致：devhub_ai 的 enable／ask 需 confirm，status 不�
   assert.ok(tool.actions.enable.consent && tool.actions.ask.consent && !tool.actions.status.consent);
   assert.match(tool.summary, /^AI suggestions/);
   const op = describeOp('POST', ['ai', 'ask'], { question: 'my secret question', agent: 'claude', context: { kind: 'service', key: 'api' } });
-  assert.deepEqual(op, { action: 'ai.ask', target: 'api', params: { agent: 'claude', kind: 'service' } });
+  assert.deepEqual(JSON.parse(JSON.stringify(op)), { action: 'ai.ask', target: 'api', params: { agent: 'claude', kind: 'service' } });
+  const op2 = describeOp('POST', ['ai', 'ask'], { question: 'q', history: [{ question: 'my secret earlier', answer: 'a' }] });
+  assert.equal(op2.params.turns, 1, '只記輪數'); assert.ok(!JSON.stringify(op2).includes('secret'));
   assert.ok(!JSON.stringify(op).includes('secret'));
   assert.equal(describeOp('POST', ['ai', 'settings'], { enabled: true, consent: true }).action, 'ai.settings');
   const text = aiResultText({ ok: true, result: { summary: 'S', steps: ['x'], changes: [{ target: 'service', action: 'add', key: 'web', value: { port: 1 }, reason: 'r' }], rejected: [] } });
   assert.match(text, /尚未寫入/); assert.match(text, /devhub service add/);
   assert.match(aiResultText({ ok: false, error: 'E' }), /✘ E/);
+  const h = [{ question: 'q1', answer: 'a1' }];
+  const c = buildCall('devhub_ai', { action: 'ask', question: 'q2', history: h, confirm: true });
+  assert.ok(c.argv.includes('--history=-')); assert.deepEqual(JSON.parse(c.stdin), h, 'MCP 的 history 經 stdin 給 CLI');
+  assert.ok(!buildCall('devhub_ai', { action: 'ask', question: 'q2', confirm: true }).argv.some((x) => x.startsWith('--history')));
+  assert.throws(() => buildCall('devhub_ai', { action: 'ask', question: 'q2', history: [{ answer: 'no question' }], confirm: true }), /history/);
 });
 
 // ---------- 整合：真實 devhub.mjs＋假的 claude ----------
@@ -356,6 +433,27 @@ let input = ''; process.stdin.on('data', (d) => { input += d; }); process.stdin.
 
   const audit = await waitFor(async () => (await raw(port, 'GET', '/api/audit')).json.entries.find((e) => e.action === 'ai.ask' && e.result), { what: '稽核紀錄' });
   assert.ok(!JSON.stringify(audit).includes('How do I add web'), '稽核不記問題內容');
+  // 對話模式：帶前幾輪追問；格式錯誤回 400；服務焦點附上目前狀態
+  assert.equal((await raw(port, 'POST', '/api/ai/ask', { ...q, history: [{ question: 1 }] })).json.code, 'aiBadRequest');
+  const again = await raw(port, 'POST', '/api/ai/ask', { ...q, question: 'and the port?', history: [{ question: 'How do I add web?', answer: 'Add web; DB_PASSWORD=hunter2-value' }] });
+  assert.equal(again.status, 202, JSON.stringify(again.json));
+  await waitFor(async () => { const j = (await raw(port, 'GET', '/api/ai')).json.job; return j?.id === again.json.job.id && j.state === 'done' ? j : null; }, { what: '追問完成' });
+  const call2 = JSON.parse(fs.readFileSync(log, 'utf8'));
+  assert.match(call2.input, /Earlier conversation/); assert.match(call2.input, /and the port\?/);
+  assert.ok(!call2.input.includes('hunter2-value'), '前幾輪的秘密遮蔽');
+  assert.match(call2.input, /"observed"/, '服務焦點附上目前狀態');
+  assert.deepEqual((await raw(port, 'GET', '/api/ai')).json.history, { turns: 6, max: 8000 });
+  // CLI：--history 檔案；格式錯誤是用法錯誤
+  const hf = path.join(home, 'history.json');
+  fs.writeFileSync(hf, JSON.stringify([{ question: 'cli earlier question', answer: 'cli earlier answer' }]));
+  const sink = () => { const o = { buf: '', write(x) { o.buf += x; return true; } }; return o; };
+  const out = sink();
+  const rc = await cliMain(['ai', 'ask', '--json', '--yes', `--history=${hf}`, '--service=api', '--', 'cli follow-up'], { env: { ...env, DEVHUB_URL: `http://127.0.0.1:${port}` }, cwd: home, stdout: out, stderr: sink() });
+  assert.equal(rc, 0, out.buf);
+  assert.match(JSON.parse(fs.readFileSync(log, 'utf8')).input, /\[1\] User: cli earlier question[\s\S]*cli follow-up/);
+  fs.writeFileSync(hf, '{"question": "not an array"}');
+  assert.notEqual(await cliMain(['ai', 'ask', '--json', '--yes', `--history=${hf}`, '--', 'x'], { env: { ...env, DEVHUB_URL: `http://127.0.0.1:${port}` }, cwd: home, stdout: sink(), stderr: sink() }), 0);
+
   const off = (await raw(port, 'POST', '/api/ai/settings', { revoke: true })).json;
   assert.deepEqual([off.enabled, off.agents[0].consented], [false, false]);
   assert.equal((await raw(port, 'POST', '/api/ai/ask', q)).json.code, 'aiDisabled', '撤銷後 API 拒絕');

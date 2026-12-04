@@ -89,7 +89,7 @@ UI と管理 API のすべての機能は `devhub` CLI から操作できるの�
 | devhub サーバーを再起動 | ヘッダーの「サーバー再起動が必要」ピル →「devhub サーバーを今すぐ再起動」 | `POST /api/server/restart` | `devhub server restart` | `devhub_server restart` (needs confirm) | 対象外：CLI はサーバーをローカルで停止・起動し、動いていなくても機能するので、この API は経由しません。API は UI 専用で、サーバーが独立したプロセスを起動して同じ `devhub server restart` を実行します |
 | AI 提案：状態、検出した agent CLI と同意 | 設定パネル「AI 提案」 | `GET /api/ai` | `devhub ai status` | `devhub_ai status` | 対応済み |
 | AI 提案：オン／オフ、agent の切り替え、同意と取り消し | 設定パネル「AI 提案」（有効化や未同意の agent への切り替え時に同意事項を表示） | `POST /api/ai/settings` | `devhub ai enable`<br>`devhub ai disable`<br>`devhub ai revoke` | `devhub_ai enable`（confirm 必須）<br>`devhub_ai disable`<br>`devhub_ai revoke` | 対応済み |
-| AI 提案：質問とキャンセル | サービスエディタ、スタックエディタ、設定パネルの「AI 提案」 | `POST /api/ai/ask`、`POST /api/ai/cancel` | `devhub ai ask --yes`（Ctrl-C でキャンセル） | `devhub_ai ask`（confirm 必須） | 対応済み |
+| AI 提案：質問とキャンセル | 右下の ✦ チャットパネル（続けて質問可）；サービスの行、スタックカード、サービスエディタ、スタックエディタ、設定パネルの横の ✦ | `POST /api/ai/ask`、`POST /api/ai/cancel` | `devhub ai ask --yes`（`--history` で続けて質問；Ctrl-C でキャンセル） | `devhub_ai ask`（confirm 必須；`history` で続けて質問） | 対応済み |
 | Claude Code の plugin の自動更新を表示・設定 | （なし） | — | `devhub plugin autoupdate` | `devhub_plugin autoupdate`（`on`／`off` はユーザーが明示したときだけ） | CLI のみ：ユーザーの Claude Code の `settings.json` を直接編集し、管理 API を経由しません |
 | 管理 API の任意の token | （なし。設定パネルはプロキシの入口を切り替えるだけ） | — | `devhub server token` | 対象外：token とログイン URL が出力に現れ、会話の記録に残るため。CLI でのみ操作します | CLI のみ：設定と `admin.token` を直接編集し、管理 API を経由しません |
 | 設定ファイルのパス | ページ上部の設定ファイルの通知 | `GET /api/state` | `devhub config path` | `devhub_config path` | 対応済み |

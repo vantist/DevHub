@@ -60,3 +60,61 @@ export function compactDiff(lines, ctx = 2) {
   return out;
 }
 
+
+// ---------- 對話面板 ----------
+/** 瀏覽器保存的對話輪數上限（localStorage）；送給 agent 的輪數另由伺服器限制。 */
+export const CHAT_KEEP = 30;
+const CTX_KINDS = ['general', 'service', 'stack', 'proxy'];
+
+/** 一則附加的 context 是否合法：{kind, key?}。 */
+export const validCtx = (c) => !!c && typeof c === 'object' && CTX_KINDS.includes(c.kind) && (c.kind === 'service' || c.kind === 'stack' ? typeof c.key === 'string' && !!c.key : true);
+
+/**
+ * 讀回 localStorage 的對話：格式不符的整份丟掉、每輪的欄位逐一檢查，只留最後 CHAT_KEEP 輪。
+ * 進行中的輪次留著（重新整理後由面板接回輪詢或標示遺失）。
+ * @param {string|null} text localStorage 的字串
+ * @returns {{turns:object[], ctx:object|null}}
+ */
+export function parseChat(text) {
+  let j; try { j = JSON.parse(text); } catch { return { turns: [], ctx: null }; }
+  if (!j || typeof j !== 'object' || !Array.isArray(j.turns)) return { turns: [], ctx: null };
+  const turns = j.turns.filter((x) => x && typeof x === 'object' && typeof x.q === 'string' && x.q && typeof x.id === 'string' && (x.ctx === undefined || validCtx(x.ctx))).slice(-CHAT_KEEP)
+    .map((x) => ({ ...x, decided: x.decided && typeof x.decided === 'object' ? x.decided : {} }));
+  return { turns, ctx: validCtx(j.ctx) ? j.ctx : null };
+}
+
+/** 一輪回答給下一輪的摘要：說明＋建議了哪些變更（與使用者是否已套用）。 */
+export function answerText(turn) {
+  const r = turn.result;
+  if (!r) return '';
+  const changes = (r.changes || []).map((c, i) => `${c.action} ${c.target} ${c.key} ${JSON.stringify(c.value)}${turn.decided?.[i] ? ` (${turn.decided[i]} by user)` : ''}`);
+  return [r.summary, ...(changes.length ? ['Proposed changes:', ...changes] : [])].join('\n');
+}
+
+/**
+ * 送給伺服器的前幾輪：只取成功的輪次（失敗、取消、進行中的不算），舊到新、最多 max 輪。
+ * @param {object[]} turns 面板的對話
+ * @param {number} max 伺服器回報的上限（GET /api/ai 的 history.turns）
+ */
+export function historyOf(turns, max = 6) {
+  return turns.filter((x) => x.state === 'done' && x.ok && x.result).slice(-max).map((x) => ({ question: x.q, answer: answerText(x) }));
+}
+
+/**
+ * 拖曳後的面板位置：至少留 margin 在視窗內（標題列一定拿得到）。
+ * @returns {{x:number, y:number}}
+ */
+export function clampPos(x, y, w, h, vw, vh, margin = 8) {
+  return { x: Math.round(Math.min(Math.max(margin, x), Math.max(margin, vw - w - margin))), y: Math.round(Math.min(Math.max(margin, y), Math.max(margin, vh - h - margin))) };
+}
+
+/**
+ * 服務是否算「失敗」（行內 ✦ 改成強調的「問 AI」）：健康檢查失敗、port 被外部程序佔用、容器引擎錯誤，或最近一次啟動工作中這個服務失敗。
+ * @param {object} s /api/state 的服務
+ * @param {object} jobs /api/state 的 jobs
+ */
+export function serviceFailed(s, jobs = {}) {
+  if (!s?.configured) return false;
+  if (s.health === 'unhealthy' || s.status === 'occupied' || s.engineError) return true;
+  return Object.values(jobs || {}).some((j) => j?.state !== 'running' && (j?.steps || []).some((x) => x.key === s.key && x.status === 'failed')) && s.status !== 'running';
+}
