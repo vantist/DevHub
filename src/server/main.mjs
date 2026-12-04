@@ -650,7 +650,17 @@ async function applyWorktreeInit(repo, wtPath, force) {
   } finally { fs.closeSync(fd); }
 }
 
-async function startService(key, wtPath, { skipPrestart = false } = {}) {
+/** 服務最近一次啟動失敗或程序意外結束（key → {at, error}）：給代理錯誤頁的自動偵測顯示原因；再次啟動就清掉。只在記憶體，伺服器重啟即消失。 */
+const startFails = new Map();
+async function startService(key, wtPath, opts) {
+  startFails.delete(key);
+  try { return await launchService(key, wtPath, opts); } catch (e) {
+    if (e.status !== 409) startFails.set(key, { at: Date.now(), error: e.message }); // 409＝已在執行或被占用，不算啟動失敗
+    throw e;
+  }
+}
+
+async function launchService(key, wtPath, { skipPrestart = false } = {}) {
   const cfg = loadConfig();
   const route = loadRoutes(cfg).find((r) => r.key === key);
   const svc = cfg.services[key];
@@ -681,7 +691,10 @@ async function startService(key, wtPath, { skipPrestart = false } = {}) {
     const child = plat.spawnShell(svc.cmd, { cwd, env: svcEnv(svc, wt.path), fd });
     child.unref();
     child.once('error', (e) => fs.appendFileSync(logFile(key), `[devhub] 無法啟動：${e.message}\n`));
-    child.once('exit', (code, sig) => fs.appendFileSync(logFile(key), `[devhub] 結束 code=${code} signal=${sig}\n`));
+    child.once('exit', (code, sig) => {
+      fs.appendFileSync(logFile(key), `[devhub] 結束 code=${code} signal=${sig}\n`);
+      if (!stopping.has(key) && state.procs[key]?.pid === child.pid) startFails.set(key, { at: Date.now(), error: `程序結束（code=${code} signal=${sig}）` }); // 不是 devhub 停的
+    });
     state.procs[key] = { pid: child.pid, worktree: wt.path, startedAt: Date.now() };
     state.selected[key] = wt.path;
     saveState();
@@ -1161,6 +1174,7 @@ const proxy = createProxy({
   states: async () => Object.fromEntries((await SNAP.get()).services.map((s) => [s.key, s.status])),
   adminUrl: `http://${HOST}:${PORT}`,
   adminViaProxy: adminViaProxyNow,
+  failure: (key) => startFails.get(key) || null,
 });
 
 const ps = { // Proxy 狀態（給 UI）

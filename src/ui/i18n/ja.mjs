@@ -360,4 +360,13 @@ export default {
   "err.aiNoQuestion": "質問を入力してください",
   "err.aiQuestionTooLong": "質問が長すぎます（最大 {max} 文字）",
   "err.aiCancelled": "キャンセルしました",
+  "launch.title": "この worktree で {name} を起動しますか？",
+  "launch.titlePlain": "{name} を起動しますか？",
+  "launch.backTo": "起動後に戻るページ：{url}",
+  "launch.okBack": "起動して戻る",
+  "launch.ok": "起動",
+  "launch.waitNote": "{name} が起動すると、元のページに自動で戻ります。",
+  "launch.goNow": "今すぐ戻る",
+  "launch.stay": "戻らない",
+  "launch.unknown": "サービス {key} が見つかりません",
 };

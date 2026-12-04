@@ -39,3 +39,26 @@ export function serviceUrl(s, proxy) {
 
 /** 狀態可以開啟網站（有程序在監聽）。 */
 export const canOpen = (s) => ['running', 'starting', 'occupied', 'partial'].includes(s.status);
+
+/**
+ * 管理介面網址的 hash 指令（代理錯誤頁的按鈕帶過來）：`#launch=<服務>&back=<原網址>` 詢問啟動後回原頁；`#log=<服務>` 開 Log。
+ * 不認得的 hash（例如其他用途）回傳 null。
+ */
+export function parseLaunch(hash) {
+  const p = new URLSearchParams(String(hash || '').replace(/^#/, ''));
+  if (p.get('log')) return { log: p.get('log') };
+  return p.get('launch') ? { key: p.get('launch'), back: p.get('back') || '' } : null;
+}
+
+/**
+ * 啟動後要回去的網址：只接受 https、沒有帳密，且主機是代理網域、它的子網域或服務宣告的 host；其他一律 null（不做任意網址的轉址）。
+ * @param {string} back @param {{host?:string}} proxy @param {{conf?:{host?:string}}[]} services
+ */
+export function safeBack(back, proxy, services = []) {
+  let u;
+  try { u = new URL(back); } catch { return null; }
+  if (u.protocol !== 'https:' || u.username || u.password) return null;
+  const base = String(proxy?.host || '').toLowerCase(), h = u.hostname.toLowerCase();
+  const hosts = services.map((s) => String(s.conf?.host || '').trim().toLowerCase()).filter((x) => x.includes('.'));
+  return (base && (h === base || h.endsWith(`.${base}`))) || hosts.includes(h) ? u.href : null;
+}

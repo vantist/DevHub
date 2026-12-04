@@ -158,6 +158,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 <div id="cfgNote" class="note" hidden></div>
 <div id="wtNote" class="note" hidden></div>
 <div id="proxyNote" class="note" hidden></div>
+<div id="launchNote" class="note" role="status" hidden></div>
 <h2 data-i18n="sec.stacks"></h2>
 <div class="stacks" id="stacks"></div>
 
@@ -177,6 +178,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 <div class="modal" id="pprog"><div class="dlg wide plp" role="alertdialog" aria-modal="true" aria-labelledby="ppTitle"><h3 id="ppTitle" data-i18n="plg.progTitle"></h3><div id="ppBody"></div><div class="foot" id="ppFoot" hidden><button data-ppc="close" data-i18n="btn.close"></button></div></div></div>
 <div class="modal" id="srestarting"><div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="srTitle"><h3 id="srTitle" data-i18n="srv.restartingTitle"></h3><div class="note" id="srMsg" style="white-space:pre-wrap"></div><div class="foot" id="srFoot" hidden><button data-src="reload" data-i18n="btn.reload"></button></div></div></div>
 <div class="modal" id="mconfirm"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="mcTitle"><h3 id="mcTitle" data-i18n="mc.title"></h3><div id="mcBody"></div></div></div>
+<div class="modal" id="launchDlg"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="lnTitle"><h3 id="lnTitle"></h3><div id="lnBody"></div><div class="foot"><button id="lnNo" data-i18n="btn.cancel"></button><button class="p" id="lnOk"></button></div></div></div>
 <div class="modal" id="wti"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="wtTitle"><h3 id="wtTitle" data-i18n="wti.title"></h3><div id="wtBody"></div></div></div>
 <div class="modal" id="ai"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="aiTitle"><h3 id="aiTitle" data-i18n="ai.title"></h3><div id="aiBody"></div></div></div>
 <div class="modal" id="aiConsent"><div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="acTitle"><h3 id="acTitle"></h3><div id="acBody"></div><div class="foot"><button data-acc="cancel" data-i18n="btn.cancel"></button><button class="p" data-acc="ok" data-i18n="ai.consent.ok"></button></div></div></div>
@@ -185,7 +187,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 <script type="module">
 import { stackStatus, startButton, jobSummary, groupButtons, wtOptionList, shouldToggleRow, conflictOptions } from './ui/stackstate.mjs';
 import { tickElapsed, formatSeconds, formatElapsed } from './ui/uptime.mjs';
-import { agentName, placeLabel, serviceUrl, canOpen } from './ui/svcinfo.mjs';
+import { agentName, placeLabel, serviceUrl, canOpen, parseLaunch, safeBack } from './ui/svcinfo.mjs';
 import { proxyPill, certPill, machinePill, worktreeIssue, worktreePill, gonePill, goneServices, updatePill, updateNote, popReduce, canRestartServer, serverRestarted, releaseUrl, changelogUrl, changeHtml } from './ui/headerstate.mjs';
 import { parsePrefs, notifySupport, notifyTestMessage, createNotifier, diffState, KINDS } from './ui/notify.mjs';
 import { clampLogHeight, defaultLogHeight, dockScrollDelta, isAtBottom } from './ui/logdock.mjs';
@@ -744,7 +746,7 @@ $('#ntf').addEventListener('click', async (e) => {
 window.addEventListener('focus', renderNotify);
 $('#ntf').addEventListener('toggle', (e) => { if (e.target.id === 'ntfKinds') ntfOpen = e.target.open; }, true);
 
-async function load(refresh) { try { S = await call('GET', '/api/state' + (refresh ? '?refresh=1' : '')); if (PAGE_ASSETS && S.assets && S.assets !== PAGE_ASSETS && !uiStale) { uiStale = true; renderUpdate(); toast(t('ui.updated'), true); } announceJobs(); announceOps(); render(); notifyTick(); } catch (e) { toast(e.message); } }
+async function load(refresh) { try { S = await call('GET', '/api/state' + (refresh ? '?refresh=1' : '')); if (PAGE_ASSETS && S.assets && S.assets !== PAGE_ASSETS && !uiStale) { uiStale = true; renderUpdate(); toast(t('ui.updated'), true); } announceJobs(); announceOps(); render(); notifyTick(); handleLaunch(); } catch (e) { toast(e.message); } }
 
 // ---------- 事件 ----------
 function groupAction(b, tr) {
@@ -1850,9 +1852,57 @@ function applyLang(code) {
   if (wt?.repos) renderWti();
   if ($('#mconfirm').classList.contains('open')) renderMachineConfirm();
   if (auditOn) { $('#logTitle').textContent = t('hdr.audit'); fillAuSvc($('#auSvc').value); loadAudit(); }
+  renderLaunchNote();
 }
 $('#lang').addEventListener('change', (e) => { try { localStorage.setItem(LANG_KEY, e.target.value); } catch { /* 偏好存不起來，本次仍有效 */ } applyLang(e.target.value); });
 applyLang(isLang(lsGet(LANG_KEY)) ? lsGet(LANG_KEY) : detectLang(navigator.languages));
+
+// ---------- 從代理錯誤頁來：#launch=<服務>&back=<原網址> 詢問後啟動並回原頁；#log=<服務> 開 Log ----------
+// 只是預先帶入「要啟動哪個服務」，啟動仍要使用者在本頁按確認，管理 API 的防護不變；回去的網址限代理網域（safeBack）
+let launch = null; // { key, back, asked, waiting }：waiting＝等服務可連線就自動回原頁（含使用者取消詢問、改在服務列手動啟動）
+function takeHash() {
+  const h = parseLaunch(location.hash); if (!h) return;
+  history.replaceState(null, '', location.pathname + location.search); // 重新整理不再詢問
+  if (h.log) return void openLog(`/api/logs/${encodeURIComponent(h.log)}`, h.log, h.log);
+  launch = { key: h.key, back: h.back, asked: false, waiting: false };
+}
+function handleLaunch() {
+  if (!launch || !S) return;
+  const s = S.services.find((x) => x.key === launch.key);
+  if (!s) { toast(t('launch.unknown', { key: launch.key })); launch = null; return renderLaunchNote(); }
+  if (!launch.asked) {
+    launch.asked = true; launch.back = safeBack(launch.back, S.proxy, S.services);
+    if (!canOpen(s)) return openLaunch(s);
+    if (launch.back) return location.replace(launch.back); // 已經在跑：直接回去
+    launch = null; return;
+  }
+  if (launch.waiting && canOpen(s)) location.replace(launch.back);
+}
+function openLaunch(s) {
+  const wt = !isCtr(s) && s.repo ? wtSelect('id="lnWt"', s.repo, selectedWt(s)) : '';
+  $('#lnTitle').textContent = t(wt ? 'launch.title' : 'launch.titlePlain', { name: s.key });
+  $('#lnBody').innerHTML = (wt ? `<label class="l" for="lnWt">Worktree</label>${wt}` : '') + (launch.back ? `<div class="note" style="color:var(--ink-3)">${t('launch.backTo', { url: `<code>${esc(launch.back)}</code>` })}</div>` : '');
+  $('#lnOk').textContent = t(launch.back ? 'launch.okBack' : 'launch.ok');
+  $('#launchDlg').classList.add('open'); $('#lnOk').focus();
+}
+function answerLaunch(ok) {
+  $('#launchDlg').classList.remove('open');
+  const key = launch.key, worktree = $('#lnWt')?.value;
+  if (launch.back) launch.waiting = true; else launch = null; // 取消也一樣等：之後在服務列手動啟動，可連線時自動回原頁
+  renderLaunchNote();
+  if (ok) guard(async () => { await call('POST', `/api/services/${encodeURIComponent(key)}/start`, worktree ? { worktree } : {}); if (launch?.back) location.replace(launch.back); })();
+}
+function renderLaunchNote() {
+  const el = $('#launchNote'), s = launch?.waiting && S?.services.find((x) => x.key === launch.key);
+  el.hidden = !s; if (!s) return;
+  el.innerHTML = `${t('launch.waitNote', { name: `<b>${esc(s.key)}</b>` })} <a href="${esc(launch.back)}">${t('launch.goNow')}</a> <button data-ln="stay">${t('launch.stay')}</button>`;
+}
+$('#lnOk').onclick = () => answerLaunch(true);
+$('#lnNo').onclick = () => answerLaunch(false);
+$('#launchNote').addEventListener('click', (e) => { if (e.target.dataset.ln === 'stay') { launch = null; renderLaunchNote(); } });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#launchDlg').classList.contains('open')) answerLaunch(false); });
+addEventListener('hashchange', () => { takeHash(); handleLaunch(); });
+takeHash();
 
 load();
 loadAi();

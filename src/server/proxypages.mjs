@@ -1,5 +1,6 @@
 // 代理自己輸出的說明頁（沒有對應路由、後端連不上）。零依賴、自含（不載入外部資源），瀏覽器依 Accept-Language 顯示四語系；
 // 字串在本檔的最小字典，不經管理介面的 ui/i18n（那是介面資產，不屬於核心）。非 HTML 請求不走這裡，維持簡短文字。
+import { createHash } from 'node:crypto';
 
 /** Accept-Language → 'zh-TW'｜'en'｜'ja'｜'ko'：依 q 值由高到低，任何中文歸 zh-TW，都不認得用 en（與管理介面同規則）。 */
 export function pickLang(header = '') {
@@ -30,7 +31,10 @@ const DICT = {
     running: '執行中', starting: '啟動中', stopping: '停止中', building: '建置中', stopped: '未啟動', unknown: '未知',
     errUnreachable: '後端沒有回應', errTimeout: '後端逾時沒有回應', state: '狀態', backend: '後端',
     errHint: '服務可能還沒啟動，或正在重啟。到 devhub 啟動它後重新整理本頁。', errAction: '開啟 devhub 啟動服務',
+    errHintPoll: '服務可能還沒啟動，或正在重啟。按下方按鈕確認後啟動；本頁會自動偵測，服務可連線就轉過去。',
     st_starting: '啟動中（程序已啟動，port 尚未監聽）', st_unavailable: '無法取得',
+    p_waiting: '等待服務啟動…', p_starting: '啟動中，等待 port 開始監聽…', p_building: '建置中…', p_stopping: '停止中…', p_ready: '服務已可連線，正在轉過去…',
+    p_failed: '啟動失敗', p_gaveup: '已停止自動偵測，重新整理本頁再試。', viewLog: '看 Log',
   },
   en: {
     noRouteTitle: 'No service on this path', noRouteLead: 'Nothing is serving {path}.',
@@ -41,7 +45,10 @@ const DICT = {
     running: 'Running', starting: 'Starting', stopping: 'Stopping', building: 'Building', stopped: 'Stopped', unknown: 'Unknown',
     errUnreachable: 'the backend is not responding', errTimeout: 'the backend timed out', state: 'Status', backend: 'Backend',
     errHint: 'The service may not be started yet, or is restarting. Start it in devhub, then reload this page.', errAction: 'Open devhub to start the service',
+    errHintPoll: 'The service may not be started yet, or is restarting. Use the button below to start it; this page keeps checking and opens the service as soon as it responds.',
     st_starting: 'Starting (process is up, port not listening yet)', st_unavailable: 'unavailable',
+    p_waiting: 'Waiting for the service to start…', p_starting: 'Starting, waiting for the port to listen…', p_building: 'Building…', p_stopping: 'Stopping…', p_ready: 'The service is up, opening it…',
+    p_failed: 'Failed to start', p_gaveup: 'Stopped checking automatically. Reload this page to try again.', viewLog: 'View log',
   },
   ja: {
     noRouteTitle: 'このパスに対応するサービスがありません', noRouteLead: '{path} を受け持つサービスはありません。',
@@ -52,7 +59,10 @@ const DICT = {
     running: '実行中', starting: '起動中', stopping: '停止中', building: 'ビルド中', stopped: '停止', unknown: '不明',
     errUnreachable: 'バックエンドが応答しません', errTimeout: 'バックエンドがタイムアウトしました', state: '状態', backend: 'バックエンド',
     errHint: 'サービスがまだ起動していないか、再起動中の可能性があります。devhub で起動してから、このページを再読み込みしてください。', errAction: 'devhub を開いてサービスを起動',
+    errHintPoll: 'サービスがまだ起動していないか、再起動中の可能性があります。下のボタンから起動してください。このページは自動で確認を続け、サービスに接続できしだい開きます。',
     st_starting: '起動中（プロセスは起動済み、port はまだ待ち受けていません）', st_unavailable: '取得できません',
+    p_waiting: 'サービスの起動を待っています…', p_starting: '起動中、port の待ち受けを待っています…', p_building: 'ビルド中…', p_stopping: '停止中…', p_ready: 'サービスに接続できました。開いています…',
+    p_failed: '起動に失敗しました', p_gaveup: '自動確認を終了しました。このページを再読み込みしてやり直してください。', viewLog: 'Log を見る',
   },
   ko: {
     noRouteTitle: '이 경로에 해당하는 서비스가 없습니다', noRouteLead: '{path}을(를) 처리하는 서비스가 없습니다.',
@@ -63,14 +73,69 @@ const DICT = {
     running: '실행 중', starting: '시작 중', stopping: '중지 중', building: '빌드 중', stopped: '중지됨', unknown: '알 수 없음',
     errUnreachable: '백엔드가 응답하지 않습니다', errTimeout: '백엔드가 시간 초과되었습니다', state: '상태', backend: '백엔드',
     errHint: '서비스가 아직 시작되지 않았거나 재시작 중일 수 있습니다. devhub에서 시작한 뒤 이 페이지를 새로 고치세요.', errAction: 'devhub를 열어 서비스 시작',
+    errHintPoll: '서비스가 아직 시작되지 않았거나 재시작 중일 수 있습니다. 아래 버튼으로 시작하세요. 이 페이지는 계속 확인하다가 서비스에 연결되면 바로 엽니다.',
     st_starting: '시작 중(프로세스는 실행 중, port는 아직 수신 대기 전)', st_unavailable: '확인할 수 없음',
+    p_waiting: '서비스 시작을 기다리는 중…', p_starting: '시작 중, port 수신 대기를 기다리는 중…', p_building: '빌드 중…', p_stopping: '중지 중…', p_ready: '서비스에 연결되었습니다. 여는 중…',
+    p_failed: '시작하지 못했습니다', p_gaveup: '자동 확인을 멈췄습니다. 이 페이지를 새로 고쳐 다시 시도하세요.', viewLog: 'Log 보기',
   },
 };
 
-/** 說明頁的回應標頭：自含頁面，不執行任何腳本、不載入外部資源；不快取（內容隨服務狀態變）。 */
+/**
+ * 後端沒回應頁的自動偵測（以 toString 內嵌進頁面，所以必須自含、不引用外部變數；測試直接以假的 window 呼叫）。
+ * - 對本頁網址送 GET 並帶 `X-Devhub-Probe: 1`：代理自己回 JSON（不轉給後端，見 proxy.mjs），回應不是探測格式＝路由變了，重新整理
+ * - 可連線 → 重新整理（＝轉到實際服務）；有啟動失敗 → 顯示原因與「看 Log」並停止；其他狀態顯示進度
+ * - 間隔 1 秒起每次 ×1.5、最多 10 秒，狀態一變就回到 1 秒；分頁在背景時 30 秒一次，切回立即檢查；15 分鐘後停止
+ * - 1 分鐘內最多自動重新整理 3 次（後端接受連線卻一直出錯時，不會無限重整打後端）
+ */
+export function pollPage(w) {
+  const doc = w.document, d = doc.getElementById('dh').dataset, st = doc.getElementById('dhs'), cur = doc.getElementById('dhst'), lg = doc.getElementById('dhl'), btn = doc.getElementById('dhb');
+  const enc = encodeURIComponent, now = () => Date.now(), stopAt = now() + 15 * 60000, t0 = Number(d.t0), RK = 'devhub.probeReloads';
+  if (btn) btn.href = `${d.admin}#launch=${enc(d.key)}&back=${enc(w.location.href)}`;
+  let n = 0, last = null, timer = null, busy = false, done = false;
+  const say = (k, extra) => { st.textContent = d[k] + (extra ? d.sep + extra : ''); };
+  const reload = () => {
+    done = true;
+    let r = [];
+    try { r = JSON.parse(w.sessionStorage.getItem(RK) || '[]').filter((x) => now() - x < 60000); } catch { /* 沒有 sessionStorage：照樣重新整理 */ }
+    if (r.length >= 3) return say('p_gaveup');
+    try { w.sessionStorage.setItem(RK, JSON.stringify([...r, now()])); } catch { /* 同上 */ }
+    w.location.reload();
+  };
+  const schedule = () => {
+    if (done) return;
+    if (now() > stopAt) { done = true; return say('p_gaveup'); }
+    timer = w.setTimeout(tick, doc.hidden ? 30000 : Math.min(1000 * 1.5 ** n++, 10000));
+  };
+  async function tick() {
+    timer = null;
+    if (busy || done) return;
+    busy = true;
+    try {
+      const r = await w.fetch(w.location.href, { headers: { 'X-Devhub-Probe': '1' }, cache: 'no-store', credentials: 'same-origin' });
+      if (r.headers.get('X-Devhub-Probe') !== '1') return reload();
+      const j = await r.json();
+      if (j.reachable) { say('p_ready'); return reload(); }
+      // ponytail: 只認頁面產生前 2 分鐘內的失敗（確認啟動後立刻跳回本頁，程序可能在本頁載入前就結束）；更早的失敗當作舊事，繼續等
+      if (j.failed && j.failed.at > t0 - 120000) {
+        done = true; say('p_failed', j.failed.error); st.className = 'ps warn'; cur.textContent = d.p_failed;
+        lg.href = `${d.admin}#log=${enc(d.key)}`; lg.hidden = false;
+        return;
+      }
+      if (j.state !== last) { last = j.state; n = 0; if (d[`s_${j.state}`]) cur.textContent = d[`s_${j.state}`]; }
+      say(['starting', 'building', 'stopping'].includes(j.state) ? `p_${j.state}` : 'p_waiting');
+    } catch { /* 網路暫時中斷：照退避繼續 */ } finally { busy = false; schedule(); }
+  }
+  doc.addEventListener('visibilitychange', () => { if (!doc.hidden && timer !== null) { w.clearTimeout(timer); n = 0; tick(); } });
+  say('p_waiting');
+  schedule();
+}
+const POLL_JS = `(${pollPage.toString()})(window)`;
+const POLL_HASH = createHash('sha256').update(POLL_JS).digest('base64');
+
+/** 說明頁的回應標頭：自含頁面，不載入外部資源；唯一允許的腳本是內嵌的自動偵測（以雜湊鎖定內容），只能連回同源；不快取（內容隨服務狀態變）。 */
 export const PAGE_HEADERS = {
   'Content-Type': 'text/html; charset=utf-8',
-  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
+  'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-${POLL_HASH}'; connect-src 'self'; base-uri 'none'; form-action 'none'`,
   'Cache-Control': 'no-store',
   'X-Content-Type-Options': 'nosniff',
   Vary: 'Accept, Accept-Language',
@@ -88,8 +153,8 @@ h1{font-size:clamp(1.4rem,1.1rem + 1.2vw,2rem);line-height:1.25;letter-spacing:-
 p{margin:.4rem 0;color:var(--ink-2)}code{font:.9em ui-monospace,"SF Mono",Menlo,Consolas,monospace;background:var(--surface-2);padding:.1em .4em;border-radius:4px;overflow-wrap:anywhere}
 ul{list-style:none;margin:0;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 li{display:flex;justify-content:space-between;gap:1rem;align-items:center;padding:.6rem .9rem;border-top:1px solid var(--line)}li:first-child{border-top:0}
-li a{color:var(--accent);text-decoration:none;font-weight:600;overflow-wrap:anywhere}li a:hover{text-decoration:underline}
-.st{font-size:.8rem;color:var(--ink-2);white-space:nowrap}.st.ok{color:var(--ok)}.st.warn{color:var(--warn)}
+li a,a.lk{color:var(--accent);text-decoration:none;font-weight:600;overflow-wrap:anywhere}li a:hover{text-decoration:underline}
+.ps{color:var(--ink);font-weight:600}.ps.warn{color:var(--warn)}.st{font-size:.8rem;color:var(--ink-2);white-space:nowrap}.st.ok{color:var(--ok)}.st.warn{color:var(--warn)}
 a.b{display:inline-block;margin-top:.8rem;padding:.5em 1.1em;background:var(--accent);color:var(--accent-ink);border-radius:8px;text-decoration:none;font-weight:600}
 a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}`;
 
@@ -127,14 +192,27 @@ const adminBlock = (d, viaProxy, adminUrl, label, withLocal = true) => viaProxy
 
 /**
  * 後端連不上的錯誤說明頁。
+ * poll=true（GET 且後端連不上，不含逾時）時加上自動偵測（pollPage）：按鈕帶本頁網址到管理介面確認啟動，啟動後本頁偵測到可連線就轉到服務。
+ * 逾時（504）與非 GET 不偵測：後端其實接受連線，自動重新整理只會再等一次逾時；非 GET 重新整理會重送表單。
  * @param {{key:string, port:number, status:number, code:string, state?:string|null}} i state 為狀態碼（starting、stopped、stopping、building…），沒有就顯示「無法取得」
+ * @param {{adminUrl?:string, adminViaProxy?:boolean, poll?:boolean, now?:number}} [o] now：產生頁面的時間（伺服器時鐘），用來判斷啟動失敗是不是這次的
  */
-export function errorPage(i, lang, { adminUrl = '', adminViaProxy = true } = {}) {
+export function errorPage(i, lang, { adminUrl = '', adminViaProxy = true, poll = false, now = Date.now() } = {}) {
   const d = DICT[lang] || DICT.en;
   const why = i.status === 504 ? d.errTimeout : d.errUnreachable;
   const state = i.state === 'starting' ? d.st_starting : i.state ? stateText(d, i.state) : d.st_unavailable;
-  return page(lang, `${i.key}: ${why}`, `<h1>${esc(i.key)}${SEP[lang]}${esc(why)}</h1>
-<p>${esc(d.state)}${SEP[lang]}<strong>${esc(state)}</strong>　${esc(d.backend)}${SEP[lang]}<code>127.0.0.1:${esc(i.port)}</code>${SEP[lang] === '：' ? `　（${esc(i.code)}）` : ` (${esc(i.code)})`}</p>
+  const head = `<h1>${esc(i.key)}${SEP[lang]}${esc(why)}</h1>
+<p>${esc(d.state)}${SEP[lang]}<strong id="dhst">${esc(state)}</strong>　${esc(d.backend)}${SEP[lang]}<code>127.0.0.1:${esc(i.port)}</code>${SEP[lang] === '：' ? `　（${esc(i.code)}）` : ` (${esc(i.code)})`}</p>`;
+  if (!poll || i.status === 504) return page(lang, `${i.key}: ${why}`, `${head}
 <p>${esc(d.errHint)}</p>
 ${adminBlock(d, adminViaProxy, adminUrl, d.errAction, false)}`);
+  // 管理介面入口：允許經代理開啟用 /devhub/，否則用本機網址（/devhub/ 會回 404）；確認與啟動都在管理介面，不在本頁（本頁在服務的網域下，不能呼叫管理 API）
+  const admin = adminViaProxy ? '/devhub/' : `${String(adminUrl).replace(/\/+$/, '')}/`;
+  const data = { key: i.key, t0: now, admin, sep: SEP[lang], ...Object.fromEntries(['p_waiting', 'p_starting', 'p_building', 'p_stopping', 'p_ready', 'p_failed', 'p_gaveup'].map((k) => [k, d[k]])), s_stopped: d.stopped, s_starting: d.st_starting, s_building: d.building, s_stopping: d.stopping };
+  return page(lang, `${i.key}: ${why}`, `${head}
+<p>${esc(d.errHintPoll)}</p>
+<p id="dhs" class="ps" role="status" aria-live="polite"></p><p><a id="dhl" class="lk" hidden>${esc(d.viewLog)}</a></p>
+<a class="b" id="dhb" href="${esc(admin)}">${esc(d.errAction)}</a>${adminViaProxy ? '' : `\n<p>${fill(esc(d.adminOff), { url: `<code>${esc(adminUrl)}</code>` })}</p>`}
+<div id="dh" hidden ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}></div>
+<script>${POLL_JS}</script>`);
 }

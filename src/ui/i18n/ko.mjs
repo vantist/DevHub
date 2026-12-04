@@ -360,4 +360,13 @@ export default {
   "err.aiNoQuestion": "질문을 입력하세요",
   "err.aiQuestionTooLong": "질문이 너무 깁니다(최대 {max}자)",
   "err.aiCancelled": "취소했습니다",
+  "launch.title": "이 worktree로 {name}을(를) 시작할까요?",
+  "launch.titlePlain": "{name}을(를) 시작할까요?",
+  "launch.backTo": "시작 후 돌아갈 페이지: {url}",
+  "launch.okBack": "시작하고 돌아가기",
+  "launch.ok": "시작",
+  "launch.waitNote": "{name}이(가) 시작되면 원래 페이지로 자동으로 돌아갑니다.",
+  "launch.goNow": "지금 돌아가기",
+  "launch.stay": "돌아가지 않기",
+  "launch.unknown": "서비스 {key}을(를) 찾을 수 없습니다",
 };
