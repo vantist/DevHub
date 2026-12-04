@@ -9,7 +9,7 @@
 | category | commands |
 |---|---|
 | service operations | `devhub start\|stop\|restart <service...> [--here\|--worktree <path>] [--rebuild] [--takeover] [--no-wait]`; `devhub stop <service> --force` (force-end a service stuck in "stopping"); `devhub rebuild <service> [--restart]` |
-| projects and stacks | `devhub project list\|start\|restart\|stop <project\|repo>`; `devhub stack list\|show\|create\|update\|rename\|delete\|start\|stop\|restart <name>`; on conflict pass `--switch` or `--keep-existing` |
+| projects and stacks | `devhub repo list\|add [path] [--name <name>]\|remove <name>` (repo list, see [repos.md](repos.md)); `devhub project list\|start\|restart\|stop <project\|repo>`; `devhub stack list\|show\|create\|update\|rename\|delete\|start\|stop\|restart <name>`; on conflict pass `--switch` or `--keep-existing` |
 | service config | `devhub service list\|show\|add\|update\|delete\|select\|suggest\|restart-at\|containers\|import-container` (`suggest`: [onboarding.md](onboarding.md); see [services-and-stacks.md](services-and-stacks.md)) |
 | worktree init | `devhub worktree-init suggest\|set\|show\|apply` (see [worktree-init.md](worktree-init.md)) |
 | observe | `devhub status`, `devhub logs <service> [--tail N] [--follow]`, `devhub worktrees [--refresh]`, `devhub audit`, `devhub env <service>` (snapshot of cwd, environment variables, tool versions; secrets masked) |

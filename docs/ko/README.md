@@ -10,7 +10,7 @@ title: "문서 목차"
 
 | 문서 | 언제 보나요 |
 |---|---|
-| [설치와 첫 설정](getting-started.md) | 처음 설치할 때, 설정 파일 위치를 찾을 때, Orca 없이 worktree를 가져올 때 |
+| [설치와 첫 설정](getting-started.md) | 처음 설치할 때, 설정 파일 위치를 찾을 때, repo 목록과 worktree 소스 |
 | [설정 레퍼런스](configuration.md) | `services.json` 필드, prestart, 스택, 의존성과 상태 점검, 준비 상태 모델, envFile과 도구 버전 요구 사항, 컨테이너 kind, 환경 변수를 찾아볼 때 |
 | [UI 사용 안내](usage.md) | 서비스 매트릭스, 스택, worktree 전환, 로그, 편집기, 활동 기록의 사용법을 익힐 때 |
 | [HTTPS 리버스 프록시](https-proxy.md) | 여러 서비스가 개발용 도메인과 HTTPS를 함께 쓰게 할 때: Let's Encrypt(Cloudflare／DuckDNS), 로컬 자체 서명 CA, 직접 준비한 인증서, 고급 라우팅(서브도메인, 헤더, 타임아웃, HTTP/2), 설정 패널, 회사 프록시 |

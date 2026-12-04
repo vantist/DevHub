@@ -222,6 +222,7 @@ devhub rebuild api --restart     # prestart を強制実行します（コンテ
 ```sh
 devhub project list                                  # プロジェクト行（UI のプロジェクトのグループ）
 devhub project start|restart|stop <プロジェクト|repo>  # 一括操作。--worktree <パス> か --here で worktree を指定
+devhub repo list|add|remove                         # repo リスト。add [パス] [--name <名前>] で設定の repos に保存
 devhub stack list|show|start|stop|restart <名前>
 devhub stack create <名前> --members a,b,@他のスタック  # または --from-running（実行中のサービスをスタックとして保存）、--file <パス>
 devhub stack update <名前> --members a,b    devhub stack rename <古い名前> <新しい名前>    devhub stack delete <名前> --yes
@@ -323,7 +324,7 @@ devhub mcp                      # stdio MCP サーバー（下の「MCP サー�
 
 ユーザーの明示的な同意なしに、次の操作を実行してはいけません。CLI は `--yes` がないと常に拒否して理由を説明します（exit 8。対話型ターミナルでは確認されます）：`proxy renew`、`service delete`、`stack delete`、`machine stop`、`tls apply`（証明書の再要求）、`release --override`。
 
-`--here` は、現在のディレクトリ（サブディレクトリを含む）を Orca の repo と worktree に対応づけます。`--wait`（既定でオン）は port が待ち受けを始めるか失敗するまで待ち、`--no-wait` は待たず、`--timeout <秒>` でタイムアウトを設定します（既定は 120）。外部プロセスが使っている port に触れるのは `--takeover` だけです。失敗したときは、そのサービスのログの最後の 50 行が表示されます。
+`--here` は、現在のディレクトリ（サブディレクトリを含む）を repo と worktree に対応づけます（git から取得。リストにまだない repo は最初の呼び出しで自動検出されます）。`--wait`（既定でオン）は port が待ち受けを始めるか失敗するまで待ち、`--no-wait` は待たず、`--timeout <秒>` でタイムアウトを設定します（既定は 120）。外部プロセスが使っている port に触れるのは `--takeover` だけです。失敗したときは、そのサービスのログの最後の 50 行が表示されます。
 
 すべてのコマンドが `--json` に対応しています（成功でも失敗でも単一の JSON オブジェクト）。
 
@@ -473,7 +474,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名前] [--service <key>] [--sin
 
 ## MCP サーバー
 
-`devhub mcp` は stdio の MCP サーバーです。CLI の操作をカテゴリごとに 15 個のツールにまとめ、それぞれが `action` パラメーターでサブ操作を選びます。MCP に対応したクライアントが直接呼び出せます。各 action は CLI の引数を組み立てて、同じ `src/cli/cli.mjs` の `main` を呼ぶだけ（`--json`）なので、動作、終了コード、claim のルールは CLI とまったく同じで、別のロジックはありません。CLI と MCP の項目ごとの対応は [cli-parity.md](cli-parity.md)を参照してください（テストで強制されます）。
+`devhub mcp` は stdio の MCP サーバーです。CLI の操作をカテゴリごとに 16 個のツールにまとめ、それぞれが `action` パラメーターでサブ操作を選びます。MCP に対応したクライアントが直接呼び出せます。各 action は CLI の引数を組み立てて、同じ `src/cli/cli.mjs` の `main` を呼ぶだけ（`--json`）なので、動作、終了コード、claim のルールは CLI とまったく同じで、別のロジックはありません。CLI と MCP の項目ごとの対応は [cli-parity.md](cli-parity.md)を参照してください（テストで強制されます）。
 
 | ツール | アクション | 対応する CLI | 備考 |
 |---|---|---|---|
@@ -482,6 +483,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名前] [--service <key>] [--sin
 | `devhub_claim` | `claim`、`renew`、`release`、`list` | `claim`、`claim renew`、`release`、`claims` | `action` を省略すると `claim`。`release` の `override` には `confirm` が必要。`claim` の `waitClaim` は他者の claim を待ちます（上限 5 分） |
 | `devhub_worktree_init` | `show`、`suggest`、`set`、`apply` | `worktree-init …` | `repo`、`service`、`all`、`here`/`worktree`、`set`、`json`、`remove`、`overwrite`、`initForce`。`suggest` に `all` を付けるとすべてのプロジェクトを一度に見られ、`service` を付けると 1 つのサービスだけを提案します。`set` に `all` を付けると複数のプロジェクトを一度に書き込みます（プロジェクト単位。サービス単位は `devhub_service update` を使います） |
 | `devhub_project` | `list`、`start`、`restart`、`stop` | `project …` | `name` はプロジェクトまたは repo |
+| `devhub_repo` | `list`、`add`、`remove` | `repo …` | `add` は `path`（既定は cwd）と `name`。`list` の `current` が null か `saved: false` なら、追加するかを先にユーザーに確認 |
 | `devhub_stack` | `list`、`show`、`create`、`update`、`rename`、`delete`、`start`、`restart`、`stop` | `stack …` | `members`、`fromRunning`、`json`。`delete` には `confirm` が必要 |
 | `devhub_service` | `list`、`show`、`add`、`update`、`delete`、`select`、`suggest`、`restart-at`、`containers`、`import-container` | `service …` | `set`、`json`。`restart-at` は `service`、`op`（`list`／`add`／`remove`／`set`／`clear`）、`times`（1 つ以上の HH:MM）を取ります。`show` は常にマスクされます。`delete` には `confirm` が必要 |
 | `devhub_proxy` | `status`、`rebind`、`renew`、`logs` | `proxy …` | `renew` には `confirm` が必要 |

@@ -6,7 +6,7 @@ title: "安裝與首次設定"
 
 # 安裝與首次設定
 
-目錄：[需求](#需求)・[安裝與啟動](#安裝與啟動)・[用 server 指令管理](#用-server-指令管理)・[設定檔位置](#設定檔位置)・[沒有 Orca 時使用 repos](#沒有-orca-時使用-repos)・[綁定 443 與 80](#綁定-443-與-80)
+目錄：[需求](#需求)・[安裝與啟動](#安裝與啟動)・[用 server 指令管理](#用-server-指令管理)・[設定檔位置](#設定檔位置)・[repo 清單與 worktree 來源](#repo-清單與-worktree-來源)・[綁定 443 與 80](#綁定-443-與-80)
 
 ## 需求
 
@@ -14,7 +14,7 @@ title: "安裝與首次設定"
 |---|---|
 | Node.js | 20 以上。經公司 proxy 對外連線（`HTTPS_PROXY`）需 **Node 22.21 以上（或 24.5 以上）**，見 [https-proxy.md](https-proxy.md#公司-proxy)。CLI 的 `--no-wait`、`--no-claim` 用到 `util.parseArgs` 的 `allowNegative`，需 Node 20.16 以上（或 22.4 以上） |
 | 作業系統 | macOS、Linux（需要 `lsof`、`ps`、`sh`）；Windows 10／11 原生執行（不需 WSL，見 [windows.md](windows.md)）。Windows 用內建的 `netstat`、`tasklist`、`taskkill`、`icacls` |
-| Orca CLI | 優先用 `orca worktree list` 與 `orca repo list` 取得各專案的 worktree，需在 `PATH` 中，或以 `ORCA_CLI_COMMAND` 指定。**選用**：沒有 Orca 時改用設定檔的 `repos` 以 `git worktree list` 取得（見下）；兩者都沒有時管理介面仍能開啟與編輯設定，頁首的「worktree 來源」膠囊轉橘點、點開說明原因與解法（另跳一張可關閉的通知卡），服務無法啟動 |
+| Orca CLI | **選用**。worktree 一律以 `git worktree list` 取得，沒有 Orca 也完整運作；有 Orca（`PATH` 中的 `orca`，或以 `ORCA_CLI_COMMAND` 指定）時以 `orca worktree list`、`orca repo list` 補上專案名稱。devhub 還不認得任何 repo 時，管理介面仍能開啟與編輯設定，頁首的「worktree 來源」膠囊轉橘點、點開說明原因與解法（另跳一張可關閉的通知卡），服務無法啟動（見[下方](#repo-清單與-worktree-來源)） |
 | glab | 選用。用來向 GitLab 查專案顯示名稱；沒有或查詢失敗時退回 origin 路徑名 |
 | 網域與 DNS 供應商 | 只在需要 HTTPS 代理時才要：沒有網域用免費的 DuckDNS，有網域（託管在 Cloudflare）用 Cloudflare；離線或公司網路擋外連才改用本機 CA，順序與比較見 [https-proxy.md](https-proxy.md#建議順序)。不設 `proxy.host` 就不啟用代理，其餘功能照常，`http://127.0.0.1:4999` 仍可使用 |
 
@@ -96,9 +96,15 @@ cp services.example.json ~/.config/devhub/services.json
 
 之後所有修改（含介面上的編輯）都寫回這個檔案，以暫存檔加 rename 原子寫入。欄位說明見 [configuration.md](configuration.md)。
 
-## 沒有 Orca 時使用 repos
+## repo 清單與 worktree 來源
 
-在設定檔加入各專案的主 checkout，devhub 用 `git worktree list --porcelain` 取得所有 worktree：
+worktree 一律以 `git worktree list --porcelain` 取得，Orca 只補名稱。devhub 從下列來源認得 repo，同一個路徑只列一次：
+
+| 來源 | 說明 |
+|---|---|
+| 設定檔 `repos` | 長期、具名的 repo 清單（名稱 → 主 checkout 路徑）；名稱就是服務的 `repo` 欄位 |
+| 自動探索 | agent 從某個 worktree 呼叫 devhub（`claim`、`start`、`status` 等）時，登記它所在的 repo（以資料夾名稱命名）；服務選過或正在執行的 worktree 也會以服務的 `repo` 名稱登記。只記在 devhub 的狀態目錄 |
+| Orca（選用） | 提供專案名稱與它知道的 worktree；Claude Code、Codex 等以 git 開的 worktree 由 git 補上，Orca 封存的不顯示 |
 
 ```jsonc
 {
@@ -109,9 +115,13 @@ cp services.example.json ~/.config/devhub/services.json
 }
 ```
 
-名稱就是服務的 `repo` 欄位。有 Orca 時以 Orca 為準，`repos` 只補 Orca 沒有的專案；頁首的「worktree 來源」膠囊會說明目前使用哪一種來源（綠點「worktree：git」不是錯誤；用 Orca 且一切正常時不顯示）。新增 worktree 請用 `git worktree add`，30 秒內自動出現，或按「重新整理 worktree」。git 來源不含 Orca 的「封存」概念，`git worktree prune` 之後才會消失。
+把 repo 存進清單：管理介面右上「⋯」→「repo 清單」（自動探索的 repo 按「存進清單」，或輸入 repo 內任一目錄的路徑），或 `devhub repo add [路徑] [--name 名稱]`（MCP `devhub_repo add`）。`devhub repo list` 列出每個 repo 的來源，並標出目前目錄所在的 repo 是否已存進清單。
 
-沒有任何 worktree 來源（Orca 不可用，設定檔也沒有 `repos`）時，頁首的「worktree 來源」膠囊轉橘點，點開看原因與解法；首次出現時另跳一張可關閉的通知卡（記在該瀏覽器，原因改變時再顯示）。Windows 的 cmd 找不到指令時（「不是內部或外部命令」等各語系訊息）一律當成找不到 `orca`，顯示 devhub 自己的多語系說明，不顯示 cmd 原文。
+![repo 清單](repo-list.png)
+
+git 結果依 `.git` 的變動（新增或移除 worktree、切換分支、刪除 worktree 目錄）快取，不會每次都跑 git；「重新整理 worktree」與 `devhub worktrees --refresh` 略過快取。新增 worktree 用 `git worktree add`，30 秒內自動出現。git 來源沒有 Orca 的「封存」概念，`git worktree prune` 之後才會消失。頁首的「worktree 來源」膠囊說明目前使用哪一種來源（綠點「worktree：git」不是錯誤；用 Orca 且一切正常時不顯示）。
+
+devhub 還不認得任何 repo 時（沒有 Orca、沒有 `repos`，也還沒有 agent 呼叫過），膠囊轉橘點，點開看原因與解法；首次出現時另跳一張可關閉的通知卡（記在該瀏覽器，原因改變時再顯示）。Windows 的 cmd 找不到指令時（「不是內部或外部命令」等各語系訊息）一律當成找不到 `orca`，顯示 devhub 自己的多語系說明，不顯示 cmd 原文。
 
 ![worktree 來源膠囊與說明](worktree-source.png)
 

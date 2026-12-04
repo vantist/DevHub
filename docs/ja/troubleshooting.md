@@ -36,9 +36,9 @@ title: "トラブルシューティング"
 |---|---|
 | 起動または引き継ぎのとき、port がシステムプロセスに使われている | devhub はシステムプロセスを引き継ぎません。典型的なのは、macOS の `ControlCenter`（AirPlay レシーバー）が 5000 を使っているケースです：システム設定 → 一般 → AirDrop と Handoff →「AirPlay レシーバー」をオフにするか、別の port を使ってください |
 | サービスが起動せず、ツールのバージョンまたは envFile がないと表示される | `devhub env <service> --here`（またはエディターの「環境スナップショット」）を実行します。実際の cwd、環境変数の出どころ、ツールのバージョン確認が一覧されます。`requires` が合わない場合は、案内に従って nvm／fnm／mise／asdf でバージョンを切り替え、`devhub server restart` を実行してください（devhub は起動時の `PATH` を引き継ぎます）。`.nvmrc` などのファイルから自動検出したバージョンの不一致は、ログに警告するだけで起動を妨げません |
-| ヘッダーの「worktree ソース」ピルがオレンジ（worktree のソースがない） | Orca がインストールされていない、`PATH` にない、または起動しておらず、設定にも `repos` がありません。ピルを開くと理由と対処法が表示されます：Orca をインストールするか、設定に `repos` を追加してください（[getting-started.md](getting-started.md#orca-なしで-repos-を使う)を参照）。直したら、ヘッダーの「その他」メニューの「worktree を更新」を押します |
+| ヘッダーの「worktree ソース」ピルがオレンジ（worktree のソースがない） | devhub がまだ repo を把握していません：Orca がなく、設定に `repos` もなく、エージェントが repo 内から呼び出したこともありません。ピルを開くと理由と対処法が表示されます：ヘッダーの「その他」メニューの「repo リスト」で repo を追加するか（または `devhub repo add`、設定に `repos` を追加。[getting-started.md](getting-started.md#repo-リストと-worktree-のソース)を参照）、Orca をインストールしてください。直したら、ヘッダーの「その他」メニューの「worktree を更新」を押します |
 | ヘッダーに「worktree 一覧が古い可能性があります：…」と表示される | 今回は `orca` が失敗し（devhub はすでに 1 回再試行しています）、最後に成功した一覧を使っています。サービスは引き続き起動できます。メッセージの理由を読んでください。セッション変数に関するエラーの場合は、devhub が 0.3.1 以上であることを確認してください（`devhub server restart`）。古いバージョンは、古くなった agent セッションの環境変数を引き継ぎます |
-| ヘッダーの「worktree ソース」ピルに緑の「worktree: git」と表示される | エラーではありません。Orca が使えないので、devhub は設定の `repos` に対して `git worktree list` を使っています。Orca を使うには、インストールして起動してください |
+| ヘッダーの「worktree ソース」ピルに緑の「worktree: git」と表示される | エラーではありません。Orca が使えないので、worktree を git から取得しています（設定の `repos` と自動検出した repo）。Orca を使うには、インストールして起動してください |
 | GitLab のプロジェクト名ではなくパス名が表示される | 正常です。`glab` で調べられない場合（未インストール、未ログイン、到達不能）、devhub は origin のパス名にフォールバックします（5 秒のタイムアウト）。直ったら「worktree を更新」を押すと更新されます。結果は `.devhub/gitlab-names.json` にキャッシュされます |
 
 ## CLI と agent

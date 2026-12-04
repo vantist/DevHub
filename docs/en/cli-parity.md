@@ -39,6 +39,9 @@ For command usage see [Using devhub with agents](agents.md) or `devhub <command>
 | Project row: start／restart all | "Start all" and "Restart all" on the project row | `POST /api/groups/:name/start` | `devhub project start <project>`<br>`devhub project restart <project>` | `devhub_project start`<br>`devhub_project restart` | Aligned |
 | Project row: stop all | "Stop all" on the project row | `POST /api/groups/:name/stop` | `devhub project stop <project>` | `devhub_project stop` | Aligned |
 | Project list | Project rows | `GET /api/state` | `devhub project list` | `devhub_project list` | Aligned |
+| Repo list (source, main checkout, whether the repo of the current directory is saved) | Header “More” → “Repo list” | `GET /api/repos` | `devhub repo list` | `devhub_repo list` | Aligned |
+| Save a repo to the list (config `repos`, stores the main checkout) | “Save to list” and “Add” in “Repo list” | `POST /api/repos` | `devhub repo add [path] [--name <name>]` | `devhub_repo add` | Aligned |
+| Remove a repo from the list | “Remove” in “Repo list” | `DELETE /api/repos/:name` | `devhub repo remove <name>` | `devhub_repo remove` | Aligned |
 | Keep existing or switch on conflict | Conflict panel on project rows and stack cards | `POST /api/groups/:name/start`<br>`POST /api/stacks/:name/start` | `devhub project start <project> --keep-existing`<br>`devhub stack start <name> --switch` | `devhub_project start`<br>`devhub_stack start` | Aligned |
 | Stack list and state | Stack cards | `GET /api/state` | `devhub stack list`<br>`devhub stack show <name>` | `devhub_stack list`<br>`devhub_stack show` | Aligned |
 | Stack: start／restart | "Start" and "Restart" on the stack card | `POST /api/stacks/:name/start` | `devhub stack start <name>`<br>`devhub stack restart <name>` | `devhub_stack start`<br>`devhub_stack restart` | Aligned |

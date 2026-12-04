@@ -54,6 +54,8 @@ export function describeOp(method, [a, b, c], body = {}) {
     if (method === 'POST' && b && c === 'apply') return { action: 'worktreeinit.apply', target: b, worktree: wt, params: { force: body.force === true } };
     return null;
   }
+  if (a === 'repos' && method === 'POST' && !b) return { action: 'repo.add', target: typeof body.name === 'string' ? body.name : undefined, params: { path: typeof body.path === 'string' ? body.path : undefined } };
+  if (a === 'repos' && method === 'DELETE' && b) return { action: 'repo.remove', target: b };
   if (a === 'proxy' && method === 'POST' && ['renew', 'rebind'].includes(b)) return { action: `proxy.${b}` };
   if (a === 'machine' && method === 'POST' && ['start', 'stop'].includes(b)) return { action: `machine.${b}` }; // 容器引擎的 podman machine 啟停
   if (a === 'plugins' && method === 'POST' && b === 'update') return { action: 'plugin.update', params: { agents: Array.isArray(body.agents) ? body.agents.filter((x) => typeof x === 'string').slice(0, 8) : undefined, all: body.all === true || undefined } };

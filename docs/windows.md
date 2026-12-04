@@ -10,7 +10,7 @@ devhub 可在 Windows 10／11 原生執行，不需要 WSL。
 
 > 目前在真實 Windows 上的驗證尚未完成：Windows 分支以 mock 測試（解析輸出、指令參數、路徑），行為細節請先小範圍試用並回報。逐步驗收與回報格式見 [windows-acceptance.md](windows-acceptance.md)。
 
-目錄：[需求](#需求)・[安裝與啟動](#安裝與啟動)・[設定檔位置](#設定檔位置)・[沒有 Orca 時使用 repos](#沒有-orca-時使用-repos)・[443 與 80 及防火牆](#443-與-80-及防火牆)・[hosts 檔](#hosts-檔)・[IIS 占用 443 與 80](#iis-占用-443-與-80)・[伺服器與 agent session 的關係](#伺服器與-agent-session-的關係)・[優雅停止的限制](#優雅停止的限制)・[已知差異](#已知差異)
+目錄：[需求](#需求)・[安裝與啟動](#安裝與啟動)・[設定檔位置](#設定檔位置)・[repo 清單與 worktree 來源](#repo-清單與-worktree-來源)・[443 與 80 及防火牆](#443-與-80-及防火牆)・[hosts 檔](#hosts-檔)・[IIS 占用 443 與 80](#iis-占用-443-與-80)・[伺服器與 agent session 的關係](#伺服器與-agent-session-的關係)・[優雅停止的限制](#優雅停止的限制)・[已知差異](#已知差異)
 
 ## 需求
 
@@ -46,9 +46,9 @@ npm link        # 選用：安裝 devhub 指令（會產生 devhub.cmd，從 cmd
 
 `%APPDATA%\devhub\services.json`；憑證、稽核紀錄、claims、token 檔都在同一個目錄，可用 `DEVHUB_CONFIG` 覆寫。這個目錄與 token 檔會以 `icacls` 限制為只有目前使用者可讀；若失敗只顯示警告，不會中斷，請自行確認權限。路徑比對（worktree、`--here`）不分大小寫與磁碟代號大小寫。
 
-## 沒有 Orca 時使用 repos
+## repo 清單與 worktree 來源
 
-在設定檔加入各專案的主 checkout，devhub 用 `git worktree list --porcelain` 取得所有 worktree：
+worktree 以 `git worktree list --porcelain` 取得，agent 呼叫時會自動探索所在的 repo；要長期、具名的清單，在設定檔加入各專案的主 checkout（或 `devhub repo add`）：
 
 ```jsonc
 {
@@ -59,7 +59,7 @@ npm link        # 選用：安裝 devhub 指令（會產生 devhub.cmd，從 cmd
 }
 ```
 
-通則見 [getting-started.md](getting-started.md#沒有-orca-時使用-repos)。
+通則見 [getting-started.md](getting-started.md#repo-清單與-worktree-來源)。
 
 ## 443 與 80 及防火牆
 

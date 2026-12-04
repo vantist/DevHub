@@ -6,7 +6,7 @@ title: "Installation and first-time setup"
 
 # Installation and first-time setup
 
-Contents: [Requirements](#requirements)・[Install and start](#install-and-start)・[Managing with the server command](#managing-with-the-server-command)・[Config file location](#config-file-location)・[Using repos without Orca](#using-repos-without-orca)・[Binding 443 and 80](#binding-443-and-80)
+Contents: [Requirements](#requirements)・[Install and start](#install-and-start)・[Managing with the server command](#managing-with-the-server-command)・[Config file location](#config-file-location)・[Repo list and worktree sources](#repo-list-and-worktree-sources)・[Binding 443 and 80](#binding-443-and-80)
 
 ## Requirements
 
@@ -14,7 +14,7 @@ Contents: [Requirements](#requirements)・[Install and start](#install-and-start
 |---|---|
 | Node.js | 20 or later. Outbound connections through a corporate proxy (`HTTPS_PROXY`) need **Node 22.21 or later (or 24.5 or later)**, see [https-proxy.md](https-proxy.md#corporate-proxy). The CLI's `--no-wait` and `--no-claim` use `allowNegative` from `util.parseArgs`, which needs Node 20.16 or later (or 22.4 or later) |
 | Operating system | macOS, Linux (needs `lsof`, `ps`, `sh`); Windows 10／11 natively (no WSL needed, see [windows.md](windows.md)). On Windows devhub uses the built-in `netstat`, `tasklist`, `taskkill` and `icacls` |
-| Orca CLI | devhub prefers `orca worktree list` and `orca repo list` to get each project's worktrees; it must be on `PATH`, or set via `ORCA_CLI_COMMAND`. **Optional**: without Orca, devhub uses `git worktree list` for the config's `repos` (see below). With neither, the admin UI still opens and lets you edit the config, the header's “worktree source” pill turns orange and opens an explanation with the fix (plus a dismissible notice card), and services cannot start |
+| Orca CLI | **Optional**. Worktrees always come from `git worktree list`, and devhub works fully without Orca; with Orca (`orca` on `PATH`, or set via `ORCA_CLI_COMMAND`), `orca worktree list` and `orca repo list` add project names. While devhub knows no repo yet, the admin UI still opens and lets you edit the config, the header's “worktree source” pill turns orange and opens an explanation with the fix (plus a dismissible notice card), and services cannot start (see [below](#repo-list-and-worktree-sources)) |
 | glab | Optional. Used to look up project display names from GitLab; if it is missing or the lookup fails, devhub falls back to the origin path name |
 | Domain and DNS provider | Needed only for the HTTPS proxy: the free DuckDNS if you have no domain, or Cloudflare if you have one hosted there; use the local CA only when you're offline or your company network blocks outbound access. For the order and a comparison see [https-proxy.md](https-proxy.md#recommended-order). Without `proxy.host` the proxy is off, everything else works as usual, and `http://127.0.0.1:4999` stays available |
 
@@ -96,9 +96,15 @@ cp services.example.json ~/.config/devhub/services.json
 
 All later changes (including edits in the UI) are written back to this file, atomically via a temporary file and rename. For the fields see [configuration.md](configuration.md).
 
-## Using repos without Orca
+## Repo list and worktree sources
 
-Add each project's main checkout to the config, and devhub gets all worktrees with `git worktree list --porcelain`:
+Worktrees always come from `git worktree list --porcelain`; Orca only adds names. devhub knows repos from these sources, listing each path once:
+
+| Source | What it is |
+|---|---|
+| `repos` in the config | The permanent, named repo list (name → main checkout path); the name is the service's `repo` field |
+| Discovered | When an agent calls devhub from a worktree (`claim`, `start`, `status` and so on), devhub records that repo under its folder name; a worktree a service has selected or runs from is recorded under the service's `repo` name. Kept only in devhub's state directory |
+| Orca (optional) | Adds project names and the worktrees Orca knows; worktrees Claude Code, Codex and others create with git come from git, and worktrees archived in Orca stay hidden |
 
 ```jsonc
 {
@@ -109,9 +115,13 @@ Add each project's main checkout to the config, and devhub gets all worktrees wi
 }
 ```
 
-The name is the service's `repo` field. When Orca is present it takes precedence, and `repos` only fills in projects Orca doesn't have; the header's “worktree source” pill says which source is in use (the green “worktree: git” is not an error). Add worktrees with `git worktree add`; they appear within 30 seconds, or press "Refresh worktrees". The git source has no Orca notion of "archived", so a worktree disappears only after `git worktree prune`.
+To save a repo to the list, open “⋯” → “Repo list” in the admin UI (press “Save to list” on a discovered repo, or enter the path of any directory in the repo), or run `devhub repo add [path] [--name name]` (MCP `devhub_repo add`). `devhub repo list` shows each repo's source and whether the repo of the current directory is saved.
 
-When there is no worktree source at all (Orca unavailable and no `repos` in the config), the header's “worktree source” pill turns orange; open it for the reason and the fix. A dismissible notice card also appears the first time (remembered per browser, shown again when the reason changes). On Windows, a cmd “is not recognized as an internal or external command” message (in any language) is treated as the command being missing, and devhub shows its own localized explanation instead of the cmd text.
+![Repo list](../images/en/repo-list.png)
+
+git results are cached until `.git` changes (a worktree added or removed, a branch switched, a worktree directory deleted), so devhub does not run git every time; “Refresh worktrees” and `devhub worktrees --refresh` skip the cache. Add worktrees with `git worktree add`; they appear within 30 seconds. The git source has no Orca notion of “archived”, so a worktree disappears only after `git worktree prune`. The header's “worktree source” pill says which source is in use (the green “worktree: git” is not an error; with Orca and everything fine it is hidden).
+
+While devhub knows no repo at all (no Orca, no `repos`, and no agent has called it yet), the pill turns orange; open it for the reason and the fix. A dismissible notice card also appears the first time (remembered per browser, shown again when the reason changes). On Windows, a cmd “is not recognized as an internal or external command” message (in any language) is treated as `orca` being missing, and devhub shows its own localized explanation instead of the cmd text.
 
 ![The worktree source pill and its explanation](../images/en/worktree-source.png)
 

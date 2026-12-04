@@ -39,6 +39,9 @@ UI와 관리 API의 모든 기능은 `devhub` CLI로 조작할 수 있으므로 
 | 프로젝트 행: 모두 시작／재시작 | 프로젝트 행의 "모두 시작"과 "모두 재시작" | `POST /api/groups/:name/start` | `devhub project start <project>`<br>`devhub project restart <project>` | `devhub_project start`<br>`devhub_project restart` | 대응됨 |
 | 프로젝트 행: 모두 중지 | 프로젝트 행의 "모두 중지" | `POST /api/groups/:name/stop` | `devhub project stop <project>` | `devhub_project stop` | 대응됨 |
 | 프로젝트 목록 | 프로젝트 행 | `GET /api/state` | `devhub project list` | `devhub_project list` | 대응됨 |
+| repo 목록(소스, 메인 checkout, 현재 디렉터리의 repo가 저장되었는지) | 헤더의 "더보기" → "repo 목록" | `GET /api/repos` | `devhub repo list` | `devhub_repo list` | 대응됨 |
+| repo를 목록에 저장(설정의 `repos`, 메인 checkout 저장) | "repo 목록"의 "목록에 저장"과 "추가" | `POST /api/repos` | `devhub repo add [경로] [--name <이름>]` | `devhub_repo add` | 대응됨 |
+| 목록에서 repo 제거 | "repo 목록"의 "제거" | `DELETE /api/repos/:name` | `devhub repo remove <이름>` | `devhub_repo remove` | 대응됨 |
 | 충돌 시 기존 유지 또는 전환 | 프로젝트 행과 스택 카드의 충돌 패널 | `POST /api/groups/:name/start`<br>`POST /api/stacks/:name/start` | `devhub project start <project> --keep-existing`<br>`devhub stack start <name> --switch` | `devhub_project start`<br>`devhub_stack start` | 대응됨 |
 | 스택 목록과 상태 | 스택 카드 | `GET /api/state` | `devhub stack list`<br>`devhub stack show <name>` | `devhub_stack list`<br>`devhub_stack show` | 대응됨 |
 | 스택: 시작／재시작 | 스택 카드의 "시작"과 "재시작" | `POST /api/stacks/:name/start` | `devhub stack start <name>`<br>`devhub stack restart <name>` | `devhub_stack start`<br>`devhub_stack restart` | 대응됨 |

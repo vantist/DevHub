@@ -43,6 +43,8 @@ test('buildArgv：選項在前、位置參數與服務名稱在 `--` 之後（�
   assert.deepEqual(buildArgv('devhub_observe', { action: 'audit', actor: 'mcp', service: 'api', limit: 5 }), ['audit', '--json', '--actor=mcp', '--service=api', '--limit=5']);
   assert.deepEqual(buildArgv('devhub_server', { action: 'autostart', value: 'on' }), ['server', 'autostart', '--json', '--', 'on']);
   assert.deepEqual(buildArgv('devhub_project', { action: 'start', name: 'p', keepExisting: true }), ['project', 'start', '--json', '--keep-existing', '--', 'p']);
+  assert.deepEqual(buildArgv('devhub_repo', { action: 'add', path: '../app', name: 'app' }), ['repo', 'add', '--json', '--name=app', '--', '../app']);
+  assert.deepEqual(buildArgv('devhub_repo', { action: 'remove', name: 'app' }), ['repo', 'remove', '--json', '--', 'app']);
 });
 
 test('buildArgv：未知參數、型別錯誤、缺必要、不適用的參數、here 與 worktree 並用、renew 沒服務都拒絕', () => {
@@ -102,9 +104,9 @@ test('actorOf：mcp:<client>，只留安全字元、最長 40、沒名稱用 unk
   assert.equal(actorOf('x'.repeat(100)).length, 'mcp:'.length + 40);
 });
 
-test('toolList：15 個分組 tool 各有 action enum、schema 與唯讀／破壞性標註；舊名不列出但可呼叫', () => {
+test('toolList：16 個分組 tool 各有 action enum、schema 與唯讀／破壞性標註；舊名不列出但可呼叫', () => {
   const list = toolList();
-  assert.deepEqual(list.map((t) => t.name), ['devhub_ops', 'devhub_observe', 'devhub_claim', 'devhub_project', 'devhub_stack', 'devhub_service', 'devhub_worktree_init', 'devhub_proxy', 'devhub_tls', 'devhub_ca', 'devhub_machine', 'devhub_server', 'devhub_ai', 'devhub_config', 'devhub_plugin']);
+  assert.deepEqual(list.map((t) => t.name), ['devhub_ops', 'devhub_observe', 'devhub_claim', 'devhub_project', 'devhub_repo', 'devhub_stack', 'devhub_service', 'devhub_worktree_init', 'devhub_proxy', 'devhub_tls', 'devhub_ca', 'devhub_machine', 'devhub_server', 'devhub_ai', 'devhub_config', 'devhub_plugin']);
   for (const t of list) {
     assert.equal(t.inputSchema.type, 'object'); assert.equal(t.inputSchema.additionalProperties, false);
     assert.equal(typeof t.annotations.readOnlyHint, 'boolean');
@@ -198,10 +200,10 @@ after(async () => {
   devhub?.kill('SIGKILL');
 });
 
-test('initialize／tools/list：server 資訊與 15 個分組 tool', async () => {
+test('initialize／tools/list：server 資訊與 16 個分組 tool', async () => {
   assert.equal(client.getServerVersion().name, 'devhub');
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 15);
+  assert.equal(tools.length, 16);
   assert.ok(tools.every((t) => t.name.startsWith('devhub_') && t.description && t.inputSchema.type === 'object'));
 });
 

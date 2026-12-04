@@ -222,6 +222,7 @@ devhub rebuild api --restart     # forces prestart (for container services, rebu
 ```sh
 devhub project list                                  # project rows (the project grouping in the UI)
 devhub project start|restart|stop <project|repo>     # batch operation; --worktree <path> or --here picks the worktree
+devhub repo list|add|remove                         # repo list; add [path] [--name <name>] saves it to config repos
 devhub stack list|show|start|stop|restart <name>
 devhub stack create <name> --members a,b,@other-stack    # or --from-running (saves the running services as a stack), --file <path>
 devhub stack update <name> --members a,b    devhub stack rename <old name> <new name>    devhub stack delete <name> --yes
@@ -323,7 +324,7 @@ devhub mcp                      # stdio MCP server (see "MCP server" below; usua
 
 Without the user's explicit consent, don't run the following; the CLI always refuses without `--yes` and explains why (exit 8; an interactive terminal asks): `proxy renew`, `service delete`, `stack delete`, `machine stop`, `tls apply` (requesting a certificate again) and `release --override`.
 
-`--here` maps the current directory (including subdirectories) to Orca's repo and worktree. `--wait` (on by default) waits until the port listens or it fails, `--no-wait` doesn't wait, and `--timeout <seconds>` sets the timeout (default 120). Only `--takeover` touches a port held by an external process. On failure the last 50 lines of that service's log are printed.
+`--here` maps the current directory (including subdirectories) to its repo and worktree (from git; a repo not yet in the list is discovered on the first call). `--wait` (on by default) waits until the port listens or it fails, `--no-wait` doesn't wait, and `--timeout <seconds>` sets the timeout (default 120). Only `--takeover` touches a port held by an external process. On failure the last 50 lines of that service's log are printed.
 
 All commands support `--json` (a single JSON object for both success and failure):
 
@@ -473,7 +474,7 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:name] [--service <key>] [--since 
 
 ## MCP server
 
-`devhub mcp` is a stdio MCP server: it groups the CLI's operations by category into 15 tools, each with an `action` parameter that selects the sub-operation, for clients that support MCP to call directly. Each action just builds CLI arguments and calls `main` of the same `src/cli/cli.mjs` (`--json`), so behavior, exit codes and claim rules are exactly those of the CLI, with no separate logic. For the item-by-item mapping between the CLI and MCP see [cli-parity.md](cli-parity.md) (enforced by tests).
+`devhub mcp` is a stdio MCP server: it groups the CLI's operations by category into 16 tools, each with an `action` parameter that selects the sub-operation, for clients that support MCP to call directly. Each action just builds CLI arguments and calls `main` of the same `src/cli/cli.mjs` (`--json`), so behavior, exit codes and claim rules are exactly those of the CLI, with no separate logic. For the item-by-item mapping between the CLI and MCP see [cli-parity.md](cli-parity.md) (enforced by tests).
 
 | tool | actions | Corresponding CLI | Notes |
 |---|---|---|---|
@@ -482,6 +483,7 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:name] [--service <key>] [--since 
 | `devhub_claim` | `claim`, `renew`, `release`, `list` | `claim`, `claim renew`, `release`, `claims` | omitted `action` = `claim`; `override` on `release` needs `confirm`; `waitClaim` on `claim` waits for someone else's claim (max 5 minutes) |
 | `devhub_worktree_init` | `show`, `suggest`, `set`, `apply` | `worktree-init …` | `repo`, `service`, `all`, `here`/`worktree`, `set`, `json`, `remove`, `overwrite`, `initForce`; `suggest` with `all` looks at every project at once and with `service` suggests for one service only, `set` with `all` writes several projects at once (project level; use `devhub_service update` for the service level) |
 | `devhub_project` | `list`, `start`, `restart`, `stop` | `project …` | `name` is a project or repo |
+| `devhub_repo` | `list`, `add`, `remove` | `repo …` | `add` takes `path` (default cwd) and `name`; when `list` returns `current` null or `saved: false`, ask the user whether to add it first |
 | `devhub_stack` | `list`, `show`, `create`, `update`, `rename`, `delete`, `start`, `restart`, `stop` | `stack …` | `members`, `fromRunning`, `json`; `delete` needs `confirm` |
 | `devhub_service` | `list`, `show`, `add`, `update`, `delete`, `select`, `suggest`, `restart-at`, `containers`, `import-container` | `service …` | `set`, `json`; `restart-at` takes `service`, `op` (`list`／`add`／`remove`／`set`／`clear`) and `times` (one or more HH:MM); `show` is always masked; `delete` needs `confirm` |
 | `devhub_proxy` | `status`, `rebind`, `renew`, `logs` | `proxy …` | `renew` needs `confirm` |

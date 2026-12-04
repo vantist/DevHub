@@ -10,7 +10,7 @@ devhub runs natively on Windows 10／11; WSL is not needed.
 
 > Verification on real Windows is not finished yet: the Windows branches are tested with mocks (output parsing, command arguments, paths), so please try it on a small scale first and report the behavior details. For step-by-step acceptance and the reporting format see [windows-acceptance.md](windows-acceptance.md).
 
-Contents: [Requirements](#requirements)・[Install and start](#install-and-start)・[Config file location](#config-file-location)・[Using repos without Orca](#using-repos-without-orca)・[443 and 80 and the firewall](#443-and-80-and-the-firewall)・[The hosts file](#the-hosts-file)・[IIS occupying 443 and 80](#iis-occupying-443-and-80)・[Relationship between the server and agent sessions](#relationship-between-the-server-and-agent-sessions)・[Limits of graceful stop](#limits-of-graceful-stop)・[Known differences](#known-differences)
+Contents: [Requirements](#requirements)・[Install and start](#install-and-start)・[Config file location](#config-file-location)・[Repo list and worktree sources](#repo-list-and-worktree-sources)・[443 and 80 and the firewall](#443-and-80-and-the-firewall)・[The hosts file](#the-hosts-file)・[IIS occupying 443 and 80](#iis-occupying-443-and-80)・[Relationship between the server and agent sessions](#relationship-between-the-server-and-agent-sessions)・[Limits of graceful stop](#limits-of-graceful-stop)・[Known differences](#known-differences)
 
 ## Requirements
 
@@ -46,9 +46,9 @@ Without a separate Node.js install there is no `node`, `devhub` or `claude` comm
 
 `%APPDATA%\devhub\services.json`; certificates, the audit log, claims and the token file are in the same directory, which can be overridden with `DEVHUB_CONFIG`. This directory and the token file are restricted with `icacls` to the current user only; if that fails it shows only a warning and doesn't stop, so check the permissions yourself. Path comparison (worktrees, `--here`) ignores letter case and drive letter case.
 
-## Using repos without Orca
+## Repo list and worktree sources
 
-Add each project's main checkout to the config, and devhub gets all worktrees with `git worktree list --porcelain`:
+Worktrees come from `git worktree list --porcelain`, and devhub discovers the repo an agent calls it from; for a permanent, named list, add each project's main checkout to the config (or run `devhub repo add`):
 
 ```jsonc
 {
@@ -59,7 +59,7 @@ Add each project's main checkout to the config, and devhub gets all worktrees wi
 }
 ```
 
-For the general rules see [getting-started.md](getting-started.md#using-repos-without-orca).
+For the general rules see [getting-started.md](getting-started.md#repo-list-and-worktree-sources).
 
 ## 443 and 80 and the firewall
 

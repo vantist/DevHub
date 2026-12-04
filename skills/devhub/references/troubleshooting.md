@@ -20,11 +20,11 @@
 
 ## Worktree resolution
 
-`--here` needs the directory to belong to a worktree registered in Orca. Otherwise exit 1 ("目前目錄不屬於任何 Orca worktree"): pass `--worktree <path>`. `devhub worktrees --refresh` re-reads Orca's list.
+`--here` needs the directory to be inside a git repo. devhub reads worktrees with git (Orca only adds names) and discovers your repo on the first call, so a plain git worktree works. Exit 1 ("目前目錄不屬於任何已知的 worktree") means the directory is not in a git repo devhub can read: pass `--worktree <path>`, or add the repo ([repos.md](repos.md)). `devhub worktrees --refresh` re-reads the list without the cache.
 
 ## A service runs from a deleted worktree
 
-`devhub status` marks it (`worktreeMissing: true`, `worktreeMissingReason`: `dir` = directory gone, `source` = Orca or git no longer lists it). The code it runs may be gone. devhub only reports this when the worktree list is fresh, so a temporary Orca failure does not raise it. Ask the user which worktree to move it to (usually the main checkout), then `devhub restart <service> --worktree <path>`; or `devhub stop <service>`. The audit log records the switch with `reason: worktreeMissing` and the old path.
+`devhub status` marks it (`worktreeMissing: true`, `worktreeMissingReason`: `dir` = directory gone, `source` = the worktree list (git or Orca) no longer has it). The code it runs may be gone. devhub only reports this when the worktree list is fresh, so a temporary Orca failure does not raise it. Ask the user which worktree to move it to (usually the main checkout), then `devhub restart <service> --worktree <path>`; or `devhub stop <service>`. The audit log records the switch with `reason: worktreeMissing` and the old path.
 
 ## Claims
 

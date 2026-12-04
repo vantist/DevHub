@@ -10,13 +10,13 @@ title: "制限"
 <dt>プラットフォーム</dt>
 <dd>macOS、Linux、Windows で動作します。Windows には SIGTERM がないため、ウィンドウのないコンソールのサービスは穏やかに停止できず、devhub は常に <code>taskkill /T /F</code> でプロセスツリーを終了させます。実機の Windows での完全な検証もまだ必要です。Windows では IIS／HTTP.sys が 443/80 を占有していることがあり、devhub は理由を説明しますが、IIS を自動で止めることはありません。</dd>
 <dt>worktree</dt>
-<dd>worktree の一覧はまず Orca CLI から取得し、Orca がなければ設定の <code>repos</code> に対する <code>git worktree list</code> から取得します。どちらもなければ、worktree を選ぶこともサービスを起動することもできません。</dd>
+<dd>worktree は常に <code>git worktree list</code> から取得し、Orca は名前を補うだけで、Orca がなくてもすべて使えます。devhub が認識するのは把握している repo だけです：設定の <code>repos</code>、エージェントが devhub を呼び出したことのある repo（自動検出、devhub の状態にのみ記録）、サービスが使った worktree、Orca のプロジェクト。それ以外の repo は管理画面の「repo リスト」か <code>devhub repo add</code> で追加します。git ソースには Orca の「アーカイブ」がなく、<code>git worktree prune</code> 後に消えます。</dd>
 <dt>依存とヘルスチェック</dt>
 <dd>依存条件は <code>service_started</code> と <code>service_healthy</code> だけで、<code>service_completed_successfully</code> はまだ対応していません。ヘルスチェックは誰かが状態を問い合わせたとき（UI を開いている、または CLI／API の呼び出し）にだけ確認し、unhealthy は表示のみで、自動再起動（<code>restart</code> ポリシー）はありません。</dd>
 <dt>ツールバージョン</dt>
 <dd>再現できる環境は <code>envFile</code> とツールバージョンの<em>確認</em>だけです。インストール、バージョンの切り替え、ツールチェーンの固定は行いません（それには devenv、mise、asdf を使ってください）。バージョンは devhub 起動時の <code>PATH</code> から取得するため、切り替えたら devhub を再起動してください。<code>envFile</code> は変数展開をせず、プロセスのサービスにだけ対応します。自動検出したバージョンファイルは警告だけで、<code>global.json</code> の rollForward は「同じメジャーで、それより低くない」と近似しています。</dd>
 <dt>MCP</dt>
-<dd>MCP サーバーはグループ化された 15 のツールです（サービス、スタック、設定、プロキシ、TLS などをカバー）。token の書き込み、<code>logs --follow</code>、<code>service show --reveal</code>（MCP は常に秘密をマスク）は意図的に省いており、同意が必要な操作には <code>confirm</code> が必要です。Claude Code、Codex、Antigravity の plugin はいずれも自動で登録し、約 0.147.0 より前の Codex だけが設定を手動で追加する必要があります。</dd>
+<dd>MCP サーバーはグループ化された 16 のツールです（サービス、スタック、設定、プロキシ、TLS などをカバー）。token の書き込み、<code>logs --follow</code>、<code>service show --reveal</code>（MCP は常に秘密をマスク）は意図的に省いており、同意が必要な操作には <code>confirm</code> が必要です。Claude Code、Codex、Antigravity の plugin はいずれも自動で登録し、約 0.147.0 より前の Codex だけが設定を手動で追加する必要があります。</dd>
 <dt>ブラウザー通知</dt>
 <dd>ブラウザー通知は管理画面のタブが開いている間だけ動作します（service worker もサーバープッシュもありません）。バックグラウンドのタブはブラウザーがタイマーを間引くため（Chrome は約 5 分後に 1 分に 1 回になります）、通知が最大 1 分遅れることがあります。https か localhost が必要です。</dd>
 <dt>管理 API</dt>

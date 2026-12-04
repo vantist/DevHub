@@ -39,7 +39,7 @@ title: "介面操作"
 
   ![沒有 worktree 來源時的服務列](no-worktree.png)
 - 同專案有多個服務時，專案列的下拉一次套用到全部子服務，子服務也可各自覆寫。
-- worktree 清單來自 Orca CLI，沒有 Orca 時來自設定檔 `repos`，見 [getting-started.md](getting-started.md#沒有-orca-時使用-repos)；兩者都沒有就無法選擇 worktree、無法啟動服務。
+- worktree 清單一律以 git 取得（Orca 只補名稱），見 [getting-started.md](getting-started.md#repo-清單與-worktree-來源)；devhub 還不認得的 repo 要從頁首「更多」選單的「repo 清單」加入，agent 在 repo 內呼叫 devhub 時也會自動探索。
 - **worktree 初始化的設定頁**：頁首的 worktree 初始化按鈕開啟專屬設定頁，每個專案一張卡片，可直接檢視與編輯**專案層**的複製清單（gitignore 樣式）與每個目錄的相依性策略（`auto`、`install`、`off`），並看到哪些服務有自己的設定（點「編輯」直接開該服務的編輯器）與兩層**合併後實際生效**的結果。「帶入建議」依各服務的 `cwd` 與 `envFile` 推敲（只列路徑、不讀檔案內容；沒有服務的專案收合在最下面、不推敲）並填進表單：只屬於單一服務的設定檔與相依性寫進該服務的服務層（服務列顯示「待儲存」），專案層只放跨服務共用或在服務 `cwd` 之外的項目；確認後按「儲存」才寫入；「帶入全部建議」只填尚未設定的專案，「儲存 N 項變更」一次寫入所有有變更的專案。![worktree 初始化設定頁](worktree-init-panel.png)
 - **單一服務的 worktree 初始化**：服務編輯器的「worktree 初始化」區塊設定該服務要複製的檔案（gitignore 樣式，相對該服務的工作目錄；`/` 開頭＝專案根目錄）與相依性策略（沿用專案層、`auto`、`install`、`none`），「帶入建議」用表單目前的專案、`cwd`、`envFile`（未儲存也可）推敲。與專案層合併，規則見 [configuration.md](configuration.md#worktree-初始化)。![服務編輯器的 worktree 初始化](service-editor-worktree-init.png)
 - **初始化後執行指令（`run`）**：「worktree 初始化」設定頁（專案層，在 worktree 根目錄執行）與服務編輯器的 worktree 初始化區塊（服務層，在服務 `cwd` 執行）各有 run 欄位，每行一個指令；每個 worktree 初始化時只跑一次，用來補齊複製不了的本機專用設定（例如被 `skip-worktree` 隱藏修改的追蹤檔），規則與環境變數見 [configuration.md](configuration.md#worktree-初始化)。

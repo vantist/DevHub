@@ -17,7 +17,7 @@ title: "설정 레퍼런스"
   "stackTimeoutSec": 120,              // 스택을 시작할 때 각 멤버의 port가 준비될 때까지 기다리는 초
   "stackConcurrency": 4,               // 선택: 스택이나 프로젝트가 동시에 시작／재시작／중지하는 서비스의 최대 수(기본 4. 0 또는 미설정 = 기본값, 1 = 하나씩)
   "server": { "autoStart": false },    // 선택: agent 세션이 시작될 때 devhub를 자동으로 시작(기본 false). agents.md 참고. requireToken과 adminViaProxy도 있습니다. 아래 표 참고
-  "repos": { "my-app": "~/code/my-app" },  // 선택: Orca가 없을 때 git으로 worktree를 가져옴(이름 → 메인 checkout 경로)
+  "repos": { "my-app": "~/code/my-app" },  // 선택: repo 목록(이름 → 메인 checkout 경로). worktree는 git으로 가져오며 에이전트 호출 시에도 자동 발견
   "proxy": {
     "host": "dev.example.com",         // 개발용 도메인. 빈 문자열 = 프록시 비활성화
     "cfEnvFile": "~/.config/devhub/cf.env",   // CLOUDFLARE_API_TOKEN이 들어 있는 파일
@@ -36,7 +36,7 @@ title: "설정 레퍼런스"
     "myApi": {
       "path": "/myapp-api", "port": 5001, "stripPrefix": true,   // 프록시 경로
       "role": "backend",               // 표시용 역할 접미사
-      "repo": "my-project",            // Orca 프로젝트 이름(orca repo list의 displayName)
+      "repo": "my-project",            // repo 이름(repos의 이름, 자동 발견한 폴더 이름, 또는 Orca의 displayName)
       "cwd": "src/Api",                // worktree 안의 하위 디렉터리
       "cmd": "dotnet run --launch-profile Api",   // /bin/sh -c로 실행(Windows에서는 cmd.exe /d /s /c)
       "env": { "PORT": "5001" }        // 선택, 환경 변수
@@ -56,7 +56,7 @@ title: "설정 레퍼런스"
 | `server.autoStart` | 선택, 기본 `false`. `true` = devhub가 실행 중이 아닐 때 Claude Code의 SessionStart hook이 자동으로 시작합니다. `devhub server autostart on\|off` 또는 UI의 "설정"으로 전환합니다. [agents.md](agents.md#서버-시작과-자동-시작) 참고 |
 | `server.requireToken` | 선택, 기본 `false`(이전과 같은 동작). `true` = 관리 API에 token이 필요합니다. CLI／MCP는 자동으로 `admin.token`을 읽어 `X-Devhub-Token`을 보내고, 웹은 `devhub server token url`의 URL로 로그인해 쿠키로 교환합니다. `devhub server token on\|off\|regenerate\|url`로 관리합니다. [development.md](development.md#관리-api-token선택) 참고 |
 | `server.adminViaProxy` | 선택, 기본 `true`. `false` = 프록시 도메인의 `/devhub/`는 404를 반환하고 관리 UI는 `http://127.0.0.1:4999`에서만 사용합니다. `devhub server proxy-admin on\|off` 또는 설정 패널로 전환합니다 |
-| `repos` | 선택. 이름과 메인 checkout 경로의 대응. [getting-started.md](getting-started.md#orca-없이-repos-사용하기) 참고 |
+| `repos` | 선택. 이름과 메인 checkout 경로의 대응. `devhub repo add`/`remove` 또는 관리 화면의 “repo 목록”으로 관리합니다. [getting-started.md](getting-started.md#repo-목록과-worktree-소스) 참고 |
 | `containerEngine` | 선택. `podman`(기본) 또는 `docker`. [containers.md](containers.md) 참고 |
 | `services.<key>` | key는 서비스 식별자이며 고유해야 합니다. `path`와 `port`가 있는 서비스만 프록시 경로가 됩니다 |
 | `path` | 경로 접두사. `/`로 시작해야 합니다. `/x`와 `/x/*` 모두에 대소문자 구분 없이 일치합니다. `/devhub`는 쓸 수 없습니다(관리 UI용으로 예약) |

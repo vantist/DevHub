@@ -10,7 +10,7 @@ import { ROOT } from '../shared/paths.mjs';
 import { decideRebuildRestart, staticResponse, ADMIN_ASSETS } from '../shared/lib.mjs';
 import { terminate } from './stop.mjs';
 import { plat } from '../shared/platform.mjs';
-import { gitWorktrees, normalizeRepos, worktreeGone } from './worktrees.mjs';
+import { gitWorktrees, normalizeRepos, worktreeGone, createGitCache, mergeWorktrees, uniqueRepoName } from './worktrees.mjs';
 import { createSwr, expandStack, planStart, runStart, planRestart, runRestart, planStop, runStop, stackConcurrency, projectNameFromRemote, serviceLabel, fetchGitlabName, resolveProjectName, compareServices, groupServices, createSnapshotter, createListenerCache, createBackoff, applyStackEdit, deleteStack, writeJsonAtomic, selectLogLines } from '../shared/lib.mjs';
 import { validateService, isSafeRelPath, serviceReferrers, runPrestart, normalizePrestart, newestMtime } from './svc.mjs';
 import { normalizeEnvFile, loadEnvFiles, mergeServiceEnv, maskEnv, maskServiceConf, normalizeRequires, detectRequires, checkRequires } from './repro.mjs';
@@ -214,17 +214,27 @@ async function refreshGitlabNames(all = true) {
 }
 
 // ---------- Worktree ----------
-let repoKeys = {}; // Orca repo 名 → origin canonicalKey
+let repoKeys = {}; // repo 名 → origin canonicalKey（Orca）或 remote URL（git）
 let orcaError = null; // orca CLI 無法使用時的原因；沿用舊清單（沒有舊清單則為空），介面仍可開啟與編輯設定
 let orcaMissing = null; // orca 指令不存在時為指令名稱（介面顯示多語系的安裝提示，不顯示系統原始訊息）
 let orcaStale = null; // orca 這次失敗、沿用上次成功的清單時的原因（清單可能過期）；null＝清單是新的
-let lastOrca = null; // 上一次成功取得的 orca 清單 { groups, keys }
-let worktreeSource = 'none'; // worktree 來源：orca／orca+git（Orca 加上設定的 repos）／git（只有設定的 repos）／none（兩者都沒有）
+let lastOrca = null; // 上一次成功取得的 orca 清單 { groups, keys, hidden }
+let worktreeSource = 'none'; // worktree 來源：orca／orca+git（Orca 加上 git 才看得到的 repo 或 worktree）／git（沒有 Orca）／none（都沒有）
 let repoErrors = []; // 設定的 repos 讀取失敗的原因
 let wtFreshAt = 0; // 最近一次「來源完整且是新的」（orca 成功、沒有 repos 錯誤）的取得時間；已刪除 worktree 的清單比對只採信這種清單
 const WT_TTL_MS = 30_000;
 const orcaBackoff = createBackoff({ baseMs: WT_TTL_MS }); // orca 失敗（例如繼承過期的 session 變數）：30s→60s→…上限 5 分鐘，期間沿用上次成功的清單，resolveWorktree 的強制重抓也受限
 const namesTried = new Set(); // 已查過 GitLab 名稱的 remote key；worktree 自動更新只查新出現的
+const GIT_CACHE = createGitCache(); // 各 repo 的 git worktree 結果：.git 沒變動就不重跑 git
+let wtForceGit = false; // 重新整理（介面、--refresh、找不到 worktree 時的重抓）：這一輪略過 git 快取
+
+// 自動探索的 repo（名稱 → 主 checkout 路徑）：agent 從某個 worktree 呼叫 devhub、或服務選過的 worktree 所在的 git repo。
+// 只是讓清單不必手填；長期、具名的清單是設定檔的 repos（devhub repo add）。
+const DISCOVERED_FILE = path.join(STATE_DIR, 'discovered-repos.json');
+let discovered = {};
+try { discovered = JSON.parse(fs.readFileSync(DISCOVERED_FILE, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') console.error('discovered-repos.json 讀取失敗，忽略：', e.message); }
+if (!discovered || typeof discovered !== 'object' || Array.isArray(discovered)) discovered = {};
+const saveDiscovered = () => fs.writeFileSync(DISCOVERED_FILE, JSON.stringify(discovered, null, 2));
 
 /** Orca 的 worktree 與 repo 清單；失敗丟錯。 */
 async function orcaWorktrees() {
@@ -235,9 +245,9 @@ async function orcaWorktrees() {
   const names = new Map(repoList.map((r) => [r.id, r.displayName]));
   // 只取 canonicalKey，不碰含認證資訊的 remoteUrl
   const keys = Object.fromEntries(repoList.map((r) => [r.displayName, r.gitRemoteIdentity?.canonicalKey]).filter(([, v]) => v));
-  const groups = {};
+  const groups = {}, hidden = [];
   for (const w of JSON.parse(wt.stdout).result.worktrees) {
-    if (w.isArchived) continue;
+    if (w.isArchived) { hidden.push({ path: w.path }); continue; } // 封存的：git 也列出時同樣不顯示
     const repo = names.get(w.repoId);
     if (!repo) continue;
     (groups[repo] ??= []).push({
@@ -246,11 +256,15 @@ async function orcaWorktrees() {
       isMain: !!w.isMainWorktree,
     });
   }
-  return { groups, keys };
+  return { groups, keys, hidden };
 }
 
-/** worktree 來源：優先 Orca；Orca 沒有的 repo（或 Orca 不可用時全部）改用設定檔 repos 以 git 取得。 */
+/**
+ * worktree 來源以 git 為準、Orca 為輔：Orca 提供 repo 名稱與它知道的 worktree；設定檔 repos、自動探索的 repo、
+ * 以及 Orca 各 repo 的主 checkout 都以 `git worktree list` 補上（Claude Code、Codex 以 git 開的 worktree 也看得到），以路徑去重。
+ */
 async function fetchWorktrees() {
+  const force = wtForceGit; wtForceGit = false;
   let orca = null;
   if (!orcaBackoff.blocked()) {
     // 失敗不在這裡立即重試（重試由退避機制 30s 後進行）：有舊清單就沿用並標示過期，不讓服務因此失去 worktree 來源
@@ -259,29 +273,146 @@ async function fetchWorktrees() {
   } else if (lastOrca) orca = lastOrca; // 退避中：不呼叫 orca，沿用上次成功的清單（orcaStale／orcaError 維持上次失敗的原因）
   const { ok: configured, errors: cfgErrors } = normalizeRepos(loadConfig().repos);
   const wanted = Object.fromEntries(Object.entries(configured).filter(([n]) => !orca?.groups[n]));
-  const git = Object.keys(wanted).length ? await gitWorktrees({ repos: wanted, run }) : { groups: {}, remotes: {}, errors: [] };
+  const orcaMains = Object.fromEntries(Object.entries(orca?.groups ?? {}).map(([n, l]) => [n, l.find((w) => w.isMain)?.path]).filter(([, p]) => p));
+  const opts = { run, cache: GIT_CACHE, force };
+  const [git, fromOrca, found] = await Promise.all([gitWorktrees({ repos: wanted, ...opts }), gitWorktrees({ repos: orcaMains, ...opts }), gitWorktrees({ repos: discovered, ...opts })]);
+  let pruned = false; // 自動探索的 repo 目錄已不存在：移除（其他讀取失敗只略過，不當成設定錯誤）
+  for (const [n, p] of Object.entries(discovered)) if (!found.groups[n] && !fs.existsSync(p)) { delete discovered[n]; pruned = true; }
+  if (pruned) saveDiscovered();
   repoErrors = [...cfgErrors, ...git.errors];
-  const hasGit = Object.keys(git.groups).length > 0;
+  const groups = Object.fromEntries(Object.entries(orca?.groups ?? {}).map(([n, l]) => [n, [...l]])); // 複製：合併會就地加入，不能動到 lastOrca
+  Object.assign(groups, git.groups);
+  const extra = mergeWorktrees(groups, [
+    ...Object.entries(fromOrca.groups).map(([name, list]) => ({ name, list, into: name })),
+    ...Object.entries(found.groups).map(([name, list]) => ({ name, list })),
+  ], { samePath: plat.samePath, hidden: orca?.hidden });
+  if (!orca) for (const [n, l] of Object.entries(wtSwr.peek() ?? {})) if (wanted[n] && !groups[n]) groups[n] = l; // 設定的 repo 這次讀取失敗：沿用上次的清單
+  const hasGit = Object.keys(git.groups).length > 0 || extra; // 自動探索的 repo 已被 Orca 完整涵蓋時不算 git 來源
   worktreeSource = orca ? (hasGit ? 'orca+git' : 'orca') : hasGit ? 'git' : 'none';
+  setImmediate(() => discoverFromServices(groups)); // 不在這一輪等：登記會再觸發一次重抓
   if (!orca && !hasGit) return wtSwr.peek() ?? {};
   wtFreshAt = orcaStale || (!orca && repoErrors.length) ? 0 : Date.now(); // 沿用過期的 Orca 清單、或只靠 git 而有 repo 讀取失敗（會退回舊清單）時不採信；沒有 Orca、git 全部成功是新的清單
-  repoKeys = { ...(orca?.keys ?? repoKeys), ...git.remotes }; // orca 失敗／退避中沿用上次的 remote 對照
-  const groups = { ...(orca?.groups ?? (wtSwr.peek() ?? {})), ...git.groups };
+  repoKeys = { ...found.remotes, ...(orca?.keys ?? repoKeys), ...git.remotes }; // orca 失敗／退避中沿用上次的 remote 對照
   for (const g of Object.values(groups)) g.sort((a, b) => b.isMain - a.isMain || a.branch.localeCompare(b.branch));
   refreshGitlabNames(false).catch((e) => console.error('更新 GitLab 專案名稱失敗：', e.message)); // 只查新 repo，不阻塞
   return groups;
 }
 const wtSwr = createSwr({ fetch: fetchWorktrees, ttlMs: WT_TTL_MS });
-/** 預設讀快取（過期則背景重抓，不等 orca）；force 才等重抓完成。 */
-const loadWorktrees = (force = false) => (force ? wtSwr.refresh() : wtSwr.get());
+/** 預設讀快取（過期則背景重抓，不等 orca）；force 才等重抓完成（連 git 快取一起略過）。 */
+const loadWorktrees = (force = false) => { if (force) wtForceGit = true; return force ? wtSwr.refresh() : wtSwr.get(); };
 
-/** 只接受 orca 列出的 worktree 路徑；找不到時重抓一次再判定。 */
+/** 路徑屬於哪個 repo（等於或位於某個 worktree 之下）；巢狀 repo（monorepo 內的獨立 repo、submodule）取最深的那個，與 CLI 的 findWorktree 一致；找不到回傳 null。 */
+function repoOwning(groups, p) {
+  let best = null, depth = -1;
+  for (const [n, l] of Object.entries(groups)) for (const w of l) if ((plat.samePath(w.path, p) || plat.isUnder(p, w.path)) && w.path.length > depth) { best = n; depth = w.path.length; }
+  return best;
+}
+/** 有 worktree 正好在路徑 p 的 repo；巢狀 repo 的主 checkout 位於外層 repo 之下，所以登記時不能用 repoOwning。 */
+const repoAt = (groups, p) => Object.entries(groups).find(([, l]) => l.some((w) => plat.samePath(w.path, p)))?.[0] ?? null;
+
+/**
+ * 自動探索：登記 dir 所在的 git repo。name 為服務的 repo 名稱（從服務選過的 worktree 探索）時以它命名，否則用主 checkout 的資料夾名稱。
+ * 已在清單內就不動（先前以資料夾名稱探索、而服務要用另一個名稱時改名）。不在 git repo 內回傳 null；成功回傳 repo 名稱。
+ */
+async function discoverRepo(dir, name = null) {
+  const groups = wtSwr.peek() ?? await loadWorktrees();
+  if (!name) { const o = repoAt(groups, dir); if (o) return o; } // dir 是 git 根目錄：只在外層 repo 之下時可能是巢狀 repo，要跑 git 才知道
+  const list = (await gitWorktrees({ repos: { x: dir }, run, cache: GIT_CACHE })).groups.x;
+  if (!list) return null;
+  const main = list.find((w) => w.isMain)?.path ?? list[0].path;
+  const known = repoAt(groups, main), cfg = normalizeRepos(loadConfig().repos).ok;
+  if (known) {
+    if (!name || Object.hasOwn(groups, name) || !discovered[known] || !plat.samePath(discovered[known], main)) return known;
+    delete discovered[known]; // 服務的 repo 名稱還沒有來源：改用服務的名稱，服務才找得到 worktree
+  } else if (name && (Object.hasOwn(groups, name) || Object.hasOwn(cfg, name))) return null;
+  const n = name ?? uniqueRepoName(main, (x) => Object.hasOwn(groups, x) || Object.hasOwn(cfg, x) || Object.hasOwn(discovered, x));
+  discovered[n] = main;
+  saveDiscovered();
+  await loadWorktrees(true);
+  SNAP.invalidate();
+  return n;
+}
+
+/** agent 呼叫時帶的 X-Devhub-Origin（呼叫者所在的 worktree）：第一次看到時登記它的 repo，之後的請求不再跑 git。 */
+const triedOrigins = new Set();
+async function noteOrigin(origin) {
+  const k = plat.pathKey(origin);
+  if (triedOrigins.has(k)) return;
+  triedOrigins.add(k);
+  try { await discoverRepo(origin); } catch (e) { console.error("登記 %s 的 repo 失敗：%s", origin, e.message); }
+}
+
+/** 服務的 repo 沒有任何來源時，從它選過或正在執行的 worktree 找出 git repo，以服務的 repo 名稱登記（例如從 Orca 換成只用 git）。 */
+const triedServices = new Set();
+function discoverFromServices(groups) {
+  const cfg = loadConfig();
+  for (const [key, svc] of Object.entries(cfg.services ?? {})) {
+    if (!svc?.repo || groups[svc.repo]) continue;
+    for (const p of [state.selected[key], state.procs[key]?.worktree]) {
+      if (!p || triedServices.has(`${svc.repo}|${p}`) || !fs.existsSync(p)) continue;
+      triedServices.add(`${svc.repo}|${p}`);
+      discoverRepo(p, svc.repo).catch((e) => console.error("從 %s 的 worktree 探索 repo 失敗：%s", key, e.message));
+      break;
+    }
+  }
+}
+
+/** 只接受 worktree 清單內的路徑；找不到時重抓一次再判定，服務的 repo 還沒有任何來源時以該路徑所在的 git repo 登記。 */
 async function resolveWorktree(repo, wtPath) {
   for (const force of [false, true]) {
     const found = (await loadWorktrees(force))[repo]?.find((w) => plat.samePath(w.path, wtPath)); // Windows 路徑不分大小寫
     if (found) return found;
   }
+  if (wtPath && !(await loadWorktrees())[repo] && fs.existsSync(wtPath) && (await discoverRepo(wtPath, repo)) === repo) {
+    const found = (await loadWorktrees())[repo]?.find((w) => plat.samePath(w.path, wtPath));
+    if (found) return found;
+  }
   throw new HttpError(400, `不是 ${repo} 的有效 worktree：${wtPath}`, { code: 'wtInvalid', params: { repo, path: wtPath } });
+}
+
+/** repo 清單（devhub repo list）：名稱、主 checkout、來源（orca／config／discovered）與是否已存進清單；current 是呼叫者所在的 repo。 */
+async function repoList(origin) {
+  const groups = await loadWorktrees(), cfg = normalizeRepos(loadConfig().repos).ok;
+  const repos = Object.entries(groups).sort(([x], [y]) => x.localeCompare(y)).map(([name, list]) => {
+    const source = lastOrca?.groups[name] ? 'orca' : cfg[name] ? 'config' : 'discovered';
+    return { name, path: list.find((w) => w.isMain)?.path ?? list[0]?.path ?? null, source, saved: source !== 'discovered', worktrees: list.length };
+  });
+  const cur = origin ? repoOwning(groups, origin) : null;
+  return { repos, current: repos.find((r) => r.name === cur) ?? null };
+}
+
+/** 把 repo 存進設定檔的 repos（devhub repo add）：path 為 repo 內任一目錄，存的是主 checkout；name 預設沿用清單上的名稱或資料夾名稱。 */
+async function addRepo(body) {
+  const dir = typeof body?.path === 'string' ? body.path.trim() : '';
+  if (!dir || !path.isAbsolute(dir)) throw new HttpError(400, 'path 必須是 repo 內的絕對路徑');
+  const want = typeof body.name === 'string' ? body.name.trim() : '';
+  if (body.name !== undefined && body.name !== null && typeof body.name !== 'string') throw new HttpError(400, 'name 必須是文字');
+  if (want.length > 100 || /[\u0000-\u001f\u007f]/.test(want)) throw new HttpError(400, 'name 無效（最多 100 字、不可含控制字元）');
+  const list = (await gitWorktrees({ repos: { x: dir }, run, cache: GIT_CACHE, force: true })).groups.x;
+  if (!list) throw new HttpError(400, `不是 git repo：${dir}`, { code: 'repoNotGit', params: { path: dir } });
+  const main = list.find((w) => w.isMain)?.path ?? list[0].path;
+  const groups = await loadWorktrees(), cfg = normalizeRepos(loadConfig().repos).ok;
+  const same = Object.entries(cfg).find(([, p]) => plat.samePath(expandHome(p), main))?.[0];
+  if (same && (!want || want === same)) return { ok: true, name: same, path: main, existed: true };
+  if (same) throw new HttpError(409, `這個 repo 已以 ${same} 存進 repo 清單`, { code: 'repoSaved', params: { repo: same } });
+  const name = want || repoAt(groups, main) || uniqueRepoName(main, (x) => Object.hasOwn(groups, x) || Object.hasOwn(cfg, x));
+  if (Object.hasOwn(cfg, name)) throw new HttpError(409, `repo 清單已有同名的 ${name}`, { code: 'repoNameTaken', params: { repo: name } });
+  updateConfig((r) => { r.repos = { ...(r.repos && typeof r.repos === 'object' && !Array.isArray(r.repos) ? r.repos : {}), [name]: main }; });
+  let changed = false;
+  for (const [n, p] of Object.entries(discovered)) if (plat.samePath(p, main)) { delete discovered[n]; changed = true; }
+  if (changed) saveDiscovered();
+  await loadWorktrees(true);
+  return { ok: true, name, path: main, existed: false };
+}
+
+/** 從 repos（或自動探索的清單）移除；Orca 的專案不在這裡管理。 */
+async function removeRepo(name) {
+  const raw = loadConfig().repos;
+  if (raw && typeof raw === 'object' && Object.hasOwn(raw, name)) updateConfig((r) => { delete r.repos[name]; if (!Object.keys(r.repos).length) delete r.repos; });
+  else if (Object.hasOwn(discovered, name)) { delete discovered[name]; saveDiscovered(); }
+  else throw new HttpError(404, `repo 清單沒有 ${name}（Orca 的專案請在 Orca 移除）`, { code: 'repoNotSaved', params: { repo: name } });
+  await loadWorktrees(true);
+  return { ok: true, name };
 }
 
 // ---------- 程序管理 ----------
@@ -1473,7 +1604,7 @@ async function aiStatus() {
     requireToken: requireTokenOf(raw), rate: AI_RATE, timeoutSec: AI_TIMEOUT_MS / 1000, job: AI.status(),
   };
 }
-/** repo 的某個 worktree（Orca 或 repos 設定列出的）；找不到回傳 null。 */
+/** repo 的某個 worktree（repo 清單中的）；找不到回傳 null。 */
 async function knownWorktree(p) {
   for (const force of [false, true]) {
     for (const [repo, list] of Object.entries(await loadWorktrees(force))) { const w = list.find((x) => plat.samePath(x.path, p)); if (w) return { repo, path: w.path }; }
@@ -1503,7 +1634,7 @@ async function aiContext(body) {
   if (kind === 'proxy') out.focus = { proxy: true };
   if (c.path !== undefined && c.path !== null && c.path !== '') {
     const w = typeof c.path === 'string' && c.path.length <= 1024 ? await knownWorktree(c.path) : null;
-    if (!w) throw new HttpError(400, '專案路徑必須是 Orca 或 repos 設定列出的 worktree', { code: 'aiBadPath' });
+    if (!w) throw new HttpError(400, '專案路徑必須是 repo 清單中的 worktree', { code: 'aiBadPath' });
     dir = w.path; out.project = w;
     const existing = Object.fromEntries(Object.entries(cfg.services).map(([k, s]) => [k, { port: s.port, path: s.path }]));
     try { out.detected = suggestServices(w.path, { repo: w.repo, existing }).candidates.map((x) => ({ key: x.key, confidence: x.confidence, evidence: x.evidence, config: redactForAgent(x.config) })); } catch { /* 推敲失敗不影響提問 */ }
@@ -1545,6 +1676,7 @@ async function api(req, res, url) {
       AUDIT.append({ ts: new Date().toISOString(), actor: op.actor, source: op.actor === 'ui' ? 'ui' : 'cli', action: d.action, target: d.target, worktree: op.worktree || d.worktree, services: op.services || d.services, params: op.params ? { ...d.params, ...op.params } : d.params, result: ok ? 'ok' : 'fail', error: ok ? undefined : String(error).slice(0, 300), ms: Date.now() - op.t0 });
     } catch (e) { console.error('寫入稽核紀錄失敗：', e.message); } // 稽核失敗不影響操作本身
   };
+  if (op.origin) await noteOrigin(op.origin); // agent 呼叫：登記它所在的 repo（第一次才跑 git），清單不必手填
   if (req.method !== 'GET') SNAP.invalidate(); // 操作開始即標記快照過期：之後的讀取會等到操作後的新計算
   try { await apiRoutes(req, res, url, op); if (!op.deferred) op.finish(true); }
   catch (e) { op.finish(false, e.message); throw e; }
@@ -1604,6 +1736,9 @@ async function apiRoutes(req, res, url, op) {
   }
   // devhub 本身：CLI 的 server 指令靠它辨識執行中的實例（pid、root、version）與讀寫 autoStart
   if (req.method === 'GET' && a === 'server' && !b) return json({ devhub: true, pid: process.pid, root: ROOT, sourceRoot: process.env.DEVHUB_SOURCE_ROOT || ROOT, runtimeRoot: ROOT, version: VERSION, coreVersion: RELEASE.coreVersion, coreHash: RELEASE.coreHash, assetVersion: ASSETS.current().version, apiVersion: API_VERSION, minCliApi: MIN_CLI_API, configSchema: CONFIG_SCHEMA, stateSchema: STATE_SCHEMA, startedAt: STARTED_AT, autoStart: autoStartOf(loadConfig()), requireToken: requireTokenOf(loadConfig()), adminViaProxy: adminViaProxyOf(loadConfig()), restart: restartingServer ? { state: 'restarting' } : restartFailure ? { state: 'failed', ...restartFailure } : null });
+  if (req.method === 'GET' && a === 'repos' && !b) return json(await repoList(op.origin));
+  if (post && a === 'repos' && !b) return json(await addRepo(await readJson(req)), 201);
+  if (req.method === 'DELETE' && a === 'repos' && b && !c) return json(await removeRepo(b));
   if (req.method === 'GET' && a === 'update' && !b) return json(UPDATES.status(url.searchParams.get('lang') === 'en' ? 'en' : 'zh'));
   if (post && a === 'update' && b === 'check') return json(await UPDATES.check(url.searchParams.get('lang') === 'en' ? 'en' : 'zh'));
   if (req.method === 'GET' && a === 'plugins' && !b) return json(PLUGINS.status());

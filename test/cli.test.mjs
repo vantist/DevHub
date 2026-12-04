@@ -279,7 +279,7 @@ test('--here 的服務必須屬於 cwd 所在 repo；不在任何 worktree 內 e
   assert.match(a.json.error, /屬於 repo repoB/);
   const b = await cj(['restart', '--here', '--no-claim'], { cwd: os.tmpdir() });
   assert.equal(b.code, 1);
-  assert.match(b.json.error, /不屬於任何 Orca worktree/);
+  assert.match(b.json.error, /不屬於任何已知的 worktree/);
 });
 
 test('logs：--tail、--since；未知服務 exit 1', async () => {

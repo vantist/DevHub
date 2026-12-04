@@ -111,7 +111,7 @@ devhub logs demoapi --tail 100</code></pre>
     </article>
     <article class="card">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 5-12 2-12 6.6"/></svg></span><span>Worktree switching and auto-detection</span></h3>
-      <p>Pick a worktree per service, then press “Restart” and it comes up from the new directory on the same port; an agent can name the worktree through the CLI or MCP too (<code>--here</code> uses the worktree it is in). The list comes from Orca and refreshes in the background every 30 seconds.</p>
+      <p>Pick a worktree per service, then press “Restart” and it comes up from the new directory on the same port; an agent can name the worktree through the CLI or MCP too (<code>--here</code> uses the worktree it is in). The list comes from git (Orca adds names when present), includes worktrees Claude Code or Codex created with git, and refreshes in the background every 30 seconds.</p>
     </article>
     <article class="card">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></span><span>prestart and rebuild</span></h3>
@@ -150,7 +150,7 @@ devhub logs demoapi --tail 100</code></pre>
   <div class="diagram">
     <svg viewBox="0 0 880 400" role="img" aria-labelledby="dg-t dg-d">
       <title id="dg-t">devhub architecture diagram</title>
-      <desc id="dg-d">The browser reaches devhub’s proxy over HTTPS, which forwards to each service by path prefix. The management API and process manager get worktrees from Orca and start the services; agents call the management API through the CLI or MCP; Podman or Docker containers and compose projects are started and stopped through the engine CLI.</desc>
+      <desc id="dg-d">The browser reaches devhub’s proxy over HTTPS, which forwards to each service by path prefix. The management API and process manager get worktrees from git (Orca adds names when present) and start the services; agents call the management API through the CLI or MCP; Podman or Docker containers and compose projects are started and stopped through the engine CLI.</desc>
       <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="arrow" d="M0 0L10 5L0 10z"/></marker></defs>
 
       <rect class="box" x="10" y="40" width="150" height="64" rx="10"/>
@@ -174,7 +174,7 @@ devhub logs demoapi --tail 100</code></pre>
       <text class="m" x="755" y="118" text-anchor="middle">/billing-api → :5611</text>
       <text class="m" x="755" y="146" text-anchor="middle">… from the chosen worktree</text>
       <rect class="box" x="640" y="200" width="230" height="64" rx="10"/>
-      <text class="t" x="755" y="228" text-anchor="middle">Orca</text><text class="m" x="755" y="248" text-anchor="middle">worktree list</text>
+      <text class="t" x="755" y="228" text-anchor="middle">git/Orca</text><text class="m" x="755" y="248" text-anchor="middle">worktree list</text>
       <rect class="box" x="640" y="290" width="230" height="64" rx="10"/>
       <text class="t" x="755" y="318" text-anchor="middle">Podman/Docker containers</text><text class="m" x="755" y="338" text-anchor="middle">existing containers · compose</text>
 
@@ -214,7 +214,7 @@ codex plugin add devhub@devhub</code></pre></div></div>
 cd DevHub
 npm ci
 node devhub.mjs</code></pre></div>
-      <p>Connecting through a corporate proxy needs Node 22.21 (or 24.5) or later. The Orca CLI is optional; without it devhub uses <code>repos</code> from the config file.</p>
+      <p>Connecting through a corporate proxy needs Node 22.21 (or 24.5) or later. The Orca CLI is optional: worktrees always come from git, and devhub discovers the repo an agent calls it from.</p>
       <p class="go"><a href="/docs/en/getting-started/#install-and-start">Docs: Installation and first-time setup</a></p></div></li>
     <li class="qs"><h3>Let an agent restart services</h3><div class="qb">
       <div class="code"><pre><code>devhub restart --here --json
@@ -285,7 +285,7 @@ devhub plugin autoupdate on</code></pre></div>
 <caption>✓ Yes  Partial: available but limited or positioned differently  ✗ Not offered in the official docs. Checked on 2026-11-27.</caption>
 <thead><tr><th scope="col">Tool</th><th scope="col">Multi-service start/stop</th><th scope="col">Ordered start/readiness checks</th><th scope="col">worktree switching</th><th scope="col">HTTPS + custom domain</th><th scope="col">Path-prefix routing</th><th scope="col">Container integration</th><th scope="col">Web UI</th><th scope="col">Agent CLI/claim/audit</th><th scope="col">Cross-platform</th><th scope="col">Installation</th><th scope="col">License and maintenance</th></tr></thead>
 <tbody>
-<tr class="me"><th scope="row">devhub</th><td class="y"><b>✓</b> Service matrix, stacks</td><td class="y"><b>✓</b> <code>dependsOn</code> dependency graph (<code>service_started</code>/<code>service_healthy</code>); <code>healthcheck</code> http/tcp/exec, with one shared readiness state for processes and containers; readiness only, no liveness and no auto-restart</td><td class="y"><b>✓</b> Chosen per service (Orca or git)</td><td class="y"><b>✓</b> Let's Encrypt DNS-01 (Cloudflare/DuckDNS), local self-signed CA, your own certificate</td><td class="y"><b>✓</b> Path prefixes and subdomains; prefix stripping/rewriting, headers, timeouts</td><td class="y"><b>✓</b> Existing containers and compose; containers can be built from a Containerfile/Dockerfile (content hash decides whether to rebuild); only removes containers it created</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> CLI, claims, activity log, MCP (15 grouped tools, each taking an <code>action</code>, behaving the same as the CLI; old tool names still work), new-version notice in the header; browser notifications while the page is in the background</td><td class="p"><b>Partial</b> Three platforms; Windows still to be fully verified</td><td>plugin or clone, Node 20+</td><td>MIT (<a href="https://github.com/vantist/DevHub/blob/main/LICENSE">LICENSE</a>)</td></tr>
+<tr class="me"><th scope="row">devhub</th><td class="y"><b>✓</b> Service matrix, stacks</td><td class="y"><b>✓</b> <code>dependsOn</code> dependency graph (<code>service_started</code>/<code>service_healthy</code>); <code>healthcheck</code> http/tcp/exec, with one shared readiness state for processes and containers; readiness only, no liveness and no auto-restart</td><td class="y"><b>✓</b> Chosen per service (git, Orca optional)</td><td class="y"><b>✓</b> Let's Encrypt DNS-01 (Cloudflare/DuckDNS), local self-signed CA, your own certificate</td><td class="y"><b>✓</b> Path prefixes and subdomains; prefix stripping/rewriting, headers, timeouts</td><td class="y"><b>✓</b> Existing containers and compose; containers can be built from a Containerfile/Dockerfile (content hash decides whether to rebuild); only removes containers it created</td><td class="y"><b>✓</b></td><td class="y"><b>✓</b> CLI, claims, activity log, MCP (16 grouped tools, each taking an <code>action</code>, behaving the same as the CLI; old tool names still work), new-version notice in the header; browser notifications while the page is in the background</td><td class="p"><b>Partial</b> Three platforms; Windows still to be fully verified</td><td>plugin or clone, Node 20+</td><td>MIT (<a href="https://github.com/vantist/DevHub/blob/main/LICENSE">LICENSE</a>)</td></tr>
 <tr class="g"><th colspan="12" scope="colgroup">Process and multi-service management</th></tr>
 <tr><th scope="row"><a href="https://github.com/ddollar/foreman">Foreman</a></th><td class="y"><b>✓</b> Procfile</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>Partial</b> Ruby gem, no OS list</td><td><code>gem install foreman</code></td><td>MIT; last push 2025-07</td></tr>
 <tr><th scope="row"><a href="https://github.com/DarthSim/overmind">Overmind</a></th><td class="y"><b>✓</b> Procfile + tmux</td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="n"><b>✗</b></td><td class="p"><b>Partial</b> Can restart a single process</td><td class="p"><b>Partial</b> Linux/BSD/macOS, no Windows</td><td>Needs tmux first</td><td>MIT; v2.5.1 (2024-03)</td></tr>
@@ -321,7 +321,7 @@ devhub plugin autoupdate on</code></pre></div>
       <dt>Local domains and certificates<br><small>Caddy, Traefik, Valet, puma-dev, portless, localias, mkcert</small></dt>
       <dd>You only want memorable URLs and trusted certificates: portless or localias need no registered domain and no configuration; for PHP on a Mac use Valet or Herd; if you already know Caddy or Traefik, configure it yourself. devhub’s certificates can be Let's Encrypt (needs a domain and a DNS token, or DuckDNS) or a local CA it generates (no domain needed, but you install the trust yourself: devhub only prints the per-platform commands, with no one-click install like mkcert). Its proxy only does path prefixes, subdomains, headers and timeouts, with no load balancing or caching.</dd>
       <dt>worktrees and agents<br><small>Worktree Control, DevWebUI, Emdash</small></dt>
-      <dd>For an MCP with more tools, look at Worktree Control or DevWebUI (DevWebUI has 31 tools, devhub has 15 grouped tools, each taking an <code>action</code>). To run several coding agents at once, each in its own worktree with a PR workflow, pick Emdash or Conductor (a Mac app; its site doesn’t say whether it is open source). They mostly don’t handle HTTPS or path prefixes and can be used alongside devhub. DevWebUI needs a license for commercial use.</dd>
+      <dd>For an MCP with more tools, look at Worktree Control or DevWebUI (DevWebUI has 31 tools, devhub has 16 grouped tools, each taking an <code>action</code>). To run several coding agents at once, each in its own worktree with a PR workflow, pick Emdash or Conductor (a Mac app; its site doesn’t say whether it is open source). They mostly don’t handle HTTPS or path prefixes and can be used alongside devhub. DevWebUI needs a license for commercial use.</dd>
     </dl>
   </div>
   <div class="limits">

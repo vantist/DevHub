@@ -10,7 +10,7 @@ devhub는 Windows 10／11에서 네이티브로 실행됩니다. WSL은 필요�
 
 > 실제 Windows에서의 검증은 아직 끝나지 않았습니다. Windows용 분기는 목(mock)으로 테스트한 상태(출력 파싱, 명령 인자, 경로)이므로 먼저 작은 범위에서 사용해 보고 동작 세부 사항을 알려 주세요. 단계별 인수 확인과 보고 형식은 [windows-acceptance.md](windows-acceptance.md)를 참고하세요.
 
-목차: [요구 사항](#요구-사항)・[설치와 시작](#설치와-시작)・[Claude 데스크톱 앱만 있는 컴퓨터](#claude-데스크톱-앱만-있는-컴퓨터)・[설정 파일 위치](#설정-파일-위치)・[Orca 없이 repos 사용하기](#orca-없이-repos-사용하기)・[443과 80, 방화벽](#443과-80-방화벽)・[hosts 파일](#hosts-파일)・[IIS가 443과 80을 점유할 때](#iis가-443과-80을-점유할-때)・[서버와 agent 세션의 관계](#서버와-agent-세션의-관계)・[정상 종료의 한계](#정상-종료의-한계)・[알려진 차이점](#알려진-차이점)
+목차: [요구 사항](#요구-사항)・[설치와 시작](#설치와-시작)・[Claude 데스크톱 앱만 있는 컴퓨터](#claude-데스크톱-앱만-있는-컴퓨터)・[설정 파일 위치](#설정-파일-위치)・[repo 목록과 worktree 소스](#repo-목록과-worktree-소스)・[443과 80, 방화벽](#443과-80-방화벽)・[hosts 파일](#hosts-파일)・[IIS가 443과 80을 점유할 때](#iis가-443과-80을-점유할-때)・[서버와 agent 세션의 관계](#서버와-agent-세션의-관계)・[정상 종료의 한계](#정상-종료의-한계)・[알려진 차이점](#알려진-차이점)
 
 ## 요구 사항
 
@@ -46,9 +46,9 @@ Node.js를 따로 설치하지 않았다면 PATH에 `node`, `devhub`, `claude` �
 
 `%APPDATA%\devhub\services.json`입니다. 인증서, 감사 로그, claim, token 파일도 같은 디렉터리에 있으며 `DEVHUB_CONFIG`로 바꿀 수 있습니다. 이 디렉터리와 token 파일은 `icacls`로 현재 사용자만 접근하도록 제한됩니다. 실패하면 경고만 표시하고 멈추지 않으므로 권한은 직접 확인하세요. 경로 비교(worktree, `--here`)는 대소문자와 드라이브 문자의 대소문자를 구분하지 않습니다.
 
-## Orca 없이 repos 사용하기
+## repo 목록과 worktree 소스
 
-각 프로젝트의 메인 checkout을 설정에 추가하면 devhub가 `git worktree list --porcelain`으로 모든 worktree를 가져옵니다.
+worktree는 `git worktree list --porcelain`으로 가져오며, 에이전트가 호출한 repo는 자동으로 발견됩니다. 계속 유지되는 이름 붙은 목록이 필요하면 각 프로젝트의 메인 checkout을 설정에 추가하세요(또는 `devhub repo add`):
 
 ```jsonc
 {
@@ -59,7 +59,7 @@ Node.js를 따로 설치하지 않았다면 PATH에 `node`, `devhub`, `claude` �
 }
 ```
 
-일반 규칙은 [getting-started.md](getting-started.md#orca-없이-repos-사용하기)를 참고하세요.
+일반 규칙은 [getting-started.md](getting-started.md#repo-목록과-worktree-소스)를 참고하세요.
 
 ## 443과 80, 방화벽
 

@@ -40,6 +40,9 @@ title: "CLI 與介面功能對照"
 | 專案列：全部啟動／重啟 | 專案列「全部啟動」「全部重啟」 | `POST /api/groups/:name/start` | `devhub project start <專案>`<br>`devhub project restart <專案>` | `devhub_project start`<br>`devhub_project restart` | 已對齊 |
 | 專案列：全部停止 | 專案列「全部停止」 | `POST /api/groups/:name/stop` | `devhub project stop <專案>` | `devhub_project stop` | 已對齊 |
 | 專案清單 | 專案列 | `GET /api/state` | `devhub project list` | `devhub_project list` | 已對齊 |
+| repo 清單（來源、主 checkout、目前目錄所在的 repo 是否已存進清單） | 頁首「更多」→「repo 清單」 | `GET /api/repos` | `devhub repo list` | `devhub_repo list` | 已對齊 |
+| 把 repo 存進清單（設定檔 `repos`，存主 checkout） | 「repo 清單」的「存進清單」與「加入」 | `POST /api/repos` | `devhub repo add [路徑] [--name <名稱>]` | `devhub_repo add` | 已對齊 |
+| 從清單移除 repo | 「repo 清單」的「移除」 | `DELETE /api/repos/:name` | `devhub repo remove <名稱>` | `devhub_repo remove` | 已對齊 |
 | 衝突時沿用現有或切換 | 專案列、組合卡的衝突面板 | `POST /api/groups/:name/start`<br>`POST /api/stacks/:name/start` | `devhub project start <專案> --keep-existing`<br>`devhub stack start <名稱> --switch` | `devhub_project start`<br>`devhub_stack start` | 已對齊 |
 | 組合清單與狀態 | 組合卡片 | `GET /api/state` | `devhub stack list`<br>`devhub stack show <名稱>` | `devhub_stack list`<br>`devhub_stack show` | 已對齊 |
 | 組合：啟動／重啟 | 組合卡「啟動」「重啟」 | `POST /api/stacks/:name/start` | `devhub stack start <名稱>`<br>`devhub stack restart <名稱>` | `devhub_stack start`<br>`devhub_stack restart` | 已對齊 |

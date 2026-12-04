@@ -29,6 +29,8 @@ Fixed translations used in `zh-TW.mjs`, `en.mjs`, `ja.mjs` and `ko.mjs`. Add new
 | 就緒 | ready／readiness | 準備完了 | 준비 상태 |
 | 定時重啟 | scheduled restart | 定時再起動 | 정시 재시작 |
 | 伺服器 | server | サーバー | 서버 |
+| repo 清單 | repo list | repo リスト | repo 목록 |
+| 自動探索 | discover（discovered） | 自動検出 | 자동 발견 |
 
-不翻譯：devhub、worktree、checkout、Orca、Podman、Docker、Let's Encrypt、Cloudflare、DuckDNS、plugin、agent、token、port、設定欄位名（`cwd`、`cmd`、`deps`…）。
+不翻譯：devhub、worktree、checkout、repo、Orca、Podman、Docker、Let's Encrypt、Cloudflare、DuckDNS、plugin、agent、token、port、設定欄位名（`cwd`、`cmd`、`deps`…）。
 Not translated: product names, `worktree`, `checkout`, `plugin`, `agent`, `token`, `port` and config field names.
