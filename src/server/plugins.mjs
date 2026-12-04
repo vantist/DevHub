@@ -160,7 +160,7 @@ export function shellLine(cmd, args) {
 }
 
 /** 結束整個程序樹：Windows 用 taskkill /T /F（只殺 cmd.exe 會留下子程序占住 pipe），其餘直接 SIGKILL。 */
-function killTree(child) {
+export function killTree(child) {
   try {
     if (process.platform === 'win32' && child.pid) execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {});
     else child.kill('SIGKILL');

@@ -16,7 +16,7 @@ title: "제한 사항"
 <dt>도구 버전</dt>
 <dd>재현 가능한 환경은 <code>envFile</code>과 도구 버전 <em>확인</em>만 다룹니다. 설치, 버전 전환, 툴체인 고정은 하지 않습니다(그런 용도로는 devenv, mise, asdf를 쓰세요). 버전은 devhub 시작 시점의 <code>PATH</code>에서 가져오므로 전환한 뒤에는 devhub를 재시작하세요. <code>envFile</code>은 변수 확장을 하지 않고 프로세스 서비스만 지원합니다. 자동 감지한 버전 파일은 경고만 하며, <code>global.json</code>의 rollForward는 "같은 메이저이고 그보다 낮지 않음"으로 근사합니다.</dd>
 <dt>MCP</dt>
-<dd>MCP 서버는 그룹화된 14개 도구입니다(서비스, 스택, 설정, 프록시, TLS 등을 포함). token 쓰기, <code>logs --follow</code>, <code>service show --reveal</code>(MCP는 항상 비밀을 마스킹)은 의도적으로 뺐고, 동의가 필요한 작업에는 <code>confirm</code>이 필요합니다. Claude Code, Codex, Antigravity plugin 모두 자동으로 등록하며, 약 0.147.0 이전 Codex만 설정을 직접 추가해야 합니다.</dd>
+<dd>MCP 서버는 그룹화된 15개 도구입니다(서비스, 스택, 설정, 프록시, TLS 등을 포함). token 쓰기, <code>logs --follow</code>, <code>service show --reveal</code>(MCP는 항상 비밀을 마스킹)은 의도적으로 뺐고, 동의가 필요한 작업에는 <code>confirm</code>이 필요합니다. Claude Code, Codex, Antigravity plugin 모두 자동으로 등록하며, 약 0.147.0 이전 Codex만 설정을 직접 추가해야 합니다.</dd>
 <dt>브라우저 알림</dt>
 <dd>브라우저 알림은 관리 화면 탭이 열려 있는 동안에만 동작합니다(service worker도 서버 푸시도 없음). 백그라운드 탭은 브라우저가 타이머를 제한하므로(Chrome은 약 5분 뒤 분당 한 번으로 줄어듭니다) 알림이 최대 1분 늦을 수 있으며, https 또는 localhost가 필요합니다.</dd>
 <dt>관리 API</dt>

@@ -85,6 +85,9 @@ title: "CLI 與介面功能對照"
 | 代理網域的管理入口開關 | 設定面板「允許經代理網域（/devhub/）開啟管理介面」 | `POST /api/server/settings` | `devhub server proxy-admin on` | `devhub_server proxy-admin` | 排除：CLI 直接寫設定檔的 `server.adminViaProxy`（與介面同一個欄位），伺服器沒在執行時也能改，所以不經這條 API |
 | 啟動、停止 devhub 伺服器 | （無；介面本身依附伺服器） | — | `devhub server start`<br>`devhub server stop` | `devhub_server start`<br>`devhub_server stop` | CLI 專屬：不經管理 API，伺服器沒在執行時也能用 |
 | 重啟 devhub 伺服器 | 頁首「需重啟伺服器」膠囊 →「立即重啟 devhub 伺服器」 | `POST /api/server/restart` | `devhub server restart` | `devhub_server restart`（需 confirm） | 排除：CLI 直接在本機停止並啟動，伺服器沒在執行時也能用，所以不經這條 API；API 只供介面使用，由伺服器另啟獨立程序執行同一個 `devhub server restart` |
+| AI 建議：狀態、偵測到的 agent CLI 與授權 | 設定面板「AI 建議」 | `GET /api/ai` | `devhub ai status` | `devhub_ai status` | 已對齊 |
+| AI 建議：開關、切換 agent、授權與撤銷 | 設定面板「AI 建議」（啟用或切換到未授權的 agent 時先顯示授權說明） | `POST /api/ai/settings` | `devhub ai enable`<br>`devhub ai disable`<br>`devhub ai revoke` | `devhub_ai enable`（需 confirm）<br>`devhub_ai disable`<br>`devhub_ai revoke` | 已對齊 |
+| AI 建議：提問與取消 | 服務編輯器、組合編輯器、設定面板的「AI 建議」 | `POST /api/ai/ask`、`POST /api/ai/cancel` | `devhub ai ask --yes`（Ctrl-C 取消） | `devhub_ai ask`（需 confirm） | 已對齊 |
 | 查看與設定 Claude Code 的 plugin 自動更新 | （無） | — | `devhub plugin autoupdate` | `devhub_plugin autoupdate`（`on`／`off` 只在使用者明說時） | CLI 專屬：直接改使用者的 Claude Code `settings.json`，不經管理 API |
 | 管理 API 的選用 token | （無；設定面板只切換代理入口） | — | `devhub server token` | 排除：token 與登入網址會出現在輸出並進入對話紀錄；維持只在 CLI 操作 | CLI 專屬：直接改設定檔與 `admin.token`，不經管理 API |
 | 設定檔路徑 | 頁面頂端的設定檔提示 | `GET /api/state` | `devhub config path` | `devhub_config path` | 已對齊 |

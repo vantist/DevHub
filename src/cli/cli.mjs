@@ -226,6 +226,7 @@ const OPTIONS = {
   'force-switch': { type: 'boolean' }, 'force-older': { type: 'boolean' }, restart: { type: 'boolean' }, tail: { type: 'string' }, follow: { type: 'boolean' }, since: { type: 'string' },
   file: { type: 'string' }, session: { type: 'string' }, ttl: { type: 'string' }, 'wait-claim': { type: 'string' }, claim: { type: 'boolean', default: true }, repo: { type: 'string' }, service: { type: 'string' }, limit: { type: 'string' }, help: { type: 'boolean' }, copy: { type: 'boolean', default: true },
   lang: { type: 'string' }, 'dry-run': { type: 'boolean' }, yes: { type: 'boolean' }, force: { type: 'boolean' }, override: { type: 'boolean' }, set: { type: 'string', multiple: true }, 'token-stdin': { type: 'boolean' }, reveal: { type: 'boolean' }, 'token-file': { type: 'string' }, 'clear-token': { type: 'boolean' }, reissue: { type: 'boolean' }, 'set-ip': { type: 'boolean' },
+  agent: { type: 'string' }, stack: { type: 'string' }, proxy: { type: 'boolean' },
   all: { type: 'boolean' }, remove: { type: 'boolean' }, overwrite: { type: 'boolean' }, members: { type: 'string' }, 'from-running': { type: 'boolean' }, 'keep-existing': { type: 'boolean' }, switch: { type: 'boolean' }, refresh: { type: 'boolean' }, key: { type: 'string' },
 };
 
@@ -999,7 +1000,76 @@ async function cmdPlugin(ctx, [sub, v, ...more]) {
   throw usage('用法：devhub plugin check [--lang zh|en] | list | update [claude|codex|antigravity|clone ...] [--all] [--yes] | autoupdate [on|off] [--dry-run]');
 }
 
+// ---------- AI 建議（預設關閉；需啟用並同意授權說明） ----------
+const AI_IDS = ['claude', 'codex', 'antigravity'];
+const aiAgentText = (a) => `${PLUGIN_NAMES[a.id]}（${a.installed ? `${a.cli}${a.version ? ` ${a.version}` : ''}${a.supported ? '' : `；版本不支援：缺 ${a.missing.join('、')}`}` : '未安裝'}${a.consented ? '；已授權' : ''}）`;
+function aiAgentOpt(ctx) {
+  const a = ctx.opts.agent;
+  if (a !== undefined && !AI_IDS.includes(a)) throw usage(`--agent 只能是 ${AI_IDS.join('、')}`);
+  return a;
+}
+/** devhub ai ask 的文字結果：說明、步驟、建議的設定變更（只是建議，未寫入）。 */
+export function aiResultText(job) {
+  if (!job.ok) return `✘ ${job.error}`;
+  const r = job.result;
+  const changes = r.changes.map((c, i) => `  [${i + 1}] ${c.target === 'service' ? '服務' : '組合'} ${c.key}（${c.action === 'add' ? '新增' : '修改'}）${c.reason ? `：${c.reason}` : ''}
+      ${JSON.stringify(c.value)}`);
+  return [r.summary, ...(r.steps.length ? ['', '步驟：', ...r.steps.map((x, i) => `  ${i + 1}. ${x}`)] : []),
+    ...(changes.length ? ['', '建議的設定變更（尚未寫入）：', ...changes, '', '使用者確認後才套用：服務用 devhub service add／update，組合用 devhub stack create／update（或在管理介面的 AI 建議面板按「套用」）。'] : []),
+    ...(r.rejected.length ? ['', `已略過 ${r.rejected.length} 項不合法的建議：${r.rejected.map((x) => `${x.key || '?'}（${x.reason}）`).join('、')}`] : [])].join('\n');
+}
+async function cmdAi(ctx, [sub, ...rest]) {
+  if (sub === 'status' || sub === undefined) {
+    const r = await ctx.client.get('/api/ai');
+    const text = [`AI 建議：${r.enabled ? '已啟用' : '未啟用'}；使用 ${PLUGIN_NAMES[r.agent]}${r.source && AI_IDS.includes(r.source) ? `（啟動 devhub 的是 ${PLUGIN_NAMES[r.source]}）` : ''}`, ...r.agents.map((a) => `  ${a.id === r.agent ? '*' : ' '} ${aiAgentText(a)}`),
+      ...(r.requireToken ? [] : ['  建議啟用 devhub server token on：管理 API 預設不需 token，同機的其他程序也能呼叫 AI 建議（會消耗 agent 額度）。'])].join('\n');
+    return { ok: true, json: { ok: true, ...r }, text };
+  }
+  if (sub === 'enable') {
+    const st = await ctx.client.get('/api/ai'), agent = aiAgentOpt(ctx) ?? st.agent;
+    const a = st.agents.find((x) => x.id === agent);
+    if (!a?.consented) await confirm(ctx, `啟用 AI 建議並授權使用 ${PLUGIN_NAMES[agent]}：\n${st.consentPoints.map((p) => `  - ${p}`).join('\n')}\n`);
+    const r = await ctx.client.request('POST', '/api/ai/settings', { enabled: true, agent, ...(a?.consented ? {} : { consent: true }) });
+    return { ok: true, json: { ok: true, ...r }, text: `✔ AI 建議已啟用，使用 ${PLUGIN_NAMES[agent]}${a?.installed ? '' : `（尚未偵測到 ${agent === 'antigravity' ? 'agy' : agent} 指令，請先安裝）`}` };
+  }
+  if (sub === 'disable') {
+    const r = await ctx.client.request('POST', '/api/ai/settings', { enabled: false });
+    return { ok: true, json: { ok: true, ...r }, text: '✔ AI 建議已關閉（授權保留；撤銷用 devhub ai revoke）' };
+  }
+  if (sub === 'revoke') {
+    const agent = aiAgentOpt(ctx);
+    const r = await ctx.client.request('POST', '/api/ai/settings', { revoke: true, ...(agent ? { agent } : {}) });
+    return { ok: true, json: { ok: true, ...r }, text: `✔ 已撤銷 ${PLUGIN_NAMES[agent ?? r.agent]} 的授權${r.enabled ? '' : '；AI 建議已關閉'}` };
+  }
+  if (sub === 'ask') {
+    const o = ctx.opts, question = rest.join(' ').trim();
+    if (!question) throw usage('用法：devhub ai ask "<問題>" [--service <服務> | --stack <組合> | --proxy] [--here | --worktree <路徑>] [--agent <agent>] [--yes]');
+    if ([o.service, o.stack, o.proxy].filter(Boolean).length > 1) throw usage('--service、--stack、--proxy 只能擇一');
+    if (o.here && o.worktree) throw usage('--here 與 --worktree 不能同時使用');
+    const agent = aiAgentOpt(ctx), st = await ctx.client.get('/api/ai');
+    const context = o.service ? { kind: 'service', key: resolveService((await getState(ctx)).services, o.service) } : o.stack ? { kind: 'stack', key: o.stack } : o.proxy ? { kind: 'proxy' } : { kind: 'general' };
+    if (o.here || o.worktree) context.path = o.worktree ? path.resolve(ctx.cwd, o.worktree) : worktreeRoot(ctx.cwd);
+    await confirm(ctx, `把問題與遮蔽後的設定（env 值不送）送給 ${PLUGIN_NAMES[agent ?? st.agent]}，會消耗它的用量`);
+    const lang = o.lang === 'en' ? 'en' : 'zh-TW';
+    const { job: started } = await ctx.client.request('POST', '/api/ai/ask', { question, context, lang, confirm: true, ...(agent ? { agent } : {}) });
+    const cancel = () => { ctx.client.request('POST', '/api/ai/cancel', {}).catch(() => {}); };
+    process.once('SIGINT', cancel);
+    let job = started;
+    try {
+      for (const t0 = Date.now(); job?.state !== 'done';) {
+        if (Date.now() - t0 > 10 * 60_000) throw new CliError('等待 AI 建議逾時（10 分鐘）；用 devhub ai status 確認', EXIT.FAIL);
+        await sleep(ctx.pollMs * 3);
+        job = (await ctx.client.get('/api/ai')).job;
+        if (job?.id !== started.id) throw new CliError('AI 建議的工作已被取代（其他人送出了新的提問）', EXIT.FAIL);
+      }
+    } finally { process.removeListener('SIGINT', cancel); }
+    return { ok: !!job.ok, ...(job.ok ? {} : { code: EXIT.FAIL }), json: { ok: !!job.ok, job }, text: aiResultText(job) };
+  }
+  throw usage('用法：devhub ai status | enable [--agent claude|codex|antigravity] [--yes] | disable | revoke [--agent …] | ask "<問題>" [--service <服務> | --stack <組合> | --proxy] [--here | --worktree <路徑>] [--agent …] [--yes]');
+}
+
 const COMMANDS = {
+  ai: cmdAi,
   status: cmdStatus, env: cmdEnv, claim: cmdClaim, release: cmdRelease, claims: cmdClaims, logs: cmdLogs, rebuild: cmdRebuild, stack: cmdStack, service: cmdService, worktrees: cmdWorktrees, proxy: cmdProxy, audit: cmdAudit, server: cmdServer, plugin: cmdPlugin, project: cmdProject, 'worktree-init': cmdWorktreeInit, tls: cmdTls, ca: cmdCa, machine: cmdMachine, config: cmdConfig,
   start: (c, a) => cmdOp(c, 'start', a), stop: (c, a) => cmdOp(c, 'stop', a), restart: (c, a) => cmdOp(c, 'restart', a),
 };

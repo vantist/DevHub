@@ -313,6 +313,7 @@ devhub server token [on|off|regenerate|url]     # 관리 API의 선택적 token.
 devhub server proxy-admin [on|off]              # 프록시 도메인의 /devhub/ 진입점(기본은 on)
 devhub config path               # 설정 파일 위치
 devhub config export             # 현재 설정. 이름에 token／secret／password／key／credential／auth가 들어 있는 값은 ***로 마스킹됩니다
+devhub ai status|enable|disable|revoke|ask   # AI 제안(기본값 꺼짐). 아래 "AI 제안" 참고
 devhub mcp                      # stdio MCP 서버(아래 "MCP 서버" 참고. 보통 클라이언트가 시작하며 직접 실행하지 않습니다)
 ```
 
@@ -443,6 +444,27 @@ devhub server proxy-admin off    # 프록시 도메인의 /devhub/는 404를 반
 - `server token on／off／regenerate`와 `proxy-admin`은 설정 파일을 직접 편집하며 서버가 요청마다 다시 읽으므로 즉시 적용됩니다. UI에서는 token을 켤 수 없지만(스스로 자신을 가두게 되므로) 설정 패널에서 `proxy-admin`은 전환할 수 있습니다.
 - 세부 사항과 트레이드오프는 [development.md](development.md#관리-api-token선택)를 참고하세요.
 
+## AI 제안
+
+기본값은 꺼져 있습니다. 소유자가 켜면 devhub는 로컬 agent CLI(Claude Code, Codex, Antigravity)에 설정 질문을 보내 설명과 서비스/스택 변경 제안을 돌려받습니다. **제안일 뿐 아무것도 쓰지 않습니다.**
+
+```sh
+devhub ai status                                  # 켜짐 여부, 사용하는 agent, devhub를 시작한 agent, 감지된 CLI와 버전, 동의 상태
+devhub ai enable [--agent claude|codex|antigravity] --yes   # 동의 안내를 보여 주고 동의한 뒤에만 켬. 동의하지 않은 agent로 전환할 때도 다시 동의
+devhub ai disable                                 # 끄기(동의는 유지)
+devhub ai revoke [--agent …]                      # 동의 철회. 사용 중인 agent를 철회하면 기능도 꺼짐
+devhub ai ask "이 프로젝트를 devhub에 어떻게 추가하나요?" --here --yes   # --service / --stack / --proxy로 범위 지정 가능
+```
+
+- **동의**: 동의 안내에는 이 컴퓨터에서 agent CLI를 실행한다는 것, 프로젝트 디렉터리와 시스템 정보를 읽을 수 있다는 것, 그 agent의 사용량을 소모한다는 것, 어떤 데이터를 보내는지가 적혀 있습니다. 동의는 설정 파일의 `server.ai`에 저장되며 철회할 수 있고, 내용이 실질적으로 바뀌면 다시 동의해야 합니다.
+- **API에서도 거부**: 꺼져 있거나 그 agent에 동의하지 않았으면 `POST /api/ai/ask`는 항상 403(`aiDisabled` / `aiNotConsented`)을 돌려줍니다. UI를 숨기는 것만이 아닙니다. 질문을 보내려면 `confirm: true`도 필요합니다.
+- **보내는 내용**: 질문, 마스킹한 서비스와 스택 설정(**env 값은 절대 보내지 않음**. 비밀처럼 보이는 필드와 URL 안의 인증 정보는 마스킹), 관련 프로젝트 경로와 `service suggest`의 후보.
+- **agent 제한**: Claude Code는 `--print --permission-mode dontAsk`로 Read/Grep/Glob만 허용하고 Bash와 쓰기 도구는 금지합니다. Codex는 `exec --sandbox read-only`, Antigravity는 `--mode plan --sandbox`. 작업 디렉터리는 관련 프로젝트뿐이며(`--here` / `--worktree`는 알려진 worktree여야 함) 없으면 빈 임시 디렉터리입니다. CLI가 오래되어 필요한 옵션이 없으면 빠진 옵션을 알려 주고 업데이트를 요청하며, 설치되지 않았거나 로그인하지 않은 경우도 그대로 알려 줍니다.
+- **제한**: 한 번에 하나, 10분에 최대 10회, 한 번의 타임아웃은 5분이며 취소할 수 있습니다(CLI는 Ctrl-C). 관리 API는 기본적으로 token이 필요 없으므로 AI 제안을 켤 때 `devhub server token on`을 권장합니다.
+- **적용**: UI는 각 제안을 diff로 보여 주며, 체크하고 "적용"을 누른 뒤 한 번 더 확인해야 기존 API(`POST` / `PUT /api/services`, `/api/stacks`)로 쓰고 전체 검증을 거칩니다. CLI와 MCP는 제안만 돌려주며, agent가 사용자 동의를 받은 뒤 `service add/update`, `stack create/update`로 적용합니다.
+- 감사 로그에는 `ai.settings`, `ai.ask`(agent, 범위, 결과. 질문 내용은 기록하지 않음)가 남습니다.
+
+
 ## 감사
 
 상태를 바꾸는 모든 작업(시작, 중지, 재시작, 인수, 다시 빌드, 스택과 서비스 생성／편집／삭제, 프록시 설정, 갱신, claim 생성／연장／해제／만료／덮어쓰기)은 설정 파일 옆의 `audit.jsonl`(JSON Lines, 600)에 추가됩니다: 시각, 실행 주체(`ui`／`agent:<이름>`／`mcp:<클라이언트 이름>`), 출처, 동작, 대상, worktree, 매개변수 요약, 결과와 이유, 소요 시간. token은 기록되지 않으며 env 값도 기록되지 않습니다(서비스 설정은 어떤 필드가 바뀌었는지만 기록). 읽기 전용 조회는 기록되지 않습니다. 파일은 5000건 또는 30일이 지나면 로테이션되며 `audit.1.jsonl` 하나를 남깁니다.
@@ -451,7 +473,7 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:이름] [--service <key>] [--sinc
 
 ## MCP 서버
 
-`devhub mcp`는 stdio MCP 서버입니다. CLI의 작업을 범주별로 14개의 도구로 묶으며 각 도구는 `action` 매개변수로 하위 작업을 구분합니다. MCP를 지원하는 클라이언트가 직접 호출할 수 있습니다. 각 action은 CLI 인자를 만들어 같은 `src/cli/cli.mjs`의 `main`을 호출할 뿐(`--json`)이므로 동작, 종료 코드, claim 규칙이 CLI와 완전히 같으며 별도의 로직은 없습니다. CLI와 MCP의 항목별 대응은 [cli-parity.md](cli-parity.md)를 참고하세요(테스트로 강제됩니다).
+`devhub mcp`는 stdio MCP 서버입니다. CLI의 작업을 범주별로 15개의 도구로 묶으며 각 도구는 `action` 매개변수로 하위 작업을 구분합니다. MCP를 지원하는 클라이언트가 직접 호출할 수 있습니다. 각 action은 CLI 인자를 만들어 같은 `src/cli/cli.mjs`의 `main`을 호출할 뿐(`--json`)이므로 동작, 종료 코드, claim 규칙이 CLI와 완전히 같으며 별도의 로직은 없습니다. CLI와 MCP의 항목별 대응은 [cli-parity.md](cli-parity.md)를 참고하세요(테스트로 강제됩니다).
 
 | 도구 | 액션 | 대응하는 CLI | 비고 |
 |---|---|---|---|
@@ -469,6 +491,7 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:이름] [--service <key>] [--sinc
 | `devhub_server` | `status`, `start`, `stop`, `restart`, `autostart`, `proxy-admin` | `server …` | `restart`에는 `confirm` 필요. 관리 API의 `token`은 없음(CLI 전용이며 DNS token과 무관) |
 | `devhub_config` | `path`, `export` | `config …` | 읽기 전용 |
 | `devhub_plugin` | `check`, `autoupdate` | `plugin …` | `autoupdate on／off`는 사용자가 명시했을 때만 |
+| `devhub_ai` | `status`, `enable`, `disable`, `revoke`, `ask` | `ai …` | `status` 외에는 켜기와 동의가 필요. `enable`, `ask`는 `confirm` 필요 |
 
 - 매개변수는 각 도구의 `inputSchema`에 있으며 도구 설명에는 모든 action의 매개변수와 필수 항목이 나열되어 있습니다. 그 action에 해당하지 않는 매개변수는 거부됩니다. 서비스 표기는 CLI와 같습니다(key, port, 프록시 경로, 표시 이름). `here`는 MCP 서버의 cwd(또는 `cwd` 매개변수)에서 worktree를 찾습니다. Claude Code가 stdio 서버를 시작할 때 cwd는 프로젝트 디렉터리입니다. 다른 클라이언트가 그렇지 않다면 `cwd`를 전달하세요.
 - **사용자의 동의가 필요한 작업**(서비스와 스택 삭제, `proxy renew`, `tls apply`, `machine stop`, `release`의 `override`, `switch`, `server restart`): CLI의 `--yes`는 MCP에서는 필수 `confirm: true`가 됩니다. 없으면 CLI를 호출하지 않고 결과는 `isError`(`needsConfirm: true`, `exitCode: 8`)입니다. **사용자에게 설명하고 명시적인 동의를 받은 뒤에 전달하세요**. 스스로 덧붙여서는 안 됩니다.

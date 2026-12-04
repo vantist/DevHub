@@ -427,6 +427,7 @@ export const ADMIN_ASSETS = {
   '/ui/svcinfo.mjs': ['src/ui/svcinfo.mjs', 'text/javascript; charset=utf-8'],
   '/ui/notify.mjs': ['src/ui/notify.mjs', 'text/javascript; charset=utf-8'],
   '/ui/headerstate.mjs': ['src/ui/headerstate.mjs', 'text/javascript; charset=utf-8'],
+  '/ui/aisuggest.mjs': ['src/ui/aisuggest.mjs', 'text/javascript; charset=utf-8'],
   '/ui/i18n.mjs': ['src/ui/i18n.mjs', 'text/javascript; charset=utf-8'],
   '/ui/i18n/zh-TW.mjs': ['src/ui/i18n/zh-TW.mjs', 'text/javascript; charset=utf-8'],
   '/ui/i18n/en.mjs': ['src/ui/i18n/en.mjs', 'text/javascript; charset=utf-8'],

@@ -313,6 +313,7 @@ devhub server token [on|off|regenerate|url]     # 管理 API の任意の token�
 devhub server proxy-admin [on|off]              # プロキシのドメイン上の /devhub/ の入口（既定はオン）
 devhub config path               # 設定ファイルの場所
 devhub config export             # 現在の設定。名前に token／secret／password／key／credential／auth を含む値は *** にマスクされます
+devhub ai status|enable|disable|revoke|ask   # AI 提案（既定はオフ）。下の「AI 提案」を参照
 devhub mcp                      # stdio MCP サーバー（下の「MCP サーバー」を参照。通常はクライアントが起動し、手動では実行しません）
 ```
 
@@ -443,6 +444,27 @@ devhub server proxy-admin off    # プロキシのドメイン上の /devhub/ �
 - `server token on／off／regenerate` と `proxy-admin` は設定ファイルを直接編集し、サーバーはリクエストのたびに読み直すので、すぐに反映されます。UI では token を有効にできません（自分で自分を締め出すことになるため）が、設定パネルで `proxy-admin` を切り替えられます。
 - 詳細とトレードオフは [development.md](development.md#管理-api-token任意)を参照してください。
 
+## AI 提案
+
+既定はオフです。所有者が有効にすると、devhub はローカルの agent CLI（Claude Code、Codex、Antigravity）に設定の質問を投げ、説明とサービス／スタックの変更案を返します。**提案だけで、書き込みはしません。**
+
+```sh
+devhub ai status                                  # 有効か、使用する agent、devhub を起動した agent、検出した CLI とバージョン、同意状況
+devhub ai enable [--agent claude|codex|antigravity] --yes   # 同意事項を表示し、同意後に有効化。未同意の agent に切り替えるときも再度同意
+devhub ai disable                                 # オフ（同意は保持）
+devhub ai revoke [--agent …]                      # 同意を取り消す。使用中の agent を取り消すと機能もオフ
+devhub ai ask "このプロジェクトを devhub に追加するには？" --here --yes   # --service／--stack／--proxy で範囲指定も可
+```
+
+- **同意**：同意事項には、このコンピューターで agent CLI を実行すること、プロジェクトディレクトリとシステム情報を読む可能性、その agent の利用枠を消費すること、送信するデータが書かれています。同意は設定ファイルの `server.ai` に保存され、取り消せます。内容に実質的な変更があれば再同意が必要です。
+- **API でも拒否**：オフ、またはその agent に未同意なら `POST /api/ai/ask` は常に 403（`aiDisabled`／`aiNotConsented`）を返します。UI を隠すだけではありません。送信には `confirm: true` も必要です。
+- **送信する内容**：質問、マスク済みのサービスとスタックの設定（**env の値は一切送らない**。秘密らしい名前のフィールドと URL 内の認証情報はマスク）、関連プロジェクトのパスと `service suggest` の候補。
+- **agent の制限**：Claude Code は `--print --permission-mode dontAsk`、Read／Grep／Glob のみ許可し Bash と書き込み系ツールを禁止。Codex は `exec --sandbox read-only`。Antigravity は `--mode plan --sandbox`。作業ディレクトリは関連プロジェクトだけ（`--here`／`--worktree` は既知の worktree であること）で、なければ空の一時ディレクトリです。CLI が古く必要なオプションがない場合は不足分を示して更新を求め、未インストールや未ログインもそのように伝えます。
+- **制限**：同時に 1 件、10 分あたり最大 10 回、1 回のタイムアウトは 5 分。キャンセル可能（CLI は Ctrl-C）。管理 API は既定で token 不要なので、AI 提案を有効にするときは `devhub server token on` を推奨します。
+- **適用**：UI は各提案を差分で表示し、チェックして「適用」を押し、もう一度確認して初めて既存の API（`POST`／`PUT /api/services`、`/api/stacks`）で書き込み、完全に検証します。CLI と MCP は提案を返すだけで、agent がユーザーの同意を得てから `service add／update`、`stack create／update` で適用します。
+- 監査には `ai.settings`、`ai.ask`（agent、範囲、結果。質問の内容は記録しない）が残ります。
+
+
 ## 監査
 
 状態を変えるすべての操作（起動、停止、再起動、引き継ぎ、再ビルド、スタックとサービスの作成／編集／削除、プロキシの設定、更新、claim の作成／延長／解放／期限切れ／上書き）は、設定ファイルの隣の `audit.jsonl`（JSON Lines、600）に追記されます：時刻、実行者（`ui`／`agent:<名前>`／`mcp:<クライアント名>`）、ソース、アクション、対象、worktree、パラメーターの概要、結果と理由、所要時間。token は記録されず、env の値も記録されません（サービスの設定は、どのフィールドが変わったかだけが記録されます）。読み取り専用の問い合わせは記録されません。ファイルは 5000 件または 30 日でローテーションし、`audit.1.jsonl` を 1 つ残します。
@@ -451,7 +473,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名前] [--service <key>] [--sin
 
 ## MCP サーバー
 
-`devhub mcp` は stdio の MCP サーバーです。CLI の操作をカテゴリごとに 14 個のツールにまとめ、それぞれが `action` パラメーターでサブ操作を選びます。MCP に対応したクライアントが直接呼び出せます。各 action は CLI の引数を組み立てて、同じ `src/cli/cli.mjs` の `main` を呼ぶだけ（`--json`）なので、動作、終了コード、claim のルールは CLI とまったく同じで、別のロジックはありません。CLI と MCP の項目ごとの対応は [cli-parity.md](cli-parity.md)を参照してください（テストで強制されます）。
+`devhub mcp` は stdio の MCP サーバーです。CLI の操作をカテゴリごとに 15 個のツールにまとめ、それぞれが `action` パラメーターでサブ操作を選びます。MCP に対応したクライアントが直接呼び出せます。各 action は CLI の引数を組み立てて、同じ `src/cli/cli.mjs` の `main` を呼ぶだけ（`--json`）なので、動作、終了コード、claim のルールは CLI とまったく同じで、別のロジックはありません。CLI と MCP の項目ごとの対応は [cli-parity.md](cli-parity.md)を参照してください（テストで強制されます）。
 
 | ツール | アクション | 対応する CLI | 備考 |
 |---|---|---|---|
@@ -469,6 +491,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名前] [--service <key>] [--sin
 | `devhub_server` | `status`、`start`、`stop`、`restart`、`autostart`、`proxy-admin` | `server …` | `restart` には `confirm` が必要。管理 API の `token` は含まれません（CLI 専用で、DNS token とは無関係） |
 | `devhub_config` | `path`、`export` | `config …` | 読み取り専用 |
 | `devhub_plugin` | `check`、`autoupdate` | `plugin …` | `autoupdate on／off` はユーザーが明示したときだけ |
+| `devhub_ai` | `status`、`enable`、`disable`、`revoke`、`ask` | `ai …` | `status` 以外は有効化と同意が必要。`enable`、`ask` は `confirm` が必要 |
 
 - パラメーターは各ツールの `inputSchema` にあり、ツールの説明にはすべての action のパラメーターと必須のものが一覧されています。その action に当てはまらないパラメーターは拒否されます。サービスの書き方は CLI と同じです（key、port、プロキシパス、表示名）。`here` は MCP サーバーの cwd（または `cwd` パラメーター）から worktree を見つけます。Claude Code が stdio サーバーを起動するとき、cwd はプロジェクトのディレクトリです。ほかのクライアントがそうでない場合は `cwd` を渡してください。
 - **ユーザーの同意が必要な操作**（サービスとスタックの削除、`proxy renew`、`tls apply`、`machine stop`、`release` の `override`、`switch`、`server restart`）：CLI の `--yes` は MCP では必須の `confirm: true` になります。ないときは CLI は呼ばれず、結果は `isError`（`needsConfirm: true`、`exitCode: 8`）になります。**ユーザーに説明して明示的な同意を得てから渡してください**。自分で付け足してはいけません。

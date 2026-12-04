@@ -1,0 +1,362 @@
+// AI 建議：偵測、指令組裝（唯讀）、授權閘門、遮蔽、結果解析、工作與限流、套用流程；整合測試用假的 claude，不呼叫真正的 agent。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { shimScript, AI_AGENTS, CONSENT_VERSION, REQUIRED_FLAGS, AiError, aiSettingsOf, aiSettingsRaw, updateAiSettings, aiGate, detectAgents, missingFlags, versionOf, buildCommand, agentEnv, redactForAgent, buildPrompt, PROMPT_MAX, parseResult, normalizeSuggestion, createAiService } from '../src/server/ai.mjs';
+import { applyRequest, mergedValue, stableJson, diffLines, compactDiff } from '../src/ui/aisuggest.mjs';
+import { describeOp } from '../src/server/audit.mjs';
+import { TOOLS } from '../src/cli/mcp.mjs';
+import { aiResultText } from '../src/cli/cli.mjs';
+import { waitFor } from './wait.mjs';
+import { writeFakeBin } from './platform-helpers.mjs';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-ai-test-'));
+const code = (fn, c) => assert.throws(fn, (e) => e instanceof AiError && e.code === c);
+const helpOf = (id) => REQUIRED_FLAGS[id].flags.map((f) => `  ${f} <x>  something`).join('\n');
+
+// ---------- 設定與授權 ----------
+test('aiSettingsOf：預設關閉；未知 agent 與舊版授權視為無效', () => {
+  assert.deepEqual(aiSettingsOf({}), { enabled: false, agent: null, consents: {} });
+  const s = aiSettingsOf({ server: { ai: { enabled: true, agent: 'nope', consents: { claude: { version: CONSENT_VERSION, at: 't' }, codex: { version: CONSENT_VERSION - 1, at: 't' }, evil: { version: CONSENT_VERSION, at: 't' } } } } });
+  assert.deepEqual(s, { enabled: true, agent: null, consents: { claude: { version: CONSENT_VERSION, at: 't' } } });
+});
+
+test('updateAiSettings：啟用或切換到未授權的 agent 必須帶 consent；撤銷使用中的 agent 會關閉', () => {
+  const off = aiSettingsOf({}), now = () => 'T';
+  code(() => updateAiSettings(off, { enabled: true }, { fallback: 'claude' }), 'aiNeedConsent');
+  const on = updateAiSettings(off, { enabled: true, consent: true }, { fallback: 'claude', now });
+  assert.deepEqual(on, { enabled: true, agent: null, consents: { claude: { version: CONSENT_VERSION, at: 'T' } } });
+  code(() => updateAiSettings(on, { agent: 'codex' }, { fallback: 'claude' }), 'aiNeedConsent');
+  const sw = updateAiSettings(on, { agent: 'codex', consent: true }, { fallback: 'claude', now });
+  assert.equal(sw.agent, 'codex'); assert.ok(sw.consents.codex && sw.consents.claude);
+  const rv = updateAiSettings(sw, { revoke: true }, { fallback: 'claude' });
+  assert.equal(rv.enabled, false); assert.equal(rv.consents.codex, undefined); assert.ok(rv.consents.claude);
+  const other = updateAiSettings(sw, { revoke: true, agent: 'claude' }, { fallback: 'claude' });
+  assert.equal(other.enabled, true, '撤銷沒在用的 agent 不關閉');
+  code(() => updateAiSettings(on, { agent: 'gpt' }), 'aiUnknownAgent');
+  code(() => updateAiSettings(on, { enabled: 'yes' }), 'aiBadRequest');
+  code(() => updateAiSettings(on, null), 'aiBadRequest');
+  assert.deepEqual(updateAiSettings(on, { enabled: false }).enabled, false, '關閉不需授權');
+  assert.deepEqual(aiSettingsRaw(sw), { enabled: true, agent: 'codex', consents: sw.consents });
+});
+
+test('aiGate：未啟用、未授權、未知 agent 一律拒絕（API 端的第二道防線）', () => {
+  const c = { claude: { version: CONSENT_VERSION, at: 't' } };
+  code(() => aiGate({ enabled: false, agent: 'claude', consents: c }), 'aiDisabled');
+  code(() => aiGate({ enabled: true, agent: null, consents: c }, 'codex', 'claude'), 'aiNotConsented');
+  code(() => aiGate({ enabled: true, agent: null, consents: c }, 'x'), 'aiUnknownAgent');
+  assert.equal(aiGate({ enabled: true, agent: null, consents: c }, undefined, 'claude'), 'claude');
+  assert.equal(new AiError(403, 'm', 'aiDisabled').status, 403);
+});
+
+// ---------- 偵測 ----------
+test('detectAgents：找不到 CLI、版本、缺少參數（太舊）、快取依路徑＋修改時間', async () => {
+  const home = tmpDir(), bin = path.join(home, 'bin');
+  fs.mkdirSync(bin);
+  const claude = writeFakeBin(path.join(bin, 'claude'), '#!/bin/sh\n'), codex = writeFakeBin(path.join(bin, 'codex'), '#!/bin/sh\n');
+  const calls = [];
+  const exec = async ({ cmd, args }) => {
+    calls.push([path.basename(cmd).replace(/\.cmd$/, ''), args.join(' ')]);
+    if (args[0] === '--version') return { stdout: cmd.includes('claude') ? '2.1.0 (Claude Code)\n' : 'codex-cli 0.40.1\n', stderr: '' };
+    return { stdout: cmd.includes('claude') ? helpOf('claude') : '  --sandbox <m>\n  --output-schema <f>\n', stderr: '' };
+  };
+  const cache = new Map(), env = { PATH: bin };
+  const r = await detectAgents({ env, home, system: false, exec, cache });
+  assert.deepEqual(r.map((a) => [a.id, a.installed, a.version, a.supported]), [['claude', true, '2.1.0', true], ['codex', true, '0.40.1', false], ['antigravity', false, null, false]]);
+  assert.deepEqual(r[1].missing, ['--output-last-message', '--skip-git-repo-check', '--ephemeral']);
+  assert.ok(calls.some(([c, a]) => c === 'codex' && a === 'exec --help'), 'codex 讀 exec 的 --help');
+  const n = calls.length;
+  await detectAgents({ env, home, system: false, exec, cache });
+  assert.equal(calls.length, n, '同一份 CLI 不重查');
+  const t = new Date(Date.now() + 5000); fs.utimesSync(claude, t, t);
+  await detectAgents({ env, home, system: false, exec, cache });
+  assert.equal(calls.length, n + 2, 'CLI 更新（修改時間改變）後重查');
+  const empty = await detectAgents({ env, home, system: false, exec: async () => ({ stdout: '', stderr: '' }), cache: new Map() });
+  assert.equal(empty[0].supported, false, '讀不到 --help 視為不支援');
+  void codex;
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test('missingFlags／versionOf：整字比對，--tools 不會被 --toolsX 誤判', () => {
+  assert.deepEqual(missingFlags('claude', helpOf('claude')), []);
+  assert.ok(missingFlags('claude', helpOf('claude').replace(/--tools /, '--toolsX ')).includes('--tools'));
+  assert.equal(versionOf('agy version 1.5.23'), '1.5.23');
+  assert.equal(versionOf('nothing'), null);
+});
+
+// ---------- 指令組裝 ----------
+test('buildCommand：三個 agent 都是唯讀、不可執行工具；提問經 stdin（Antigravity 經參數）', () => {
+  const o = { cli: '/x/cli', prompt: 'Q', schemaFile: '/t/s.json', outFile: '/t/o.json' };
+  const c = buildCommand('claude', o);
+  assert.equal(c.stdin, 'Q');
+  const val = (args, f) => args[args.indexOf(f) + 1];
+  assert.equal(val(c.args, '--permission-mode'), 'dontAsk');
+  assert.equal(val(c.args, '--tools'), 'Read,Grep,Glob');
+  for (const t of ['Bash', 'Edit', 'Write', 'WebFetch']) assert.ok(val(c.args, '--disallowedTools').split(',').includes(t), t);
+  assert.ok(c.args.includes('--strict-mcp-config') && c.args.includes('--print'));
+  assert.ok(!c.args.includes('Q'), 'claude 的提問不在命令列');
+  assert.doesNotThrow(() => JSON.parse(val(c.args, '--json-schema')));
+  const x = buildCommand('codex', o);
+  assert.equal(val(x.args, '--sandbox'), 'read-only');
+  assert.deepEqual([x.args[0], val(x.args, '--output-schema'), val(x.args, '--output-last-message'), x.args.at(-1), x.stdin], ['exec', '/t/s.json', '/t/o.json', '-', 'Q']);
+  const g = buildCommand('antigravity', o);
+  assert.deepEqual([val(g.args, '--mode'), g.args.includes('--sandbox'), val(g.args, '--print'), g.stdin], ['plan', true, 'Q', null]);
+  code(() => buildCommand('nope', o), 'aiUnknownAgent');
+});
+
+test('agentEnv：拿掉呼叫端 agent 與 devhub 的 session 變數，保留登入位置', () => {
+  const e = agentEnv({ PATH: '/usr/bin', CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', CODEX_SANDBOX: 'x', ORCA_X: '1', DEVHUB_TOKEN_FILE: 'f', CLAUDE_CONFIG_DIR: '/c', CODEX_HOME: '/h', HOME: '/home' });
+  assert.deepEqual(Object.keys(e).sort(), ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'HOME', 'PATH']);
+  assert.ok(e.PATH.startsWith(path.dirname(process.execPath)));
+});
+
+test('shimScript：npm 的 .cmd 包裝改用 node 直接執行腳本（避免 cmd.exe 轉義 JSON 參數）', () => {
+  const dir = tmpDir(), js = path.join(dir, 'node_modules', 'x', 'cli.js');
+  fs.mkdirSync(path.dirname(js), { recursive: true }); fs.writeFileSync(js, '');
+  const shim = path.join(dir, 'claude.cmd');
+  assert.equal(shimScript(shim, () => '@IF EXIST "%dp0%\\node.exe" (\r\n  "%_prog%"  "%dp0%\\node_modules\\x\\cli.js" %*\r\n)'), path.join(dir, 'node_modules', 'x', 'cli.js').replace(/\//g, path.sep));
+  assert.equal(shimScript(shim, () => `@"node" "${js}" %*`), js);
+  assert.equal(shimScript(shim, () => '@echo off\r\nclaude.exe %*'), null);
+  assert.equal(shimScript(shim, () => { throw new Error('ENOENT'); }), null);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// ---------- 遮蔽與提問 ----------
+test('redactForAgent：env／environment／build.args 的值完全不送，其餘秘密欄位與網址帳密遮蔽', () => {
+  const r = redactForAgent({ cmd: 'npm start', port: 3000, env: { NODE_ENV: 'development', API_TOKEN: 's3cr3t' }, environment: { PG: 'pw' }, build: { context: '.', args: { NPM_TOKEN: 'abc' } }, healthcheck: { http: '/h' }, apiKey: 'k', url: 'https://u:p@h.example/x' });
+  const s = JSON.stringify(r);
+  for (const v of ['development', 's3cr3t', 'pw', 'abc', '"k"', 'u:p@']) assert.ok(!s.includes(v), `不應送出 ${v}`);
+  assert.deepEqual(r.env, { NODE_ENV: '<redacted>', API_TOKEN: '<redacted>' });
+  assert.deepEqual([r.cmd, r.port, r.build.context, r.healthcheck.http], ['npm start', 3000, '.', '/h']);
+  assert.equal(redactForAgent(null), null);
+});
+
+test('buildPrompt：含規則、語言、問題；設定過長時截斷但保留問題', () => {
+  const p = buildPrompt({ question: 'How to add?', context: { a: 1 }, lang: 'en' });
+  assert.match(p, /read-only/); assert.match(p, /"en"/); assert.match(p, /How to add\?$/);
+  const big = buildPrompt({ question: 'Q?', context: { x: 'y'.repeat(PROMPT_MAX * 2) } });
+  assert.ok(big.length <= PROMPT_MAX); assert.match(big, /…\(truncated\)/); assert.match(big, /Q\?$/);
+});
+
+// ---------- 結果解析 ----------
+test('parseResult：三種輸出格式、未登入、失敗、無法解析', () => {
+  const S = { summary: 's', steps: [], changes: [] };
+  assert.deepEqual(parseResult('claude', { code: 0, stdout: JSON.stringify({ type: 'result', is_error: false, structured_output: S }), stderr: '' }), S);
+  assert.deepEqual(parseResult('claude', { code: 0, stdout: JSON.stringify({ is_error: false, result: `text ${JSON.stringify(S)}` }), stderr: '' }), S);
+  assert.throws(() => parseResult('claude', { code: 1, stdout: JSON.stringify({ is_error: true, result: 'Not logged in · Please run /login' }), stderr: '' }), (e) => e.code === 'aiNotLoggedIn' && e.status === 401);
+  assert.deepEqual(parseResult('codex', { code: 0, stdout: 'log', stderr: '', outText: JSON.stringify(S) }), S);
+  assert.throws(() => parseResult('codex', { code: 1, stdout: '', stderr: 'boom', outText: null }), (e) => e.code === 'aiFailed' && /boom/.test(e.message));
+  assert.throws(() => parseResult('codex', { code: 0, stdout: '', stderr: '', outText: 'nope' }), (e) => e.code === 'aiBadOutput');
+  assert.deepEqual(parseResult('antigravity', { code: 0, stdout: JSON.stringify({ status: 'SUCCESS', structured_output: S }), stderr: '' }), S);
+  assert.throws(() => parseResult('antigravity', { code: 1, stdout: '', stderr: 'Error: authentication required' }), (e) => e.code === 'aiNotLoggedIn');
+  assert.throws(() => parseResult('claude', { code: null, stdout: '', stderr: '', error: '找不到指令：claude' }), (e) => e.code === 'aiFailed');
+});
+
+test('normalizeSuggestion：只接受 service／stack 的 add／update，拿掉遮蔽佔位值，不合法的列入 rejected', () => {
+  const cfg = { services: { api: { port: 1 } }, stacks: { all: ['api'] } };
+  const r = normalizeSuggestion({
+    summary: 'ok', steps: ['a', 3],
+    changes: [
+      { target: 'service', action: 'add', key: 'web', json: JSON.stringify({ cmd: 'npm run dev', port: 3000, env: { A: '<redacted>', B: 'x' } }), reason: 'r' },
+      { target: 'service', action: 'update', key: 'api', json: '{"port":2,"env":{"T":"***"}}', reason: '' },
+      { target: 'stack', action: 'update', key: 'all', json: '{"members":["api","web"]}', reason: '' },
+      { target: 'service', action: 'delete', key: 'api', json: '{}', reason: '' },
+      { target: 'service', action: 'update', key: 'ghost', json: '{"port":1}', reason: '' },
+      { target: 'service', action: 'add', key: 'api', json: '{"port":1}', reason: '' },
+      { target: 'service', action: 'add', key: '1bad', json: '{"port":1}', reason: '' },
+      { target: 'service', action: 'add', key: 'x', json: 'not json', reason: '' },
+      { target: 'service', action: 'add', key: 'y', json: '{"env":{"A":"<redacted>"}}', reason: '' },
+      { target: 'stack', action: 'add', key: 'new', json: '{"members":[]}', reason: '' },
+    ],
+  }, cfg);
+  assert.deepEqual(r.steps, ['a']);
+  assert.deepEqual(r.changes.map((c) => [c.target, c.action, c.key]), [['service', 'add', 'web'], ['service', 'update', 'api'], ['stack', 'update', 'all']]);
+  assert.deepEqual(r.changes[0].value.env, { B: 'x' });
+  assert.deepEqual(r.changes[1].value, { port: 2 }, '只有佔位值的 env 整個拿掉');
+  assert.deepEqual(r.rejected.map((x) => x.key), ['api', 'ghost', 'api', '1bad', 'x', 'y', 'new']);
+  assert.throws(() => normalizeSuggestion(null), (e) => e.code === 'aiBadOutput');
+});
+
+// ---------- 工作與限流 ----------
+const S_OK = { summary: 'do it', steps: ['one'], changes: [] };
+const fakeDetect = (o = {}) => async () => AI_AGENTS.map((id) => ({ id, cli: `/bin/${id}`, installed: true, version: '1.0.0', supported: true, missing: [], ...(o[id] ?? {}) }));
+const claudeOut = (r = S_OK) => ({ code: 0, stdout: JSON.stringify({ is_error: false, structured_output: r }), stderr: '', timedOut: false, aborted: false });
+const done = async (svc) => waitFor(() => (svc.status()?.state === 'done' ? svc.status() : null), { what: 'AI 工作結束' });
+const askArgs = (o = {}) => ({ agent: 'claude', question: 'how?', context: { kind: 'general' }, cfg: { services: {}, stacks: {} }, ...o });
+
+test('createAiService：成功、一次一個、未安裝／不支援、問題長度', async () => {
+  const seen = [];
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const svc = createAiService({ detect: fakeDetect({ codex: { installed: false, cli: null }, antigravity: { supported: false, missing: ['--mode'] } }), run: async (spec) => { seen.push({ ...spec, empty: fs.readdirSync(spec.cwd).length === 0 }); await gate; return claudeOut(); }, tmp: tmpDir() });
+  const j = await svc.ask(askArgs());
+  assert.equal(j.state, 'running');
+  await assert.rejects(svc.ask(askArgs()), (e) => e.code === 'aiBusy' && e.status === 409);
+  release();
+  const d = await done(svc);
+  assert.deepEqual([d.ok, d.result.summary, d.agent], [true, 'do it', 'claude']);
+  assert.ok(seen[0].empty, '沒有相關專案時工作目錄是空的暫存目錄');
+  assert.ok(!fs.existsSync(seen[0].cwd), '結束後暫存目錄已刪除');
+  await assert.rejects(svc.ask(askArgs({ agent: 'codex' })), (e) => e.code === 'aiNotInstalled');
+  await assert.rejects(svc.ask(askArgs({ agent: 'antigravity' })), (e) => e.code === 'aiUnsupported' && /--mode/.test(e.message));
+  await assert.rejects(svc.ask(askArgs({ question: '  ' })), (e) => e.code === 'aiNoQuestion');
+  await assert.rejects(svc.ask(askArgs({ question: 'x'.repeat(2001) })), (e) => e.code === 'aiQuestionTooLong');
+});
+
+test('createAiService：偵測 CLI 期間的第二個提問也回 aiBusy（不會同時啟動兩支）', async () => {
+  let release; const gate = new Promise((r) => { release = r; });
+  let runs = 0;
+  const svc = createAiService({ detect: async () => { await gate; return fakeDetect()(); }, run: async () => { runs++; return claudeOut(); }, tmp: tmpDir() });
+  const first = svc.ask(askArgs());
+  await assert.rejects(svc.ask(askArgs()), (e) => e.code === 'aiBusy');
+  release(); await first; await done(svc);
+  assert.equal(runs, 1);
+});
+
+test('createAiService：相關專案目錄當工作目錄；限流；取消；逾時；失敗結果', async () => {
+  const proj = tmpDir(); let t = 1_000_000;
+  let mode = 'ok';
+  const run = (spec) => new Promise((resolve) => {
+    if (mode === 'ok') return resolve({ ...claudeOut(), cwd: spec.cwd });
+    if (mode === 'timeout') return resolve({ code: null, stdout: '', stderr: '', timedOut: true, aborted: false });
+    if (mode === 'fail') return resolve({ code: 1, stdout: '', stderr: 'boom', timedOut: false, aborted: false });
+    spec.signal.addEventListener('abort', () => resolve({ code: null, stdout: '', stderr: '', timedOut: false, aborted: true }));
+  });
+  const cwds = [];
+  const svc = createAiService({ detect: fakeDetect(), run: async (s) => { cwds.push(s.cwd); return run(s); }, now: () => t, rate: { windowMs: 60_000, max: 2 }, tmp: tmpDir() });
+  await svc.ask(askArgs({ cwd: proj })); await done(svc);
+  assert.equal(cwds[0], proj);
+  mode = 'hang';
+  await svc.ask(askArgs());
+  assert.equal(svc.cancel(), true);
+  const c = await done(svc);
+  assert.deepEqual([c.ok, c.cancelled, c.code], [false, true, 'aiCancelled']);
+  assert.equal(svc.cancel(), false, '沒有進行中的不能取消');
+  await assert.rejects(svc.ask(askArgs()), (e) => e.code === 'aiRateLimited' && e.status === 429 && e.params.retryAfterSec > 0);
+  t += 61_000; mode = 'timeout';
+  await svc.ask(askArgs()); const to = await done(svc);
+  assert.equal(to.code, 'aiTimeout');
+  mode = 'fail';
+  await svc.ask(askArgs()); const f = await done(svc);
+  assert.deepEqual([f.ok, f.code], [false, 'aiFailed']); assert.match(f.error, /boom/);
+});
+
+// ---------- 套用流程（介面的純邏輯） ----------
+test('aisuggest：合併後的設定與對應的既有 API（服務 PUT 為整份；env 逐變數合併）', () => {
+  const cur = { cmd: 'a', port: 1, env: { A: '1', B: '2' } };
+  const upd = { target: 'service', action: 'update', key: 'api', value: { port: 2, env: { B: '3' } } };
+  assert.deepEqual(mergedValue(upd, cur), { cmd: 'a', port: 2, env: { A: '1', B: '3' } });
+  assert.deepEqual(applyRequest(upd, cur), { method: 'PUT', url: '/api/services/api', body: { cmd: 'a', port: 2, env: { A: '1', B: '3' } } });
+  assert.deepEqual(applyRequest({ target: 'service', action: 'add', key: 'web', value: { port: 3 } }, null), { method: 'POST', url: '/api/services', body: { key: 'web', port: 3 } });
+  assert.deepEqual(applyRequest({ target: 'stack', action: 'add', key: 'a b', value: { members: ['x'] } }, null), { method: 'POST', url: '/api/stacks', body: { name: 'a b', members: ['x'] } });
+  assert.deepEqual(applyRequest({ target: 'stack', action: 'update', key: 'a b', value: { members: ['x'] } }, { members: [] }).url, '/api/stacks/a%20b');
+});
+
+test('aisuggest：差異預覽（鍵排序、只留變動附近）', () => {
+  assert.equal(stableJson({ b: 1, a: { d: 1, c: 2 } }), '{\n  "a": {\n    "c": 2,\n    "d": 1\n  },\n  "b": 1\n}');
+  assert.equal(stableJson(null), '');
+  const d = diffLines('a\nb\nc', 'a\nB\nc\nd');
+  assert.deepEqual(d.map((l) => l.op + l.text), [' a', '-b', '+B', ' c', '+d']);
+  const many = Array.from({ length: 20 }, (_, i) => `l${i}`);
+  const c = compactDiff(diffLines(many.join('\n'), [...many.slice(0, 19), 'X'].join('\n')), 1);
+  assert.equal(c[0], null); assert.deepEqual(c.slice(1).map((l) => l.op + l.text), [' l18', '-l19', '+X']);
+  assert.deepEqual(diffLines('', 'x').map((l) => l.op), ['+']);
+});
+
+// ---------- CLI／MCP／稽核 ----------
+test('MCP 與 CLI 一致：devhub_ai 的 enable／ask 需 confirm，status 不需要；稽核不記問題內容', () => {
+  const tool = TOOLS.find((x) => x.name === 'devhub_ai');
+  assert.ok(tool);
+  assert.deepEqual(Object.keys(tool.actions), ['status', 'enable', 'disable', 'revoke', 'ask']);
+  assert.ok(tool.actions.enable.consent && tool.actions.ask.consent && !tool.actions.status.consent);
+  assert.match(tool.summary, /^AI suggestions/);
+  const op = describeOp('POST', ['ai', 'ask'], { question: 'my secret question', agent: 'claude', context: { kind: 'service', key: 'api' } });
+  assert.deepEqual(op, { action: 'ai.ask', target: 'api', params: { agent: 'claude', kind: 'service' } });
+  assert.ok(!JSON.stringify(op).includes('secret'));
+  assert.equal(describeOp('POST', ['ai', 'settings'], { enabled: true, consent: true }).action, 'ai.settings');
+  const text = aiResultText({ ok: true, result: { summary: 'S', steps: ['x'], changes: [{ target: 'service', action: 'add', key: 'web', value: { port: 1 }, reason: 'r' }], rejected: [] } });
+  assert.match(text, /尚未寫入/); assert.match(text, /devhub service add/);
+  assert.match(aiResultText({ ok: false, error: 'E' }), /✘ E/);
+});
+
+// ---------- 整合：真實 devhub.mjs＋假的 claude ----------
+const freePort = () => new Promise((resolve) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });
+const raw = (port, method, p, body) => new Promise((resolve, reject) => {
+  const data = body === undefined ? '' : JSON.stringify(body);
+  const r = http.request({ hostname: '127.0.0.1', port, path: p, method, headers: { host: `127.0.0.1:${port}`, 'X-Devhub': '1', 'X-Devhub-Actor': 'agent:test', ...(method === 'GET' ? {} : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) }) } }, (res) => { let b = ''; res.setEncoding('utf8'); res.on('data', (c) => { b += c; }); res.on('end', () => { let json = null; try { json = JSON.parse(b); } catch { /* 非 JSON */ } resolve({ status: res.statusCode, json }); }); });
+  r.on('error', reject); r.end(data);
+});
+
+test('整合：未啟用／未授權／未確認一律 403／400；同意後提問，送出的內容不含 env 值，agent 以唯讀參數執行；套用走既有 API', async (t) => {
+  const home = tmpDir(), bin = path.join(home, 'bin'), log = path.join(home, 'claude.log');
+  fs.mkdirSync(bin);
+  const src = path.join(home, '.claude/plugins/cache/devhub/devhub/9.9.9'); fs.mkdirSync(src, { recursive: true });
+  const flags = REQUIRED_FLAGS.claude.flags.join('\n');
+  writeFakeBin(path.join(bin, 'claude'), `#!/usr/bin/env node
+const fs = require('fs'), a = process.argv.slice(2);
+if (a[0] === '--version') { console.log('9.9.9 (Claude Code)'); process.exit(0); }
+if (a[0] === '--help') { console.log(${JSON.stringify(flags)}); process.exit(0); }
+let input = ''; process.stdin.on('data', (d) => { input += d; }); process.stdin.on('end', () => {
+  fs.writeFileSync(${JSON.stringify(log)}, JSON.stringify({ args: a, input, cwd: process.cwd(), claudecode: process.env.CLAUDECODE ?? null }));
+  console.log(JSON.stringify({ type: 'result', is_error: false, structured_output: { summary: 'Add web', steps: ['apply'], changes: [{ target: 'service', action: 'update', key: 'api', json: JSON.stringify({ port: 5002 }), reason: 'port' }] } }));
+});
+`);
+  const port = await freePort();
+  const cfg = path.join(home, 'services.json');
+  fs.writeFileSync(cfg, JSON.stringify({ services: { api: { cwd: '.', cmd: 'node x.js', port: 5001, path: '/api', env: { DB_PASSWORD: 'hunter2-value', PLAIN: 'plain-value' } } } }));
+  const env = { ...process.env, HOME: home, USERPROFILE: home, DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: cfg, DEVHUB_STATE_DIR: path.join(home, 'state'), DEVHUB_SOURCE_ROOT: src, DEVHUB_NO_UPDATE_CHECK: '1', ORCA_CLI_COMMAND: 'false', CLAUDECODE: '1' };
+  delete env.CLAUDE_CONFIG_DIR; delete env.CODEX_HOME;
+  const pk = Object.keys(env).find((k) => k.toLowerCase() === 'path') ?? 'PATH';
+  env[pk] = `${bin}${path.delimiter}${env[pk] ?? ''}`;
+  const child = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
+  t.after(() => { child.kill(); fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); });
+  await waitFor(() => raw(port, 'GET', '/api/server'), { what: 'devhub 啟動' });
+
+  const st = (await raw(port, 'GET', '/api/ai')).json;
+  assert.deepEqual([st.enabled, st.source, st.agent, st.requireToken], [false, 'claude', 'claude', false]);
+  assert.deepEqual(st.agents.find((a) => a.id === 'claude'), { id: 'claude', cli: st.agents[0].cli, installed: true, version: '9.9.9', supported: true, missing: [], consented: false, consentedAt: null });
+  const q = { question: 'How do I add web?', context: { kind: 'service', key: 'api' }, confirm: true };
+  assert.equal((await raw(port, 'POST', '/api/ai/ask', q)).json.code, 'aiDisabled');
+  assert.equal((await raw(port, 'POST', '/api/ai/settings', { enabled: true })).json.code, 'aiNeedConsent');
+  assert.equal(JSON.parse(fs.readFileSync(cfg, 'utf8')).server?.ai, undefined, '未同意不寫入');
+  const on = (await raw(port, 'POST', '/api/ai/settings', { enabled: true, consent: true })).json;
+  assert.deepEqual([on.enabled, on.agents[0].consented], [true, true]);
+  assert.equal(JSON.parse(fs.readFileSync(cfg, 'utf8')).server.ai.consents.claude.version, CONSENT_VERSION, '授權存在設定檔');
+  assert.equal((await raw(port, 'POST', '/api/ai/ask', { ...q, agent: 'codex' })).json.code, 'aiNotConsented');
+  assert.equal((await raw(port, 'POST', '/api/ai/ask', { ...q, confirm: false })).json.code, 'aiNeedConfirm');
+  assert.equal((await raw(port, 'POST', '/api/ai/ask', { ...q, context: { kind: 'general', path: home } })).json.code, 'aiBadPath', '工作目錄只能是已知的 worktree');
+  assert.ok(!fs.existsSync(log), '被拒的請求沒有呼叫 agent');
+
+  const started = await raw(port, 'POST', '/api/ai/ask', q);
+  assert.equal(started.status, 202);
+  const job = await waitFor(async () => { const j = (await raw(port, 'GET', '/api/ai')).json.job; return j?.state === 'done' ? j : null; }, { what: 'AI 建議完成' });
+  assert.equal(job.ok, true, job.error);
+  assert.deepEqual(job.result.changes, [{ target: 'service', action: 'update', key: 'api', value: { port: 5002 }, reason: 'port' }]);
+  const call = JSON.parse(fs.readFileSync(log, 'utf8'));
+  assert.ok(!call.input.includes('hunter2-value') && !call.input.includes('plain-value'), 'env 值不送');
+  assert.match(call.input, /DB_PASSWORD/); assert.match(call.input, /How do I add web\?/);
+  assert.equal(call.args[call.args.indexOf('--permission-mode') + 1], 'dontAsk');
+  assert.equal(call.claudecode, null, '不帶呼叫端 agent 的 session 變數');
+  assert.equal(JSON.parse(fs.readFileSync(cfg, 'utf8')).services.api.port, 5001, 'AI 不直接寫設定');
+
+  // 套用：介面以既有 API 寫入（這裡直接用介面會送出的請求）
+  const cur = (await raw(port, 'GET', '/api/state?reveal=1')).json.services.find((x) => x.key === 'api').conf; // 介面同樣用未遮蔽的設定合併
+  const req = applyRequest(job.result.changes[0], cur);
+  const put = await raw(port, req.method, req.url, req.body);
+  assert.equal(put.status, 200, JSON.stringify(put.json));
+  const saved = JSON.parse(fs.readFileSync(cfg, 'utf8')).services.api;
+  assert.deepEqual([saved.port, saved.env.DB_PASSWORD], [5002, 'hunter2-value'], '套用保留原本的 env');
+
+  const audit = await waitFor(async () => (await raw(port, 'GET', '/api/audit')).json.entries.find((e) => e.action === 'ai.ask' && e.result), { what: '稽核紀錄' });
+  assert.ok(!JSON.stringify(audit).includes('How do I add web'), '稽核不記問題內容');
+  const off = (await raw(port, 'POST', '/api/ai/settings', { revoke: true })).json;
+  assert.deepEqual([off.enabled, off.agents[0].consented], [false, false]);
+  assert.equal((await raw(port, 'POST', '/api/ai/ask', q)).json.code, 'aiDisabled', '撤銷後 API 拒絕');
+});

@@ -90,6 +90,7 @@ agy plugin install https://github.com/vantist/DevHub
 | 定時重啟 | `restartAt` 每天自動重啟，適合授權每日到期的開發伺服器（[說明](https://devhub.vantist.dev/docs/configuration/#定時重啟)） |
 | 瀏覽器通知 | 服務意外停止、建置失敗、健康變化、有新版時跳出系統通知（[說明](https://devhub.vantist.dev/docs/usage/#瀏覽器通知)） |
 | 給 agent 的 CLI 與 plugin | CLI、MCP、skill、稽核紀錄、env 值預設遮蔽、選用的管理 API token（[說明](https://devhub.vantist.dev/docs/agents/)） |
+| AI 建議（預設關閉） | 用一句話問設定問題，由本機的 Claude Code、Codex 或 Antigravity 提出建議，差異預覽後你按「套用」才寫入；需要你同意授權才啟用（[說明](https://devhub.vantist.dev/docs/usage/#ai-建議)） |
 | 四語系介面 | 繁體中文、English、日本語、한국어，頁首即時切換（[說明](https://devhub.vantist.dev/docs/usage/#頁首)） |
 
 ![服務的健康狀態](docs/health-status.png)

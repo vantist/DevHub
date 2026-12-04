@@ -16,7 +16,7 @@ title: "制限"
 <dt>ツールバージョン</dt>
 <dd>再現できる環境は <code>envFile</code> とツールバージョンの<em>確認</em>だけです。インストール、バージョンの切り替え、ツールチェーンの固定は行いません（それには devenv、mise、asdf を使ってください）。バージョンは devhub 起動時の <code>PATH</code> から取得するため、切り替えたら devhub を再起動してください。<code>envFile</code> は変数展開をせず、プロセスのサービスにだけ対応します。自動検出したバージョンファイルは警告だけで、<code>global.json</code> の rollForward は「同じメジャーで、それより低くない」と近似しています。</dd>
 <dt>MCP</dt>
-<dd>MCP サーバーはグループ化された 14 のツールです（サービス、スタック、設定、プロキシ、TLS などをカバー）。token の書き込み、<code>logs --follow</code>、<code>service show --reveal</code>（MCP は常に秘密をマスク）は意図的に省いており、同意が必要な操作には <code>confirm</code> が必要です。Claude Code、Codex、Antigravity の plugin はいずれも自動で登録し、約 0.147.0 より前の Codex だけが設定を手動で追加する必要があります。</dd>
+<dd>MCP サーバーはグループ化された 15 のツールです（サービス、スタック、設定、プロキシ、TLS などをカバー）。token の書き込み、<code>logs --follow</code>、<code>service show --reveal</code>（MCP は常に秘密をマスク）は意図的に省いており、同意が必要な操作には <code>confirm</code> が必要です。Claude Code、Codex、Antigravity の plugin はいずれも自動で登録し、約 0.147.0 より前の Codex だけが設定を手動で追加する必要があります。</dd>
 <dt>ブラウザー通知</dt>
 <dd>ブラウザー通知は管理画面のタブが開いている間だけ動作します（service worker もサーバープッシュもありません）。バックグラウンドのタブはブラウザーがタイマーを間引くため（Chrome は約 5 分後に 1 分に 1 回になります）、通知が最大 1 分遅れることがあります。https か localhost が必要です。</dd>
 <dt>管理 API</dt>

@@ -28,7 +28,9 @@ import { createContainerManager, isContainerKind, CONTAINER_WT } from './contain
 import { findContainerfile, hashContext, autoImageTag, buildSpec, buildArgv, managedRun, spawnBuild, ensureImage } from './containerbuild.mjs';
 import { sanitizeEnv, readEnvPassthrough } from '../shared/cleanenv.mjs';
 import { createUpdateService } from './updatecheck.mjs';
-import { createPluginService, PluginError } from './plugins.mjs';
+import { createPluginService, PluginError, sourceAgent } from './plugins.mjs';
+import { AI_AGENTS, AI_TIMEOUT_MS, RATE as AI_RATE, CONSENT_VERSION, CONSENT_POINTS, AiError, aiSettingsOf, aiSettingsRaw, updateAiSettings, aiGate, detectAgents, createAiService, redactForAgent } from './ai.mjs';
+import { suggestServices } from './suggest.mjs';
 import { readCache as readUpdateCache } from '../cli/pluginupdate.mjs';
 import { createAssets } from './assets.mjs';
 import { migrate, migrateFile, readVersioned, writeVersioned, SchemaTooNewError, CONFIG_SCHEMA, STATE_SCHEMA } from './migrate.mjs';
@@ -1437,6 +1439,65 @@ async function containerLogs(req, res, key, svc, initial = true) {
   sseCommand(req, res, cmd, args, { cwd: cf.cwd });
 }
 
+// ---------- AI 建議（預設關閉；見 src/server/ai.mjs） ----------
+const AI_DETECT_CACHE = new Map();
+const aiDetect = () => detectAgents({ cache: AI_DETECT_CACHE });
+const AI = createAiService({ detect: aiDetect });
+const aiHttp = (e) => (e instanceof AiError ? new HttpError(e.status, e.message, { code: e.code, params: e.params }) : e);
+const aiSettings = () => aiSettingsOf(readRawConfig());
+/** 預設 agent：啟動 devhub 的 plugin 所屬的 agent（sourceRoot 在 ~/.claude、~/.codex、~/.gemini 底下）；clone 或自訂路徑時取第一個可用的。 */
+async function aiDefaults() {
+  const agents = await aiDetect(), source = sourceAgent(SOURCE_ROOT);
+  const fallback = AI_AGENTS.includes(source) ? source : agents.find((a) => a.supported)?.id ?? agents.find((a) => a.installed)?.id ?? AI_AGENTS[0];
+  return { agents, source, fallback };
+}
+async function aiStatus() {
+  const raw = readRawConfig(), s = aiSettingsOf(raw), { agents, source, fallback } = await aiDefaults();
+  return {
+    enabled: s.enabled, agent: s.agent ?? fallback, defaultAgent: fallback, source, consentVersion: CONSENT_VERSION, consentPoints: CONSENT_POINTS,
+    agents: agents.map((a) => ({ ...a, consented: !!s.consents[a.id], consentedAt: s.consents[a.id]?.at ?? null })),
+    requireToken: requireTokenOf(raw), rate: AI_RATE, timeoutSec: AI_TIMEOUT_MS / 1000, job: AI.status(),
+  };
+}
+/** repo 的某個 worktree（Orca 或 repos 設定列出的）；找不到回傳 null。 */
+async function knownWorktree(p) {
+  for (const force of [false, true]) {
+    for (const [repo, list] of Object.entries(await loadWorktrees(force))) { const w = list.find((x) => plat.samePath(x.path, p)); if (w) return { repo, path: w.path }; }
+  }
+  return null;
+}
+/**
+ * 送給 agent 的內容：遮蔽過的服務與組合（env 值不送）、焦點（服務／組合／代理）、相關專案目錄與自動推敲的候選服務。
+ * 工作目錄只會是設定或 worktree 清單裡的專案路徑；沒有就由 ai.mjs 用空的暫存目錄。
+ */
+async function aiContext(body) {
+  const cfg = loadConfig(), c = body.context && typeof body.context === 'object' ? body.context : {};
+  const kind = c.kind ?? 'general';
+  if (!['general', 'service', 'stack', 'proxy'].includes(kind)) throw new HttpError(400, 'context.kind 必須是 general、service、stack 或 proxy', { code: 'aiBadRequest' });
+  const out = { kind, services: Object.fromEntries(Object.entries(cfg.services).map(([k, v]) => [k, redactForAgent(v)])), stacks: cfg.stacks, proxy: { host: RT.host || null, enabled: proxyOn() } };
+  let dir = null;
+  if (kind === 'service') {
+    if (typeof c.key !== 'string' || !Object.hasOwn(cfg.services, c.key)) throw new HttpError(404, `找不到服務：${String(c.key).slice(0, 80)}`, { code: 'svcNotFound', params: { key: String(c.key).slice(0, 80) } });
+    const svc = cfg.services[c.key];
+    out.focus = { service: c.key };
+    dir = state.selected[c.key] || liveProc(c.key)?.worktree || (svc.repo ? (await loadWorktrees())[svc.repo]?.find((w) => w.isMain)?.path : null) || null;
+  }
+  if (kind === 'stack') {
+    if (typeof c.key !== 'string' || !Object.hasOwn(cfg.stacks, c.key)) throw new HttpError(404, `找不到組合：${String(c.key).slice(0, 80)}`, { code: 'aiBadRequest' });
+    out.focus = { stack: c.key };
+  }
+  if (kind === 'proxy') out.focus = { proxy: true };
+  if (c.path !== undefined && c.path !== null && c.path !== '') {
+    const w = typeof c.path === 'string' && c.path.length <= 1024 ? await knownWorktree(c.path) : null;
+    if (!w) throw new HttpError(400, '專案路徑必須是 Orca 或 repos 設定列出的 worktree', { code: 'aiBadPath' });
+    dir = w.path; out.project = w;
+    const existing = Object.fromEntries(Object.entries(cfg.services).map(([k, s]) => [k, { port: s.port, path: s.path }]));
+    try { out.detected = suggestServices(w.path, { repo: w.repo, existing }).candidates.map((x) => ({ key: x.key, confidence: x.confidence, evidence: x.evidence, config: redactForAgent(x.config) })); } catch { /* 推敲失敗不影響提問 */ }
+  }
+  if (dir) out.projectDir = dir;
+  return { context: out, cwd: dir, cfg };
+}
+
 // ---------- HTTP ----------
 async function readJson(req) {
   let raw = '';
@@ -1543,6 +1604,28 @@ async function apiRoutes(req, res, url, op) {
     op.deferred = true;
     return json({ ok: true, job }, 202);
   }
+  if (req.method === 'GET' && a === 'ai' && !b) return json(await aiStatus());
+  if (post && a === 'ai' && b === 'settings') { // 開關、選 agent、授權與撤銷；啟用或切換到未授權的 agent 必須同時帶 consent:true
+    const body = await readJson(req), { fallback } = await aiDefaults();
+    let next;
+    try { next = updateAiSettings(aiSettings(), body, { fallback }); } catch (e) { throw aiHttp(e); }
+    writeConfig(withServerSetting(readRawConfig(), 'ai', aiSettingsRaw(next)));
+    return json({ ok: true, ...(await aiStatus()) });
+  }
+  if (post && a === 'ai' && b === 'ask') { // 背景執行，進度與結果由 GET /api/ai 的 job 讀取；未啟用、未授權、未確認一律拒絕
+    const body = await readJson(req);
+    if (body.confirm !== true) throw new HttpError(400, '送出前需要確認（confirm: true）：問題與遮蔽後的設定會送到所選的 agent', { code: 'aiNeedConfirm' });
+    const { fallback } = await aiDefaults();
+    let agent;
+    try { agent = aiGate(aiSettings(), body.agent, fallback); } catch (e) { throw aiHttp(e); }
+    const { context, cwd, cfg } = await aiContext(body);
+    const lang = typeof body.lang === 'string' && /^[a-z]{2}(-[A-Za-z]{2})?$/.test(body.lang) ? body.lang : 'zh-TW';
+    let job;
+    try { job = await AI.ask({ agent, question: body.question, context, cwd, lang, cfg, onDone: (j) => { op.params = { agent: j.agent, result: j.ok ? 'ok' : j.code }; op.finish(j.ok, j.ok ? undefined : j.error); } }); } catch (e) { throw aiHttp(e); }
+    op.deferred = true;
+    return json({ ok: true, job }, 202);
+  }
+  if (post && a === 'ai' && b === 'cancel') { await readJson(req); return json({ ok: true, cancelled: AI.cancel() }); }
   if (post && a === 'server' && b === 'restart') { // 介面的「立即重啟 devhub 伺服器」：另啟程序執行 devhub server restart，只重啟 devhub 本身，受管服務不受影響
     await readJson(req);
     if (restartingServer) throw new HttpError(409, 'devhub 伺服器正在重啟中');

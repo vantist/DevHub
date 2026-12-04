@@ -313,6 +313,7 @@ devhub server token [on|off|regenerate|url]     # optional token for the managem
 devhub server proxy-admin [on|off]              # the /devhub/ entry on the proxy domain (default on)
 devhub config path               # config file location
 devhub config export             # current config; values whose names contain token／secret／password／key／credential／auth are masked as ***
+devhub ai status|enable|disable|revoke|ask   # AI suggestions (off by default), see "AI suggestions" below
 devhub mcp                      # stdio MCP server (see "MCP server" below; usually started by a client, not run by hand)
 ```
 
@@ -443,6 +444,27 @@ devhub server proxy-admin off    # /devhub/ on the proxy domain returns 404; the
 - `server token on／off／regenerate` and `proxy-admin` edit the config file directly, and the server rereads it on every request, so they take effect immediately; the UI can't enable the token (it would lock itself out), but the Settings panel can toggle `proxy-admin`.
 - For details and trade-offs see [development.md](development.md#admin-api-token-optional).
 
+## AI suggestions
+
+Off by default. Once the owner enables it, devhub calls a local agent CLI (Claude Code, Codex, Antigravity) to answer a config question and returns an explanation plus proposed service/stack changes. **They are suggestions only; nothing is written.**
+
+```sh
+devhub ai status                                  # enabled?, agent in use, agent that started devhub, detected CLIs and versions, consents
+devhub ai enable [--agent claude|codex|antigravity] --yes   # shows the consent terms; enables only after you agree. Switching to an agent without consent asks again
+devhub ai disable                                 # turn off (consents kept)
+devhub ai revoke [--agent …]                      # revoke a consent; revoking the active agent also turns the feature off
+devhub ai ask "How do I add this project to devhub?" --here --yes   # or scope with --service / --stack / --proxy
+```
+
+- **Consent**: the terms say the agent CLI runs on this machine, it may read the project directory and system information, it uses that agent's quota, and which data is sent. Consent is stored in `server.ai` in the config file and can be revoked; a material change to the terms asks again.
+- **The API enforces it too**: when the feature is off or the agent has no consent, `POST /api/ai/ask` returns 403 (`aiDisabled` / `aiNotConsented`); hiding the UI is not the only guard. Asking also needs `confirm: true`.
+- **What is sent**: the question, the redacted service and stack config (**env values are never sent**; secret-looking fields and credentials in URLs are masked), the related project path and the candidates from `service suggest`.
+- **Agent restrictions**: Claude Code runs with `--print --permission-mode dontAsk`, only Read/Grep/Glob allowed, Bash and write tools denied; Codex with `exec --sandbox read-only`; Antigravity with `--mode plan --sandbox`. The working directory is only ever the related project (`--here` / `--worktree` must be a known worktree), otherwise an empty temp directory. A CLI too old for the needed flags lists what is missing and asks you to update; not installed or not logged in is reported as such.
+- **Limits**: one question at a time, at most 10 per 10 minutes, 5-minute timeout; cancellable (Ctrl-C in the CLI). The management API needs no token by default; turn on `devhub server token on` when you enable AI suggestions.
+- **Applying**: the UI shows each suggestion as a diff; tick the ones you want, press "Apply" and confirm once more, and only then are they written through the existing APIs (`POST` / `PUT /api/services`, `/api/stacks`) with full validation. The CLI and MCP only return suggestions; the agent applies them with `service add/update` or `stack create/update` after the user agrees.
+- The audit log records `ai.settings` and `ai.ask` (agent, scope and result; never the question).
+
+
 ## Audit
 
 Every state-changing operation (start, stop, restart, takeover, rebuild, creating／editing／deleting stacks and services, proxy settings, renewal, and claim creation／extension／release／expiry／override) is appended to `audit.jsonl` next to the config file (JSON Lines, 600): time, actor (`ui`／`agent:<name>`／`mcp:<client name>`), source, action, target, worktree, a summary of parameters, result and reason, and duration. Tokens aren't recorded, nor are env values (for service config only which fields changed are recorded); read-only queries aren't recorded. The file rotates after 5000 entries or 30 days, keeping one `audit.1.jsonl`.
@@ -451,7 +473,7 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:name] [--service <key>] [--since 
 
 ## MCP server
 
-`devhub mcp` is a stdio MCP server: it groups the CLI's operations by category into 14 tools, each with an `action` parameter that selects the sub-operation, for clients that support MCP to call directly. Each action just builds CLI arguments and calls `main` of the same `src/cli/cli.mjs` (`--json`), so behavior, exit codes and claim rules are exactly those of the CLI, with no separate logic. For the item-by-item mapping between the CLI and MCP see [cli-parity.md](cli-parity.md) (enforced by tests).
+`devhub mcp` is a stdio MCP server: it groups the CLI's operations by category into 15 tools, each with an `action` parameter that selects the sub-operation, for clients that support MCP to call directly. Each action just builds CLI arguments and calls `main` of the same `src/cli/cli.mjs` (`--json`), so behavior, exit codes and claim rules are exactly those of the CLI, with no separate logic. For the item-by-item mapping between the CLI and MCP see [cli-parity.md](cli-parity.md) (enforced by tests).
 
 | tool | actions | Corresponding CLI | Notes |
 |---|---|---|---|
@@ -469,6 +491,7 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:name] [--service <key>] [--since 
 | `devhub_server` | `status`, `start`, `stop`, `restart`, `autostart`, `proxy-admin` | `server …` | `restart` needs `confirm`; no management-API `token` (CLI-only, unrelated to the DNS token) |
 | `devhub_config` | `path`, `export` | `config …` | read-only |
 | `devhub_plugin` | `check`, `autoupdate` | `plugin …` | `autoupdate on／off` only when the user says so |
+| `devhub_ai` | `status`, `enable`, `disable`, `revoke`, `ask` | `ai …` | everything except `status` needs the feature enabled and consented; `enable` and `ask` need `confirm` |
 
 - Parameters are in each tool's `inputSchema`, and the tool description lists the parameters and required ones of every action; a parameter that doesn't apply to the action is rejected. Services are written as in the CLI (key, port, proxy path, display name); `here` finds the worktree from the MCP server's cwd (or the `cwd` parameter). When Claude Code starts a stdio server its cwd is the project directory; if another client doesn't, pass `cwd`.
 - **Operations that need the user's consent** (deleting services and stacks, `proxy renew`, `tls apply`, `machine stop`, `override` on `release`, `switch`, `server restart`): the CLI's `--yes` becomes a required `confirm: true` in MCP. Without it the CLI isn't called and the result is `isError` (`needsConfirm: true`, `exitCode: 8`); **explain to the user and get explicit consent before passing it**, never add it yourself.

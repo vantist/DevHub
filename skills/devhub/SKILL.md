@@ -68,11 +68,11 @@ Needs a confirmation flag as well: CLI `--yes` (without it, exit 8), MCP `confir
 | operation | why |
 |---|---|
 | `proxy renew` | requests a Let's Encrypt certificate; rate limited |
-| `service delete`, `stack delete` | removes config permanently |
-| `machine stop` | stops every container in the machine (show the user the listed containers) |
+| `service delete`, `stack delete`; `machine stop` | removes config permanently; `machine stop` stops every container in the machine (show the user the listed containers) |
 | `tls apply` (incl. `--clear-token`, `--reissue`) | rewrites proxy config, may reissue the certificate |
 | `release <service> --override` | drops someone else's claim |
 | `server restart` (MCP `confirm: true`; CLI needs no `--yes`) | restarts the owner's server |
+| `ai enable`, `ai ask` (MCP `confirm: true`; CLI `--yes`) | runs the owner's agent CLI and uses its quota; enable only after the owner read the consent terms ([references/ai.md](references/ai.md)) |
 | `plugin update` (MCP `confirm: true`; CLI `--yes`) | runs the official update commands of the owner's agents (`claude`, `codex`, `agy`, `git pull`); use it only when the owner asks to update devhub, name the agents you will update (`plugin list` first, read-only), then offer `server restart` if the result says `restartServer` |
 | MCP `switch: true` with `confirm: true` (CLI: `--switch` or `--force-switch`, no `--yes`) | switches a stack to another worktree and can interrupt other work |
 
