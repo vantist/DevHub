@@ -313,6 +313,7 @@ devhub server token [on|off|regenerate|url]     # 管理 API 的選用 token，�
 devhub server proxy-admin [on|off]              # 代理網域的 /devhub/ 入口（預設 on）
 devhub config path               # 設定檔位置
 devhub config export             # 目前設定；名稱含 token／secret／password／key／credential／auth 的值遮成 ***
+devhub ai status|enable|disable|revoke|ask   # AI 建議（預設關閉），見下方「AI 建議」
 devhub mcp                      # stdio MCP server（見下方「MCP server」；通常由 client 啟動，不手動執行）
 ```
 
@@ -443,6 +444,27 @@ devhub server proxy-admin off    # 代理網域的 /devhub/ 回 404，管理介�
 - `server token on／off／regenerate` 與 `proxy-admin` 直接改設定檔，伺服器每個請求重讀，立即生效；介面不能啟用 token（會把自己鎖在外面），設定面板可切換 `proxy-admin`。
 - 細節與取捨見 [development.md](development.md#管理-api-token選用)。
 
+## AI 建議
+
+預設關閉。擁有者啟用後，devhub 會呼叫本機的 agent CLI（Claude Code、Codex、Antigravity）回答設定問題，回傳說明與建議的服務／組合變更；**只是建議，不會寫入**。
+
+```sh
+devhub ai status                                  # 是否啟用、使用的 agent、啟動 devhub 的 agent、偵測到的 CLI 與版本、授權
+devhub ai enable [--agent claude|codex|antigravity] --yes   # 顯示授權說明，同意後才啟用；切換到未授權的 agent 也要再同意
+devhub ai disable                                 # 關閉（授權保留）
+devhub ai revoke [--agent …]                      # 撤銷授權；撤銷使用中的 agent 會一併關閉
+devhub ai ask "這個專案要怎麼加進 devhub" --here --yes   # 也可 --service／--stack／--proxy 指定範圍
+```
+
+- **授權**：授權說明列出會在本機執行 agent CLI、它可能讀取專案目錄與系統資訊、會消耗該 agent 的用量、會送出哪些資料。授權存在設定檔的 `server.ai`，可撤銷；說明有實質變更時需重新同意。
+- **API 端也擋**：未啟用或該 agent 未授權時，`POST /api/ai/ask` 一律回 403（`aiDisabled`／`aiNotConsented`），不只是隱藏介面；送出還需要 `confirm: true`。
+- **送出的內容**：問題、遮蔽過的服務與組合設定（**env 值完全不送**，名稱像秘密的欄位與網址內的帳密遮蔽）、相關專案路徑與 `service suggest` 的候選服務。
+- **agent 的限制**：Claude Code 用 `--print --permission-mode dontAsk`、只允許 Read／Grep／Glob、禁用 Bash 與寫檔工具；Codex 用 `exec --sandbox read-only`；Antigravity 用 `--mode plan --sandbox`。工作目錄只會是相關專案（`--here`／`--worktree` 必須是已知的 worktree），沒有就用空的暫存目錄。CLI 太舊、缺少需要的參數時會列出缺哪些、請你更新；未安裝或未登入也會明說。
+- **限流**：一次只跑一個提問、每 10 分鐘最多 10 次、單次逾時 5 分鐘；可取消（CLI 按 Ctrl-C）。管理 API 預設不需 token，啟用 AI 建議時建議 `devhub server token on`。
+- **套用**：介面以差異預覽呈現每項建議，勾選後按「套用」再確認一次，才經既有 API（`POST`／`PUT /api/services`、`/api/stacks`）寫入並完整驗證；CLI 與 MCP 只回傳建議，由 agent 取得使用者同意後用 `service add／update`、`stack create／update` 套用。
+- 稽核記 `ai.settings`、`ai.ask`（agent、範圍與結果，不記問題內容）。
+
+
 ## 稽核
 
 所有改變狀態的操作（啟動、停止、重啟、接管、重新建置、組合與服務的新增修改刪除、代理設定、續期、保留的建立／延長／解除／到期／覆寫）追加到設定檔旁的 `audit.jsonl`（JSON Lines，600）：時間、actor（`ui`／`agent:<名稱>`／`mcp:<client 名稱>`）、來源、動作、對象、worktree、參數摘要、結果與原因、耗時。不記 token，也不記 env 值（服務設定只記改了哪些欄位）；唯讀查詢不記。超過 5000 筆或 30 天輪替，保留一份 `audit.1.jsonl`。
@@ -451,7 +473,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 
 ## MCP server
 
-`devhub mcp` 是 stdio MCP server：依類別把 CLI 的操作包成 14 個 tool，每個用 `action` 參數區分子操作，供支援 MCP 的 client 直接呼叫。每個 action 只是組出 CLI 參數後呼叫同一份 `src/cli/cli.mjs` 的 `main`（`--json`），所以行為、exit code、claim 規則與 CLI 完全一致，沒有另一套邏輯。CLI 與 MCP 的逐項對照見 [cli-parity.md](cli-parity.md)（測試強制）。
+`devhub mcp` 是 stdio MCP server：依類別把 CLI 的操作包成 15 個 tool，每個用 `action` 參數區分子操作，供支援 MCP 的 client 直接呼叫。每個 action 只是組出 CLI 參數後呼叫同一份 `src/cli/cli.mjs` 的 `main`（`--json`），所以行為、exit code、claim 規則與 CLI 完全一致，沒有另一套邏輯。CLI 與 MCP 的逐項對照見 [cli-parity.md](cli-parity.md)（測試強制）。
 
 | tool | action | 對應 CLI | 備註 |
 |---|---|---|---|
@@ -469,6 +491,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 | `devhub_server` | `status`、`start`、`stop`、`restart`、`autostart`、`proxy-admin` | `server …` | `restart` 需 `confirm`；不含管理 API `token`（CLI 專屬，與 DNS token 不同） |
 | `devhub_config` | `path`、`export` | `config …` | 唯讀 |
 | `devhub_plugin` | `check`、`autoupdate` | `plugin …` | `autoupdate on／off` 只在使用者明說時 |
+| `devhub_ai` | `status`、`enable`、`disable`、`revoke`、`ask` | `ai …` | 除 `status` 外都要先啟用並授權；`enable`、`ask` 需 `confirm` |
 
 - 參數寫在各 tool 的 `inputSchema`，tool 說明逐一列出每個 action 的參數與必填；不適用於該 action 的參數會被拒絕。服務寫法與 CLI 相同（key、port、代理路徑、顯示名稱）；`here` 以 MCP server 的 cwd（或參數 `cwd`）找所屬 worktree。Claude Code 啟動 stdio server 時 cwd 是專案目錄；其他 client 若不是，請傳 `cwd`。
 - **需要使用者同意的操作**（刪除服務與組合、`proxy renew`、`tls apply`、`machine stop`、`release` 的 `override`、`switch`、`server restart`）：CLI 的 `--yes` 在 MCP 改為必填 `confirm: true`。沒給時不呼叫 CLI，回 `isError`（`needsConfirm: true`、`exitCode: 8`）；**先向使用者說明並取得明確同意再傳**，不要自行補上。

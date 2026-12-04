@@ -2,6 +2,16 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.20.0 — 2026-12-04
+
+**Upgrade notes**: this release changes the server core, so after updating the plugin, **restart the devhub server** (header "Restart server" → "Restart devhub server now", or `devhub server restart`) to get AI suggestions. The feature is **off by default**; if you don't turn it on, nothing changes. Managed services and the config file are not affected.
+
+- **AI suggestions (off by default)**: press "AI suggestions" in the service editor, the stack editor or the settings panel and ask a config question in plain words (for example "How do I add this project to devhub?"). devhub asks Claude Code, Codex or Antigravity on your computer and shows an explanation, steps and proposed config changes. It uses the agent that started devhub by default, and you can switch in the panel; if the agent isn't installed, is too old or isn't logged in, you're told what to do. (#54)
+- **Only on with your consent**: the first time you turn it on in "Settings → AI suggestions" (and whenever you switch to another agent), you see what it will do: run the agent CLI on this machine, possibly read the project directory and system information, use that agent's quota, and which data is sent. It turns on only after you agree; the consent is stored in the config file and can be revoked at any time. While it's off or not consented, the server API refuses too. (#54)
+- **Suggestions, never direct edits**: each suggestion is shown as a diff. Tick the ones you want, press "Apply" and confirm once more; only then are they saved through the usual save path, with the usual validation. The agent always runs read-only and can't run commands, sees only the related project, and gets your config with secrets masked; env values are never sent. (#54)
+- **Cancellable, with limits**: you see the elapsed time while it runs and can cancel at any time; one question at a time, at most 10 per 10 minutes, 5-minute timeout. The management API needs no token by default, so turning on `devhub server token on` is recommended when you enable AI suggestions. (#54)
+- **CLI and MCP too**: `devhub ai status|enable|disable|revoke|ask`, and `devhub_ai` over MCP; enabling and asking both need your explicit consent (`--yes` / `confirm`). (#54)
+
 ## 0.19.2 — 2026-12-03
 
 **Upgrade notes**: this release changes the server core, so after updating the plugin, **restart the devhub server** (header "Restart server" → "Restart devhub server now", or `devhub server restart`) to see port holders and where agent actions came from. Managed services are not affected. Records made before the restart don't have the new details and still show just the actor.

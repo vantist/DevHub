@@ -10,7 +10,7 @@ title: "Using the UI"
 
 > The admin UI is available in Traditional Chinese, English, Japanese and Korean (see the language menu in the header). Button and label names in this page use the English UI.
 
-Contents: [Service matrix](#service-matrix)・[Stop deadline and force stop](#stop-deadline-and-force-stop)・[worktree](#worktree)・[Stacks](#stacks)・[Managing stacks and services](#managing-stacks-and-services)・[prestart and rebuild](#prestart-and-rebuild)・[Logs](#logs)・[Header](#header)・[Activity log](#activity-log)・[Refreshing after an update](#refreshing-after-an-update)
+Contents: [Service matrix](#service-matrix)・[Stop deadline and force stop](#stop-deadline-and-force-stop)・[worktree](#worktree)・[Stacks](#stacks)・[Managing stacks and services](#managing-stacks-and-services)・[prestart and rebuild](#prestart-and-rebuild)・[Logs](#logs)・[Header](#header)・[AI suggestions](#ai-suggestions)・[Activity log](#activity-log)・[Refreshing after an update](#refreshing-after-an-update)
 
 ## Service matrix
 
@@ -162,6 +162,16 @@ After turning on "More → Browser notifications", state changes are announced w
 - Notifications are only sent while the page is open (no service worker, and no server push); close the tab and there are none.
 - Notifications need a secure origin: `https://<host>/devhub/` (the proxy domain) or `http://127.0.0.1`／`localhost`. When unsupported or blocked, the switch is disabled and shows why; when blocked, change "Notifications" to allow in the site settings next to the browser's address bar, then reload. ![Permission help](../images/en/notify-denied.png)
 - "Send test notification" always reports its result in the panel instead of failing silently: a blocked permission, an insecure origin, the browser refusing to create the notification (with its error), or the browser not reporting the notification as shown each explain why. Environment problems the browser can't detect (the browser's notifications turned off in macOS system settings, Focus mode, full screen) come with a checklist. The panel re-reads the permission when you switch back to the page, so no reload is needed.
+
+## AI suggestions
+
+Off by default. Tick "Enable AI suggestions" in "Settings → AI suggestions" and read the consent terms first (the agent CLI runs on this machine, may read the project directory and system information, uses that agent's quota, and which data is sent); it takes effect only after "Agree and enable". Switching to another agent asks again, and you can revoke at any time.
+
+![Consent terms](../images/en/ai-consent.png)
+
+Once on, the service editor, the stack editor and the settings panel get "AI suggestions": ask a question in one sentence, and devhub calls the agent you picked (by default the one that started devhub) and shows an explanation, steps and proposed config changes. Each change is shown as a diff; tick the ones you want, press "Apply selected" and confirm once more, and only then are they saved through the usual save path. Existing env values are kept. You can cancel while it runs, and if the agent is missing, too old or not logged in, you're told what to do. Safety limits, CLI and MCP: [agents.md](agents.md#ai-suggestions).
+
+![AI suggestions with diff preview](../images/en/ai-suggest.png)
 
 ## Activity log
 

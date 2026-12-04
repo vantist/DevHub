@@ -4,6 +4,7 @@
 import readline from 'node:readline';
 import { readVersion, ROOT } from '../shared/serverctl.mjs';
 import { parseDuration } from './cliutil.mjs';
+import { CONSENT_POINTS } from '../server/ai.mjs';
 
 const LATEST = '2025-06-18';
 const SUPPORTED = [LATEST, '2025-03-26', '2024-11-05'];
@@ -63,6 +64,10 @@ const P = {
   confirm: bool('Pass true only after the user explicitly agreed; without it the call errors'),
   op: { type: 'string', enum: ['list', 'add', 'remove', 'set', 'clear'], description: 'Scheduled restart operation: list, add, remove, set (replace all) or clear (clear and list need no times)' },
   times: strs('Restart times HH:MM (24-hour, server local time), several allowed, e.g. ["04:00", "13:30"]. Adding an existing time or removing a missing one is ignored', 20),
+  question: str('The question in natural language, e.g. "How do I add this project to devhub?" (max 1000 characters here)'),
+  agent: { type: 'string', enum: ['claude', 'codex', 'antigravity'], description: 'Agent CLI to use: claude (Claude Code), codex or antigravity (agy). Default: the configured one' },
+  stack: str('Stack name the question is about'),
+  proxy: bool('The question is about the proxy and certificate settings'),
   cwd: str('Caller\'s working directory (default: the MCP server\'s cwd); here resolves the worktree from it'),
 };
 
@@ -74,6 +79,7 @@ const FLAG = {
   switch: flag('switch'), keepExisting: flag('keep-existing'), takeover: flag('takeover'), rebuild: flag('rebuild'), force: flag('force'), restart: flag('restart'),
   waitClaim: val('wait-claim'), ttl: val('ttl'), override: flag('override'), tail: val('tail'), since: val('since'), limit: val('limit'), repo: val('repo'), refresh: flag('refresh'), all: flag('all'), remove: flag('remove'), overwrite: flag('overwrite'), initForce: flag('force'),
   actor: val('actor'), service: val('service'), key: val('key'), fromRunning: flag('from-running'), reissue: flag('reissue'), setIp: flag('set-ip'), dryRun: flag('dry-run'), lang: val('lang'),
+  agent: val('agent'), stack: val('stack'), proxy: flag('proxy'),
   members: (v) => [`--members=${v.join(',')}`], set: (v) => v.map((x) => `--set=${x}`), json: () => ['--file=-'],
 };
 
@@ -182,6 +188,14 @@ export const TOOLS = [
       restart: A('Stop, then start (needed only after core changes)', ['confirm'], { cmd: ['server', 'restart'], consent: yes('重啟 devhub 伺服器會短暫中斷代理與管理介面（受管服務不受影響）'), yes: false }),
       autostart: A('Start devhub when an agent session starts; omit value to query', ['value'], { cmd: ['server', 'autostart'], pos: ['value'] }),
       'proxy-admin': A('Switch for the /devhub/ admin entry on the proxy domain; omit value to query', ['value'], { cmd: ['server', 'proxy-admin'], pos: ['value'] }),
+    } },
+  { name: 'devhub_ai', summary: 'AI suggestions (off by default): ask a local agent CLI (Claude Code, Codex or Antigravity) a devhub config question; it returns an explanation and proposed service/stack changes. Suggestions are never written: show them to the user and apply only after they agree (devhub_service add/update, devhub_stack create/update). Every call except status requires the feature to be enabled and the agent consented. Do not enable it on your own: enable shows the consent terms, which the user must read and accept. ask sends the question and the redacted config (env values are never sent) to the agent and uses its quota: needs confirm. One question at a time, rate limited.',
+    actions: {
+      status: A('Whether it is enabled, the agent in use, which agent started devhub, detected agent CLIs (installed, version, supported) and consents', [], { cmd: ['ai', 'status'] }),
+      enable: A('Enable and consent for an agent (default: the configured one). Read the consent terms to the user first', ['agent', 'confirm'], { cmd: ['ai', 'enable'], consent: (a) => `啟用 AI 建議並授權使用 ${a.agent ?? '目前設定的 agent'}：${CONSENT_POINTS.join(' ')}` }),
+      disable: A('Turn the feature off (consents are kept)', [], { cmd: ['ai', 'disable'] }),
+      revoke: A('Revoke the consent for an agent (default: the configured one); turns the feature off when it is the active agent', ['agent'], { cmd: ['ai', 'revoke'] }),
+      ask: A('Ask a question and wait for the answer (up to 5 minutes). Scope with service, stack or proxy; here or worktree points the agent at a project directory (must be a known worktree)', ['question', 'service', 'stack', 'proxy', ...TGT, 'agent', 'lang', 'confirm'], { cmd: ['ai', 'ask'], pos: ['question'], required: ['question'], consent: (a) => `把問題與遮蔽後的設定（env 值不送）送給 ${a.agent ?? '目前設定的 agent'}，會消耗它的用量` }),
     } },
   { name: 'devhub_config', readOnly: true, summary: 'devhub config file (read-only): path and export. Fields named token, secret, password and similar are masked as ***; secrets written by hand inside a cmd string are not detected, so check before pasting the export.',
     actions: {

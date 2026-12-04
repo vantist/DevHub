@@ -16,7 +16,7 @@
 | claims | `devhub claim`, `devhub claim renew`, `devhub release`, `devhub claims` |
 | proxy and certificates | `devhub proxy status\|rebind\|renew\|logs`, `devhub tls show\|test\|apply`, `devhub ca path\|trust` (see [proxy-and-certs.md](proxy-and-certs.md)) |
 | container engine | `devhub machine status\|start\|stop` |
-| devhub itself | `devhub server ...` (see [server.md](server.md)), `devhub config path\|export`, `devhub mcp` (stdio MCP server, registered by the plugin; see [mcp.md](mcp.md)), `devhub plugin check\|list\|autoupdate [on\|off]`, `devhub plugin update <claude\|codex\|antigravity\|clone ...>\|--all --yes` (needs the owner's consent; see SKILL.md) |
+| devhub itself | `devhub server ...` (see [server.md](server.md)), `devhub config path\|export`, `devhub mcp` (stdio MCP server, registered by the plugin; see [mcp.md](mcp.md)), `devhub plugin check\|list\|autoupdate [on\|off]`, `devhub plugin update <claude\|codex\|antigravity\|clone ...>\|--all --yes` (needs the owner's consent; see SKILL.md), `devhub ai status\|enable\|disable\|revoke\|ask` (off by default; see [ai.md](ai.md)) |
 
 `devhub logs --follow` streams forever; use `--tail` and poll instead. The MCP `devhub_observe` logs action has no follow either (poll with `since`).
 

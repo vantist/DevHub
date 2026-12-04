@@ -112,7 +112,7 @@ td.n .tg-sp{display:inline-block;width:var(--tg-w)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.chip{border-radius:var(--radius-pill);padding:1px 10px;font-size:12px;box-shadow:inset 0 0 0 1px var(--line)}
 .row{display:flex;gap:8px;align-items:center;margin:4px 0;font-size:13px}.row label{width:110px;flex:none;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis}.row select{flex:1;min-width:0;max-width:100%}
 .wtc{padding:8px 0}.wtc+.wtc{border-top:1px solid var(--line)}
-.step{font-size:12px;color:var(--ink-3)}.err{color:var(--danger);font-size:13px;margin-top:6px}
+.step{font-size:12px;color:var(--ink-3)}.diff{margin:4px 0 0;padding:6px 8px;border-radius:var(--radius-sm);background:var(--bg);font:12px/1.45 var(--font-mono);white-space:pre-wrap;word-break:break-all;max-height:260px;overflow:auto}.diff .a{color:var(--ok)}.diff .d{color:var(--danger)}.diff .s{color:var(--ink-3)}.aic{padding:8px 0;border-top:1px solid var(--line)}.aic>label{display:flex;gap:6px;align-items:baseline}.aires{white-space:pre-wrap;margin:8px 0}.aic .tagx{font-size:11px;color:var(--accent);border-radius:var(--radius-pill);padding:0 6px;box-shadow:inset 0 0 0 1px var(--accent)}.err{color:var(--danger);font-size:13px;margin-top:6px}
 .conf{border-radius:var(--radius-sm);padding:8px 10px;margin-top:8px;font-size:13px;box-shadow:inset 0 0 0 1px var(--warn)}.conf .c{margin:6px 0}
 details summary{cursor:pointer;color:var(--ink-3);font-size:12px}
 .dlg details.grp{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}.dlg details.grp>summary{font-size:13px;color:var(--ink-2,var(--ink-3));padding:2px 0}.dlg details.grp[open]>summary{margin-bottom:4px}.dlg details.grp>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -129,7 +129,7 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 
 #lang{max-width:118px;margin-right:4px;align-self:center}
 /* 對話框與表單 */
-.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:120;display:none;align-items:center;justify-content:center;padding:16px}.modal.open{display:flex}
+#ai,#aiConsent{z-index:125}#aiConsent{z-index:126}.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:120;display:none;align-items:center;justify-content:center;padding:16px}.modal.open{display:flex}
 .dlg{background:var(--surface);border-radius:var(--radius-lg);width:min(560px,100%);max-height:min(90vh,calc(100dvh - 32px));overflow:auto;overscroll-behavior:contain;padding:16px;box-shadow:var(--shadow-3),inset 0 0 0 1px var(--line)}.dlg.wide{width:min(720px,100%)}.dlg textarea{width:100%;font:12px/1.4 var(--font-mono);padding:5px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg);color:var(--ink);resize:vertical}.dlg select{max-width:100%}.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g3{display:grid;grid-template-columns:1fr 110px auto;gap:8px;align-items:end}@media(max-width:520px){.g2,.g3{grid-template-columns:1fr}}.kv{display:grid;grid-template-columns:1fr 2fr auto;gap:6px;margin:4px 0}.dlg .step{font-size:inherit;color:inherit;border-radius:var(--radius-sm);padding:8px;margin:6px 0;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}.step .g2{margin-bottom:6px}.dlg h4{margin:14px 0 4px;font-size:13px;color:var(--ink-3)}.dlg details summary{margin-top:10px}.dlg h3{margin:0 0 10px;font-size:15px}.dlg pre.code{margin:2px 0 6px;padding:6px 8px;font:12px/1.4 var(--font-mono);background:var(--bg);border-radius:var(--radius-sm);box-shadow:inset 0 0 0 1px var(--line);white-space:pre-wrap;word-break:break-all;user-select:all}
 .pl{border:0;background:none;box-shadow:none;padding:0;min-height:0;font:12px var(--font-mono);color:var(--accent);text-decoration:underline;cursor:pointer;text-align:left;overflow-wrap:anywhere}.dlg input[type=text],.dlg input[type=password]{width:100%;font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg);color:var(--ink)}
 .mem{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:var(--radius-sm);margin:4px 0;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}.mem.over{box-shadow:inset 0 0 0 1px var(--accent)}.mem .gr{cursor:grab;color:var(--ink-3)}.mem .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mem .ix{color:var(--ink-3);width:1.6em;text-align:right}.mem .tagx{font-size:11px;color:var(--accent);border-radius:var(--radius-pill);padding:0 6px;box-shadow:inset 0 0 0 1px var(--accent)}
@@ -178,6 +178,8 @@ tr.logging td:first-child{box-shadow:inset 4px 0 var(--accent),inset 0 -1px 0 va
 <div class="modal" id="srestarting"><div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="srTitle"><h3 id="srTitle" data-i18n="srv.restartingTitle"></h3><div class="note" id="srMsg" style="white-space:pre-wrap"></div><div class="foot" id="srFoot" hidden><button data-src="reload" data-i18n="btn.reload"></button></div></div></div>
 <div class="modal" id="mconfirm"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="mcTitle"><h3 id="mcTitle" data-i18n="mc.title"></h3><div id="mcBody"></div></div></div>
 <div class="modal" id="wti"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="wtTitle"><h3 id="wtTitle" data-i18n="wti.title"></h3><div id="wtBody"></div></div></div>
+<div class="modal" id="ai"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="aiTitle"><h3 id="aiTitle" data-i18n="ai.title"></h3><div id="aiBody"></div></div></div>
+<div class="modal" id="aiConsent"><div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="acTitle"><h3 id="acTitle"></h3><div id="acBody"></div><div class="foot"><button data-acc="cancel" data-i18n="btn.cancel"></button><button class="p" data-acc="ok" data-i18n="ai.consent.ok"></button></div></div></div>
 <div class="modal" id="tls"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="tlTitle"><h3 id="tlTitle" data-i18n="tls.title"></h3><div id="tlBody"></div></div></div>
 
 <script type="module">
@@ -188,6 +190,7 @@ import { proxyPill, certPill, machinePill, worktreeIssue, worktreePill, gonePill
 import { parsePrefs, notifySupport, notifyTestMessage, createNotifier, diffState, KINDS } from './ui/notify.mjs';
 import { clampLogHeight, defaultLogHeight, dockScrollDelta, isAtBottom } from './ui/logdock.mjs';
 import { t, num, setLang, getLang, detectLang, isLang, has, LANGS, locale } from './ui/i18n.mjs';
+import { applyRequest, mergedValue, stableJson, diffLines, compactDiff } from './ui/aisuggest.mjs';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let S = null, last = '';
@@ -915,7 +918,7 @@ function renderEditor(focus) {
     <label class="l" for="edAdd">${t('ed.add')}</label>
     <div class="row"><select id="edAdd" style="flex:1"><option value="">${t('ed.pick')}</option>${svcOpts ? `<optgroup label="${esc(t('ed.optSvc'))}">${svcOpts}</optgroup>` : ''}${stackOpts ? `<optgroup label="${esc(t('ed.optStack'))}">${stackOpts}</optgroup>` : ''}</select><button data-ed="add">${t('ed.add')}</button></div>
     ${ed.error ? `<div class="err" role="alert">${esc(ed.error)}</div>` : ''}
-    <div class="foot"><button data-ed="cancel">${t('btn.cancel')}</button><button class="p" data-ed="save">${t('btn.save')}</button></div>`;
+    <div class="foot">${aiOn() ? `<button data-ai-open="stack" style="margin-right:auto">${t('ai.open')}</button>` : ''}<button data-ed="cancel">${t('btn.cancel')}</button><button class="p" data-ed="save">${t('btn.save')}</button></div>`;
   if (focus) $(`#edList [data-mv="${focus.dir}"][data-i="${focus.i}"]:not([disabled])`)?.focus() ?? $(`#edList [data-mv][data-i="${focus.i}"]:not([disabled])`)?.focus();
 }
 function edMove(i, j) { if (j < 0 || j >= ed.members.length) return; ed.name = $('#edName').value; const [m] = ed.members.splice(i, 1); ed.members.splice(j, 0, m); }
@@ -1092,7 +1095,7 @@ function renderServiceEditor() {
     ${grp('show', t('sv.g.show'), `<div class="g2"><div><label class="l" for="sf-role">${t('sv.role')}</label>${inp('sf-role', f.role, t('sv.rolePh'), 'list="roles"')}<datalist id="roles"><option value="${esc(t('sv.roleBackend'))}"><option value="${esc(t('sv.roleFrontend'))}"></datalist></div>${fld('sf-label', t('sv.label'), f.label)}</div>`)}
     ${sv.snap ? snapHtml(sv.snap) : ''}
     ${sv.error ? `<div class="err" role="alert">${esc(sv.error)}</div>` : ''}
-    <div class="foot">${sv.isNew ? '' : `<button data-se="snap" aria-pressed="${!!sv.snap}" title="${esc(t('sv.snapTip'))}" style="margin-right:auto">${t('sv.snap')}</button>`}<button data-se="cancel">${t('btn.cancel')}</button><button class="p" data-se="save">${t('btn.save')}</button></div>`;
+    <div class="foot">${aiOn() ? `<button data-ai-open="service" ${sv.isNew ? 'style="margin-right:auto"' : ''}>${t('ai.open')}</button>` : ''}${sv.isNew ? '' : `<button data-se="snap" aria-pressed="${!!sv.snap}" title="${esc(t('sv.snapTip'))}" style="margin-right:auto">${t('sv.snap')}</button>`}<button data-se="cancel">${t('btn.cancel')}</button><button class="p" data-se="save">${t('btn.save')}</button></div>`;
   if (sv.reveal) { sv.reveal = false; revealError(); }
 }
 
@@ -1267,12 +1270,171 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && sv) closeServiceE
 // toggle 不冒泡，用 capture 記住使用者手動展開／收合，重畫時維持
 $('#sedit').addEventListener('toggle', (e) => { const g = e.target.dataset?.g; if (sv && g) e.target.open ? sv.open.add(g) : sv.open.delete(g); }, true);
 
+// ---------- AI 建議（預設關閉；啟用與授權在「設定」，伺服器端同樣檢查） ----------
+// AI 只提出建議：結果以差異預覽呈現，使用者勾選後按「套用」才經既有 API（POST／PUT /api/services、/api/stacks）寫入。
+let AIS = null; // GET /api/ai：開關、agent、偵測結果、授權、進行中的工作
+let ai = null; // 面板：{ ctx, from, q, path, job, sel, confirm, busy, error }
+const AI_NAMES = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
+const aiOn = () => !!AIS?.enabled;
+async function loadAi() { try { AIS = await call('GET', '/api/ai'); } catch { AIS = null; } }
+const aiAgentOpts = (sel) => (AIS?.agents || []).map((a) => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(!a.installed ? t('ai.agentMissing', { name: AI_NAMES[a.id] }) : !a.supported ? t('ai.agentUnsupported', { name: AI_NAMES[a.id] }) : `${AI_NAMES[a.id]}${a.version ? ` ${a.version}` : ''}`)}</option>`).join('');
+/** 設定面板的 AI 區塊：預設收合，只有開關；啟用後才顯示 agent 與撤銷。 */
+function aiSettingsHtml() {
+  if (!AIS) return '';
+  const cur = AIS.agents.find((a) => a.id === AIS.agent);
+  return `<details class="grp" data-ai-grp ${tl?.aiOpen ? 'open' : ''}><summary>${t('ai.title')} · ${AIS.enabled ? t('ai.on') : t('ai.off')}</summary>
+    <label class="l"><input type="checkbox" data-ai-en ${AIS.enabled ? 'checked' : ''}> ${t('ai.enable')}</label><div class="src">${t('ai.intro')}</div>
+    ${AIS.enabled ? `<label class="l" for="aiAgentSel">${t('ai.agent')}</label><select id="aiAgentSel" data-ai-agent>${aiAgentOpts(AIS.agent)}</select>
+      <div class="row" style="margin-top:8px"><button data-ai-open="proxy">${t('ai.open')}</button>${cur?.consented ? `<button data-ai-revoke>${t('ai.revoke', { name: AI_NAMES[AIS.agent] })}</button>` : ''}</div>
+      ${AIS.requireToken ? '' : `<div class="note">${t('ai.tokenTip')}</div>`}` : ''}</details>`;
+}
+/** 授權說明：第一次啟用與切換到未授權的 agent 時顯示，同意才回傳 true。 */
+let aiConsentAsk = null;
+function aiConsent(id) {
+  const name = AI_NAMES[id];
+  $('#acTitle').textContent = t('ai.consent.title', { name });
+  $('#acBody').innerHTML = `<ul>${[1, 2, 3, 4, 5].map((i) => `<li>${esc(t(`ai.consent.p${i}`, { name }))}</li>`).join('')}</ul><div class="src">${t('ai.consent.revokeNote')}</div>${AIS?.requireToken ? '' : `<div class="note">${t('ai.tokenTip')}</div>`}`;
+  $('#aiConsent').classList.add('open'); $('#aiConsent [data-acc="cancel"]').focus();
+  return new Promise((res) => { aiConsentAsk = res; });
+}
+const answerAiConsent = (v) => { $('#aiConsent').classList.remove('open'); aiConsentAsk?.(v); aiConsentAsk = null; };
+$('#aiConsent').addEventListener('click', (e) => { if (e.target.id === 'aiConsent') return answerAiConsent(false); const b = e.target.closest('button[data-acc]'); if (b) answerAiConsent(b.dataset.acc === 'ok'); });
+/** 啟用前、切換 agent 前確認授權；回傳是否完成（取消或失敗為 false）。 */
+async function aiSettings(body, id) {
+  const a = AIS.agents.find((x) => x.id === id);
+  if (!a?.consented && !(await aiConsent(id))) return false;
+  AIS = await call('POST', '/api/ai/settings', { ...body, agent: id, ...(a?.consented ? {} : { consent: true }) });
+  return true;
+}
+const aiRerender = () => { if (tl) renderTls(); if (ai) renderAi(); };
+document.addEventListener('change', async (e) => {
+  const el = e.target;
+  if (el.dataset?.aiEn !== undefined) {
+    try {
+      if (el.checked) { if (await aiSettings({ enabled: true }, AIS.agent)) toast(t('ai.enabledToast'), true); }
+      else { AIS = await call('POST', '/api/ai/settings', { enabled: false }); toast(t('ai.disabledToast'), true); }
+    } catch (err) { toast(err.message); }
+    if (tl) tl.aiOpen = true;
+    return aiRerender();
+  }
+  if (el.dataset?.aiAgent !== undefined) {
+    try { await aiSettings({}, el.value); } catch (err) { toast(err.message); }
+    return aiRerender();
+  }
+  if (el.dataset?.aiPath !== undefined && ai) ai.path = el.value;
+});
+$('#tlBody').addEventListener('toggle', (e) => { if (tl && e.target.dataset?.aiGrp !== undefined) tl.aiOpen = e.target.open; }, true);
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-ai-open], button[data-ai-revoke]'); if (!b) return;
+  if (b.dataset.aiRevoke !== undefined) {
+    try { const id = AIS.agent; AIS = await call('POST', '/api/ai/settings', { revoke: true, agent: id }); toast(t('ai.revoked', { name: AI_NAMES[id] }), true); } catch (err) { toast(err.message); }
+    return aiRerender();
+  }
+  const from = b.dataset.aiOpen;
+  const ctx = from === 'service' && sv && !sv.isNew ? { kind: 'service', key: sv.key } : from === 'stack' && ed?.old ? { kind: 'stack', key: ed.old } : from === 'proxy' ? { kind: 'proxy' } : { kind: 'general' };
+  openAi(ctx, from);
+});
+const aiCtxLabel = (c) => (c.kind === 'service' ? t('ai.ctx.service', { name: S.services.find((x) => x.key === c.key)?.label || c.key }) : c.kind === 'stack' ? t('ai.ctx.stack', { name: c.key }) : c.kind === 'proxy' ? t('ai.ctx.proxy') : t('ai.ctx.general'));
+async function openAi(ctx, from) {
+  await loadAi();
+  if (!aiOn()) return toast(t('ai.disabledHint'));
+  const running = AIS.job?.state === 'running' ? AIS.job : null;
+  ai = { ctx, from, q: running?.question ?? '', path: '', job: running, sel: {}, confirm: false, busy: false, error: '' };
+  $('#ai').classList.add('open'); renderAi(); $('#aiQ')?.focus();
+  if (running) pollAi();
+}
+function closeAi() { ai = null; clearTimeout(pollAi.t); $('#ai').classList.remove('open'); }
+const aiPhase = (j) => t(`ai.phase.${j.phase === 'starting' || j.phase === 'parsing' ? j.phase : 'running'}`, { name: AI_NAMES[j.agent] });
+/** 一項建議的差異：服務以目前（遮蔽過的）設定為底；新增時整份都是新增行。 */
+function aiDiffHtml(c) {
+  const cur = c.action === 'add' ? null : c.target === 'service' ? S.services.find((x) => x.key === c.key)?.conf ?? null : { members: S.stacks[c.key]?.raw ?? [] };
+  const lines = compactDiff(diffLines(stableJson(cur), stableJson(mergedValue(c, cur))));
+  return `<pre class="diff" tabindex="0">${lines.map((l) => (l === null ? '<span class="s">⋯</span>' : `<span class="${l.op === '+' ? 'a' : l.op === '-' ? 'd' : ''}">${l.op} ${esc(l.text)}</span>`)).join('\n')}</pre>`;
+}
+function renderAi() {
+  const j = ai.job, running = j?.state === 'running', r = j?.state === 'done' && j.ok ? j.result : null;
+  const wts = Object.entries(S.worktrees || {}).flatMap(([repo, list]) => list.map((w) => ({ repo, ...w })));
+  const pathSel = ai.ctx.kind === 'general' && wts.length ? `<label class="l" for="aiPath">${t('ai.path')}</label><select id="aiPath" data-ai-path ${running ? 'disabled' : ''}><option value="">${t('ai.pathNone')}</option>${wts.map((w) => `<option value="${esc(w.path)}" ${w.path === ai.path ? 'selected' : ''}>${esc(`${w.repo} · ${w.branch}`)}</option>`).join('')}</select>` : '';
+  const n = Object.values(ai.sel).filter(Boolean).length;
+  const changes = r ? r.changes.map((c, i) => `<div class="aic"><label><input type="checkbox" data-ai-sel="${i}" ${ai.sel[i] ? 'checked' : ''} ${ai.busy || ai.confirm ? 'disabled' : ''}><b>${t(`ai.target.${c.target}`)} ${esc(c.key)}</b> <span class="tagx">${t(`ai.change.${c.action}`)}</span></label>${c.reason ? `<div class="src">${esc(c.reason)}</div>` : ''}${aiDiffHtml(c)}</div>`).join('') : '';
+  $('#aiBody').innerHTML = `
+    <div class="row"><span class="src" style="flex:1">${esc(aiCtxLabel(ai.ctx))}</span><select data-ai-agent aria-label="${esc(t('ai.agent'))}" ${running || ai.busy ? 'disabled' : ''}>${aiAgentOpts(AIS.agent)}</select></div>
+    ${pathSel}
+    <label class="l" for="aiQ">${t('ai.title')}</label><textarea id="aiQ" rows="3" maxlength="2000" placeholder="${esc(t('ai.ph'))}" ${running ? 'disabled' : ''}>${esc(ai.q)}</textarea>
+    <div class="src">${t('ai.sendNote', { name: AI_NAMES[AIS.agent] })}</div>
+    ${running ? `<div class="note" id="aiProg" role="status">${esc(aiPhase(j))} <span data-since="${Date.now() - (j.elapsedMs || 0)}">${formatElapsed(j.elapsedMs || 0)}</span></div>` : ''}
+    ${ai.error || (j?.state === 'done' && !j.ok && !j.cancelled) ? `<div class="err" role="alert">${esc(ai.error || (j.code && has(`err.${j.code}`) ? t(`err.${j.code}`, j.params || {}) : j.error))}</div>` : ''}
+    ${r ? `<div class="aires">${esc(r.summary)}</div>${r.steps.length ? `<label class="l">${t('ai.steps')}</label><ol>${r.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
+      <label class="l">${t('ai.changes')}</label>${changes || `<div class="src">${t('ai.noChanges')}</div>`}
+      ${r.rejected.length ? `<div class="note">${esc(t('ai.rejected', { n: r.rejected.length, list: r.rejected.map((x) => `${x.key || '?'} (${x.reason})`).join(t('sep')) }))}</div>` : ''}` : ''}
+    ${ai.confirm ? `<div class="step"><b>${t('ai.applyConfirm', { n })}</b><div class="row" style="margin-top:6px"><button class="p" data-ai="applyok" ${ai.busy ? 'disabled' : ''}>${t('ai.applyOk')}</button><button data-ai="back" ${ai.busy ? 'disabled' : ''}>${t('btn.back')}</button></div></div>` : ''}
+    <div class="foot">${running ? `<button data-ai="cancel">${t('ai.cancel')}</button>` : `<button class="${r && n ? '' : 'p'}" data-ai="send" ${ai.busy ? 'disabled' : ''}>${t('ai.send')}</button>`}${r && r.changes.length ? `<button class="p" data-ai="apply" ${!n || ai.busy || ai.confirm ? 'disabled' : ''}>${t('ai.apply', { n })}</button>` : ''}<button data-ai="close">${t('btn.close')}</button></div>`;
+}
+async function pollAi() {
+  clearTimeout(pollAi.t);
+  if (!ai) return;
+  try { AIS = await call('GET', '/api/ai'); if (ai.job && AIS.job?.id === ai.job.id) ai.job = AIS.job; } catch (e) { ai.error = e.message; }
+  if (!ai) return;
+  if (ai.job?.state === 'running') { const el = $('#aiProg'); if (el) el.firstChild.textContent = `${aiPhase(ai.job)} `; else renderAi(); pollAi.t = setTimeout(pollAi, 1000); }
+  else renderAi();
+}
+async function aiSend() {
+  ai.q = $('#aiQ').value.trim(); if (!ai.q) return $('#aiQ').focus();
+  ai.error = ''; ai.sel = {}; ai.confirm = false; ai.busy = true; renderAi();
+  try {
+    const context = { ...ai.ctx, ...(ai.ctx.kind === 'general' && ai.path ? { path: ai.path } : {}) };
+    ai.job = (await call('POST', '/api/ai/ask', { question: ai.q, context, agent: AIS.agent, lang: getLang(), confirm: true })).job;
+  } catch (e) { ai.error = e.message; }
+  ai.busy = false; renderAi();
+  if (ai.job?.state === 'running') pollAi();
+}
+/** 依序套用勾選的建議；服務修改以未遮蔽的目前設定為底（PUT 是整份取代）。遇到錯誤即停止，已套用的保留。 */
+async function aiApply() {
+  const r = ai.job.result, picks = r.changes.filter((_, i) => ai.sel[i]);
+  ai.busy = true; ai.error = ''; renderAi();
+  let done = 0;
+  try {
+    const revealed = picks.some((c) => c.target === 'service' && c.action === 'update') ? (await call('GET', '/api/state?reveal=1')).services : [];
+    for (const c of picks) {
+      const cur = c.action === 'add' ? null : c.target === 'service' ? revealed.find((x) => x.key === c.key)?.conf ?? null : { members: S.stacks[c.key]?.raw ?? [] };
+      const q = applyRequest(c, cur);
+      try { await call(q.method, q.url, q.body); } catch (e) { throw new Error(t('ai.applyFail', { name: c.key, err: e.message })); }
+      done++;
+    }
+    toast(t('ai.applied', { n: done }), true);
+    if (ai.from === 'service' && sv) closeServiceEditor();
+    if (ai.from === 'stack' && ed) closeEditor();
+    closeAi(); render.force = true; load();
+    return;
+  } catch (e) { ai.error = done ? `${t('ai.applied', { n: done })}${t('sep')}${e.message}` : e.message; if (done) { render.force = true; load(); } }
+  ai.busy = false; ai.confirm = false; renderAi();
+}
+$('#ai').addEventListener('input', (e) => { if (ai && e.target.id === 'aiQ') ai.q = e.target.value; if (ai && e.target.dataset.aiSel !== undefined) { ai.sel[e.target.dataset.aiSel] = e.target.checked; renderAi(); } });
+$('#ai').addEventListener('click', async (e) => {
+  if (e.target.id === 'ai') return ai?.job?.state === 'running' ? undefined : closeAi();
+  const b = e.target.closest('button[data-ai]'); if (!b || !ai) return;
+  const a = b.dataset.ai;
+  if (a === 'close') return closeAi();
+  if (a === 'send') return aiSend();
+  if (a === 'cancel') { try { await call('POST', '/api/ai/cancel', {}); } catch (err) { toast(err.message); } return pollAi(); }
+  if (a === 'apply') { ai.confirm = true; return renderAi(); }
+  if (a === 'back') { ai.confirm = false; return renderAi(); }
+  if (a === 'applyok') return aiApply();
+});
+// Escape 先關最上層：授權說明 → AI 面板（不連帶關掉底下的編輯器）
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if ($('#aiConsent').classList.contains('open')) { e.stopPropagation(); answerAiConsent(false); }
+  else if (ai) { e.stopPropagation(); if (ai.job?.state !== 'running') closeAi(); }
+}, true);
+
 // ---------- 代理與憑證設定面板 ----------
 // token 輸入框只寫不讀：伺服器只回「已設定／未設定」與路徑，頁面從不持有已存的 token。
 let tl = null; // { info, f, tok:{}, clear:{}, checks, confirm, error, busy }
 const lines = (a) => (a || []).join('\n');
 const unlines = (t) => t.split('\n').map((x) => x.trim()).filter(Boolean);
 async function openTls() {
+  await loadAi();
   try { tl = { info: await call('GET', '/api/tls'), tok: {}, clear: {}, checks: null, confirm: null, error: '', busy: false }; }
   catch (e) { return toast(e.message); }
   const f = tl.info.settings; tl.f = { ...f, doh: lines(f.txtResolvers.doh), udp: lines(f.txtResolvers.udp) };
@@ -1329,6 +1491,7 @@ function renderTls() {
     <label class="l"><input type="checkbox" data-as ${info.autoStart ? 'checked' : ''}> ${t('tls.autostart')}</label>
     <label class="l"><input type="checkbox" data-vp ${info.adminViaProxy ? 'checked' : ''}> ${t('tls.viaProxy')}</label>
     ${info.requireToken ? `<div class="note">${t('tls.tokenEnabled')}<code>${esc(info.tokenFile)}</code></div>` : ''}
+    ${aiSettingsHtml()}
     <label class="l" for="tl-mode">${t('tls.cert')}</label><select id="tl-mode" data-f="mode">${Object.entries(MODE_NAMES).map(([k, v]) => `<option value="${k}" ${k === mode ? 'selected' : ''}>${v}</option>`).join('')}</select>
     ${field('host', t('tls.host'), mode === 'letsencrypt' ? 'dev.example.com' : 'dev.localhost')}
     ${body}
@@ -1692,6 +1855,7 @@ $('#lang').addEventListener('change', (e) => { try { localStorage.setItem(LANG_K
 applyLang(isLang(lsGet(LANG_KEY)) ? lsGet(LANG_KEY) : detectLang(navigator.languages));
 
 load();
+loadAi();
 loadUpdate(); setInterval(() => { if (!restartLock && (!document.hidden || NP.enabled)) loadUpdate(); }, 5 * 60_000);
 // 分頁隱藏時不輪詢（伺服器也會在無人讀取後暫停背景更新）；上一次尚未回來也不疊送
 let polling = false;
