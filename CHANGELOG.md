@@ -6,7 +6,7 @@
 
 **升級須知**：這版改了伺服器核心，更新 plugin 後要**重啟 devhub 伺服器**（頁首「需重啟伺服器」→「立即重啟 devhub 伺服器」，或 `devhub server restart`）才會生效；受管服務與設定檔不受影響。
 
-- **AI 建議重新支援 Antigravity**：條件與 Claude Code、Codex 相同，只掛 devhub 的唯讀工具，你自己的 MCP、plugin 與 hook 一律不載入，也不能寫檔或執行指令；登入狀態直接沿用，不複製憑證。Antigravity 會用它的預設模型。偵測時會實測隔離是否成立，做不到的版本仍標「無法隔離 MCP」並拒絕使用。 (#PR)
+- **AI 建議重新支援 Antigravity**：條件與 Claude Code、Codex 相同，只掛 devhub 的唯讀工具，你自己的 MCP、plugin 與 hook 一律不載入，也不能寫檔或執行指令；登入狀態直接沿用，不複製憑證。Antigravity 會用它的預設模型。偵測時會實測隔離是否成立，做不到的版本仍標「無法隔離 MCP」並拒絕使用。 (#60)
 
 ## 0.24.1 — 2026-12-05
 
