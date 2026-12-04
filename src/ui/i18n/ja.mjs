@@ -325,6 +325,7 @@ export default {
   "ai.pathNone": "指定しない（agent はプロジェクトのファイルを読みません）",
   "ai.ph": "例：このプロジェクトを devhub に追加するには？",
   "ai.send": "送信",
+  "ai.enterHint": "Enter で送信、Shift+Enter で改行。",
   "ai.sendNote": "質問とマスク済みの設定（env の値は除く）が {name} に送信され、利用枠を消費します。",
   "ai.phase.starting": "{name} を起動中…",
   "ai.phase.running": "{name} が考え中…",

@@ -210,7 +210,7 @@ import { proxyPill, certPill, machinePill, worktreeIssue, worktreePill, gonePill
 import { parsePrefs, notifySupport, notifyTestMessage, createNotifier, diffState, KINDS } from './ui/notify.mjs';
 import { clampLogHeight, defaultLogHeight, dockScrollDelta, isAtBottom } from './ui/logdock.mjs';
 import { t, num, setLang, getLang, detectLang, isLang, has, LANGS, locale } from './ui/i18n.mjs';
-import { applyRequest, mergedValue, stableJson, diffLines, compactDiff, parseChat, historyOf, clampPos, serviceFailed, pickAgent, CHAT_KEEP } from './ui/aisuggest.mjs';
+import { applyRequest, mergedValue, stableJson, diffLines, compactDiff, parseChat, historyOf, clampPos, serviceFailed, pickAgent, enterAction, CHAT_KEEP } from './ui/aisuggest.mjs';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let S = null, last = '';
@@ -1480,7 +1480,7 @@ function renderAi() {
   $('#aiFoot').innerHTML = `${c ? `<div>${aiChip(c, !running)}</div>` : ''}${pathSel}
     ${none ? aiNoneHtml() : aiP.error ? `<div class="err" role="alert">${esc(aiP.error)}</div>` : ''}
     <textarea id="aiQ" rows="2" maxlength="2000" aria-label="${esc(t('ai.ask'))}" placeholder="${esc(t('ai.ph'))}" ${running || none ? 'disabled' : ''}>${esc(aiP.q)}</textarea>
-    <div class="row"><span class="src">${none ? '' : t('ai.sendNote', { name: AI_NAMES[AIS.agent] })}</span>${running ? `<button data-ai="cancel">${t('ai.cancel')}</button>` : `<button class="p" data-ai="send" ${aiP.busy || none ? 'disabled' : ''}>${t('ai.send')}</button>`}</div>`;
+    <div class="row"><span class="src">${none ? '' : `${t('ai.enterHint')}<br>${t('ai.sendNote', { name: AI_NAMES[AIS.agent] })}`}</span>${running ? `<button data-ai="cancel">${t('ai.cancel')}</button>` : `<button class="p" data-ai="send" ${aiP.busy || none ? 'disabled' : ''}>${t('ai.send')}</button>`}</div>`;
   if (had && !running) { const q = $('#aiQ'); q.focus({ preventScroll: true }); q.setSelectionRange(...sel); }
 }
 /** 重新整理或換頁後：進行中的輪次接回輪詢；伺服器上已不是同一個工作就標示遺失。 */
@@ -1541,7 +1541,10 @@ async function aiApply(x, i) {
 }
 $('#aiPanel').addEventListener('input', (e) => { if (e.target.id === 'aiQ') aiP.q = e.target.value; });
 $('#aiPanel').addEventListener('keydown', (e) => {
-  if (e.target.id === 'aiQ' && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); aiSend(); }
+  if (e.target.id !== 'aiQ') return;
+  const act = enterAction(e, e.target.value, aiP.busy || aiP.turns.some((y) => y.state === 'running'));
+  if (act) e.preventDefault();
+  if (act === 'send') aiSend();
 });
 $('#aiPanel').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-ai]'); if (!b) return;

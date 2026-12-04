@@ -326,6 +326,7 @@ export default {
   "ai.pathNone": "None (the agent reads no project files)",
   "ai.ph": "e.g. How do I add this project to devhub?",
   "ai.send": "Send",
+  "ai.enterHint": "Enter to send, Shift+Enter for a new line.",
   "ai.sendNote": "Your question and the masked config (no env values) go to {name} and use its quota.",
   "ai.phase.starting": "Starting {name}…",
   "ai.phase.running": "{name} is thinking…",

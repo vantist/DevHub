@@ -133,3 +133,16 @@ export function pickAgent(agents = [], cur = null) {
   if (ok.some((a) => a.id === cur)) return cur;
   return (AGENT_PREF.map((id) => ok.find((a) => a.id === id)).find(Boolean) ?? ok[0])?.id ?? null;
 }
+
+/**
+ * 提問框的按鍵判斷：Enter 送出、Shift+Enter 換行，和一般聊天室一致。
+ * 輸入法選字中（isComposing，或 Safari 等只給 keyCode 229）的 Enter 只確認選字，回傳 null 交給瀏覽器。
+ * @param {{key:string, shiftKey?:boolean, altKey?:boolean, isComposing?:boolean, keyCode?:number}} e keydown 事件
+ * @param {string} text 目前輸入的內容
+ * @param {boolean} busy 請求進行中
+ * @returns {'send'|'block'|null} send：攔下並送出；block：攔下但不送（空白或進行中，也不插入換行）；null：照瀏覽器預設
+ */
+export function enterAction(e, text = '', busy = false) {
+  if (e?.key !== 'Enter' || e.shiftKey || e.altKey || e.isComposing || e.keyCode === 229) return null;
+  return String(text ?? '').trim() && !busy ? 'send' : 'block';
+}
