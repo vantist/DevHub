@@ -361,4 +361,13 @@ export default {
   "err.aiNoQuestion": "Enter a question",
   "err.aiQuestionTooLong": "The question is too long (max {max} characters)",
   "err.aiCancelled": "Cancelled",
+  "launch.title": "Start {name} with this worktree?",
+  "launch.titlePlain": "Start {name}?",
+  "launch.backTo": "After starting, go back to: {url}",
+  "launch.okBack": "Start and go back",
+  "launch.ok": "Start",
+  "launch.waitNote": "Once {name} starts, you will be taken back to the original page.",
+  "launch.goNow": "Go back now",
+  "launch.stay": "Stay here",
+  "launch.unknown": "Service {key} not found",
 };

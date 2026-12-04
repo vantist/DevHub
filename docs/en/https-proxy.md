@@ -171,10 +171,15 @@ All of this is optional and set on the service; a service without these settings
 
 ![Explanation page when no service matches](../images/en/no-route.png)
 
-- **Backend not running**: browsers see an explanation page listing the service name, the state devhub sees (not started／starting／building／stopping) and a button to open devhub; other clients (APIs, curl) still get the original plain-text 502, and a timeout is a 504.
-- **Page language and style**: the pages follow the browser's `Accept-Language` in Traditional Chinese, English, Japanese or Korean (any Chinese maps to Traditional Chinese, anything else to English); they match the admin UI's look and are self-contained (no external resources or scripts).
+- **Backend not running**: browsers see an explanation page listing the service name, the state devhub sees (not started／starting／building／stopping) and an "Open devhub to start the service" button; other clients (API, curl) still get the plain-text 502, and a timeout is 504.
+- **Start and come back**: the button opens the admin UI, which asks right away "Start <service> with this worktree?" (the currently selected worktree is preselected, and you can pick another). Confirm, and it starts the service and takes you back to the original URL, path and query string included. Cancelling the question and starting the service by hand on its row works too: you are taken back once it starts, and "Stay here" cancels that. With `server.adminViaProxy` off, the button opens `http://127.0.0.1:4999` on this machine instead.
+- **Automatic checking**: when a GET request hits an unreachable backend, the page checks the service by itself, shows progress, and opens the service as soon as it responds; if the start fails it shows the reason with a "View log" link and stops (the detailed reason only goes to a browser on this machine). The checks carry `X-Devhub-Probe: 1` and are answered by the proxy itself, never forwarded to the backend; the interval grows from 1 to 10 seconds, is 30 seconds in background tabs, and checking stops after 15 minutes. Timeout (504) pages and non-GET requests don't check.
+- **Security**: confirming and starting happen in the admin UI; the page never calls the admin API, and the admin API's Host／Origin／Sec-Fetch-Site checks, `server.adminViaProxy` and the token are unchanged. The page's CSP allows only the inline checking script (pinned by hash), connecting back to the same origin. The return URL must be https on the proxy domain, one of its subdomains, or a service's declared `host`.
+- **Page language and style**: the pages follow the browser's `Accept-Language` in Traditional Chinese, English, Japanese or Korean (any Chinese maps to Traditional Chinese, anything else to English); they match the admin UI's look and are self-contained (no external resources; only the backend-not-responding page carries the inline checking script).
 
 ![Explanation page when the backend isn't running](../images/en/proxy-error.png)
+
+![The start question after coming from the explanation page](../images/en/proxy-launch.png)
 
 The `proxy` rules in `proxy.rules` also accept `rewritePrefix`, `requestHeaders`, `responseHeaders`, `changeOrigin`, `xForwarded` and `timeout`.
 

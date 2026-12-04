@@ -2,6 +2,15 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.21.0 — 2026-12-04
+
+**Upgrade notes**: this release changes the server core. After updating the plugin, **restart the devhub server** (the header's "Server restart needed" → "Restart devhub server now", or `devhub server restart`) for the "backend is not responding" page to start checking automatically. Managed services and the config file are not affected.
+
+- **Start from the "backend is not responding" page and come right back**: press "Open devhub to start the service" and the admin UI asks "Start web with this worktree?" (the currently selected worktree is preselected, and you can pick another). Confirm, and it starts the service and takes you straight back to the original URL, path and query string included. (#55)
+- **The "backend is not responding" page waits for the service**: the page checks the service by itself and shows progress (waiting, building, starting), then opens the service as soon as it responds, no manual reload needed. If the start fails, it shows the reason with a "View log" link and stops checking. The proxy answers these checks itself, so they never reach your service; the interval grows over time, slows down in background tabs and stops after 15 minutes. (#55)
+- **Starting it by hand in the admin UI also takes you back**: after coming from the error page, even if you cancel the question and press Start on the service row yourself, you are taken back once the service starts. Press "Stay here" if you'd rather not. (#55)
+- **Same security as before**: confirming and starting happen in the admin UI, and the admin API's cross-site protection, `server.adminViaProxy` and token settings are unchanged. The return URL must be on the proxy domain or a service host. Detailed failure reasons are shown only to a browser on this machine. (#55)
+
 ## 0.20.0 — 2026-12-04
 
 **Upgrade notes**: this release changes the server core, so after updating the plugin, **restart the devhub server** (header "Restart server" → "Restart devhub server now", or `devhub server restart`) to get AI suggestions. The feature is **off by default**; if you don't turn it on, nothing changes. Managed services and the config file are not affected.

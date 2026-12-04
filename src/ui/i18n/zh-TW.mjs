@@ -372,4 +372,13 @@ export default {
   "err.aiNoQuestion": "請輸入問題",
   "err.aiQuestionTooLong": "問題太長（上限 {max} 字）",
   "err.aiCancelled": "已取消",
+  "launch.title": "要用這個 worktree 啟動 {name} 嗎？",
+  "launch.titlePlain": "要啟動 {name} 嗎？",
+  "launch.backTo": "啟動後回到：{url}",
+  "launch.okBack": "啟動並返回",
+  "launch.ok": "啟動",
+  "launch.waitNote": "{name} 啟動後會自動回到原頁面。",
+  "launch.goNow": "立即返回",
+  "launch.stay": "不要返回",
+  "launch.unknown": "找不到服務 {key}",
 };

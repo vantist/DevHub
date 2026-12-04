@@ -174,10 +174,11 @@ export function errorBody(i, wantsHtml, lang = 'zh-TW', admin = {}) {
 /**
  * 建立代理處理器。
  * @param {{getTable:()=>object, log?:(e:object)=>void, describe?:(key:string)=>string|null, states?:()=>Promise<Record<string,string>>, adminUrl?:string}} deps
- *   describe：回傳服務目前狀態碼（starting、stopped、stopping、building），給錯誤頁顯示；states：全部服務的狀態碼（key → status），給「沒有對應路由」頁列表；adminUrl：本機管理介面網址；adminViaProxy：目前是否開放經代理網域（/devhub/）開啟管理介面
+ *   describe：回傳服務目前狀態碼（starting、stopped、stopping、building），給錯誤頁顯示；states：全部服務的狀態碼（key → status），給「沒有對應路由」頁列表；adminUrl：本機管理介面網址；adminViaProxy：目前是否開放經代理網域（/devhub/）開啟管理介面；
+ *   failure：服務最近一次啟動失敗或程序意外結束 {at, error}（之後又啟動就清掉），沒有回 null，給錯誤頁的自動偵測
  * @returns {{onRequest:Function, onUpgrade:Function}}
  */
-export function createProxy({ getTable, log = () => {}, describe = () => null, states = async () => ({}), adminUrl = 'http://127.0.0.1:4999', adminViaProxy = () => true }) {
+export function createProxy({ getTable, log = () => {}, describe = () => null, states = async () => ({}), adminUrl = 'http://127.0.0.1:4999', adminViaProxy = () => true, failure = () => null }) {
   const agent = new http.Agent({ keepAlive: true }); // 專用連線池，close() 時可完整釋放
   const done = (req, res, t0, status, target) => {
     // 只記路徑，不記 query／標頭（query 可能帶 OIDC code、token）
@@ -196,6 +197,26 @@ export function createProxy({ getTable, log = () => {}, describe = () => null, s
     }
     if (o.changeOrigin) applyHeaderOps(headers, { Host: `127.0.0.1:${m.port}` });
     return applyHeaderOps(headers, o.requestHeaders);
+  };
+
+  /**
+   * 錯誤頁的自動偵測（`X-Devhub-Probe: 1` 的 GET）：代理自己回 JSON，不轉給後端（後端起來前後都不增加它的負擔）。
+   * 只回本來錯誤頁就看得到的資訊（能否連線、狀態碼）；失敗原因可能含本機路徑，只回給 127.0.0.1／::1 來源。
+   * 跨站網頁讀不到：自訂標頭需要 CORS 預檢，這個回應不帶任何 Access-Control-* 標頭。
+   */
+  const probe = (req, res, m) => {
+    const sock = net.connect({ host: '127.0.0.1', port: m.port });
+    const finish = (reachable) => {
+      sock.destroy();
+      if (res.headersSent) return;
+      const f = reachable ? null : failure(m.key);
+      const local = ['127.0.0.1', '::1'].includes(cleanIp(req.socket.remoteAddress));
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Devhub-Probe': '1' });
+      res.end(JSON.stringify({ reachable, state: reachable ? null : describe(m.key), ...(f ? { failed: { at: f.at, ...(local ? { error: f.error } : {}) } } : {}) }));
+    };
+    sock.setTimeout(1000, () => finish(false));
+    sock.once('connect', () => finish(true));
+    sock.once('error', () => finish(false));
   };
 
   function onRequest(req, res) {
@@ -217,6 +238,7 @@ export function createProxy({ getTable, log = () => {}, describe = () => null, s
       });
     }
 
+    if (req.method === 'GET' && req.headers['x-devhub-probe'] === '1') return probe(req, res, m); // 不記 proxy.log：輪詢會洗版
     const o = m.opts || {};
     const h2 = req.httpVersion.startsWith('2');
     const up = http.request({ agent, host: '127.0.0.1', port: m.port, method: req.method, path: m.path, headers: upstreamHeaders(req, m, false) }, (upRes) => {
@@ -233,7 +255,7 @@ export function createProxy({ getTable, log = () => {}, describe = () => null, s
       const status = e.code === 'ETIMEDOUT' ? 504 : 502;
       const code = e.code || e.message;
       const html = wantsHtml(req);
-      text(res, status, errorBody({ key: m.key, port: m.port, status, code, state: describe(m.key) }, html, pickLang(req.headers['accept-language']), { adminUrl, adminViaProxy: adminViaProxy() }), html ? PAGE_HEADERS : {});
+      text(res, status, errorBody({ key: m.key, port: m.port, status, code, state: describe(m.key) }, html, pickLang(req.headers['accept-language']), { adminUrl, adminViaProxy: adminViaProxy(), poll: req.method === 'GET' }), html ? PAGE_HEADERS : {});
       done(req, res, t0, status, `${m.key}:${m.port} ${e.code || ''}`.trim());
     });
     res.on('close', () => { if (!res.writableFinished) up.destroy(); });
