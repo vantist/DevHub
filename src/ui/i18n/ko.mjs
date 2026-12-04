@@ -369,7 +369,7 @@ export default {
   "err.aiRateLimited": "질문이 너무 많습니다: {minutes}분마다 최대 {max}회입니다. 약 {retryAfterSec}초 후 다시 시도하세요",
   "err.aiNotInstalled": "{cli} 명령을 찾을 수 없습니다. 설치하고 로그인하세요",
   "err.aiUnsupported": "{agent} {version}은(는) 필요한 옵션({missing})을 지원하지 않습니다. 업데이트하세요",
-  "err.aiNoMcpIsolation": "{agent}은(는) devhub 읽기 전용 MCP만 켜고 다른 MCP를 끌 수 없어 AI 제안에서 사용하지 않습니다. Claude Code나 Codex를 사용하세요",
+  "err.aiNoMcpIsolation": "{agent}은(는) devhub 읽기 전용 MCP만 켜고 다른 MCP를 끌 수 없어 AI 제안에서 사용하지 않습니다. {agent}을(를) 업데이트하거나 Claude Code나 Codex를 사용하세요",
   "err.aiNotLoggedIn": "{agent}에 로그인하지 않았거나 로그인이 만료되었습니다. 터미널에서 {cli}를 실행해 로그인하세요",
   "err.aiTimeout": "{agent} 시간 초과({sec}초)",
   "err.aiFailed": "{agent} 실행 실패: {detail}",

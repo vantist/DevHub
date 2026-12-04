@@ -2,6 +2,12 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.25.0 — 2026-12-05
+
+**Upgrade notes**: this version changes the server core. After updating the plugin, **restart the devhub server** (header "Restart server" → "Restart devhub server now", or `devhub server restart`); managed services and the config file are unaffected.
+
+- **Antigravity works with AI suggestions again**: on the same terms as Claude Code and Codex, it gets only devhub's read-only tools; your own MCP servers, plugins and hooks are never loaded, and it can't write files or run commands. Your sign-in is reused as is, with no credentials copied. Antigravity uses its default model. Detection checks that the isolation really works, and a version where it doesn't is still marked "cannot isolate MCP" and refused. (#PR)
+
 ## 0.24.1 — 2026-12-05
 
 **Upgrade notes**: only the admin UI changes, so updating **does not require restarting the devhub server**; reload the admin page after updating the plugin. Managed services and the config file are unaffected.

@@ -381,7 +381,7 @@ export default {
   "err.aiRateLimited": "提問太頻繁：每 {minutes} 分鐘最多 {max} 次，約 {retryAfterSec} 秒後再試",
   "err.aiNotInstalled": "找不到 {cli} 指令：請先安裝並登入",
   "err.aiUnsupported": "{agent} {version} 不支援需要的參數（{missing}）：請更新",
-  "err.aiNoMcpIsolation": "{agent} 無法只開 devhub 唯讀 MCP、關閉其他 MCP，AI 建議不使用它：請改用 Claude Code 或 Codex",
+  "err.aiNoMcpIsolation": "{agent} 無法只開 devhub 唯讀 MCP、關閉其他 MCP，AI 建議不使用它：請更新 {agent} 或改用 Claude Code、Codex",
   "err.aiNotLoggedIn": "{agent} 尚未登入或登入已失效：請先在終端機執行 {cli} 並完成登入",
   "err.aiTimeout": "{agent} 逾時（{sec} 秒）",
   "err.aiFailed": "{agent} 執行失敗：{detail}",

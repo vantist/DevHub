@@ -370,7 +370,7 @@ export default {
   "err.aiRateLimited": "Too many questions: at most {max} every {minutes} minutes. Try again in about {retryAfterSec} seconds",
   "err.aiNotInstalled": "The {cli} command was not found. Install it and sign in first",
   "err.aiUnsupported": "{agent} {version} lacks required options ({missing}). Update it",
-  "err.aiNoMcpIsolation": "{agent} cannot run with only devhub's read-only MCP and every other MCP server off, so AI suggestions do not use it. Use Claude Code or Codex",
+  "err.aiNoMcpIsolation": "{agent} cannot run with only devhub's read-only MCP and every other MCP server off, so AI suggestions do not use it. Update {agent} or use Claude Code or Codex",
   "err.aiNotLoggedIn": "{agent} is not signed in or the sign-in expired. Run {cli} in a terminal and sign in",
   "err.aiTimeout": "{agent} timed out ({sec} seconds)",
   "err.aiFailed": "{agent} failed: {detail}",

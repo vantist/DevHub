@@ -90,7 +90,7 @@ https://github.com/vantist/DevHub/blob/main/docs/ko/agents.md#agent-plugin으로
 | 정시 재시작 | `restartAt`으로 매일 자동 재시작합니다. 라이선스가 매일 만료되는 개발 서버에 편리합니다([자세히](https://devhub.vantist.dev/docs/ko/configuration/#정시-재시작)) |
 | 브라우저 알림 | 예기치 않은 중지, 빌드 실패, 상태 변화, 새 버전을 시스템 알림으로 알려 줍니다([자세히](https://devhub.vantist.dev/docs/ko/usage/#브라우저-알림)) |
 | 에이전트용 CLI와 plugin | CLI, MCP, skill, 감사 기록, env 값은 기본적으로 가림, 선택형 관리 API token([자세히](https://devhub.vantist.dev/docs/ko/agents/)) |
-| AI 제안(기본값 꺼짐) | 오른쪽 아래나 서비스 옆의 ✦로 대화 패널을 열고 이어서 질문할 수 있습니다. 로컬의 Claude Code나 Codex가 변경을 제안합니다. diff를 확인하고 "적용"을 눌러야만 저장합니다. 켜려면 동의가 필요합니다([자세히](https://devhub.vantist.dev/docs/ko/usage/#ai-제안)) |
+| AI 제안(기본값 꺼짐) | 오른쪽 아래나 서비스 옆의 ✦로 대화 패널을 열고 이어서 질문할 수 있습니다. 로컬의 Claude Code, Codex, Antigravity가 변경을 제안합니다. diff를 확인하고 "적용"을 눌러야만 저장합니다. 켜려면 동의가 필요합니다([자세히](https://devhub.vantist.dev/docs/ko/usage/#ai-제안)) |
 | 4개 언어 UI | 繁體中文, English, 日本語, 한국어. 헤더에서 바로 전환합니다([자세히](https://devhub.vantist.dev/docs/ko/usage/#헤더)) |
 
 ![서비스 상태](docs/images/en/health-status.png)

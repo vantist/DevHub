@@ -18,7 +18,7 @@ title: "制限"
 <dt>MCP</dt>
 <dd>MCP サーバーはグループ化された 16 のツールです（サービス、スタック、設定、プロキシ、TLS などをカバー）。token の書き込み、<code>logs --follow</code>、<code>service show --reveal</code>（MCP は常に秘密をマスク）は意図的に省いており、同意が必要な操作には <code>confirm</code> が必要です。Claude Code、Codex、Antigravity の plugin はいずれも自動で登録し、約 0.147.0 より前の Codex だけが設定を手動で追加する必要があります。</dd>
 <dt>AI 提案</dt>
-<dd>対応しているのは Claude Code と Codex だけです。Antigravity は devhub の読み取り専用 MCP だけを有効にしてほかの MCP を無効にできないため、検出時に「MCP を分離できません」と表示して使用を拒否します。Codex は <code>--ignore-user-config</code> で実行し、<code>config.toml</code> を読みません（モデルや provider などは Codex の既定値）。ログの秘密のマスクはよくある書き方だけが対象です。</dd>
+<dd>Codex は <code>--ignore-user-config</code> で実行し、<code>config.toml</code> を読みません（モデルや provider などは Codex の既定値）。Antigravity は一時的な設定ディレクトリで実行し、あなたの <code>settings.json</code>、<code>mcp_config.json</code>、plugin を読みません（モデルは Antigravity の既定値）。これは Antigravity のヘルプに載っていない <code>--gemini_dir</code> パラメーターに頼っているため検出時に実際に試し、将来のバージョンで使えなくなったら「MCP を分離できません」と表示して使用を拒否します。ログの秘密のマスクはよくある書き方だけが対象です。</dd>
 <dt>ブラウザー通知</dt>
 <dd>ブラウザー通知は管理画面のタブが開いている間だけ動作します（service worker もサーバープッシュもありません）。バックグラウンドのタブはブラウザーがタイマーを間引くため（Chrome は約 5 分後に 1 分に 1 回になります）、通知が最大 1 分遅れることがあります。https か localhost が必要です。</dd>
 <dt>管理 API</dt>

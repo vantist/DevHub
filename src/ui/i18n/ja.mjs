@@ -369,7 +369,7 @@ export default {
   "err.aiRateLimited": "質問が多すぎます：{minutes} 分ごとに最大 {max} 回です。約 {retryAfterSec} 秒後に再試行してください",
   "err.aiNotInstalled": "{cli} コマンドが見つかりません。インストールしてサインインしてください",
   "err.aiUnsupported": "{agent} {version} は必要なオプション（{missing}）に対応していません。更新してください",
-  "err.aiNoMcpIsolation": "{agent} は devhub の読み取り専用 MCP だけを有効にしてほかの MCP を無効にできないため、AI 提案では使用しません。Claude Code か Codex を使ってください",
+  "err.aiNoMcpIsolation": "{agent} は devhub の読み取り専用 MCP だけを有効にしてほかの MCP を無効にできないため、AI 提案では使用しません。{agent} を更新するか、Claude Code か Codex を使ってください",
   "err.aiNotLoggedIn": "{agent} にサインインしていないか、期限切れです。ターミナルで {cli} を実行してサインインしてください",
   "err.aiTimeout": "{agent} がタイムアウトしました（{sec} 秒）",
   "err.aiFailed": "{agent} の実行に失敗しました：{detail}",

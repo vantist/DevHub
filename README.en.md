@@ -90,7 +90,7 @@ By default the server can only be started manually; to start it automatically wh
 | Scheduled restart | `restartAt` restarts a service every day, handy for a dev server whose license expires daily ([details](https://devhub.vantist.dev/docs/en/configuration/#scheduled-restart)) |
 | Browser notifications | System notifications for unexpected stops, build failures, health changes and new versions ([details](https://devhub.vantist.dev/docs/en/usage/#browser-notifications)) |
 | CLI and plugin for agents | CLI, MCP, skill, audit log, env values masked by default, an optional admin API token ([details](https://devhub.vantist.dev/docs/en/agents/)) |
-| AI suggestions (off by default) | Open the chat panel from the ✦ in the corner or next to a service and ask follow-ups; Claude Code or Codex on your machine proposes changes (it can only read devhub state through read-only tools), shown as a diff and written only when you press "Apply". Needs your consent to turn on ([details](https://devhub.vantist.dev/docs/en/usage/#ai-suggestions)) |
+| AI suggestions (off by default) | Open the chat panel from the ✦ in the corner or next to a service and ask follow-ups; Claude Code, Codex or Antigravity on your machine proposes changes (it can only read devhub state through read-only tools), shown as a diff and written only when you press "Apply". Needs your consent to turn on ([details](https://devhub.vantist.dev/docs/en/usage/#ai-suggestions)) |
 | Four-language UI | 繁體中文, English, 日本語, 한국어, switched live from the header ([details](https://devhub.vantist.dev/docs/en/usage/#header)) |
 
 ![Service health state](docs/images/en/health-status.png)
