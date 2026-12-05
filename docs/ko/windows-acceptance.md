@@ -69,7 +69,7 @@ icacls $env:APPDATA\devhub
 
 헤더에서 "worktree 새로고침"을 누릅니다.
 
-- 예상: Orca가 설치되어 있지 않은 상태에서 헤더의 "worktree 소스" 알약에 초록색 "worktree: git"이 표시됩니다. worktree 드롭다운에는 메인 checkout과 다른 worktree의 브랜치 이름이 들어 있습니다. 경로는 `C:\…`로 표시됩니다.
+- 예상: Orca가 설치되어 있지 않은 상태에서 헤더의 "worktree 소스" 알약에 초록색 "worktree: git"이 표시됩니다. worktree 전환 메뉴에는 메인 checkout과 다른 worktree의 브랜치 이름이 들어 있습니다. 경로는 `C:\…`로 표시됩니다.
 - 변형: `repos` 경로를 존재하지 않는 폴더로 바꿉니다. 그 repo의 오류가 표시되고 다른 repo는 영향을 받지 않아야 합니다.
 - 실패 시 보고할 것: 헤더 알림의 전체 텍스트, `git worktree list --porcelain`의 출력, `curl http://127.0.0.1:4999/api/state`의 `worktreeSource`와 `repoErrors`(먼저 다른 민감한 필드를 지워도 됩니다).
 

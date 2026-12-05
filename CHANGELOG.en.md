@@ -2,6 +2,14 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.27.0 — 2026-12-05
+
+**Upgrade notes**: this release changes the server core, so updating the plugin **requires restarting the devhub server** (header "Server restart needed" → "Restart devhub server now", or `devhub server restart`) before the switcher shows uncommitted changes and the last commit time; until then the new UI works without those two details. Managed services and the config file are not affected.
+
+- **Worktrees at a glance**: the services table no longer has a separate Worktree column; the full branch name sits under the project name (never truncated, wrapping when long, with the main checkout marked). A project with several services shows it once on the project row, and services that need no worktree, such as containers, show no branch. (#63)
+- **Stack cards grouped by project**: the two overlapping lists (a row of status chips plus one dropdown per project) become one. Each project gets a section titled with its name and branch, followed by the state of its services with in-use and agent claims marked; services that need no worktree go in the last section. "Per-row overrides" stays in its expandable section. (#63)
+- **New worktree switcher**: click a branch to open it. It lists only that project's worktrees, is searchable, and shows each one's full branch name, folder, uncommitted changes, agent claim (with the reason) and last commit time; picking one works like the old dropdown. It works with the keyboard and on narrow screens. The CLI equivalent is `devhub worktrees --repo <name> --details`. (#63)
+
 ## 0.26.0 — 2026-12-05
 
 **Upgrade notes**: this release changes the server core, so updating the plugin **requires restarting the devhub server** (header "Server restart needed" → "Restart devhub server now", or `devhub server restart`) before reasons are recorded; managed services, the config file and existing claims are not affected. Agents pick up the new guidance in a new session.

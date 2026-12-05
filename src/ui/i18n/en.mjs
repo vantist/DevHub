@@ -12,6 +12,7 @@ export default {
   'time.ago': '{t} ago', 'time.tomorrow': 'Tomorrow',
   'kind.process': 'Process', 'kind.container': 'Container', 'kind.compose': 'Compose project',
   'wt.mainSuffix': ' (main)', 'wt.gone': '{name} (no longer exists)',
+  'wpk.main': 'main checkout', 'wpk.btn': '{name} worktree: {branch}, press to switch', 'wpk.dialog': 'Switch the {name} worktree', 'wpk.search': 'Search branches or folders', 'wpk.dirty': 'uncommitted changes', 'wpk.inUse': 'Current', 'wpk.empty': 'No matching worktree', 'wpk.lastCommit': 'Last commit: {at}', 'wpk.noWt': 'No worktree needed',
   'hdr.audit': 'Activity log', 'hdr.settings': 'Settings', 'hdr.more': 'More',
   'pop.cert': 'Certificate', 'pop.machine': 'Container engine', 'pop.update': 'Updates',
   'more.refresh': 'Refresh worktrees', 'more.checkUpdate': 'Check for updates',

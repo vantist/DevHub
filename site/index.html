@@ -46,7 +46,7 @@
     </ul>
   </div>
   <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div>
-    <img src="img/screenshot.png" width="977" height="700" alt="devhub 主畫面：上方是組合卡片，下方的服務矩陣列出各服務的路徑、port、worktree 與執行狀態。">
+    <img src="img/screenshot.png" width="977" height="1200" alt="devhub 主畫面：上方是組合卡片，下方的服務矩陣列出各服務的路徑、port、worktree 與執行狀態。">
   </figure>
 </div>
 
@@ -89,8 +89,8 @@ devhub logs demoapi --tail 100</code></pre>
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/></svg></span><span>服務矩陣</span></h3>
-      <p>每個服務一列，看得到狀態、port 與 worktree，可啟動、停止、重啟與看 Log；同專案的服務收在專案列底下。</p>
-      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/screenshot.png" width="977" height="700" loading="lazy" alt="服務矩陣：acme-shop 全部執行中，billing 部分執行；資料庫容器與程序服務同列，以容器圖示標示；頁首是 Proxy、憑證與 Podman 狀態膠囊。"></figure>
+      <p>每個服務一列，看得到狀態、port 與 worktree，可啟動、停止、重啟與看 Log；同專案的服務收在專案列底下。分支全名直接顯示在專案名稱下方，點了只列這個專案的 worktree，看得到未提交變更、agent 保留與最後 commit 時間。</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/worktree-switcher.png" width="977" height="560" loading="lazy" alt="worktree 切換選單：acme-shop 的 worktree 清單，目前使用中的分支打勾，標示有未提交變更與 agent 保留原因，其他分支顯示最後 commit 時間。"></figure>
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg></span><span>組合一鍵啟動與衝突保護</span></h3>

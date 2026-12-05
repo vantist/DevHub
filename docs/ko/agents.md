@@ -269,7 +269,7 @@ devhub service update web --set 'worktreeInit={"run":["cp \"$DEVHUB_MAIN_CHECKOU
 ```sh
 devhub status [서비스|스택]       # 상태, port, worktree, pid, 가동 시간, 외부 점유 여부, worktree 삭제 여부(worktreeMissing)
 devhub logs api --tail 100       # 기본은 --tail 50. --since <ISO>, --follow도 있습니다
-devhub worktrees [--repo <이름>] [--refresh]         # --refresh는 캐시를 건너뛰고 즉시 다시 가져옵니다
+devhub worktrees [--repo <이름>] [--refresh] [--details]   # --refresh는 캐시를 건너뛰고 즉시 다시 가져옵니다. --details(--repo 필요)는 커밋하지 않은 변경과 마지막 커밋 시각을 더합니다
 devhub audit                     # 아래 "감사" 참고
 devhub env api [--here|--worktree <경로>]            # 환경 스냅샷: 실제 cwd, 환경 변수(민감한 값은 마스킹), envFile, 도구 버전, 준비 상태 확인. 시작되지 않을 때는 먼저 여기를 보세요
 ```

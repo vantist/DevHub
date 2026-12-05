@@ -20,7 +20,7 @@ UI와 관리 API의 모든 기능은 `devhub` CLI로 조작할 수 있으므로 
 | 강제 중지 | 중지 중인 서비스 행의 "강제 중지" | `POST /api/services/:key/forcestop` | `devhub stop <service> --force` | `devhub_ops stop` | 대응됨 |
 | 점유된 port 인수 | 서비스 행의 "인수" | `POST /api/services/:key/takeover` | `devhub start <service> --takeover` | `devhub_ops start` | 대응됨 |
 | 다시 빌드(prestart. 컨테이너는 이미지를 다시 빌드) | 서비스 행의 "다시 빌드" | `POST /api/services/:key/rebuild` | `devhub rebuild <service>` | `devhub_ops rebuild` | 대응됨 |
-| worktree 선택(시작／중지 없이) | 서비스 행과 프로젝트 행의 worktree 드롭다운 | `POST /api/services/:key/select` | `devhub service select <service> --worktree <path>` | `devhub_service select` | 대응됨 |
+| worktree 선택(시작／중지 없이) | 서비스 행, 프로젝트 행, 스택 카드의 worktree 전환 메뉴 | `POST /api/services/:key/select` | `devhub service select <service> --worktree <path>` | `devhub_service select` | 대응됨 |
 | 정시 재시작 시각(추가, 삭제, 교체, 비우기. 읽기는 `service list`／`status` 또는 `service restart-at <service>`) | 서비스 편집기의 "정시 재시작" 섹션 | `PUT /api/services/:key/restart-at` | `devhub service restart-at <service> [list\|add\|remove\|set\|clear] [HH:MM ...]` | `devhub_service restart-at` | 대응됨 |
 | 서비스 목록 | 서비스 매트릭스 | `GET /api/state` | `devhub service list` | `devhub_service list` | 대응됨 |
 | 서비스의 전체 설정 보기 | 서비스 편집기 | `GET /api/state` | `devhub service show <service>` | `devhub_service show` (always masked; no `--reveal`) | 대응됨 |
@@ -53,6 +53,7 @@ UI와 관리 API의 모든 기능은 `devhub` CLI로 조작할 수 있으므로 
 | 스택 삭제 | 스택 카드의 "삭제" | `DELETE /api/stacks/:name` | `devhub stack delete <name> --yes` | `devhub_stack delete` (needs confirm) | 대응됨 |
 | 서비스 상태 개요 | 서비스 매트릭스 | `GET /api/state` | `devhub status` | `devhub_observe status` | 대응됨 |
 | worktree 목록과 즉시 새로고침 | 헤더의 "worktree 새로고침" | `GET /api/state` | `devhub worktrees --refresh` | `devhub_observe worktrees` | 대응됨 |
+| 한 repo의 각 worktree의 커밋하지 않은 변경과 마지막 커밋 시각 | 서비스 표와 스택 카드의 worktree 전환 메뉴 | `GET /api/worktree-details?repo=<이름>` | `devhub worktrees --repo <이름> --details` | `devhub_observe worktrees`(`details`) | 대응됨 |
 | 서비스 로그(tail) | 서비스 행의 "로그" | `GET /api/logs/:key/text` | `devhub logs <service> --tail N` | `devhub_observe logs` | 대응됨 |
 | 서비스 로그(follow) | 로그 서랍 | `GET /api/logs/:key` | `devhub logs <service> --follow` | 제외: MCP는 스트리밍할 수 없습니다. `since` 매개변수와 함께 `devhub_observe logs`를 폴링하세요 | 대응됨 |
 | 로그 화면 지우기 | 로그 서랍의 "지우기" | — | — | — | UI 전용: 화면의 텍스트만 지울 뿐 로그 파일은 건드리지 않으므로 CLI에는 대응하는 것이 없습니다 |

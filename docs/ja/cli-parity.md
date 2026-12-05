@@ -20,7 +20,7 @@ UI と管理 API のすべての機能は `devhub` CLI から操作できるの�
 | 強制停止 | 停止中のサービス行の「強制停止」 | `POST /api/services/:key/forcestop` | `devhub stop <service> --force` | `devhub_ops stop` | 対応済み |
 | 使用中の port を引き継ぐ | サービス行の「引き継ぎ」 | `POST /api/services/:key/takeover` | `devhub start <service> --takeover` | `devhub_ops start` | 対応済み |
 | 再ビルド（prestart。コンテナはイメージを再ビルド） | サービス行の「再ビルド」 | `POST /api/services/:key/rebuild` | `devhub rebuild <service>` | `devhub_ops rebuild` | 対応済み |
-| worktree を選ぶ（起動／停止なし） | サービス行とプロジェクト行の worktree ドロップダウン | `POST /api/services/:key/select` | `devhub service select <service> --worktree <path>` | `devhub_service select` | 対応済み |
+| worktree を選ぶ（起動／停止なし） | サービス行、プロジェクト行、スタックカードの worktree 切り替えメニュー | `POST /api/services/:key/select` | `devhub service select <service> --worktree <path>` | `devhub_service select` | 対応済み |
 | 定時再起動の時刻（追加、削除、置き換え、クリア。読み取りは `service list`／`status` または `service restart-at <service>`） | サービスエディターの「定時再起動」セクション | `PUT /api/services/:key/restart-at` | `devhub service restart-at <service> [list\|add\|remove\|set\|clear] [HH:MM ...]` | `devhub_service restart-at` | 対応済み |
 | サービス一覧 | サービスマトリクス | `GET /api/state` | `devhub service list` | `devhub_service list` | 対応済み |
 | サービスの完全な設定を表示 | サービスエディター | `GET /api/state` | `devhub service show <service>` | `devhub_service show` (always masked; no `--reveal`) | 対応済み |
@@ -53,6 +53,7 @@ UI と管理 API のすべての機能は `devhub` CLI から操作できるの�
 | スタックを削除 | スタックカードの「削除」 | `DELETE /api/stacks/:name` | `devhub stack delete <name> --yes` | `devhub_stack delete` (needs confirm) | 対応済み |
 | サービスの状態の概要 | サービスマトリクス | `GET /api/state` | `devhub status` | `devhub_observe status` | 対応済み |
 | worktree の一覧と即時の更新 | ヘッダーの「worktree を更新」 | `GET /api/state` | `devhub worktrees --refresh` | `devhub_observe worktrees` | 対応済み |
+| 1 つの repo の各 worktree の未コミット変更と最終コミット時刻 | サービス表とスタックカードの worktree 切り替えメニュー | `GET /api/worktree-details?repo=<名前>` | `devhub worktrees --repo <名前> --details` | `devhub_observe worktrees`（`details`） | 対応済み |
 | サービスのログ（tail） | サービス行の「ログ」 | `GET /api/logs/:key/text` | `devhub logs <service> --tail N` | `devhub_observe logs` | 対応済み |
 | サービスのログ（follow） | ログドロワー | `GET /api/logs/:key` | `devhub logs <service> --follow` | 対象外：MCP はストリーミングできません。`since` パラメーターを付けて `devhub_observe logs` をポーリングしてください | 対応済み |
 | ログ表示をクリア | ログドロワーの「クリア」 | — | — | — | UI のみ：画面上のテキストを消すだけでログファイルには触れないため、CLI に対応するものはありません |

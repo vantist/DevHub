@@ -20,7 +20,7 @@ title: "CLI 與介面功能對照"
 | 強制停止 | 停止中的服務列「強制」 | `POST /api/services/:key/forcestop` | `devhub stop <服務> --force` | `devhub_ops stop` | 已對齊 |
 | 接管被占用的 port | 服務列「接管」 | `POST /api/services/:key/takeover` | `devhub start <服務> --takeover` | `devhub_ops start` | 已對齊 |
 | 重新建置（prestart；容器為重建映像） | 服務列「重新建置」 | `POST /api/services/:key/rebuild` | `devhub rebuild <服務>` | `devhub_ops rebuild` | 已對齊 |
-| 改選 worktree（不啟停） | 服務列、專案列的 worktree 下拉 | `POST /api/services/:key/select` | `devhub service select <服務> --worktree <路徑>` | `devhub_service select` | 已對齊 |
+| 改選 worktree（不啟停） | 服務列、專案列與組合卡片的 worktree 切換選單 | `POST /api/services/:key/select` | `devhub service select <服務> --worktree <路徑>` | `devhub_service select` | 已對齊 |
 | 偵測尚未加入 devhub 的專案並推敲候選服務（唯讀，不寫入） | （尚無介面） | — | `devhub service suggest [--here]` | `devhub_service suggest` | CLI 專屬：直接掃描目前專案目錄的設定檔（只讀、不經管理 API）；若 devhub 在執行才多讀 `/api/state` 取 repo 與既有服務做衝突標示，沒在執行也能用 |
 | 定時重啟時間（新增、移除、整份取代、清空；查看用 `service list`／`status` 或 `service restart-at <服務>`） | 服務編輯器「定時重啟」 | `PUT /api/services/:key/restart-at` | `devhub service restart-at <服務> [list\|add\|remove\|set\|clear] [HH:MM ...]` | `devhub_service restart-at` | 已對齊 |
 | 服務清單 | 服務矩陣 | `GET /api/state` | `devhub service list` | `devhub_service list` | 已對齊 |
@@ -54,6 +54,7 @@ title: "CLI 與介面功能對照"
 | 刪除組合 | 組合卡「刪除」 | `DELETE /api/stacks/:name` | `devhub stack delete <名稱> --yes` | `devhub_stack delete`（需 confirm） | 已對齊 |
 | 服務狀態總覽 | 服務矩陣 | `GET /api/state` | `devhub status` | `devhub_observe status` | 已對齊 |
 | worktree 清單與立即重新整理 | 頁首「重新整理」 | `GET /api/state` | `devhub worktrees --refresh` | `devhub_observe worktrees` | 已對齊 |
+| 單一 repo 各 worktree 的未提交變更與最後 commit 時間 | 服務表格與組合卡片的 worktree 切換選單 | `GET /api/worktree-details?repo=<名稱>` | `devhub worktrees --repo <名稱> --details` | `devhub_observe worktrees`（`details`） | 已對齊 |
 | 服務 Log（尾端） | 服務列「Log」 | `GET /api/logs/:key/text` | `devhub logs <服務> --tail N` | `devhub_observe logs` | 已對齊 |
 | 服務 Log（持續追蹤） | Log 抽屜 | `GET /api/logs/:key` | `devhub logs <服務> --follow` | 排除：MCP 無法串流；改用 `devhub_observe logs` 的 `since` 參數輪詢 | 已對齊 |
 | 清除 Log 畫面 | Log 抽屜「清除」 | — | — | — | 介面專屬：只清空畫面上的文字，不動 Log 檔，CLI 沒有對應操作 |

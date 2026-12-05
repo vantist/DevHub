@@ -14,6 +14,7 @@ export default {
   'time.ago': '{t} 前', 'time.tomorrow': '明天',
   'kind.process': '程序', 'kind.container': '容器', 'kind.compose': 'compose 專案',
   'wt.mainSuffix': '（主）', 'wt.gone': '{name}（已不存在）',
+  'wpk.main': '主 checkout', 'wpk.btn': '{name} 的 worktree：{branch}，按下切換', 'wpk.dialog': '切換 {name} 的 worktree', 'wpk.search': '搜尋分支或資料夾', 'wpk.dirty': '有未提交變更', 'wpk.inUse': '使用中', 'wpk.empty': '沒有符合的 worktree', 'wpk.lastCommit': '最後 commit：{at}', 'wpk.noWt': '不需 worktree',
   // 頁首與主頁
   'hdr.audit': '活動紀錄', 'hdr.settings': '設定', 'hdr.more': '更多',
   'pop.cert': '憑證', 'pop.machine': '容器引擎', 'pop.update': '版本更新',

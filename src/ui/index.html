@@ -154,6 +154,23 @@ button.aib{min-height:24px;padding:0 6px;color:var(--accent)}button.aib.hot{colo
 .dlg>h3:first-child{position:sticky;top:-16px;z-index:2;margin:-16px -16px 10px;padding:16px 16px 8px;background:var(--surface)}
 .dlg .foot{position:sticky;bottom:-16px;z-index:2;margin:12px -16px -16px;padding:10px 16px 16px;background:var(--surface);box-shadow:0 -1px 0 var(--line)}.note{color:var(--warn);font-size:13px;margin:6px 0}.dlg label.l{display:block;color:var(--ink-3);font-size:12px;margin:10px 0 4px}
 .toast{position:fixed;right:16px;top:16px;background:var(--danger);color:var(--surface);padding:8px 36px 8px 14px;border-radius:var(--radius-md);max-width:min(520px,calc(100vw - 32px));display:none;z-index:130;white-space:pre-wrap;word-break:break-word;font-size:13px;box-shadow:var(--shadow-3)}.toast.ok{background:var(--ok)}.toast details{margin-top:4px}.toast summary{cursor:pointer;color:inherit}.toast .ln{margin-top:2px}.toast .ln.skipped{opacity:.85}.toast .x{position:absolute;right:8px;top:4px;border:0;background:none;box-shadow:none;color:inherit;cursor:pointer;padding:0 4px}
+/* worktree 切換：表格名稱下方與組合卡片標題列的分支按鈕（分支全名可換行，不截斷），點下開共用的選單 */
+td.n{white-space:normal;min-width:16em}
+.wtl{display:flex;flex-wrap:wrap;align-items:center;gap:2px 0;margin-top:2px;font-weight:400}
+button.wtb{display:inline-block;min-height:22px;max-width:100%;padding:1px 6px;text-align:left;font-size:12px;line-height:18px;background:transparent;box-shadow:inset 0 0 0 1px var(--line);border-radius:var(--radius-sm)}
+button.wtb .bn{font-family:var(--font-mono);overflow-wrap:anywhere}button.wtb .mn,button.wtb .cv{margin-left:6px;color:var(--ink-3);white-space:nowrap}
+button.wtb[aria-expanded=true]{box-shadow:inset 0 0 0 1px var(--accent)}button.wtb.wm{color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn)}
+.pj{padding:6px 0;border-top:1px solid var(--line)}.pj .chips{margin:4px 0 0}.pjh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:13px}.pjh b{font-weight:600}
+.chip .lkc{color:var(--warn)}.chip .lkc .ic{width:12px;height:12px;margin-right:3px}
+.wpk{position:fixed;z-index:65;width:min(440px,calc(100vw - 32px));display:flex;flex-direction:column;padding:8px;background:var(--surface);border-radius:var(--radius-md);box-shadow:var(--shadow-3),inset 0 0 0 1px var(--line)}.wpk[hidden]{display:none}
+.wpk input{font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg);color:var(--ink)}
+.wpk ul{list-style:none;margin:6px 0 0;padding:0;overflow:auto;overscroll-behavior:contain}
+.wpk li{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:2px 8px;padding:6px;border-radius:var(--radius-sm);cursor:pointer;font-size:12px}
+.wpk li.act{background:var(--accent-soft)}.wpk li[aria-disabled=true]{cursor:default;opacity:.6}
+.wpk li .bn{font:600 12px var(--font-mono);overflow-wrap:anywhere}.wpk li .mn{margin-left:6px;font-weight:400;color:var(--ink-3)}
+.wpk li .sub{display:block;color:var(--ink-3);overflow-wrap:anywhere}.wpk li .dt{color:var(--warn);white-space:nowrap}.wpk li .cl{display:block;color:var(--warn)}.wpk li .cl .ic{width:12px;height:12px}
+.wpk li .tm{color:var(--ink-3);white-space:nowrap}.wpk li .ck{color:var(--accent);font-weight:700}.wpk .na{padding:6px}
+@media(max-width:640px){.wpk{left:16px!important;right:16px;width:auto}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -180,7 +197,7 @@ button.aib{min-height:24px;padding:0 6px;color:var(--accent)}button.aib.hot{colo
 
 <h2><span data-i18n="sec.services"></span> <button data-sv="new" data-i18n="svc.new" style="margin-left:8px"></button></h2>
 <div class="wrap"><table>
-  <thead><tr><th><span class="tg-sp"></span><span data-i18n="col.name"></span></th><th data-i18n="col.path"></th><th>Port</th><th>Worktree</th><th data-i18n="col.status"></th><th data-i18n="col.actions"></th></tr></thead>
+  <thead><tr><th><span class="tg-sp"></span><span data-i18n="col.name"></span></th><th data-i18n="col.path"></th><th>Port</th><th data-i18n="col.status"></th><th data-i18n="col.actions"></th></tr></thead>
   <tbody id="rows"></tbody>
 </table></div>
 
@@ -188,6 +205,7 @@ button.aib{min-height:24px;padding:0 6px;color:var(--accent)}button.aib.hot{colo
 <div class="modal" id="editor"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="edTitle"><h3 id="edTitle"></h3><div id="edBody"></div></div></div>
 <div class="modal" id="sedit"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="seTitle"><h3 id="seTitle"></h3><div id="seBody"></div></div></div>
 <div class="modal" id="claimDlg"><div class="dlg" role="alertdialog" aria-modal="true"><div id="cdMsg"></div><div class="foot"><button id="cdNo" data-i18n="btn.cancel"></button><button class="p d" id="cdYes" data-i18n="claim.proceed"></button></div></div></div>
+<div class="wpk" id="wtPick" role="dialog" hidden><input id="wpkQ" type="search" role="combobox" aria-expanded="true" aria-controls="wpkList" aria-autocomplete="list" autocomplete="off" spellcheck="false" data-i18n-attr="placeholder:wpk.search,aria-label:wpk.search"><ul id="wpkList" role="listbox"></ul></div>
 <div class="toast" id="toast"><button class="x" data-i18n-attr="aria-label:btn.close" onclick="this.parentNode.style.display='none'">✕</button><span id="toastMsg"></span><details id="toastDetail" hidden><summary data-i18n="toast.detail"></summary><div id="toastLines"></div></details></div>
 <div class="modal" id="sconfirm"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="scTitle"><h3 id="scTitle" data-i18n="srv.confirmTitle"></h3><div class="note" data-i18n="srv.confirmNote"></div><div class="foot"><button data-scc="cancel" data-i18n="btn.cancel"></button><button class="d" data-scc="ok" data-i18n="srv.confirmOk"></button></div></div></div>
 <div class="modal" id="pconfirm"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="pcTitle"><h3 id="pcTitle" data-i18n="plg.confirmTitle"></h3><div id="pcBody"></div><div class="foot"><button data-pcc="cancel" data-i18n="btn.cancel"></button><button class="p" data-pcc="ok" data-i18n="plg.confirmOk"></button></div></div></div>
@@ -203,7 +221,7 @@ button.aib{min-height:24px;padding:0 6px;color:var(--accent)}button.aib.hot{colo
 <div class="modal" id="tls"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="tlTitle"><h3 id="tlTitle" data-i18n="tls.title"></h3><div id="tlBody"></div></div></div>
 
 <script type="module">
-import { stackStatus, startButton, jobSummary, groupButtons, wtOptionList, shouldToggleRow, conflictOptions } from './ui/stackstate.mjs';
+import { stackStatus, startButton, jobSummary, groupButtons, wtOptionList, shouldToggleRow, conflictOptions, wtPickItems, stackSections } from './ui/stackstate.mjs';
 import { tickElapsed, formatSeconds, formatElapsed } from './ui/uptime.mjs';
 import { agentName, placeLabel, serviceUrl, canOpen, parseLaunch, safeBack } from './ui/svcinfo.mjs';
 import { proxyPill, certPill, machinePill, worktreeIssue, worktreePill, gonePill, goneServices, updatePill, updateNote, popReduce, canRestartServer, serverRestarted, releaseUrl, changelogUrl, changeHtml } from './ui/headerstate.mjs';
@@ -293,6 +311,17 @@ function wtSelect(attrs, repo, cur, extra = '') {
   return body ? `<select ${attrs}>${extra}${body}</select>` : '<span class="na">—</span>';
 }
 const selectedWt = (s) => s.selected || s.runningWorktree || S.worktrees[s.repo]?.find((w) => w.isMain)?.path || '';
+/**
+ * worktree 切換按鈕（服務表格與組合卡片共用，點下開 openWtPick）：分支全名不截斷、主 checkout 加標示。
+ * ctx：sel 單一服務、gsel 專案列（套用到全部子服務）、stk 組合卡片；cur 為空字串表示專案內各服務不一致（顯示「混合」）。
+ * 這個專案沒有任何 worktree 時不顯示。
+ */
+function wtBtn(ctx, repo, cur, name, warn = false) {
+  const list = S.worktrees[repo] || []; if (!list.length) return '';
+  const w = list.find((x) => x.path === cur), gone = cur && !w;
+  const branch = !cur ? t('grp.mixed') : gone ? t('wt.gone', { name: cur.split(/[\\/]/).pop() }) : w.branch;
+  return `<button class="wtb${warn || gone ? ' wm' : ''}" data-wtp="${ctx}" data-repo="${esc(repo)}" data-val="${esc(cur)}" data-name="${esc(name)}" aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(t('wpk.btn', { name, branch }))}"><span class="bn">${esc(branch)}</span>${w?.isMain ? `<span class="mn">${t('wpk.main')}</span>` : ''}<span class="cv" aria-hidden="true">▾</span></button>`;
+}
 
 /** 首次啟動從範例建立設定時的提示（可關閉，記在 localStorage）。 */
 function renderConfigNote() {
@@ -575,7 +604,7 @@ function opLines(s) {
   if (same) return `${occ}<div class="op">${lock} · ${when}</div>${why}`; // 保留者就是最近操作者：合成一行
   return occ + (lock ? `<div class="op">${lock}</div>${why}` : '') + (o ? `<div class="op"><button data-a="auditsvc" title="${esc(`${whoTip(o)}\n${t('op.auditTip')}`)}">${esc(whoText(o))} · ${agoHtml(o.at)}</button></div>` : '');
 }
-function svcRow(s, child) {
+function svcRow(s, child, showWt = !child) {
   const ct = isCtr(s);
   const st = s.status === 'stopping' ? `<span data-since="${s.stoppingSince}" data-fmt="s" data-pre="${esc(t('status.stopping'))} ">${t('status.stopping')} ${formatSeconds(Date.now() - s.stoppingSince)}</span>` : s.protectedBy ? t('svc.protectedBy', { who: esc(s.protectedBy) }) : s.status === 'building' && s.building ? t('svc.building', { i: s.building.i + 1, total: s.building.n }) : s.status === 'partial' && s.members ? t('svc.partial', { run: s.members.running, total: s.members.total }) : statusText(s.status);
   const kindMark = ct ? `<span class="ctr" title="${esc(t('svc.kindTitle', { kind: s.kind === 'compose' ? t('kind.compose') : t('kind.container'), engine: S.machine?.engine || 'podman' }))}">${ICON.box}</span>` : '';
@@ -585,6 +614,9 @@ function svcRow(s, child) {
   const gone = !ct && s.worktreeMissing ? s.runningWorktree : '';
   const goneTag = gone ? `<span class="stale" title="${esc(t('gone.tip', { wt: gone }))}">${t('gone.tag')}</span>` : '';
   const off = !s.configured;
+  // 分支顯示在名稱下方；子服務沿用專案列的分支，只有專案內各服務不一致時才各自顯示。容器沒有 worktree 不顯示
+  const btn = showWt && !off && !(ct && !s.repo) && s.repo ? wtBtn('sel', s.repo, wt, s.label, !!gone) : '';
+  const wtLine = btn || stale || goneTag ? `<div class="wtl">${btn}${stale}${goneTag}</div>` : '';
   const dis = s.busy || off ? 'disabled' : '';
   const lock = s.protectedBy ? `disabled title="${esc(t('svc.noTakeover'))}"` : '';
   const acts = off ? `<span class="na">${t('svc.notConfigured')}</span>` : [
@@ -604,12 +636,11 @@ function svcRow(s, child) {
   // 行內 ✦：失敗的服務改成強調的「✦ 問 AI」並預填問題，其餘只有圖示
   const hot = !off && serviceFailed(s, S.jobs);
   const aiAsk = off ? '' : hot ? `<button class="aib hot" data-ai-open="svc" data-ai-q="failed" title="${esc(t('ai.askAbout', { name: s.label }))}">✦ ${t('ai.ask')}</button>` : `<button class="aib" data-ai-open="svc" aria-label="${esc(t('ai.askAbout', { name: s.label }))}" title="${esc(t('ai.askAbout', { name: s.label }))}">✦</button>`;
-  const wmp = gone && ui.wm[s.key] ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf"><b>${esc(t('gone.confirm', { name: s.label, wt: wtLabel(s.repo, gone) }))}</b> ${goneTarget(s.repo)} <button class="p" data-a="wmgo" ${noGoneTarget(s.repo) ? 'disabled' : ''}>${t('gone.go')}</button> <button class="d" data-a="wmstop">${t('gone.stop')}</button> <button data-a="wmcancel">${t('btn.cancel')}</button></div></td></tr>` : '';
-  const panel = wmp ? wmp : sd ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf">${sd.referrers ? `<b>${t('del.blocked')}</b> ${sd.referrers.map(esc).join(t('sep'))} <button data-sv="delcancel">${t('btn.close')}</button>` : `<b>${t('del.confirmSvc', { name: esc(s.label) })}</b> ${ct ? t('del.noteCtr') : t('del.noteProc')} <button class="d" data-sv="delok">${t('btn.confirmDelete')}</button> <button data-sv="delcancel">${t('btn.cancel')}</button>`}</div></td></tr>`
-    : rb ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="6"><div class="conf"><b>${s.status === 'occupied' ? t('rb.external') : t('rb.running')}</b>${s.status === 'occupied' ? t('rb.askTakeover') : t('rb.ask')} <button class="p" data-a="rebuild-restart">${s.status === 'occupied' ? t('rb.buildTakeover') : t('rb.buildRestart')}</button> <button data-a="rebuild-only">${s.status === 'occupied' ? t('rb.onlyBuild') : t('rb.onlyBuildNoRestart')}</button> <button data-a="rebuild-cancel">${t('btn.cancel')}</button></div></td></tr>` : '';
+  const wmp = gone && ui.wm[s.key] ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="5"><div class="conf"><b>${esc(t('gone.confirm', { name: s.label, wt: wtLabel(s.repo, gone) }))}</b> ${goneTarget(s.repo)} <button class="p" data-a="wmgo" ${noGoneTarget(s.repo) ? 'disabled' : ''}>${t('gone.go')}</button> <button class="d" data-a="wmstop">${t('gone.stop')}</button> <button data-a="wmcancel">${t('btn.cancel')}</button></div></td></tr>` : '';
+  const panel = wmp ? wmp : sd ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="5"><div class="conf">${sd.referrers ? `<b>${t('del.blocked')}</b> ${sd.referrers.map(esc).join(t('sep'))} <button data-sv="delcancel">${t('btn.close')}</button>` : `<b>${t('del.confirmSvc', { name: esc(s.label) })}</b> ${ct ? t('del.noteCtr') : t('del.noteProc')} <button class="d" data-sv="delok">${t('btn.confirmDelete')}</button> <button data-sv="delcancel">${t('btn.cancel')}</button>`}</div></td></tr>`
+    : rb ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="5"><div class="conf"><b>${s.status === 'occupied' ? t('rb.external') : t('rb.running')}</b>${s.status === 'occupied' ? t('rb.askTakeover') : t('rb.ask')} <button class="p" data-a="rebuild-restart">${s.status === 'occupied' ? t('rb.buildTakeover') : t('rb.buildRestart')}</button> <button data-a="rebuild-only">${s.status === 'occupied' ? t('rb.onlyBuild') : t('rb.onlyBuildNoRestart')}</button> <button data-a="rebuild-cancel">${t('btn.cancel')}</button></div></td></tr>` : '';
   return `<tr data-k="${esc(s.key)}" class="${child ? 'child' : ''}">
-    <td class="n ${child ? 'ch' : ''}">${child ? '' : '<span class="tg-sp"></span>'}${esc(child ? (s.role || s.label) : s.label)}</td><td class="m">${esc(s.path || '—')}</td><td class="m">${s.port ?? '—'}</td>
-    <td>${off || (ct && !s.repo) ? '<span class="na">—</span>' : `${wtSelect(`data-sel${gone ? ' class="wm"' : ''}`, s.repo, wt)}${stale}${goneTag}`}</td>
+    <td class="n ${child ? 'ch' : ''}">${child ? '' : '<span class="tg-sp"></span>'}${esc(child ? (s.role || s.label) : s.label)}${wtLine}</td><td class="m">${esc(s.path || '—')}</td><td class="m">${s.port ?? '—'}</td>
     <td>${kindMark}<span class="dot ${s.status}"></span>${st}${health}${(s.status === 'running' || s.status === 'partial') && s.startedAt ? ` · <span data-since="${s.startedAt}">${formatElapsed(Date.now() - s.startedAt)}</span>` : ''}${opLines(s)}${nextRestart}</td>
     <td class="act"><div class="ab">${hot ? aiAsk : ''}${acts}${open}<button data-a="log">Log</button>${extra}${hot ? '' : aiAsk}</div></td></tr>${panel}`;
 }
@@ -626,18 +657,19 @@ function groupRow(g, members) {
   const job = S.jobs[`專案：${g.project}`];
   const goneM = members.filter((m) => m.worktreeMissing);
   const goneTag = goneM.length ? `<span class="stale" title="${esc(t('gone.tip', { wt: [...new Set(goneM.map((m) => m.runningWorktree))].join(', ') }))}">${t('gone.tag')} ×${goneM.length}</span>` : '';
-  const gmp = goneM.length && ui.wmg[g.project] ? `<tr class="grp" data-g="${esc(g.project)}"><td colspan="6"><div class="conf"><b>${esc(t('gone.confirmGroup', { n: goneM.length }))}</b> ${goneTarget(goneM[0].repo)} <button class="p" data-ga="wmgo" ${noGoneTarget(goneM[0].repo) ? 'disabled' : ''}>${t('gone.go')}</button> <button class="d" data-ga="wmstop">${t('gone.stop')}</button> <button data-ga="wmcancel">${t('btn.cancel')}</button></div></td></tr>` : '';
+  const gmp = goneM.length && ui.wmg[g.project] ? `<tr class="grp" data-g="${esc(g.project)}"><td colspan="5"><div class="conf"><b>${esc(t('gone.confirmGroup', { n: goneM.length }))}</b> ${goneTarget(goneM[0].repo)} <button class="p" data-ga="wmgo" ${noGoneTarget(goneM[0].repo) ? 'disabled' : ''}>${t('gone.go')}</button> <button class="d" data-ga="wmstop">${t('gone.stop')}</button> <button data-ga="wmcancel">${t('btn.cancel')}</button></div></td></tr>` : '';
   const c = ui.gconf[g.project];
+  const gbtn = conf.length && members[0].repo ? wtBtn('gsel', members[0].repo, cur, g.project, goneM.length > 0) : '';
+  const wtl = gbtn ? `<div class="wtl">${gbtn}</div>` : '';
   const jobMsg = job?.state === 'running' ? ` · ${t('grp.processing', { done: job.steps.filter((x) => ['up', 'skipped', 'failed'].includes(x.status)).length, total: job.steps.length })}` : '';
   const cdoc = c ? `<div class="conf"><b>${t('conf.title')}${c.some((x) => x.current !== x.wanted) ? t('conf.diffWt') : ''}</b>${c.map((x) => { const m = members.find((y) => y.key === x.key); return `<div class="c">${esc(t('conf.line', { name: m?.role || x.key, who: x.usedBy.join(t('sep')), wt: wtLabel(m?.repo, x.current), tail: x.current === x.wanted ? t('conf.affects') : t('conf.switchTo', { wt: wtLabel(m?.repo, x.wanted) }) }))}
       <div>${radios(`g-${x.key}`, x, m?.repo)}</div></div>`; }).join('')}
     <button class="p" data-ga="resolve">${ui.grestart[g.project] ? t('conf.okRestart') : t('conf.okStart')}</button> <button data-ga="cancel">${t('btn.cancel')}</button></div>` : '';
   return `<tr class="grp" data-g="${esc(g.project)}">
-    <td class="n"><button class="tg" data-ga="toggle" aria-expanded="${open}" title="${open ? t('btn.collapse') : t('btn.expand')}">${open ? '▾' : '▸'}</button>${esc(g.project)}</td><td></td><td></td>
-    <td>${conf.length ? wtSelect(`data-gsel${goneM.length ? ' class="wm"' : ''}`, members[0].repo, cur, cur ? '' : `<option value="" disabled selected>${t('grp.mixed')}</option>`) : '<span class="na">—</span>'}</td>
+    <td class="n"><button class="tg" data-ga="toggle" aria-expanded="${open}" title="${open ? t('btn.collapse') : t('btn.expand')}">${open ? '▾' : '▸'}</button>${esc(g.project)}${wtl}</td><td></td><td></td>
     <td><span class="dot ${running === members.length ? 'running' : running ? 'starting' : 'stopped'}"></span>${t('grp.runningOf', { run: running, total: members.length })}${jobMsg}${goneTag}</td>
     <td class="act"><div class="ab">${goneM.length ? `<button class="p" data-ga="wmask" ${busy ? 'disabled' : ''}>${t('gone.fix')}</button>` : ''}<button class="p" data-ga="start" ${gb.startDisabled ? 'disabled' : ''}>${esc(gb.label)}</button>${gb.restart ? `<button data-ga="restart" ${busy || job?.state === 'running' ? 'disabled' : ''}>${t('btn.restartAll')}</button>` : ''}<button class="d" data-ga="stop" ${canStop ? '' : 'disabled'}>${t('btn.stopAll')}</button></div></td></tr>
-    ${gmp}${cdoc ? `<tr class="grp" data-g="${esc(g.project)}"><td colspan="6">${cdoc}</td></tr>` : ''}`;
+    ${gmp}${cdoc ? `<tr class="grp" data-g="${esc(g.project)}"><td colspan="5">${cdoc}</td></tr>` : ''}`;
 }
 
 function renderRows() {
@@ -645,7 +677,8 @@ function renderRows() {
   $('#rows').innerHTML = S.groups.map((g) => {
     const members = g.keys.map((k) => by[k]);
     if (g.single) return svcRow(members[0], false);
-    return groupRow(g, members) + (collapsed.has(g.project) ? '' : members.map((m) => svcRow(m, true)).join(''));
+    const mixed = new Set(members.filter((m) => m.configured).map(selectedWt)).size > 1;
+    return groupRow(g, members) + (collapsed.has(g.project) ? '' : members.map((m) => svcRow(m, true, mixed)).join(''));
   }).join('');
 }
 
@@ -667,12 +700,17 @@ function renderStacks() {
     const ss = stackStatus(members, Object.fromEntries(members.map((m) => [m.key, wantOf(m)])));
     const sb = startButton(ss);
     const mis = new Map(ss.mismatched.map((x) => [x.key, x.current]));
-    const chips = members.map((m) => mis.has(m.key)
-      ? `<span class="chip diff" title="${esc(t('stack.chipDiff', { cur: wtLabel(m.repo, mis.get(m.key)), want: wtLabel(m.repo, wantOf(m)) }))}"><span class="dot ${m.status}"></span>${esc(m.label)}</span>`
-      : `<span class="chip"><span class="dot ${m.status}"></span>${esc(m.label)}</span>`).join('');
-    const repoSel = repos.map((r) => {
-      const cur = ui.repoWt[r] ?? members.find((m) => m.repo === r && selectedWt(m))?.selected ?? S.worktrees[r]?.find((w) => w.isMain)?.path;
-      return `<div class="row"><label title="${esc(S.projects[r] || r)}">${esc(S.projects[r] || r)}</label>${wtSelect(`data-repo="${esc(r)}"`, r, cur)}</div>`;
+    // 狀態 chip：佔用（外部程序）與 agent 保留直接標在 chip 上；與卡片選擇不同的 worktree 加框
+    const chip = (m) => {
+      const tip = [mis.has(m.key) && t('stack.chipDiff', { cur: wtLabel(m.repo, mis.get(m.key)), want: wtLabel(m.repo, wantOf(m)) }), m.claim && whoTip(m.claim, claimReason(m.claim))].filter(Boolean).join('\n');
+      return `<span class="chip${mis.has(m.key) ? ' diff' : ''}"${tip ? ` title="${esc(tip)}"` : ''}><span class="dot ${m.status}"></span>${m.claim ? `<span class="lkc">${ICON.lock}</span>` : ''}${esc(m.label)}${m.status === 'occupied' ? ` · ${t('status.occupied')}` : ''}</span>`;
+    };
+    // 依專案分段：標題列是專案名稱＋分支（點了切換），下面是該專案服務的狀態；不需 worktree 的成員放最後
+    const sections = stackSections(members).map((sec) => {
+      const r = sec.repo;
+      const cur = r && (ui.repoWt[r] || members.find((m) => m.repo === r && m.selected)?.selected || S.worktrees[r]?.find((w) => w.isMain)?.path || ''); // selected 可能是空字串（從沒選過）：退回主 checkout
+      const btn = r && repos.includes(r) ? wtBtn('stk', r, cur, sec.project) : '';
+      return `<div class="pj"><div class="pjh"><b>${esc(r ? sec.project : t('wpk.noWt'))}</b>${btn}</div><div class="chips">${sec.members.map(chip).join('')}</div></div>`;
     }).join('');
     const ov = members.filter((m) => m.configured && m.repo).map((m) =>
       `<div class="row"><label title="${esc(m.label)}">${esc(m.label)}</label>${wtSelect(`data-ov="${esc(m.key)}"`, m.repo, ui.overrides[m.key] ?? '', `<option value="">${t('stack.follow')}</option>`)}</div>`).join('');
@@ -680,7 +718,7 @@ function renderStacks() {
       <div class="hd"><span class="dot ${{ all: 'running', partial: 'half', none: 'stopped' }[ss.state]}"></span><b title="${esc(name)}">${esc(name)}</b>${ss.state === 'partial' ? `<span class="frac">${ss.running}/${ss.total}</span>` : ''}
         <span class="btns"><button class="p" data-sa="start" ${st.error || sb.disabled || job?.state === 'running' ? 'disabled' : ''}>${esc(sb.label)}</button>${sb.restart ? `<button data-sa="restart" ${st.error || job?.state === 'running' ? 'disabled' : ''}>${t('btn.restartAll')}</button>` : ''}<button class="d" data-sa="stop" ${st.error || !ss.canStop ? 'disabled' : ''} ${!ss.canStop && ss.state !== 'none' ? `title="${esc(t('stack.cantStop'))}"` : ''}>${t('btn.stop')}</button><button data-sa="edit">${t('btn.edit')}</button><button class="d" data-sa="del">${t('btn.delete')}</button><button class="aib" data-ai-open="stk" aria-label="${esc(t('ai.askAbout', { name }))}" title="${esc(t('ai.askAbout', { name }))}">✦</button></span></div>
       ${ui.del[name] ? delBlock(name, ui.del[name]) : ''}
-      ${st.error ? `<div class="err">${esc(st.error)}</div>` : `<div class="chips">${chips}</div>${repoSel}<details><summary>${t('stack.override')}</summary>${ov}</details>`}
+      ${st.error ? `<div class="err">${esc(st.error)}</div>` : `${sections}<details><summary>${t('stack.override')}</summary>${ov}</details>`}
       ${job?.state === 'running' ? `<div class="step">${t(job.restart ? 'stack.restarting' : 'stack.starting', { done: job.steps.filter((x) => ['up', 'skipped', 'failed'].includes(x.status)).length, total: job.steps.length })}</div>` : ''}
       ${conf ? `<div class="conf"><b>${t('conf.title')}${conf.some((c) => c.current !== c.wanted) ? t('conf.diffWt') : ''}</b>${conf.map((c) => `<div class="c">${esc(t('conf.line', { name: by[c.key]?.label || c.key, who: c.usedBy.join(t('sep')), wt: wtLabel(by[c.key]?.repo, c.current), tail: c.current === c.wanted ? t('conf.affects') : t('conf.switchTo', { wt: wtLabel(by[c.key]?.repo, c.wanted) }) }))}
         <div>${radios(`r-${c.key}`, c, by[c.key]?.repo)}</div></div>`).join('')}
@@ -696,7 +734,9 @@ function render() {
   const ae = document.activeElement;
   if (!render.force && ae && (ae.tagName === 'SELECT' || ae.tagName === 'INPUT')) return;
   last = sig; render.force = false;
+  const keep = ae?.dataset?.wtp ? wpkSelOf(ae) : null; // 鍵盤焦點在 worktree 切換按鈕上：重繪後還給同一顆
   renderConfigNote(); renderWtNote(); renderProxyNote(); renderHeader(); renderRows(); renderStacks(); markLogRow();
+  if (keep) document.querySelector(keep)?.focus();
 }
 
 // ---------- 瀏覽器通知 ----------
@@ -798,6 +838,7 @@ $('#rows').addEventListener('click', (e) => {
   const row = e.target.closest('tr.grp[data-g]');
   if (row && shouldToggleRow(e.target, getSelection().toString())) return groupAction({ dataset: { ga: 'toggle' } }, row);
   const b = e.target.closest('button'); if (!b || b.dataset.aiOpen) return; // ✦ 由 AI 建議區塊處理
+  if (b.dataset.wtp) return openWtPick(b);
   const tr = b.closest('tr');
   if (b.dataset.ga) return groupAction(b, tr);
   const key = tr.dataset.k, a = b.dataset.a;
@@ -817,27 +858,114 @@ $('#rows').addEventListener('click', (e) => {
   }
   const sv0 = S.services.find((x) => x.key === key);
   if (S.machine && !S.machine.running && S.machine.managed && sv0 && isCtr(sv0) && ['start', 'restart'].includes(a)) toast(t('mc.startingFirst'), true);
-  guard(() => call('POST', `/api/services/${encodeURIComponent(key)}/${a}`, { worktree: tr.querySelector('[data-sel]')?.value }))();
+  guard(() => call('POST', `/api/services/${encodeURIComponent(key)}/${a}`, { worktree: sv0 ? selectedWt(sv0) : undefined }))();
 });
-$('#rows').addEventListener('change', (e) => {
-  if (e.target.matches('[data-gsel]')) { // 套用到專案內全部已設定的子服務
-    const g = e.target.closest('tr').dataset.g, wt = e.target.value;
-    const keys = S.groups.find((x) => x.project === g).keys.filter((k) => S.services.find((s) => s.key === k).configured);
-    return guard(async () => { for (const k of keys) await call('POST', `/api/services/${encodeURIComponent(k)}/select`, { worktree: wt }); render.force = true; })();
+// ---------- worktree 切換選單（服務表格與組合卡片共用） ----------
+// 選單放在 body 下，不隨每 3 秒的重繪重建；焦點留在搜尋框（選項以 aria-activedescendant 標示），重繪在輸入框有焦點時本來就會暫停。
+const WPK_TTL = 30_000;
+const wpkCache = new Map(); // repo → {at, map}：未提交變更與最後 commit 時間（打開選單才查）
+let wpk = null; // 目前開著的選單：{ctx, repo, cur, name, key, group, stack, sel, active, items}
+const relTime = (at) => {
+  const sec = (at - Date.now()) / 1000, rtf = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' });
+  for (const [u, n] of [['day', 86400], ['hour', 3600], ['minute', 60]]) if (Math.abs(sec) >= n) return rtf.format(Math.round(sec / n), u);
+  return rtf.format(0, 'minute');
+};
+/** 這個 repo 的服務被 agent 保留在哪些 worktree（同一位 agent、同一原因合併成一筆）。 */
+function wpkClaims(repo) {
+  const out = new Map();
+  for (const s of S.services) {
+    const c = s.claim; if (s.repo !== repo || !c?.worktree) continue;
+    const k = `${c.worktree}\n${c.actor}\n${c.reason || ''}`;
+    if (out.has(k)) out.get(k).labels.push(s.label); else out.set(k, { worktree: c.worktree, actor: c.actor, reason: c.reason, labels: [s.label] });
   }
-  if (!e.target.matches('[data-sel]')) return;
-  const key = e.target.closest('tr').dataset.k;
-  guard(async () => { await call('POST', `/api/services/${encodeURIComponent(key)}/select`, { worktree: e.target.value }); render.force = true; })();
+  return [...out.values()];
+}
+function renderWtPick() {
+  const q = $('#wpkQ').value, d = wpkCache.get(wpk.repo)?.map || {};
+  wpk.items = wtPickItems(S.worktrees[wpk.repo] || [], wpk.cur, { claims: wpkClaims(wpk.repo), details: d, query: q });
+  wpk.active = Math.min(Math.max(wpk.active, 0), wpk.items.length - 1);
+  $('#wpkList').innerHTML = wpk.items.length ? wpk.items.map((x, i) => `<li role="option" id="wpk-${i}" data-i="${i}" aria-selected="${x.current}"${x.missing ? ' aria-disabled="true"' : ''} class="${i === wpk.active ? 'act' : ''}">
+    <span class="ck" aria-hidden="true">${x.current ? '✓' : ''}</span>
+    <span><span class="bn">${esc(x.branch)}</span>${x.isMain ? `<span class="mn">${t('wpk.main')}</span>` : ''}<span class="sub">${esc(x.path)}${x.dirty ? ` · <span class="dt">${t('wpk.dirty')}</span>` : ''}</span>${x.claims.map((c) => `<span class="cl" title="${esc(c.labels.join(t('sep')))}">${ICON.lock}${esc([actorLabel(c.actor), c.reason].filter(Boolean).join(' · '))}</span>`).join('')}</span>
+    <span class="tm"${x.lastCommitAt ? ` title="${esc(t('wpk.lastCommit', { at: new Date(x.lastCommitAt).toLocaleString(locale()) }))}"` : ''}>${x.current ? t('wpk.inUse') : x.lastCommitAt ? esc(relTime(x.lastCommitAt)) : ''}</span></li>`).join('') : `<li class="na" role="presentation">${t('wpk.empty')}</li>`;
+  const q2 = $('#wpkQ');
+  if (wpk.items.length) q2.setAttribute('aria-activedescendant', `wpk-${wpk.active}`); else q2.removeAttribute('aria-activedescendant');
+  $(`#wpk-${wpk.active}`)?.scrollIntoView({ block: 'nearest' });
+}
+/** 依按鈕位置擺放：下方空間不夠且上方較多時往上開；窄螢幕左右貼齊（見 CSS）。 */
+function placeWtPick(b) {
+  const r = b.getBoundingClientRect(), el = $('#wtPick'), below = innerHeight - r.bottom - 16, above = r.top - 16;
+  const up = below < 240 && above > below, room = Math.max(160, (up ? above : below) - 8);
+  el.style.left = `${Math.max(16, Math.min(r.left, innerWidth - el.offsetWidth - 16))}px`;
+  el.style.top = up ? '' : `${r.bottom + 6}px`; el.style.bottom = up ? `${innerHeight - r.top + 6}px` : '';
+  $('#wpkList').style.maxHeight = `${Math.min(360, room - 44)}px`;
+}
+/** 切換按鈕的選擇器：重繪後元素會換新，用它找回同一顆按鈕（還焦點、重新定位）。 */
+function wpkSelOf(b) {
+  const { wtp: ctx, repo } = b.dataset, tr = b.closest('tr'), card = b.closest('.stack');
+  return ctx === 'stk' ? `#stacks .stack[data-s="${CSS.escape(card.dataset.s)}"] [data-wtp][data-repo="${CSS.escape(repo)}"]` : ctx === 'gsel' ? `#rows tr.grp[data-g="${CSS.escape(tr.dataset.g)}"] [data-wtp]` : `#rows tr[data-k="${CSS.escape(tr.dataset.k)}"] [data-wtp]`;
+}
+/** 找回觸發按鈕，關閉時把焦點還給它。 */
+const wpkAnchor = () => wpk && document.querySelector(wpk.sel);
+function closeWtPick(focus = true) {
+  if (!wpk) return;
+  const a = wpkAnchor(); wpk = null;
+  $('#wtPick').hidden = true; a?.setAttribute('aria-expanded', 'false');
+  if (focus) a?.focus(); // 開著時暫停的重繪由下一次輪詢補上（狀態簽章沒更新）
+}
+function openWtPick(b) {
+  if (wpk && wpkAnchor() === b) return closeWtPick();
+  closeWtPick(false);
+  const { wtp: ctx, repo, val: cur, name } = b.dataset, tr = b.closest('tr');
+  wpk = { ctx, repo, cur, key: tr?.dataset.k, group: tr?.dataset.g, sel: wpkSelOf(b), active: 0, items: [] };
+  const el = $('#wtPick'); el.setAttribute('aria-label', t('wpk.dialog', { name }));
+  $('#wpkQ').value = ''; el.hidden = false; b.setAttribute('aria-expanded', 'true');
+  renderWtPick(); wpk.active = Math.max(0, wpk.items.findIndex((x) => x.current)); renderWtPick();
+  placeWtPick(b); $('#wpkQ').focus();
+  const hit = wpkCache.get(repo);
+  if (!hit || Date.now() - hit.at > WPK_TTL) call('GET', `/api/worktree-details?repo=${encodeURIComponent(repo)}`).then((r) => {
+    wpkCache.set(repo, { at: Date.now(), map: Object.fromEntries(r.worktrees.map((x) => [x.path, x])) });
+    if (wpk?.repo === repo) renderWtPick();
+  }).catch((e) => console.warn('devhub worktree details unavailable', e)); // 舊版伺服器沒有這個 API：只是少了補充欄位
+}
+function pickWt(i) {
+  const x = wpk?.items[i]; if (!x || x.missing) return;
+  const p = wpk; closeWtPick();
+  if (!x.current) applyWtPick(p, x.path);
+}
+$('#wpkQ').addEventListener('input', () => { wpk.active = 0; renderWtPick(); });
+$('#wpkQ').addEventListener('keydown', (e) => {
+  const n = wpk?.items.length || 0;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (n) { wpk.active = (wpk.active + (e.key === 'ArrowDown' ? 1 : -1) + n) % n; renderWtPick(); } }
+  else if (e.key === 'Home' && e.altKey || e.key === 'PageUp') { e.preventDefault(); wpk.active = 0; renderWtPick(); }
+  else if (e.key === 'End' && e.altKey || e.key === 'PageDown') { e.preventDefault(); wpk.active = n - 1; renderWtPick(); }
+  else if (e.key === 'Enter') { e.preventDefault(); pickWt(wpk.active); }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeWtPick(); }
+  else if (e.key === 'Tab') closeWtPick(false);
 });
+$('#wpkList').addEventListener('mousedown', (e) => e.preventDefault()); // 焦點留在搜尋框
+$('#wpkList').addEventListener('click', (e) => { const li = e.target.closest('li[data-i]'); if (li) pickWt(Number(li.dataset.i)); });
+document.addEventListener('pointerdown', (e) => { if (wpk && !e.target.closest('#wtPick,[data-wtp]')) closeWtPick(false); });
+// 捲動或視窗大小改變（手機的虛擬鍵盤也會觸發 resize）時跟著按鈕重新定位；按鈕不見了才關閉
+const replaceWtPick = (e) => { if (!wpk || $('#wtPick').contains(e.target)) return; const a = wpkAnchor(); if (a) placeWtPick(a); else closeWtPick(false); };
+addEventListener('resize', replaceWtPick);
+addEventListener('scroll', replaceWtPick, true);
+
+/** 切換選單選定後：服務列與專案列記錄選擇（與原本的下拉相同，只記錄、不啟停，跑在其他 worktree 的會標「需重啟」）；組合卡片只改卡片上的暫存選擇。 */
+function applyWtPick(p, wt) {
+  if (p.ctx === 'stk') { ui.repoWt[p.repo] = wt; render.force = true; return render(); }
+  const keys = p.ctx === 'gsel' ? S.groups.find((x) => x.project === p.group).keys.filter((k) => S.services.find((s) => s.key === k).configured) : [p.key]; // 專案列套用到全部已設定的子服務
+  guard(async () => { for (const k of keys) await call('POST', `/api/services/${encodeURIComponent(k)}/select`, { worktree: wt }); render.force = true; })();
+}
 $('#stacks').addEventListener('change', (e) => {
-  if (e.target.dataset.repo) ui.repoWt[e.target.dataset.repo] = e.target.value;
   if (e.target.dataset.ov) ui.overrides[e.target.dataset.ov] = e.target.value;
 });
 $('#stacks').addEventListener('click', (e) => {
+  const w = e.target.closest('button[data-wtp]'); if (w) return openWtPick(w);
   const b = e.target.closest('button[data-sa]'); if (!b) return;
   const card = b.closest('.stack'), name = card.dataset.s, a = b.dataset.sa;
   const body = () => ({
-    repoWorktrees: Object.fromEntries([...card.querySelectorAll('[data-repo]')].map((s) => [s.dataset.repo, s.value])),
+    repoWorktrees: Object.fromEntries([...card.querySelectorAll('[data-wtp][data-repo]')].filter((s) => s.dataset.val).map((s) => [s.dataset.repo, s.dataset.val])),
     overrides: Object.fromEntries([...card.querySelectorAll('[data-ov]')].filter((s) => s.value).map((s) => [s.dataset.ov, s.value])),
   });
   const start = async (resolutions, restart = ui.srestart[name]) => {

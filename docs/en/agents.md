@@ -269,7 +269,7 @@ It runs automatically only the first time a service starts in a new worktree (se
 ```sh
 devhub status [service|stack]    # state, port, worktree, pid, uptime, whether externally held, whether its worktree was deleted (worktreeMissing)
 devhub logs api --tail 100       # default --tail 50; also --since <ISO>, --follow
-devhub worktrees [--repo <name>] [--refresh]         # --refresh skips the cache and refetches immediately
+devhub worktrees [--repo <name>] [--refresh] [--details]   # --refresh skips the cache and refetches immediately; --details (needs --repo) adds uncommitted changes and the last commit time
 devhub audit                     # see "Audit" below
 devhub env api [--here|--worktree <path>]            # environment snapshot: the actual cwd, environment variables (sensitive values masked), envFile, tool versions, readiness probe; look here first when it won't start
 ```

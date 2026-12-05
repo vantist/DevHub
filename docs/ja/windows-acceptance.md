@@ -69,7 +69,7 @@ icacls $env:APPDATA\devhub
 
 ヘッダーの「worktree を更新」を押します。
 
-- 期待：Orca がインストールされていない状態で、ヘッダーの「worktree ソース」ピルに緑の「worktree: git」と表示されます。worktree のドロップダウンには、メイン checkout とほかの worktree のブランチ名が含まれます。パスは `C:\…` と書かれます。
+- 期待：Orca がインストールされていない状態で、ヘッダーの「worktree ソース」ピルに緑の「worktree: git」と表示されます。worktree の切り替えメニューには、メイン checkout とほかの worktree のブランチ名が含まれます。パスは `C:\…` と書かれます。
 - バリエーション：`repos` のパスを存在しないフォルダーに変えます。その repo のエラーが表示され、ほかの repo には影響しないはずです。
 - 失敗した場合に報告するもの：ヘッダーの通知の全文、`git worktree list --porcelain` の出力、`curl http://127.0.0.1:4999/api/state` の `worktreeSource` と `repoErrors`（先にほかの機密性のあるフィールドを削除しても構いません）。
 

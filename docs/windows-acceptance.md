@@ -69,7 +69,7 @@ icacls $env:APPDATA\devhub
 
 頁首按「重新整理 worktree」。
 
-- 預期：沒有裝 Orca 時，頁首「worktree 來源」膠囊顯示綠點「worktree：git」；worktree 下拉含主 checkout 與其他 worktree 的分支名；路徑為 `C:\…` 寫法。
+- 預期：沒有裝 Orca 時，頁首「worktree 來源」膠囊顯示綠點「worktree：git」；worktree 切換選單含主 checkout 與其他 worktree 的分支名；路徑為 `C:\…` 寫法。
 - 變化：把 `repos` 路徑改成不存在的資料夾，預期顯示該 repo 的錯誤、其他 repo 不受影響。
 - 失敗時回報：頁首提示全文、`git worktree list --porcelain` 輸出、`curl http://127.0.0.1:4999/api/state` 中的 `worktreeSource`、`repoErrors`（可先刪除其他敏感欄位）。
 

@@ -69,7 +69,7 @@ Edit `%APPDATA%\devhub\services.json` and add the following (replace the path wi
 
 Press "Refresh worktrees" in the header.
 
-- Expected: without Orca installed, the header's "worktree source" pill shows a green "worktree: git"; the worktree dropdown contains the main checkout and the branch names of the other worktrees; paths are written as `C:\…`.
+- Expected: without Orca installed, the header's "worktree source" pill shows a green "worktree: git"; the worktree switcher contains the main checkout and the branch names of the other worktrees; paths are written as `C:\…`.
 - Variation: change the `repos` path to a folder that doesn't exist; expect that repo's error to be shown while other repos are unaffected.
 - On failure report: the full text of the header notice, the output of `git worktree list --porcelain`, and `worktreeSource` and `repoErrors` from `curl http://127.0.0.1:4999/api/state` (you may remove other sensitive fields first).
 
