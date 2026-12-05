@@ -231,7 +231,7 @@ const OPTIONS = {
   file: { type: 'string' }, session: { type: 'string' }, ttl: { type: 'string' }, 'wait-claim': { type: 'string' }, reason: { type: 'string' }, claim: { type: 'boolean', default: true }, repo: { type: 'string' }, service: { type: 'string' }, limit: { type: 'string' }, help: { type: 'boolean' }, copy: { type: 'boolean', default: true },
   lang: { type: 'string' }, 'dry-run': { type: 'boolean' }, 'read-only': { type: 'boolean' }, yes: { type: 'boolean' }, force: { type: 'boolean' }, override: { type: 'boolean' }, set: { type: 'string', multiple: true }, 'token-stdin': { type: 'boolean' }, reveal: { type: 'boolean' }, 'token-file': { type: 'string' }, 'clear-token': { type: 'boolean' }, reissue: { type: 'boolean' }, 'set-ip': { type: 'boolean' },
   agent: { type: 'string' }, stack: { type: 'string' }, proxy: { type: 'boolean' }, history: { type: 'string' },
-  all: { type: 'boolean' }, remove: { type: 'boolean' }, overwrite: { type: 'boolean' }, members: { type: 'string' }, 'from-running': { type: 'boolean' }, 'keep-existing': { type: 'boolean' }, switch: { type: 'boolean' }, refresh: { type: 'boolean' }, key: { type: 'string' }, name: { type: 'string' },
+  all: { type: 'boolean' }, remove: { type: 'boolean' }, overwrite: { type: 'boolean' }, members: { type: 'string' }, 'from-running': { type: 'boolean' }, 'keep-existing': { type: 'boolean' }, switch: { type: 'boolean' }, refresh: { type: 'boolean' }, details: { type: 'boolean' }, key: { type: 'string' }, name: { type: 'string' },
 };
 
 /** 取得 JSON 輸入：--file（`-` 為 stdin），否則讀 stdin（互動終端機不讀，直接報用法）。 */
@@ -830,7 +830,13 @@ async function cmdWorktrees(ctx) {
   const st = await getState(ctx, !!ctx.opts.refresh), repo = ctx.opts.repo;
   if (repo && !st.worktrees[repo]) throw new CliError(`找不到 repo：${repo}（已知：${Object.keys(st.worktrees).join('、') || '無'}）`);
   const wts = Object.fromEntries(Object.entries(st.worktrees).filter(([r]) => !repo || r === repo));
-  return { ok: true, json: { ok: true, worktrees: wts, orcaError: st.orcaError, worktreeSource: st.worktreeSource }, text: Object.entries(wts).map(([r, l]) => `${r}\n${l.map((w) => `  ${w.branch}${w.isMain ? '（主）' : ''}  ${w.path}`).join('\n')}`).join('\n') };
+  if (ctx.opts.details) { // 每個 repo 各查一次未提交變更與最後 commit 時間（較慢，只在要求時查）
+    if (!repo) throw usage('--details 需要搭配 --repo <名稱>');
+    const d = new Map((await ctx.client.get(`/api/worktree-details?repo=${encodeURIComponent(repo)}`)).worktrees.map((x) => [x.path, x]));
+    wts[repo] = wts[repo].map((w) => ({ ...w, dirty: d.get(w.path)?.dirty ?? null, lastCommitAt: d.get(w.path)?.lastCommitAt ?? null }));
+  }
+  const extra = (w) => [w.dirty && '有未提交變更', w.lastCommitAt && `最後 commit ${new Date(w.lastCommitAt).toLocaleString()}`].filter(Boolean).map((x) => `  ${x}`).join('');
+  return { ok: true, json: { ok: true, worktrees: wts, orcaError: st.orcaError, worktreeSource: st.worktreeSource }, text: Object.entries(wts).map(([r, l]) => `${r}\n${l.map((w) => `  ${w.branch}${w.isMain ? '（主）' : ''}  ${w.path}${extra(w)}`).join('\n')}`).join('\n') };
 }
 
 const SOURCE_LABEL = { orca: 'Orca', config: 'repos', discovered: '自動探索（未存進清單）' };

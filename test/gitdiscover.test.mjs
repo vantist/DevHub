@@ -156,6 +156,21 @@ test('新的 git worktree 在重新整理時出現（略過快取）', async () 
   assert.ok(r.json.worktrees.app.some((w) => w.path === extra), JSON.stringify(r.json));
 });
 
+test('worktrees --details：各 worktree 的未提交變更與最後 commit 時間；未知 repo 回 404', async () => {
+  fs.writeFileSync(path.join(mainDir, 'dirty.txt'), 'x');
+  try {
+    const r = await run(['worktrees', '--repo', 'app', '--details'], tmp);
+    assert.equal(r.code, 0, r.err);
+    const main = r.json.worktrees.app.find((w) => w.path === mainDir);
+    assert.equal(main.dirty, true);
+    assert.ok(main.lastCommitAt > 0 && main.lastCommitAt <= Date.now(), JSON.stringify(main));
+    assert.ok(r.json.worktrees.app.some((w) => w.path !== mainDir && w.dirty === false), JSON.stringify(r.json));
+  } finally { fs.rmSync(path.join(mainDir, 'dirty.txt')); }
+  assert.notEqual((await run(['worktrees', '--details'], tmp)).code, 0, '--details 沒給 --repo 是用法錯誤');
+  const res = await fetch(`http://127.0.0.1:${port}/api/worktree-details?repo=nope`, { headers: { 'X-Devhub': '1' } });
+  assert.equal(res.status, 404);
+});
+
 test('gitSignature：新增 worktree 或刪掉 worktree 目錄都會改變簽章', async () => {
   const list = (await gitWorktrees({ repos: { x: other }, run: (f, a) => new Promise((res, rej) => { try { res({ stdout: execFileSync(f, a, { encoding: 'utf8' }) }); } catch (e) { rej(e); } }) })).groups.x;
   const s1 = gitSignature(other, list);

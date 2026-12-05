@@ -83,6 +83,7 @@ agy plugin install https://github.com/vantist/DevHub
 | 功能 | 說明 |
 |---|---|
 | 服務矩陣與組合 | 一鍵啟停，依依賴圖平行啟動，每個服務各自選 worktree，支援 Podman／Docker 容器（[介面操作](https://devhub.vantist.dev/docs/usage/#服務矩陣)、[容器](https://devhub.vantist.dev/docs/containers/)） |
+| worktree 一眼看完 | 分支全名直接顯示在專案名稱下方，點了只列這個專案的 worktree，含未提交變更、agent 保留與最後 commit 時間（[說明](https://devhub.vantist.dev/docs/usage/#worktree)） |
 | 依賴與健康檢查 | `dependsOn` 決定啟動順序，`healthcheck` 持續顯示 healthy／unhealthy（[說明](https://devhub.vantist.dev/docs/configuration/#依賴與健康檢查)） |
 | 可重現的執行環境 | `envFile`、工具版本檢查與環境快照，敏感值遮蔽（[說明](https://devhub.vantist.dev/docs/configuration/#可重現的執行環境)） |
 | HTTPS 反向代理 | 路徑前綴或子網域共用開發網域，Let's Encrypt 自動申請續期，也可用本機 CA（[說明](https://devhub.vantist.dev/docs/https-proxy/#建議順序)） |
@@ -92,6 +93,8 @@ agy plugin install https://github.com/vantist/DevHub
 | 給 agent 的 CLI 與 plugin | CLI、MCP、skill、稽核紀錄、env 值預設遮蔽、選用的管理 API token（[說明](https://devhub.vantist.dev/docs/agents/)） |
 | AI 建議（預設關閉） | 右下角 ✦ 或服務旁的 ✦ 開對話面板，可追問；由本機的 Claude Code、Codex 或 Antigravity 提出建議（agent 只能用 devhub 唯讀工具查狀態），差異預覽後你按「套用」才寫入；需要你同意授權才啟用（[說明](https://devhub.vantist.dev/docs/usage/#ai-建議)） |
 | 四語系介面 | 繁體中文、English、日本語、한국어，頁首即時切換（[說明](https://devhub.vantist.dev/docs/usage/#頁首)） |
+
+![worktree 切換選單](docs/worktree-switcher.png)
 
 ![服務的健康狀態](docs/health-status.png)
 

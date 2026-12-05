@@ -83,6 +83,7 @@ https://github.com/vantist/DevHub/blob/main/docs/ja/agents.md#agent-plugin-と�
 | 機能 | 説明 |
 |---|---|
 | サービスマトリクスとスタック | ワンクリックで起動・停止、依存関係に沿った並列起動、サービスごとの worktree、Podman／Docker コンテナ（[Using the UI](https://devhub.vantist.dev/docs/ja/usage/#サービスマトリクス)、[containers](https://devhub.vantist.dev/docs/ja/containers/)） |
+| worktree をひと目で | ブランチのフルネームがプロジェクト名の下に表示され、クリックするとそのプロジェクトの worktree だけを、未コミットの変更、agent の予約、最終コミット時刻と一緒に一覧できます（[詳細](https://devhub.vantist.dev/docs/ja/usage/#worktree)） |
 | 依存関係とヘルスチェック | `dependsOn` が起動順を決め、`healthcheck` が healthy／unhealthy を表示し続けます（[詳細](https://devhub.vantist.dev/docs/ja/configuration/#依存関係とヘルスチェック)） |
 | 再現できる実行環境 | `envFile`、ツールバージョンの確認、環境スナップショット。機密値はマスクされます（[詳細](https://devhub.vantist.dev/docs/ja/configuration/#再現可能な実行環境)） |
 | HTTPS リバースプロキシ | パスプレフィックスまたはサブドメインで 1 つの開発ドメインを共有。Let's Encrypt の自動発行・更新、またはローカル CA（[詳細](https://devhub.vantist.dev/docs/ja/https-proxy/#推奨される順序)） |
@@ -92,6 +93,8 @@ https://github.com/vantist/DevHub/blob/main/docs/ja/agents.md#agent-plugin-と�
 | エージェント向けの CLI と plugin | CLI、MCP、skill、監査ログ、env の値は既定でマスク、任意の管理 API token（[詳細](https://devhub.vantist.dev/docs/ja/agents/)） |
 | AI 提案（既定はオフ） | 右下やサービス横の ✦ からチャットパネルを開き、続けて質問もできます。ローカルの Claude Code、Codex、Antigravity が変更案を出します（agent は devhub の読み取り専用ツールで状態を確認するだけです）。差分を確認して「適用」を押したときだけ書き込みます。有効にするには同意が必要です（[詳細](https://devhub.vantist.dev/docs/ja/usage/#ai-提案)） |
 | 4 言語の UI | 繁體中文、English、日本語、한국어。ヘッダーで即時に切り替えられます（[詳細](https://devhub.vantist.dev/docs/ja/usage/#ヘッダー)） |
+
+![worktree 切り替えメニュー](docs/images/en/worktree-switcher.png)
 
 ![サービスのヘルス状態](docs/images/en/health-status.png)
 

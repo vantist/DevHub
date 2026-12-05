@@ -10,7 +10,7 @@ import { ROOT } from '../shared/paths.mjs';
 import { decideRebuildRestart, staticResponse, ADMIN_ASSETS } from '../shared/lib.mjs';
 import { terminate } from './stop.mjs';
 import { plat } from '../shared/platform.mjs';
-import { gitWorktrees, normalizeRepos, worktreeGone, createGitCache, mergeWorktrees, uniqueRepoName } from './worktrees.mjs';
+import { gitWorktrees, normalizeRepos, worktreeGone, createGitCache, mergeWorktrees, uniqueRepoName, worktreeDetails } from './worktrees.mjs';
 import { createSwr, expandStack, planStart, runStart, planRestart, runRestart, planStop, runStop, stackConcurrency, projectNameFromRemote, serviceLabel, fetchGitlabName, resolveProjectName, compareServices, groupServices, createSnapshotter, createListenerCache, createBackoff, applyStackEdit, deleteStack, writeJsonAtomic, selectLogLines } from '../shared/lib.mjs';
 import { validateService, isSafeRelPath, serviceReferrers, runPrestart, normalizePrestart, newestMtime } from './svc.mjs';
 import { normalizeEnvFile, loadEnvFiles, mergeServiceEnv, maskEnv, maskServiceConf, normalizeRequires, detectRequires, checkRequires } from './repro.mjs';
@@ -685,6 +685,13 @@ const wtInitFailure = (r) => {
  * 管理 API：各 repo 的專案層設定、各服務的服務層設定、合併後實際生效的設定（以主 checkout 為準）、`.worktreeinclude`、各 worktree 的初始化紀錄；
  * suggest=1 另附「依服務」的自動推敲（只看有服務的 repo、各服務 cwd 與 envFile 範圍；只讀路徑，不讀內容）。
  */
+/** 單一 repo 各 worktree 的未提交變更與最後 commit 時間（介面的切換選單打開時才查）；只查清單內的路徑。 */
+async function worktreeDetailsOf(repo) {
+  const list = repo ? (await loadWorktrees())[repo] : null;
+  if (!list) throw new HttpError(404, `找不到 repo：${repo ?? ''}`);
+  return { repo, worktrees: await worktreeDetails(list, run) };
+}
+
 async function worktreeInitOverview(q) {
   const groups = await loadWorktrees(), cfg = loadConfig(), only = q.get('repo');
   if (only && !groups[only]) throw new HttpError(404, `找不到專案：${only}`, { code: 'repoNotFound', params: { repo: only } });
@@ -1874,6 +1881,7 @@ async function apiRoutes(req, res, url, op) {
   }
   if (req.method === 'GET' && a === 'proxy' && b === 'logs' && c === 'text') return json({ lines: tailLines(PROXY_LOG, url.searchParams) });
   if (req.method === 'GET' && a === 'proxy' && b === 'logs') return sseTail(req, res, PROXY_LOG, url.searchParams.get('initial') !== '0');
+  if (req.method === 'GET' && a === 'worktree-details' && !b) return json(await worktreeDetailsOf(url.searchParams.get('repo')));
   if (req.method === 'GET' && a === 'worktree-init' && !b) return json(await worktreeInitOverview(url.searchParams));
   if (req.method === 'GET' && a === 'worktree-init' && b === 'suggest') return json(await serviceWorktreeSuggest(url.searchParams));
   if (req.method === 'PUT' && a === 'worktree-init' && !b) return json(await setWorktreeInit(await readJson(req)));

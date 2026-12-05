@@ -52,3 +52,24 @@ test('conflictOptions：worktree 相同 → 預設重啟，次要為不重啟', 
   assert.deepEqual(o.map((x) => [x.value, x.checked]), [['switch', true], ['keep', false]]);
   assert.match(o[0].label, /^重啟（影響 s1）/);
 });
+
+test('wtPickItems：只列該 repo、標出使用中、補已刪除的選定項；保留與補充欄位對到路徑；搜尋分支或路徑', async () => {
+  const { wtPickItems } = await import('../src/ui/stackstate.mjs');
+  const list = [{ path: '/r', branch: 'main', isMain: true }, { path: '/w/feat-a', branch: 'feature/a' }, { path: '/w/fix', branch: 'fix/b' }];
+  const claims = [{ worktree: '/w/fix', label: 'API', actor: 'agent:x', reason: 'PR 1' }];
+  const details = { '/w/feat-a': { dirty: true, lastCommitAt: 1000 } };
+  const all = wtPickItems(list, '/w/feat-a', { claims, details });
+  assert.deepEqual(all.map((x) => [x.branch, x.current, x.isMain, x.dirty, x.lastCommitAt, x.claims.length]),
+    [['main', false, true, null, null, 0], ['feature/a', true, false, true, 1000, 0], ['fix/b', false, false, null, null, 1]]);
+  assert.deepEqual(wtPickItems(list, '/r', { query: 'FEAT' }).map((x) => x.path), ['/w/feat-a']);
+  assert.deepEqual(wtPickItems(list, '/r', { query: '/w/f' }).map((x) => x.path), ['/w/feat-a', '/w/fix']);
+  const gone = wtPickItems(list, '/old/wt').at(-1);
+  assert.deepEqual([gone.missing, gone.current, gone.branch], [true, true, 'wt（已不存在）']);
+});
+
+test('stackSections：依 repo 分段（第一次出現的順序），不需 worktree 的放最後', async () => {
+  const { stackSections } = await import('../src/ui/stackstate.mjs');
+  const s = stackSections([{ key: 'pg' }, { key: 'b1', repo: 'B', project: 'Bee' }, { key: 'a', repo: 'A', project: 'Ay' }, { key: 'b2', repo: 'B', project: 'Bee' }]);
+  assert.deepEqual(s.map((x) => [x.repo, x.project, x.members.map((m) => m.key)]), [['B', 'Bee', ['b1', 'b2']], ['A', 'Ay', ['a']], [null, '', ['pg']]]);
+  assert.deepEqual(stackSections([{ key: 'a', repo: 'A' }]).map((x) => x.project), ['A']);
+});

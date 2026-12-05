@@ -12,6 +12,7 @@ export default {
   'time.ago': '{t}前', 'time.tomorrow': '明日',
   'kind.process': 'プロセス', 'kind.container': 'コンテナ', 'kind.compose': 'compose プロジェクト',
   'wt.mainSuffix': '（メイン）', 'wt.gone': '{name}（存在しません）',
+  'wpk.main': 'メイン checkout', 'wpk.btn': '{name} の worktree：{branch}（押すと切り替え）', 'wpk.dialog': '{name} の worktree を切り替え', 'wpk.search': 'ブランチやフォルダを検索', 'wpk.dirty': '未コミットの変更あり', 'wpk.inUse': '選択中', 'wpk.empty': '該当する worktree はありません', 'wpk.lastCommit': '最終コミット：{at}', 'wpk.noWt': 'worktree 不要',
   'hdr.audit': 'アクティビティログ', 'hdr.settings': '設定', 'hdr.more': 'その他',
   'pop.cert': '証明書', 'pop.machine': 'コンテナエンジン', 'pop.update': 'アップデート',
   'more.refresh': 'worktree を更新', 'more.checkUpdate': '更新を確認',

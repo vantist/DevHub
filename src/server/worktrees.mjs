@@ -136,3 +136,20 @@ export function worktreeGone({ wt, list, trusted, dirExists, samePath }) {
   if (trusted && list?.length && !list.some((w) => samePath(w.path, wt))) return 'source';
   return null;
 }
+
+/**
+ * 切換選單的補充欄位：每個 worktree 有沒有未提交變更、最後一次 commit 的時間。只在使用者打開選單時查，不進 /api/state 的輪詢。
+ * 單一 worktree 讀取失敗回 null（介面不顯示該欄），不影響其他。status 帶 --no-optional-locks，避免查詢本身改寫 index。
+ * @param {{path:string}[]} list
+ * @returns {Promise<{path:string, dirty:boolean|null, lastCommitAt:number|null}[]>}
+ */
+export async function worktreeDetails(list, run) {
+  return Promise.all(list.map(async ({ path: p }) => {
+    const [st, lg] = await Promise.allSettled([
+      run('git', ['--no-optional-locks', '-C', p, 'status', '--porcelain'], { timeout: 5000 }),
+      run('git', ['-C', p, 'log', '-1', '--format=%ct'], { timeout: 5000 }),
+    ]);
+    const sec = lg.status === 'fulfilled' ? Number(lg.value.stdout.trim()) : NaN;
+    return { path: p, dirty: st.status === 'fulfilled' ? st.value.stdout.trim() !== '' : null, lastCommitAt: Number.isFinite(sec) && sec > 0 ? sec * 1000 : null };
+  }));
+}

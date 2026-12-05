@@ -20,7 +20,7 @@ For command usage see [Using devhub with agents](agents.md) or `devhub <command>
 | Force stop | "Force" on a stopping service row | `POST /api/services/:key/forcestop` | `devhub stop <service> --force` | `devhub_ops stop` | Aligned |
 | Take over an occupied port | "Take over" on the service row | `POST /api/services/:key/takeover` | `devhub start <service> --takeover` | `devhub_ops start` | Aligned |
 | Rebuild (prestart; for containers, rebuild the image) | "Rebuild" on the service row | `POST /api/services/:key/rebuild` | `devhub rebuild <service>` | `devhub_ops rebuild` | Aligned |
-| Choose a worktree (without start／stop) | worktree dropdown on service and project rows | `POST /api/services/:key/select` | `devhub service select <service> --worktree <path>` | `devhub_service select` | Aligned |
+| Choose a worktree (without start／stop) | worktree switcher on service rows, project rows and stack cards | `POST /api/services/:key/select` | `devhub service select <service> --worktree <path>` | `devhub_service select` | Aligned |
 | Scheduled restart times (add, remove, replace, clear; to read use `service list`／`status` or `service restart-at <service>`) | "Scheduled restart" section of the service editor | `PUT /api/services/:key/restart-at` | `devhub service restart-at <service> [list\|add\|remove\|set\|clear] [HH:MM ...]` | `devhub_service restart-at` | Aligned |
 | Service list | Service matrix | `GET /api/state` | `devhub service list` | `devhub_service list` | Aligned |
 | View a service's full config | Service editor | `GET /api/state` | `devhub service show <service>` | `devhub_service show` (always masked; no `--reveal`) | Aligned |
@@ -53,6 +53,7 @@ For command usage see [Using devhub with agents](agents.md) or `devhub <command>
 | Delete a stack | "Delete" on the stack card | `DELETE /api/stacks/:name` | `devhub stack delete <name> --yes` | `devhub_stack delete` (needs confirm) | Aligned |
 | Service state overview | Service matrix | `GET /api/state` | `devhub status` | `devhub_observe status` | Aligned |
 | worktree list and immediate refresh | "Refresh" in the header | `GET /api/state` | `devhub worktrees --refresh` | `devhub_observe worktrees` | Aligned |
+| Uncommitted changes and last commit time of each worktree in one repo | The worktree switcher in the services table and stack cards | `GET /api/worktree-details?repo=<name>` | `devhub worktrees --repo <name> --details` | `devhub_observe worktrees` (`details`) | Aligned |
 | Service log (tail) | "Log" on the service row | `GET /api/logs/:key/text` | `devhub logs <service> --tail N` | `devhub_observe logs` | Aligned |
 | Service log (follow) | Log drawer | `GET /api/logs/:key` | `devhub logs <service> --follow` | Excluded: MCP cannot stream; poll `devhub_observe logs` with the `since` parameter | Aligned |
 | Clear the log view | "Clear" in the log drawer | — | — | — | UI only: it just clears the text on screen and leaves the log file alone, so the CLI has no counterpart |

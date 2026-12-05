@@ -83,6 +83,7 @@ https://github.com/vantist/DevHub/blob/main/docs/ko/agents.md#agent-plugin으로
 | 기능 | 설명 |
 |---|---|
 | 서비스 매트릭스와 스택 | 원클릭 시작·중지, 의존성 그래프에 따른 병렬 시작, 서비스별 worktree, Podman／Docker 컨테이너([Using the UI](https://devhub.vantist.dev/docs/ko/usage/#서비스-매트릭스), [containers](https://devhub.vantist.dev/docs/ko/containers/)) |
+| worktree 한눈에 보기 | 브랜치 전체 이름이 프로젝트 이름 아래에 표시되고, 클릭하면 그 프로젝트의 worktree만 커밋하지 않은 변경, agent 예약, 마지막 커밋 시각과 함께 보여 줍니다([자세히](https://devhub.vantist.dev/docs/ko/usage/#worktree)) |
 | 의존성과 상태 점검 | `dependsOn`이 시작 순서를 정하고 `healthcheck`가 healthy／unhealthy를 계속 보여 줍니다([자세히](https://devhub.vantist.dev/docs/ko/configuration/#의존성과-상태-점검)) |
 | 재현 가능한 실행 환경 | `envFile`, 도구 버전 점검, 환경 스냅샷. 민감한 값은 가려집니다([자세히](https://devhub.vantist.dev/docs/ko/configuration/#재현-가능한-실행-환경)) |
 | HTTPS 리버스 프록시 | 경로 접두사 또는 서브도메인으로 개발 도메인 하나를 공유. Let's Encrypt 자동 발급·갱신 또는 로컬 CA([자세히](https://devhub.vantist.dev/docs/ko/https-proxy/#권장-순서)) |
@@ -92,6 +93,8 @@ https://github.com/vantist/DevHub/blob/main/docs/ko/agents.md#agent-plugin으로
 | 에이전트용 CLI와 plugin | CLI, MCP, skill, 감사 기록, env 값은 기본적으로 가림, 선택형 관리 API token([자세히](https://devhub.vantist.dev/docs/ko/agents/)) |
 | AI 제안(기본값 꺼짐) | 오른쪽 아래나 서비스 옆의 ✦로 대화 패널을 열고 이어서 질문할 수 있습니다. 로컬의 Claude Code, Codex, Antigravity가 변경을 제안합니다. diff를 확인하고 "적용"을 눌러야만 저장합니다. 켜려면 동의가 필요합니다([자세히](https://devhub.vantist.dev/docs/ko/usage/#ai-제안)) |
 | 4개 언어 UI | 繁體中文, English, 日本語, 한국어. 헤더에서 바로 전환합니다([자세히](https://devhub.vantist.dev/docs/ko/usage/#헤더)) |
+
+![worktree 전환 메뉴](docs/images/en/worktree-switcher.png)
 
 ![서비스 상태](docs/images/en/health-status.png)
 

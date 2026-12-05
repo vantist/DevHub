@@ -83,6 +83,7 @@ By default the server can only be started manually; to start it automatically wh
 | Feature | Description |
 |---|---|
 | Service matrix and stacks | One-click start and stop, parallel startup along the dependency graph, a worktree per service, Podman／Docker containers ([Using the UI](https://devhub.vantist.dev/docs/en/usage/#service-matrix), [containers](https://devhub.vantist.dev/docs/en/containers/)) |
+| Worktrees at a glance | The full branch name sits under each project name; click it to see only that project's worktrees, with uncommitted changes, agent claims and the last commit time ([details](https://devhub.vantist.dev/docs/en/usage/#worktree)) |
 | Dependencies and health checks | `dependsOn` sets the startup order and `healthcheck` keeps showing healthy／unhealthy ([details](https://devhub.vantist.dev/docs/en/configuration/#dependencies-and-health-checks)) |
 | Reproducible runtime environment | `envFile`, tool version checks and an environment snapshot, with sensitive values masked ([details](https://devhub.vantist.dev/docs/en/configuration/#reproducible-runtime-environment)) |
 | HTTPS reverse proxy | Path prefixes or subdomains on one development domain, Let's Encrypt issued and renewed automatically, or a local CA ([details](https://devhub.vantist.dev/docs/en/https-proxy/#recommended-order)) |
@@ -92,6 +93,8 @@ By default the server can only be started manually; to start it automatically wh
 | CLI and plugin for agents | CLI, MCP, skill, audit log, env values masked by default, an optional admin API token ([details](https://devhub.vantist.dev/docs/en/agents/)) |
 | AI suggestions (off by default) | Open the chat panel from the ✦ in the corner or next to a service and ask follow-ups; Claude Code, Codex or Antigravity on your machine proposes changes (it can only read devhub state through read-only tools), shown as a diff and written only when you press "Apply". Needs your consent to turn on ([details](https://devhub.vantist.dev/docs/en/usage/#ai-suggestions)) |
 | Four-language UI | 繁體中文, English, 日本語, 한국어, switched live from the header ([details](https://devhub.vantist.dev/docs/en/usage/#header)) |
+
+![Worktree switcher](docs/images/en/worktree-switcher.png)
 
 ![Service health state](docs/images/en/health-status.png)
 

@@ -12,7 +12,7 @@ title: "介面操作"
 
 ## 服務矩陣
 
-每個服務一列，顯示狀態（● 執行中／● 佔用／○ 停止）、port、worktree，可啟動、停止、重啟、看 Log。同一專案的服務收在專案列底下（點 ▾ 或專案列的空白處即可收合／展開，記在瀏覽器 localStorage；點到下拉、按鈕或正在選取文字時不切換），可一次套用 worktree 或全部啟停。專案列的按鈕隨子服務狀態切換（見[組合](#組合)的按鈕表）。
+每個服務一列，顯示狀態（● 執行中／● 佔用／○ 停止）、port、worktree，可啟動、停止、重啟、看 Log。worktree 不另佔一欄：分支全名顯示在名稱下方（太長就換行，主 checkout 另外標示）。同一專案的服務收在專案列底下（點 ▾ 或專案列的空白處即可收合／展開，記在瀏覽器 localStorage；點到分支、按鈕或正在選取文字時不切換），分支只顯示在專案列，可一次套用 worktree 或全部啟停；容器等不需要 worktree 的服務不顯示分支。專案列的按鈕隨子服務狀態切換（見[組合](#組合)的按鈕表）。
 
 - **啟停服務**：在服務列選好 worktree 後按「啟動」；「停止」會結束整個程序群組；「重啟」＝停舊起新。port 被別的程序占用時顯示「佔用」，可按「接管」（先 SIGTERM，等待期限同「停止」，逾時 SIGKILL；系統程序占用不可接管）。
 - **服務編輯器**：新增、編輯、刪除服務，見[管理組合與服務](#管理組合與服務)。
@@ -32,13 +32,16 @@ title: "介面操作"
 
 每個服務各自選擇要從哪個 worktree 執行；換 worktree 後按「重啟」即停舊、從新 worktree 以同一 port 啟動。
 
-- 服務列的下拉選單列出該專案的所有 worktree，清單每 30 秒在背景自動更新（頁面不必等 Orca），分頁切回可見時也會立即刷新一次，在 Orca 新增或刪除 worktree 後不必手動重抓；仍可按「重新整理 worktree」（頁首「更多」選單）立即抓取。
-- 服務原本選的 worktree 被刪除時，下拉選單會標示「（已不存在）」並維持選取，不會悄悄改選別的，執行中的服務不受影響；Orca 暫時失敗時沿用上次清單並在頁首提示。
-- **服務所在的 worktree 被刪除**：服務還在跑，但它所在的 worktree 已被刪除（目錄不存在，或不再列在 Orca／`repos` 的清單）時，服務列與專案列的 worktree 下拉選單轉為橘色並標示「worktree 已刪除」（滑過看說明），頁首多一顆「N 個服務在已刪除的 worktree」膠囊，點開列出受影響的服務。暫時讀不到 worktree 來源（Orca 失敗、清單過期）時只認「目錄不存在」，不會誤報。按「切換並重啟…」先選要切到的 worktree（預設主 checkout）並確認，或按「停止」；專案列一次處理其中受影響的服務。被 agent 保留的服務要先確認覆寫，切換與停止都寫入[活動紀錄](#活動紀錄)並註明原 worktree 已刪除。agent 端 `devhub status` 與 SessionStart 提示也會點出，見 [agents.md](agents.md)。![worktree 已刪除的警示](worktree-gone.png)
-- 專案沒有任何 worktree 可選（沒有 worktree 來源，或該專案沒有 worktree）時，服務列與專案列顯示「—」而不是空的下拉選單。
+- **切換 worktree**：點服務列（或專案列）名稱下方的分支，開啟切換選單。選單只列這個專案自己的 worktree（每個專案的 worktree 名稱各不相同），每項顯示分支全名、資料夾路徑、有沒有未提交變更、是否被 agent 保留（含原因）與最後一次 commit 的時間，目前使用中的打勾；可輸入文字搜尋分支或資料夾。選定後記錄這個選擇（與 `devhub service select` 相同），執行中的服務標示「需重啟」，按「重啟」即從新 worktree 啟動。鍵盤：↑／↓ 移動、Enter 選定、Esc 關閉；窄螢幕時選單佔滿寬度。未提交變更與最後 commit 時間在打開選單時才查（CLI：`devhub worktrees --repo <名稱> --details`）。
+
+  ![worktree 切換選單](worktree-switcher.png)
+- worktree 清單每 30 秒在背景自動更新（頁面不必等 Orca），分頁切回可見時也會立即刷新一次，在 Orca 新增或刪除 worktree 後不必手動重抓；仍可按「重新整理 worktree」（頁首「更多」選單）立即抓取。
+- 服務原本選的 worktree 被刪除時，分支會標示「（已不存在）」並維持選取，不會悄悄改選別的，執行中的服務不受影響；Orca 暫時失敗時沿用上次清單並在頁首提示。
+- **服務所在的 worktree 被刪除**：服務還在跑，但它所在的 worktree 已被刪除（目錄不存在，或不再列在 Orca／`repos` 的清單）時，服務列與專案列的分支轉為橘色並標示「worktree 已刪除」（滑過看說明），頁首多一顆「N 個服務在已刪除的 worktree」膠囊，點開列出受影響的服務。暫時讀不到 worktree 來源（Orca 失敗、清單過期）時只認「目錄不存在」，不會誤報。按「切換並重啟…」先選要切到的 worktree（預設主 checkout）並確認，或按「停止」；專案列一次處理其中受影響的服務。被 agent 保留的服務要先確認覆寫，切換與停止都寫入[活動紀錄](#活動紀錄)並註明原 worktree 已刪除。agent 端 `devhub status` 與 SessionStart 提示也會點出，見 [agents.md](agents.md)。![worktree 已刪除的警示](worktree-gone.png)
+- 專案沒有任何 worktree 可選（沒有 worktree 來源，或該專案沒有 worktree）時，服務列與專案列不顯示分支。
 
   ![沒有 worktree 來源時的服務列](no-worktree.png)
-- 同專案有多個服務時，專案列的下拉一次套用到全部子服務，子服務也可各自覆寫。
+- 同專案有多個服務時，專案列的分支一次套用到全部子服務；子服務選了不同 worktree 時，專案列顯示「混合」，各子服務列才各自顯示分支並可分別切換。要讓單一子服務用不同 worktree，用組合卡片的「逐列覆寫」或 `devhub service select`。
 - worktree 清單一律以 git 取得（Orca 只補名稱），見 [getting-started.md](getting-started.md#repo-清單與-worktree-來源)；devhub 還不認得的 repo 要從頁首「更多」選單的「repo 清單」加入，agent 在 repo 內呼叫 devhub 時也會自動探索。
 - **worktree 初始化的設定頁**：頁首的 worktree 初始化按鈕開啟專屬設定頁，每個專案一張卡片，可直接檢視與編輯**專案層**的複製清單（gitignore 樣式）與每個目錄的相依性策略（`auto`、`install`、`off`），並看到哪些服務有自己的設定（點「編輯」直接開該服務的編輯器）與兩層**合併後實際生效**的結果。「帶入建議」依各服務的 `cwd` 與 `envFile` 推敲（只列路徑、不讀檔案內容；沒有服務的專案收合在最下面、不推敲）並填進表單：只屬於單一服務的設定檔與相依性寫進該服務的服務層（服務列顯示「待儲存」），專案層只放跨服務共用或在服務 `cwd` 之外的項目；確認後按「儲存」才寫入；「帶入全部建議」只填尚未設定的專案，「儲存 N 項變更」一次寫入所有有變更的專案。![worktree 初始化設定頁](worktree-init-panel.png)
 - **單一服務的 worktree 初始化**：服務編輯器的「worktree 初始化」區塊設定該服務要複製的檔案（gitignore 樣式，相對該服務的工作目錄；`/` 開頭＝專案根目錄）與相依性策略（沿用專案層、`auto`、`install`、`none`），「帶入建議」用表單目前的專案、`cwd`、`envFile`（未儲存也可）推敲。與專案層合併，規則見 [configuration.md](configuration.md#worktree-初始化)。![服務編輯器的 worktree 初始化](service-editor-worktree-init.png)
@@ -56,6 +59,8 @@ title: "介面操作"
 組合卡片按「啟動」依依賴圖平行啟動成員（沒有依賴或依賴已就緒的同時啟動，各自等 port 就緒；同時進行數上限為 `stackConcurrency`，預設 4，見 [configuration.md](configuration.md#欄位說明)）。某成員逾時或程序先結束時，依賴它的下游不啟動並顯示被擋下的原因，不相關的成員照常完成；成員之間要有先後請設 `dependsOn`，見 [configuration.md](configuration.md#依賴與健康檢查)。可同時啟動多個組合，共用成員只跑一份；成員正被另一個執行中組合使用且 worktree 不同時，介面會列出衝突讓你選：預設「切換到新 worktree 並重啟」（你已在卡片上選了它），也可改選「保留目前 worktree，不切換」。
 
 ![組合衝突面板](stack-conflict.png)
+
+卡片依專案分段：每段標題是專案名稱與它的分支（點了開啟同一個[切換選單](#worktree)，選擇只套用在這張卡片，按「啟動」或「重啟」時才生效），下面是該專案服務的狀態，被外部程序佔用的標「佔用」、被 agent 保留的有鎖頭（滑過看是誰與原因）；容器等不需要 worktree 的成員放在最後一段。個別成員要用不同 worktree 時，展開「逐列覆寫」。
 
 停止與重啟的停止階段依反向依賴（下游先停）平行進行，仍屬其他執行中組合的成員保留。「由執行中服務建立」可把目前跑著的服務存成組合。組合成員可以巢狀引用其他組合，欄位見 [configuration.md](configuration.md#組合-stacks)。
 

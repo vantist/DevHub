@@ -119,3 +119,35 @@ export function conflictOptions(c, wtLabel = (p) => p) {
     { value: 'keep', label: t('opt.keepWt', { wt: wtLabel(c.current) }), checked: false },
   ];
 }
+
+/**
+ * worktree 切換選單（服務表格與組合卡片共用）的項目：只列這個專案（repo）的 worktree。
+ * 選定的 worktree 已不在清單時補一項「已不存在」（沿用 wtOptionList）。claims 為該 repo 服務的 agent 保留，依保留的 worktree 對到項目；
+ * details 是 /api/worktree-details 的結果（舊伺服器沒有就是空的，欄位顯示為 null）。query 以分支或路徑過濾（不分大小寫）。
+ * @param {{path:string, branch:string, isMain?:boolean}[]} list
+ * @param {string} cur 目前使用中的路徑
+ * @param {{claims?:{worktree:string, label:string, actor:string, reason?:string}[], details?:Record<string,{dirty:boolean|null, lastCommitAt:number|null}>, query?:string}} [o]
+ */
+export function wtPickItems(list, cur, { claims = [], details = {}, query = '' } = {}) {
+  const q = query.trim().toLowerCase();
+  return wtOptionList(list, cur).map((o) => {
+    const w = list.find((x) => x.path === o.path), d = details[o.path];
+    return { path: o.path, branch: w ? w.branch : o.label, isMain: !!w?.isMain, missing: o.missing, current: o.path === cur,
+      dirty: d?.dirty ?? null, lastCommitAt: d?.lastCommitAt ?? null, claims: claims.filter((c) => c.worktree === o.path) };
+  }).filter((x) => !q || x.branch.toLowerCase().includes(q) || x.path.toLowerCase().includes(q));
+}
+
+/**
+ * 組合卡片依專案分段：同一個 repo 的成員一段（依第一次出現的順序），不需要 worktree 的成員（容器、沒有 repo）放最後一段（repo 為 null）。
+ * @param {{key:string, repo?:string, project?:string}[]} members 依組合順序
+ * @returns {{repo:string|null, project:string, members:object[]}[]}
+ */
+export function stackSections(members) {
+  const out = [], rest = [];
+  for (const m of members) {
+    if (!m.repo) { rest.push(m); continue; }
+    const s = out.find((x) => x.repo === m.repo);
+    if (s) s.members.push(m); else out.push({ repo: m.repo, project: m.project || m.repo, members: [m] });
+  }
+  return rest.length ? [...out, { repo: null, project: '', members: rest }] : out;
+}

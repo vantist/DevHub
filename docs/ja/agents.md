@@ -269,7 +269,7 @@ devhub service update web --set 'worktreeInit={"run":["cp \"$DEVHUB_MAIN_CHECKOU
 ```sh
 devhub status [サービス|スタック]  # 状態、port、worktree、pid、稼働時間、外部で使用中か、worktree が削除済みか（worktreeMissing）
 devhub logs api --tail 100       # 既定は --tail 50。--since <ISO>、--follow もあります
-devhub worktrees [--repo <名前>] [--refresh]         # --refresh はキャッシュを飛ばしてすぐに再取得します
+devhub worktrees [--repo <名前>] [--refresh] [--details]   # --refresh はキャッシュを飛ばしてすぐに再取得します。--details（--repo が必要）は未コミットの変更と最終コミット時刻を加えます
 devhub audit                     # 下の「監査」を参照
 devhub env api [--here|--worktree <パス>]            # 環境スナップショット：実際の cwd、環境変数（機密値はマスク）、envFile、ツールのバージョン、準備完了の確認。起動しないときは、まずここを見ます
 ```

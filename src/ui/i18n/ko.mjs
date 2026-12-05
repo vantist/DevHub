@@ -12,6 +12,7 @@ export default {
   'time.ago': '{t} 전', 'time.tomorrow': '내일',
   'kind.process': '프로세스', 'kind.container': '컨테이너', 'kind.compose': 'compose 프로젝트',
   'wt.mainSuffix': ' (메인)', 'wt.gone': '{name} (더 이상 없음)',
+  'wpk.main': '메인 checkout', 'wpk.btn': '{name} worktree: {branch}, 눌러서 전환', 'wpk.dialog': '{name} worktree 전환', 'wpk.search': '브랜치 또는 폴더 검색', 'wpk.dirty': '커밋하지 않은 변경 있음', 'wpk.inUse': '선택됨', 'wpk.empty': '일치하는 worktree가 없습니다', 'wpk.lastCommit': '마지막 커밋: {at}', 'wpk.noWt': 'worktree 불필요',
   'hdr.audit': '활동 기록', 'hdr.settings': '설정', 'hdr.more': '더보기',
   'pop.cert': '인증서', 'pop.machine': '컨테이너 엔진', 'pop.update': '업데이트',
   'more.refresh': 'worktree 새로고침', 'more.checkUpdate': '새 버전 확인',

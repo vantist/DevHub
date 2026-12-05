@@ -46,7 +46,7 @@
     </ul>
   </div>
   <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div>
-    <img src="../img/en/screenshot.png" width="977" height="700" alt="devhub のメイン画面：上にスタックのカード、その下に各サービスのパス、port、worktree、実行状態を並べたサービスマトリクス。">
+    <img src="../img/en/screenshot.png" width="977" height="1200" alt="devhub のメイン画面：上にスタックのカード、その下に各サービスのパス、port、worktree、実行状態を並べたサービスマトリクス。">
   </figure>
 </div>
 
@@ -89,8 +89,8 @@ devhub logs demoapi --tail 100</code></pre>
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/></svg></span><span>サービスマトリクス</span></h3>
-      <p>サービスごとに 1 行で、状態、port、worktree を表示し、起動、停止、再起動、ログを操作できます。同じプロジェクトのサービスはプロジェクト行にまとまります。</p>
-      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="../img/en/screenshot.png" width="977" height="700" loading="lazy" alt="サービスマトリクス：acme-shop はすべて実行中、billing は一部が実行中。データベースのコンテナがプロセスのサービスと並び、コンテナのアイコンが付いています。ヘッダーには Proxy、証明書、Podman の状態ピルがあります。"></figure>
+      <p>サービスごとに 1 行で、状態、port、worktree を表示し、起動、停止、再起動、ログを操作できます。同じプロジェクトのサービスはプロジェクト行にまとまります。ブランチのフルネームがプロジェクト名の下に表示され、クリックするとそのプロジェクトの worktree だけを、未コミットの変更、agent の予約、最終コミット時刻と一緒に確認できます。</p>
+      <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="../img/en/worktree-switcher.png" width="977" height="560" loading="lazy" alt="worktree 切り替えメニュー：acme-shop の worktree 一覧。使用中のブランチにチェックが付き、未コミットの変更と agent の予約理由が示され、ほかのブランチには最終コミット時刻が表示されています。"></figure>
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg></span><span>競合を防ぐワンクリックのスタック</span></h3>
