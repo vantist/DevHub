@@ -34,7 +34,7 @@ export default {
   'cfg.first': '처음 실행: services.example.json에서 설정 파일 {file}을(를) 만들었습니다. 환경에 맞게 편집하세요(서비스, 프로젝트, proxy.host 등).',
   'proxy.disabled': '사용 안 함', 'proxy.listening': '대기 중', 'proxy.notListening': '대기하지 않음', 'proxy.startingParen': ' (시작 중…)', 'proxy.url': 'URL',
   'proxy.rebind': '다시 바인딩', 'proxy.rebound': '다시 바인딩했습니다',
-  'proxy.certs': '인증서', 'proxy.listeners': '리스너', 'proxy.inUse': 'port 사용 중',
+  'proxy.certs': '인증서', 'proxy.listeners': '리스너', 'proxy.inUse': 'port 사용 중', 'proxy.cert.uncovered': '인증서가 포함하지 않음', 'proxy.cert.notIssued': '인증서 미발급(갱신 시 다시 신청)',
   'cert.title': '인증서', 'cert.expires': '만료일', 'cert.daysLeft': ' ({n}일 남음)', 'cert.env': '환경', 'cert.staging': 'staging, 브라우저가 신뢰하지 않음',
   'cert.renew': '갱신', 'cert.confirmRenew': '갱신할까요?', 'cert.renewing': '신청 중…', 'cert.requesting': "Let's Encrypt에 인증서를 신청하는 중…", 'cert.renewed': '인증서를 갱신했습니다(만료일 {date})',
   'mc.title': 'podman machine 중지', 'mc.state': '상태', 'mc.error': '오류', 'mc.engineFallback': '컨테이너 엔진',

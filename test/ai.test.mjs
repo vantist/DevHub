@@ -524,7 +524,7 @@ let input = ''; process.stdin.on('data', (d) => { input += d; }); process.stdin.
 `);
   const port = await freePort();
   const cfg = path.join(home, 'services.json');
-  fs.writeFileSync(cfg, JSON.stringify({ services: { api: { cwd: '.', cmd: 'node x.js', port: 5001, path: '/api', env: { DB_PASSWORD: 'hunter2-value', PLAIN: 'plain-value' } } } }));
+  fs.writeFileSync(cfg, JSON.stringify({ proxy: { host: 'dev.example.com', domains: ['zz-extra.example.org'] }, services: { api: { cwd: '.', cmd: 'node x.js', port: 5001, path: '/api', env: { DB_PASSWORD: 'hunter2-value', PLAIN: 'plain-value' } } } }));
   const env = { ...process.env, HOME: home, USERPROFILE: home, DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: cfg, DEVHUB_STATE_DIR: path.join(home, 'state'), DEVHUB_SOURCE_ROOT: src, DEVHUB_NO_UPDATE_CHECK: '1', ORCA_CLI_COMMAND: 'false', CLAUDECODE: '1' };
   delete env.CLAUDE_CONFIG_DIR; delete env.CODEX_HOME;
   const pk = Object.keys(env).find((k) => k.toLowerCase() === 'path') ?? 'PATH';
@@ -556,6 +556,7 @@ let input = ''; process.stdin.on('data', (d) => { input += d; }); process.stdin.
   const call = JSON.parse(fs.readFileSync(log, 'utf8'));
   assert.ok(!call.input.includes('hunter2-value') && !call.input.includes('plain-value'), 'env 值不送');
   assert.match(call.input, /DB_PASSWORD/); assert.match(call.input, /How do I add web\?/);
+  assert.match(call.input, /zz-extra\.example\.org/, 'AI 看得到既有的額外網域');
   assert.equal(call.args[call.args.indexOf('--permission-mode') + 1], 'dontAsk');
   assert.equal(call.claudecode, null, '不帶呼叫端 agent 的 session 變數');
   // 掛給 agent 的唯讀 MCP 連回同一個伺服器：只列唯讀 tool，讀得到設定、寫入被拒

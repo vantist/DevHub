@@ -34,7 +34,7 @@ export default {
   'cfg.first': 'First run: created the config file {file} from services.example.json. Edit it for your environment (services, projects, proxy.host, and so on).',
   'proxy.disabled': 'Disabled', 'proxy.listening': 'Listening', 'proxy.notListening': 'Not listening', 'proxy.startingParen': ' (starting…)', 'proxy.url': 'URL',
   'proxy.rebind': 'Rebind', 'proxy.rebound': 'Rebound',
-  'proxy.certs': 'Certificates', 'proxy.listeners': 'Listeners', 'proxy.inUse': 'Port in use',
+  'proxy.certs': 'Certificates', 'proxy.listeners': 'Listeners', 'proxy.inUse': 'Port in use', 'proxy.cert.uncovered': 'Not covered by the certificate', 'proxy.cert.notIssued': 'No certificate yet (renewing will request it again)',
   'cert.title': 'Certificate', 'cert.expires': 'Expires', 'cert.daysLeft': ' ({n} days left)', 'cert.daysLeft.one': ' ({n} day left)', 'cert.env': 'Environment', 'cert.staging': 'staging, not trusted by browsers',
   'cert.renew': 'Renew', 'cert.confirmRenew': 'Renew now?', 'cert.renewing': 'Requesting…', 'cert.requesting': "Requesting a certificate from Let's Encrypt…", 'cert.renewed': 'Certificate renewed, expires {date}',
   'mc.title': 'Stop podman machine', 'mc.state': 'State', 'mc.error': 'Error', 'mc.engineFallback': 'Container engine',

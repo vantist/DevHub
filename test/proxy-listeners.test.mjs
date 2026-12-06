@@ -7,7 +7,7 @@ import net from 'node:net';
 import tls from 'node:tls';
 import path from 'node:path';
 import http from 'node:http';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { buildTable, matchRoute } from '../src/server/proxy.mjs';
 import { validateService } from '../src/server/svc.mjs';
@@ -102,6 +102,9 @@ test('listener lifecycle', async (t) => {
   const byPort = (ps, p) => ps.listeners?.find((l) => l.port === p);
   const ps = await waitFor(async () => { const s = await proxyState(); return s.phase !== 'starting' && s.phase !== 'idle' && byPort(s, p2) && s; });
   assert.equal(byPort(ps, p1).state, 'in-use');
+  assert.equal(byPort(ps, p1).code, 'inUse');
+  assert.ok(byPort(ps, p1).holders.some((h) => h.includes(`pid ${process.pid}`)), JSON.stringify(byPort(ps, p1)));
+  assert.match(byPort(ps, p1).error, new RegExp(String(p1))); // CLI 仍有說明文字
   assert.equal(byPort(ps, p2).state, 'listening');
   assert.equal(ps.https.listening, true);
   assert.equal(await tlsOk(p2), true);
@@ -117,4 +120,37 @@ test('listener lifecycle', async (t) => {
   await waitFor(async () => !byPort(await proxyState(), p2));
   assert.equal(await tlsOk(p2), false);
   assert.equal(byPort(await proxyState(), p1).state, 'listening');
+});
+
+test('service on [::1] with same listen port: probes use upstreamHost, never devhub itself', async (t) => {
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-upstream-')));
+  const repo = path.join(dir, 'app');
+  fs.mkdirSync(repo);
+  const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { stdio: 'ignore' });
+  git('init', '-b', 'main'); git('commit', '--allow-empty', '-m', 'init');
+  const [api, hs, hp, p] = [await freePort(), await freePort(), await freePort(), await freePort()];
+  const cmd = `"${process.execPath}" -e "const s=require('net').createServer(c=>c.end()).listen(${p},'::1');process.on('SIGTERM',()=>{s.close();process.exit(0)});setInterval(()=>{},1000)"`;
+  const cfg = path.join(dir, 'services.json');
+  fs.writeFileSync(cfg, JSON.stringify({ repos: { app: repo }, proxy: { host: 'dev.localhost', certDir: path.join(dir, 'certs') }, tls: { mode: 'local-ca' }, services: {
+    shell: { path: '/', port: p, listen: p, upstreamHost: '::1', repo: 'app', cwd: '.', cmd },
+  } }));
+  const env = { ...process.env, DEVHUB_PORT: String(api), DEVHUB_HTTPS_PORT: String(hs), DEVHUB_HTTP_PORT: String(hp), DEVHUB_CONFIG: cfg, DEVHUB_STATE_DIR: path.join(dir, 'state'), DEVHUB_CA_DIR: path.join(dir, 'ca'), DEVHUB_CERT_ROOT: path.join(dir, 'certs'), ORCA_CLI_COMMAND: path.join(dir, 'no-such-orca') };
+  const child = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
+  t.after(async () => { await req(api, 'POST', '/api/services/shell/stop', {}).catch(() => {}); child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+  const st = async () => JSON.parse((await req(api, 'GET', '/api/state')).body);
+  const svc = async () => (await st()).services.find((s) => s.key === 'shell');
+  await waitFor(async () => (await st()).proxy.listeners?.find((l) => l.port === p)?.state === 'listening');
+  assert.equal(await tlsOk(p), true); // devhub 自己的 127.0.0.1 listener 已在
+  assert.equal((await svc()).status, 'stopped');
+
+  const r = await req(api, 'POST', '/api/services/shell/start', { worktree: repo });
+  assert.equal(r.status, 200, r.body);
+  assert.equal((await waitFor(async () => { const s = await svc(); return s.status === 'running' && s; })).status, 'running');
+
+  const stop = await req(api, 'POST', '/api/services/shell/stop', {});
+  assert.equal(stop.status, 200, stop.body);
+  assert.equal(child.exitCode, null);
+  assert.equal(await tlsOk(p), true); // 停服務不會砍到 devhub 的 listener
+  assert.equal((await svc()).status, 'stopped');
 });

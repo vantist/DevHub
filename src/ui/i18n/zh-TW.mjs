@@ -38,7 +38,7 @@ export default {
   // Proxy／憑證／容器引擎／版本
   'proxy.disabled': '已停用', 'proxy.listening': '監聽中', 'proxy.notListening': '未監聽', 'proxy.startingParen': '（啟動中…）', 'proxy.url': '網址',
   'proxy.rebind': '重新綁定', 'proxy.rebound': '已重新綁定',
-  'proxy.certs': '憑證', 'proxy.listeners': '監聽', 'proxy.inUse': 'port 被占用',
+  'proxy.certs': '憑證', 'proxy.listeners': '監聽', 'proxy.inUse': 'port 被占用', 'proxy.cert.uncovered': '憑證未涵蓋', 'proxy.cert.notIssued': '尚未申請憑證（執行續期會再申請）',
   'cert.title': '憑證', 'cert.expires': '到期日', 'cert.daysLeft': '（剩 {n} 天）', 'cert.env': '環境', 'cert.staging': 'staging，瀏覽器不信任',
   'cert.renew': '續期', 'cert.confirmRenew': '確定續期？', 'cert.renewing': '申請中…', 'cert.requesting': "向 Let's Encrypt 申請憑證…", 'cert.renewed': '憑證已更新，到期 {date}',
   'mc.title': '停止 podman machine', 'mc.state': '狀態', 'mc.error': '錯誤', 'mc.engineFallback': '容器引擎',

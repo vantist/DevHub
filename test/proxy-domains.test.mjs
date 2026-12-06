@@ -145,3 +145,20 @@ test('admin only on main: proxy', async (t) => {
   assert.equal(down.status, 502);
   assert.ok(down.body.includes(`https://dev.localhost:${hs}/devhub/`), down.body);
 });
+
+test('custom cert not covering an extra domain: certs entry has code uncovered', async (t) => {
+  const { createRootCa, issueLeaf } = await import('../src/server/localca.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-domains-custom-'));
+  const leaf = issueLeaf({ ca: createRootCa(), host: 'dev.localhost' });
+  const certFile = path.join(dir, 'c.pem'), keyFile = path.join(dir, 'k.pem');
+  fs.writeFileSync(certFile, leaf.cert); fs.writeFileSync(keyFile, leaf.key);
+  const [ap, hs, hp] = [await freePort(), await freePort(), await freePort()];
+  const cfg = path.join(dir, 'services.json');
+  fs.writeFileSync(cfg, JSON.stringify({ proxy: { host: 'dev.localhost', domains: ['share.localhost'] }, tls: { mode: 'custom', certFile, keyFile }, services: {} }));
+  const env = { ...process.env, DEVHUB_PORT: String(ap), DEVHUB_HTTPS_PORT: String(hs), DEVHUB_HTTP_PORT: String(hp), DEVHUB_CONFIG: cfg, DEVHUB_STATE_DIR: path.join(dir, 'state'), DEVHUB_CERT_ROOT: path.join(dir, 'certs') };
+  const child = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
+  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const share = await waitFor(async () => JSON.parse((await api(ap, '/api/state')).body).proxy.certs?.find((c) => c.host === 'share.localhost' && c.error));
+  assert.equal(share.code, 'uncovered', JSON.stringify(share));
+  assert.ok(share.error); // CLI 仍有說明文字
+});

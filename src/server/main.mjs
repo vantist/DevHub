@@ -117,9 +117,10 @@ const run = (cmd, args, o = {}) => {
   return PROFILE ? timed(`exec ${cmd} ${args.slice(0, 3).join(' ')}`, p) : p;
 };
 
-function isListening(port, timeout = 400) {
+/** host 是服務的 upstreamHost：後端綁 [::1] 時，127.0.0.1 上同號 port 可能是 devhub 自己的額外 listener。 */
+function isListening(port, timeout = 400, host = '127.0.0.1') {
   return new Promise((resolve) => {
-    const s = net.connect({ port, host: '127.0.0.1' });
+    const s = net.connect({ port, host });
     const done = (v) => { s.destroy(); resolve(v); };
     s.setTimeout(timeout, () => done(false));
     s.once('connect', () => done(true));
@@ -167,8 +168,10 @@ function saveState() {
  * 每次呼叫重讀，新增服務即自動多一列。代理路由由 proxy.buildTable 另外只取有 path 與 port 者。
  */
 function loadRoutes(cfg) {
-  return Object.entries(cfg.services).filter(([, svc]) => isContainerKind(svc) || (svc.path && Number.isInteger(svc.port))).map(([key, svc]) => ({ key, path: svc.path, port: svc.port, kind: svc.kind || 'process' }));
+  return Object.entries(cfg.services).filter(([, svc]) => isContainerKind(svc) || (svc.path && Number.isInteger(svc.port))).map(([key, svc]) => ({ key, path: svc.path, port: svc.port, upstreamHost: svc.upstreamHost, kind: svc.kind || 'process' }));
 }
+/** 服務的 port 是否在它的 upstreamHost 上監聽。 */
+const routeUp = (r) => isListening(r.port, 400, r.upstreamHost);
 
 // ---------- 容器引擎（Podman／Docker） ----------
 // 關掉 podman 呼叫外部 compose provider 時印的警告（含 ANSI 色碼），免得塞滿 Log 與錯誤訊息
@@ -429,10 +432,12 @@ function liveProc(key) {
   return null;
 }
 
-const listenerPids = plat.listenerPids;
+// 額外 listener 讓 devhub 自己也可能監聽服務的 port（服務綁 [::1]）：一律排除自己，免得被當成服務或占用者砍掉
+const notSelf = (pids) => pids.filter((pid) => pid !== process.pid);
+const listenerPids = async (port) => notSelf(await plat.listenerPids(port));
 
 // 狀態彙整用：全部 port 的監聽者一次查完（POSIX 一次 lsof、Windows 一次 netstat），TTL 內共用；停止／接管等要精確的路徑仍逐 port 即時查
-const LISTENERS = createListenerCache({ load: () => timed('listenerMap', plat.listenerMap()) });
+const LISTENERS = createListenerCache({ load: async () => new Map([...(await timed('listenerMap', plat.listenerMap()))].map(([port, pids]) => [port, notSelf(pids)]).filter(([, pids]) => pids.length)) });
 const pidInfo = new Map(); // `${kind}:${pid}` → { value, at }：程序名稱／工作目錄短期快取，避免每次輪詢都跑 ps／lsof
 const PID_NAME_TTL_MS = 30_000;
 async function cachedPid(kind, pid, load) {
@@ -474,13 +479,13 @@ async function stopService(key) {
   if (!route) throw new HttpError(404, `未知服務：${key}`, { code: 'svcUnknown', params: { key } });
   if (isContainerKind(cfg.services[key])) return stopContainerService(key, cfg.services[key]);
   const p = liveProc(key);
-  if (!p && !(await isListening(route.port))) return;
+  if (!p && !(await routeUp(route))) return;
   const timeoutSec = cfg.services[key].stopTimeoutSec ?? STOP_GRACE_MS / 1000;
   const ctl = { force: false };
   stopping.set(key, { since: Date.now(), timeoutSec, ctl });
   try {
     await terminate({
-      pgid: p?.pid ?? null, port: route.port, graceMs: timeoutSec * 1000, ctl, isListening,
+      pgid: p?.pid ?? null, port: route.port, graceMs: timeoutSec * 1000, ctl, isListening: () => routeUp(route),
       listenerPids: () => listenerPids(route.port), beforeKill: () => guardProtected(route.port),
     });
   } finally {
@@ -809,7 +814,7 @@ async function launchService(key, wtPath, { skipPrestart = false } = {}) {
   const wt = await resolveWorktree(svc.repo, wtPath);
   const cwd = path.join(wt.path, svc.cwd);
   if (!fs.existsSync(cwd)) throw new HttpError(400, `目錄不存在：${cwd}`);
-  if (liveProc(key) || (await isListening(route.port))) throw new HttpError(409, `${key} 已在執行或 port ${route.port} 被占用`);
+  if (liveProc(key) || (await routeUp(route))) throw new HttpError(409, `${key} 已在執行或 port ${route.port} 被占用`);
   await assertDepsReady(key, cfg);
   const fd = fs.openSync(logFile(key), 'w', 0o600);
   try {
@@ -855,7 +860,7 @@ async function rebuildService(key, wtPath, restart) {
   // 建置失敗已在上方丟錯，不會走到這裡；以建置完成當下的狀態決定重啟方式
   const route = loadRoutes(cfg).find((r) => r.key === key);
   const proc = liveProc(key);
-  const listening = await isListening(route.port);
+  const listening = await routeUp(route);
   const protectedBy = !proc && listening ? await portProtectedHolder(route.port).catch(() => null) : null;
   const decision = decideRebuildRestart({ restart, hasProc: !!proc, listening, protectedBy });
   if (decision.action === 'restart' || decision.action === 'takeover') {
@@ -882,7 +887,7 @@ async function waitUp(key, timeoutSec) {
   const route = loadRoutes(cfg).find((r) => r.key === key);
   const end = Date.now() + timeoutSec * 1000;
   while (Date.now() < end) {
-    if (await isListening(route.port)) return;
+    if (await routeUp(route)) return;
     if (state.procs[key] && !liveProc(key)) throw new Error(`${key} 啟動後結束，請看 Log`);
     await sleep(500);
   }
@@ -912,7 +917,7 @@ async function depReady(depKey, condition, cfg) {
     return condition === 'service_healthy' && cs.health && cs.health !== 'healthy' ? { ok: false, why: `健康檢查 ${cs.health}` } : { ok: true };
   }
   const port = svc?.port;
-  if (!(await isListening(port))) return { ok: false, why: `port ${port} 未監聽` };
+  if (!(await isListening(port, 400, svc?.upstreamHost))) return { ok: false, why: `port ${port} 未監聽` };
   const { hc, error } = hcOf(svc);
   if (error) return { ok: false, why: error };
   if (condition !== 'service_healthy' || !hc) return { ok: true };
@@ -983,7 +988,7 @@ async function serviceStatuses(cfg, routes) {
       };
     }
     const proc = liveProc(r.key);
-    const up = await timed(`isListening ${r.key}`, isListening(r.port));
+    const up = await timed(`isListening ${r.key}`, routeUp(r));
     const status = stopping.has(r.key) ? 'stopping' : building.has(r.key) && !proc ? 'building' : proc ? (building.has(r.key) ? 'building' : up ? 'running' : 'starting') : up ? 'occupied' : 'stopped';
     // 受保護的系統程序占用：UI 不提供接管／停止；查詢失敗時視為可接管，後端 killPids 仍會再擋一次
     const protectedBy = status === 'occupied' ? await timed(`protectedHolder ${r.key}`, portProtectedHolder(r.port, true).catch(() => null)) : null;
@@ -1327,19 +1332,19 @@ const ps = { // Proxy 狀態（給 UI）
 const extraListeners = new Map();
 /** 額外網域（proxy.domains）：host → SecureContext（只有 Let's Encrypt 的各自憑證）與 host → {expiresAt}|{error}（狀態用）。 */
 const domainCtx = new Map(), domainState = new Map();
-let mainInUse = false, curMain = null; // 主 listener 綁定失敗是否為 port 被占用；目前的主憑證 {cert, notAfter}
+let curMain = null; // 目前的主憑證 {cert, notAfter}
 /** 主 listener（443/80）一筆：兩個都綁上才算 listening；還沒嘗試綁定（沒有憑證、代理關閉）時不列。 */
 function mainListener() {
-  const { https: a, http: b } = ps, error = a.error || b.error;
+  const { https: a, http: b } = ps, error = a.error || b.error, inUse = [a, b].find((x) => x.code === 'inUse');
   if (!a.listening && !b.listening && !error) return [];
-  return [{ port: `${HTTPS_PORT}/${HTTP_PORT}`, state: a.listening && b.listening ? 'listening' : mainInUse ? 'in-use' : 'error', ...(error ? { error } : {}) }];
+  return [{ port: `${HTTPS_PORT}/${HTTP_PORT}`, state: a.listening && b.listening ? 'listening' : inUse ? 'in-use' : 'error', ...(error ? { error } : {}), ...(inUse ? { code: 'inUse', holders: inUse.holders } : {}) }];
 }
 /** 每個網域的憑證：主網域在前，額外網域依設定順序。 */
 const certsStatus = () => (ps.host ? [
   { host: ps.host, ...(ps.certError ? { error: ps.certError } : ps.cert ? { expiresAt: ps.cert.notAfter.toISOString() } : {}) },
   ...(RT.domains || []).map((host) => ({ host, ...(domainState.get(host) || {}) })),
 ] : []);
-const proxyStatus = () => ({ ...ps, certs: certsStatus(), listeners: [...mainListener(), ...[...extraListeners].sort(([a], [b]) => a - b).map(([port, l]) => ({ port, state: l.state, ...(l.error ? { error: l.error } : {}) }))], adminViaProxy: adminViaProxyNow(), cert: ps.cert && { notAfter: ps.cert.notAfter.toISOString(), daysLeft: Math.floor((ps.cert.notAfter - Date.now()) / 86_400_000) } });
+const proxyStatus = () => ({ ...ps, certs: certsStatus(), listeners: [...mainListener(), ...[...extraListeners].sort(([a], [b]) => a - b).map(([port, l]) => ({ port, state: l.state, ...(l.error ? { error: l.error } : {}), ...(l.code ? { code: l.code, holders: l.holders } : {}) }))], adminViaProxy: adminViaProxyNow(), cert: ps.cert && { notAfter: ps.cert.notAfter.toISOString(), daysLeft: Math.floor((ps.cert.notAfter - Date.now()) / 86_400_000) } });
 
 let httpsServer = null, httpServer = null, renewTimer = null, certBusy = null, lastCustomCert = null, secureCtx = null;
 
@@ -1390,6 +1395,8 @@ const issueDomains = (rt, domains) => ensureDomainCerts({ root: certDir(ACME_ENV
  * - custom：主憑證沒涵蓋的網域標示「憑證未涵蓋」
  */
 let domainOps = Promise.resolve();
+/** 額外網域憑證的已知錯誤：error 文字給 CLI 與 Log，code 給介面依語系顯示。 */
+const CERT_ERR = { uncovered: '憑證未涵蓋', notIssued: '尚未申請憑證（執行續期會再申請）' };
 function refreshDomains(rt, main, issue = true) {
   domainOps = domainOps.then(() => doRefreshDomains(rt, main, issue)).catch((e) => plog(`ERR 額外網域憑證：${e.message}`));
   return domainOps;
@@ -1398,15 +1405,15 @@ async function doRefreshDomains(rt, main, issue) {
   const ds = rt.domains || [];
   let results;
   if (rt.mode === 'letsencrypt') {
-    const fail = async (d) => { throw new Error(domainState.get(d)?.error || '尚未申請憑證（執行續期會再申請）'); };
+    const fail = async (d) => { throw new Error(domainState.get(d)?.error || CERT_ERR.notIssued); };
     results = await ensureDomainCerts({ root: certDir(ACME_ENV, rt.certRoot), domains: ds, issue: issue ? (d) => issueDomainCert(rt, d) : fail });
   } else {
     const miss = rt.mode === 'custom' && main ? uncoveredHosts(main.cert, ds) : [];
-    results = ds.map((host) => (miss.includes(host) ? { host, error: '憑證未涵蓋' } : { host, notAfter: main?.notAfter }));
+    results = ds.map((host) => (miss.includes(host) ? { host, error: CERT_ERR.uncovered } : { host, notAfter: main?.notAfter }));
   }
   domainCtx.clear(); domainState.clear();
   for (const r of results) {
-    if (r.error || !r.notAfter) { domainState.set(r.host, { error: r.error || '沒有憑證' }); plog(`ERR 憑證 ${r.host}：${r.error || '沒有憑證'}`); continue; }
+    if (r.error || !r.notAfter) { const code = Object.keys(CERT_ERR).find((k) => CERT_ERR[k] === r.error); domainState.set(r.host, { error: r.error || '沒有憑證', ...(code ? { code } : {}) }); plog(`ERR 憑證 ${r.host}：${r.error || '沒有憑證'}`); continue; }
     if (r.key) domainCtx.set(r.host, tls.createSecureContext({ key: r.key, cert: r.cert }));
     domainState.set(r.host, { expiresAt: r.notAfter.toISOString() });
   }
@@ -1439,7 +1446,8 @@ async function bindError(port, e) {
   if (e.code === 'EADDRINUSE') {
     try { holders = await Promise.all((await listenerPids(port)).map(async (pid) => `${(await plat.processName(pid)).split('/').pop()}(pid ${pid})`)); } catch { /* 查不到就不指名 */ }
   }
-  return plat.bindError(port, e, holders);
+  // error 文字給 CLI 與 Log；code／holders 給介面依語系顯示
+  return { error: plat.bindError(port, e, holders), ...(e.code === 'EADDRINUSE' ? { code: 'inUse', holders } : {}) };
 }
 
 // macOS 只允許一般使用者綁定「全部介面」的低號 port（綁 127.0.0.1:443 會 EACCES），所以不指定位址（plat.bindHost 回傳 undefined）；
@@ -1459,7 +1467,7 @@ async function openListener(port) {
   const l = { server, state: 'listening' };
   extraListeners.set(port, l);
   try { await listen(server, port, '127.0.0.1'); plog(`監聽 127.0.0.1:${port}（額外 listener）`); }
-  catch (e) { Object.assign(l, { server: null, state: e.code === 'EADDRINUSE' ? 'in-use' : 'error', error: await bindError(port, e) }); plog(`ERR ${l.error}`); }
+  catch (e) { Object.assign(l, { server: null, state: e.code === 'EADDRINUSE' ? 'in-use' : 'error', ...(await bindError(port, e)) }); plog(`ERR ${l.error}`); }
 }
 
 /**
@@ -1489,7 +1497,7 @@ async function startProxy() {
   ps.phase = 'starting';
   await closeServer(httpsServer); await closeServer(httpServer);
   secureCtx = null; await syncListeners();
-  httpsServer = httpServer = null; ps.https = { listening: false, error: null }; ps.http = { listening: false, error: null }; mainInUse = false;
+  httpsServer = httpServer = null; ps.https = { listening: false, error: null }; ps.http = { listening: false, error: null };
   try { RT = { ...RT, domains: resolveRuntime(loadConfig(), process.env).domains }; } catch { /* 設定檔壞掉：沿用先前的額外網域 */ }
   let c;
   try { c = await obtainCert(false); } catch (e) { ps.phase = 'error'; return; }
@@ -1510,7 +1518,7 @@ async function startProxy() {
   });
   for (const [name, server, port] of [['https', httpsServer, HTTPS_PORT], ['http', httpServer, HTTP_PORT]]) {
     try { await listen(server, port); ps[name] = { listening: true, error: null }; plog(`監聽 :${port}（${name}，僅接受本機連線）`); }
-    catch (e) { mainInUse ||= e.code === 'EADDRINUSE'; ps[name] = { listening: false, error: await bindError(port, e) }; plog(`ERR ${ps[name].error}`); }
+    catch (e) { ps[name] = { listening: false, ...(await bindError(port, e)) }; plog(`ERR ${ps[name].error}`); }
   }
   await syncListeners(true);
   const doms = refreshDomains(RT, curMain);
@@ -1742,7 +1750,7 @@ async function aiContext(body) {
   const cfg = loadConfig(), c = body.context && typeof body.context === 'object' ? body.context : {};
   const kind = c.kind ?? 'general';
   if (!['general', 'service', 'stack', 'proxy'].includes(kind)) throw new HttpError(400, 'context.kind 必須是 general、service、stack 或 proxy', { code: 'aiBadRequest' });
-  const out = { kind, services: Object.fromEntries(Object.entries(cfg.services).map(([k, v]) => [k, redactForAgent(v)])), stacks: cfg.stacks, proxy: { host: RT.host || null, enabled: proxyOn() } };
+  const out = { kind, services: Object.fromEntries(Object.entries(cfg.services).map(([k, v]) => [k, redactForAgent(v)])), stacks: cfg.stacks, proxy: { host: RT.host || null, enabled: proxyOn(), domains: Array.isArray(cfg.proxy?.domains) ? cfg.proxy.domains : [] } };
   let dir = null;
   if (kind === 'service') {
     if (typeof c.key !== 'string' || !Object.hasOwn(cfg.services, c.key)) throw new HttpError(404, `找不到服務：${String(c.key).slice(0, 80)}`, { code: 'svcNotFound', params: { key: String(c.key).slice(0, 80) } });

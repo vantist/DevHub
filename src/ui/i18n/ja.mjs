@@ -34,7 +34,7 @@ export default {
   'cfg.first': '初回起動：services.example.json から設定ファイル {file} を作成しました。環境に合わせて編集してください（サービス、プロジェクト、proxy.host など）。',
   'proxy.disabled': '無効', 'proxy.listening': '待ち受け中', 'proxy.notListening': '待ち受けていません', 'proxy.startingParen': '（起動中…）', 'proxy.url': 'URL',
   'proxy.rebind': '再バインド', 'proxy.rebound': '再バインドしました',
-  'proxy.certs': '証明書', 'proxy.listeners': '待ち受け', 'proxy.inUse': 'port が使用中',
+  'proxy.certs': '証明書', 'proxy.listeners': '待ち受け', 'proxy.inUse': 'port が使用中', 'proxy.cert.uncovered': '証明書の対象外', 'proxy.cert.notIssued': '証明書が未発行（更新時に再申請します）',
   'cert.title': '証明書', 'cert.expires': '有効期限', 'cert.daysLeft': '（残り{n}日）', 'cert.env': '環境', 'cert.staging': 'staging（ブラウザーは信頼しません）',
   'cert.renew': '更新', 'cert.confirmRenew': '更新しますか？', 'cert.renewing': '申請中…', 'cert.requesting': "Let's Encrypt に証明書を申請しています…", 'cert.renewed': '証明書を更新しました（有効期限 {date}）',
   'mc.title': 'podman machine を停止', 'mc.state': '状態', 'mc.error': 'エラー', 'mc.engineFallback': 'コンテナエンジン',
