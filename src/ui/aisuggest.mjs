@@ -3,10 +3,11 @@
 
 /**
  * 建議套用後的完整設定。服務 update：以目前（未遮蔽的）設定為底，逐欄覆蓋，env／environment 逐個變數合併；組合為 members。
- * @param {{target:'service'|'stack', action:'add'|'update', key:string, value:object}} change
+ * @param {{target:'domain'|'service'|'stack', action:'add'|'update', key:string, value:object}} change
  * @param {object|null} current 目前的設定（服務為 conf；組合為成員陣列）；新增時為 null
  */
 export function mergedValue(change, current) {
+  if (change.target === 'domain') return { domain: change.key };
   if (change.target === 'stack') return { members: [...change.value.members] };
   if (change.action === 'add' || !current) return { ...change.value };
   const out = { ...current, ...change.value };
@@ -19,9 +20,23 @@ export function mergedValue(change, current) {
  * @returns {{method:string, url:string, body:object}}
  */
 export function applyRequest(change, current) {
+  // 網域：current 是 GET /api/tls 的 settings（PUT 語意，整份送出），只在 domains 尾端加上新網域；Let's Encrypt 的 confirmReissue 由呼叫端補上
+  if (change.target === 'domain') return { method: 'POST', url: '/api/tls/apply', body: { settings: { ...current, domains: [...(current?.domains || []), change.key] } } };
   const v = mergedValue(change, current), k = encodeURIComponent(change.key);
   if (change.target === 'stack') return change.action === 'add' ? { method: 'POST', url: '/api/stacks', body: { name: change.key, ...v } } : { method: 'PUT', url: `/api/stacks/${k}`, body: { name: change.key, ...v } };
   return change.action === 'add' ? { method: 'POST', url: '/api/services', body: { key: change.key, ...v } } : { method: 'PUT', url: `/api/services/${k}`, body: v };
+}
+
+/**
+ * 第 i 項建議要等哪個網域先套用：同一輪裡還沒套用（含套用失敗）的網域會擋住服務與組合，避免服務先寫入卻沒有自己的憑證與隔離。
+ * 使用者略過的網域不擋。回傳擋住的網域；可以套用時回傳 null。
+ * @param {{target:string, key:string}[]} changes 該輪的建議（伺服器已依 domain → service → stack 排序）
+ * @param {Record<number, 'applied'|'skipped'>} decided 各項的處理結果
+ */
+export function applyBlocker(changes, decided, i) {
+  if (changes[i]?.target === 'domain') return null;
+  const j = changes.findIndex((c, k) => c.target === 'domain' && !decided[k]);
+  return j < 0 ? null : changes[j].key;
 }
 
 /** 差異預覽用的穩定文字：物件鍵排序、縮排 2；env 值遮蔽交給呼叫端（顯示用的 current 傳遮蔽過的版本）。 */

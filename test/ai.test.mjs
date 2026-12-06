@@ -9,7 +9,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { shimScript, onlyProbeMcp, defaultAgent, readOnlyMcp, MCP_TOOLS, MCP_ISOLATED, AI_AGENTS, CONSENT_VERSION, REQUIRED_FLAGS, AiError, aiSettingsOf, aiSettingsRaw, updateAiSettings, aiGate, detectAgents, missingFlags, versionOf, buildCommand, agentEnv, redactForAgent, buildPrompt, PROMPT_MAX, parseResult, redactText, normalizeHistory, HISTORY_TURNS, HISTORY_MAX, ANSWER_MAX, normalizeSuggestion, createAiService, SUGGESTION_SCHEMA } from '../src/server/ai.mjs';
-import { applyRequest, mergedValue, stableJson, diffLines, compactDiff, parseChat, historyOf, answerText, clampPos, serviceFailed, validCtx, pickAgent, enterAction, CHAT_KEEP } from '../src/ui/aisuggest.mjs';
+import { applyRequest, applyBlocker, mergedValue, stableJson, diffLines, compactDiff, parseChat, historyOf, answerText, clampPos, serviceFailed, validCtx, pickAgent, enterAction, CHAT_KEEP } from '../src/ui/aisuggest.mjs';
 import { describeOp } from '../src/server/audit.mjs';
 import { TOOLS, buildCall } from '../src/cli/mcp.mjs';
 import { aiResultText, main as cliMain } from '../src/cli/cli.mjs';
@@ -400,6 +400,24 @@ test('aisuggest：合併後的設定與對應的既有 API（服務 PUT 為整�
   assert.deepEqual(applyRequest({ target: 'service', action: 'add', key: 'web', value: { port: 3 } }, null), { method: 'POST', url: '/api/services', body: { key: 'web', port: 3 } });
   assert.deepEqual(applyRequest({ target: 'stack', action: 'add', key: 'a b', value: { members: ['x'] } }, null), { method: 'POST', url: '/api/stacks', body: { name: 'a b', members: ['x'] } });
   assert.deepEqual(applyRequest({ target: 'stack', action: 'update', key: 'a b', value: { members: ['x'] } }, { members: [] }).url, '/api/stacks/a%20b');
+});
+
+test('apply order：網域先套用；網域那一步失敗（未套用）時服務不能寫入；網域走 tls apply 並保留其他設定', () => {
+  const changes = [
+    { target: 'domain', action: 'add', key: 'share.example.dev', value: {} },
+    { target: 'service', action: 'add', key: 'artifactShell', value: { host: 'share.example.dev', path: '/', port: 8443, upstreamHost: '::1' } },
+    { target: 'stack', action: 'add', key: 'all', value: { members: ['artifactShell'] } },
+  ];
+  assert.equal(applyBlocker(changes, {}, 0), null, '網域本身不受限');
+  assert.equal(applyBlocker(changes, {}, 1), 'share.example.dev', '網域失敗或還沒套用：服務不能寫入');
+  assert.equal(applyBlocker(changes, {}, 2), 'share.example.dev');
+  assert.equal(applyBlocker(changes, { 0: 'applied' }, 1), null);
+  assert.equal(applyBlocker(changes, { 0: 'skipped' }, 1), null, '使用者略過網域：服務照舊可寫（不隔離）');
+  assert.equal(applyBlocker([changes[1]], {}, 0), null);
+  const tls = { host: 'dev.example.com', domains: ['old.example.dev'], mode: 'letsencrypt', dnsProvider: 'cloudflare', certDir: '~/certs' };
+  assert.deepEqual(applyRequest(changes[0], tls), { method: 'POST', url: '/api/tls/apply', body: { settings: { ...tls, domains: ['old.example.dev', 'share.example.dev'] } } });
+  assert.deepEqual(tls.domains, ['old.example.dev'], '不改呼叫端的設定');
+  assert.deepEqual(mergedValue(changes[0], null), { domain: 'share.example.dev' });
 });
 
 test('aisuggest：差異預覽（鍵排序、只留變動附近）', () => {
