@@ -2,6 +2,7 @@
 // devhub：本機 Dev Server 啟動器。零依賴，只用 Node stdlib。用法：node devhub.mjs
 import http from 'node:http';
 import net from 'node:net';
+import tls from 'node:tls';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -20,9 +21,9 @@ import { configPath, ensureConfig, redactConfig, expandHome } from '../shared/co
 import { createAudit, describeOp } from './audit.mjs';
 import { createClaims, ClaimError, publicClaim, describeClaim, cleanReason, CLAIM_DEFAULT_TTL_MS } from './claims.mjs';
 import { buildTable, createProxy, createFront, httpsRedirectLocation, cleanIp, onMain } from './proxy.mjs';
-import { certDir, ensureCert, issueWithAcme, ensurePrivateDir, DIRECTORY } from './certs.mjs';
+import { certDir, ensureCert, ensureDomainCerts, sniCallback, issueWithAcme, ensurePrivateDir, DIRECTORY } from './certs.mjs';
 import { createDnsProvider, validateTls } from './dnsproviders.mjs';
-import { ensureLocalCa, issueLeaf, leafMatchesCa, loadCustomCert, caInfo, trustGuide, caCertPath } from './localca.mjs';
+import { ensureLocalCa, issueLeaf, leafMatchesCa, loadCustomCert, uncoveredHosts, caInfo, trustGuide, caCertPath } from './localca.mjs';
 import { enableEnvProxy } from './netproxy.mjs';
 import { createContainerManager, isContainerKind, CONTAINER_WT } from './container.mjs';
 import { findContainerfile, hashContext, autoImageTag, buildSpec, buildArgv, managedRun, spawnBuild, ensureImage } from './containerbuild.mjs';
@@ -1324,7 +1325,21 @@ const ps = { // Proxy 狀態（給 UI）
 };
 /** 額外 listener：port → {server, state:'listening'|'in-use'|'error', error?}。 */
 const extraListeners = new Map();
-const proxyStatus = () => ({ ...ps, listeners: [...extraListeners].sort(([a], [b]) => a - b).map(([port, l]) => ({ port, state: l.state, ...(l.error ? { error: l.error } : {}) })), adminViaProxy: adminViaProxyNow(), cert: ps.cert && { notAfter: ps.cert.notAfter.toISOString(), daysLeft: Math.floor((ps.cert.notAfter - Date.now()) / 86_400_000) } });
+/** 額外網域（proxy.domains）：host → SecureContext（只有 Let's Encrypt 的各自憑證）與 host → {expiresAt}|{error}（狀態用）。 */
+const domainCtx = new Map(), domainState = new Map();
+let mainInUse = false, curMain = null; // 主 listener 綁定失敗是否為 port 被占用；目前的主憑證 {cert, notAfter}
+/** 主 listener（443/80）一筆：兩個都綁上才算 listening；還沒嘗試綁定（沒有憑證、代理關閉）時不列。 */
+function mainListener() {
+  const { https: a, http: b } = ps, error = a.error || b.error;
+  if (!a.listening && !b.listening && !error) return [];
+  return [{ port: `${HTTPS_PORT}/${HTTP_PORT}`, state: a.listening && b.listening ? 'listening' : mainInUse ? 'in-use' : 'error', ...(error ? { error } : {}) }];
+}
+/** 每個網域的憑證：主網域在前，額外網域依設定順序。 */
+const certsStatus = () => (ps.host ? [
+  { host: ps.host, ...(ps.certError ? { error: ps.certError } : ps.cert ? { expiresAt: ps.cert.notAfter.toISOString() } : {}) },
+  ...(RT.domains || []).map((host) => ({ host, ...(domainState.get(host) || {}) })),
+] : []);
+const proxyStatus = () => ({ ...ps, certs: certsStatus(), listeners: [...mainListener(), ...[...extraListeners].sort(([a], [b]) => a - b).map(([port, l]) => ({ port, state: l.state, ...(l.error ? { error: l.error } : {}) }))], adminViaProxy: adminViaProxyNow(), cert: ps.cert && { notAfter: ps.cert.notAfter.toISOString(), daysLeft: Math.floor((ps.cert.notAfter - Date.now()) / 86_400_000) } });
 
 let httpsServer = null, httpServer = null, renewTimer = null, certBusy = null, lastCustomCert = null, secureCtx = null;
 
@@ -1341,8 +1356,8 @@ async function issueCert(rt, force) {
     if (ca.created) plog(`已建立本機根 CA：${caCertPath(rt.caDir)}（請依「設定」頁或 devhub ca trust 安裝信任）`);
     return ensureCert({
       dir: certDir(ACME_ENV, rt.certRoot, 'local-ca'), host: rt.host, force,
-      isValid: (c) => leafMatchesCa(c, ca.cert, rt.host),
-      issue: async () => { plog(`以本機 CA 簽發憑證 ${rt.host}`); return issueLeaf({ ca, host: rt.host }); },
+      isValid: (c) => leafMatchesCa(c, ca.cert, rt.host, rt.domains), // 額外網域增減後舊憑證不涵蓋 → 重簽
+      issue: async () => { plog(`以本機 CA 簽發憑證 ${[rt.host, ...rt.domains].join('、')}`); return issueLeaf({ ca, host: rt.host, domains: rt.domains }); },
     });
   }
   validateTls(rt.tls, rt.host);
@@ -1357,13 +1372,57 @@ async function issueCert(rt, force) {
   });
 }
 
+/** Let's Encrypt 申請一個額外網域的憑證：與主網域共用 ACME 帳號金鑰（放在主憑證目錄）與 DNS 供應商設定。 */
+async function issueDomainCert(rt, host) {
+  validateTls(rt.tls, rt.host, process.env, [host]);
+  plog(`申請憑證（${ACME_ENV}）${host}`);
+  const dns = createDnsProvider({ tls: rt.tls, host, files: { cloudflare: rt.cfEnvFile, duckdns: rt.duckdnsEnvFile }, log: plog });
+  return issueWithAcme({ host, dir: certDir(ACME_ENV, rt.certRoot), directoryUrl: DIRECTORY[ACME_ENV], dns });
+}
+
+/** Let's Encrypt 的額外網域依序申請／沿用，各自放在 certDir/<網域>/。 */
+const issueDomains = (rt, domains) => ensureDomainCerts({ root: certDir(ACME_ENV, rt.certRoot), domains, issue: (d) => issueDomainCert(rt, d) });
+
+/**
+ * 依設定更新額外網域的憑證與狀態（依序執行，不與自己重疊）。一個網域失敗只記在它自己的狀態。
+ * - letsencrypt：每個網域一張；issue=false 時只讀既有檔案，沒有的沿用先前的錯誤（套用後不重複申請剛失敗的網域）
+ * - local-ca：伺服器憑證已涵蓋全部網域，到期日同主憑證
+ * - custom：主憑證沒涵蓋的網域標示「憑證未涵蓋」
+ */
+let domainOps = Promise.resolve();
+function refreshDomains(rt, main, issue = true) {
+  domainOps = domainOps.then(() => doRefreshDomains(rt, main, issue)).catch((e) => plog(`ERR 額外網域憑證：${e.message}`));
+  return domainOps;
+}
+async function doRefreshDomains(rt, main, issue) {
+  const ds = rt.domains || [];
+  let results;
+  if (rt.mode === 'letsencrypt') {
+    const fail = async (d) => { throw new Error(domainState.get(d)?.error || '尚未申請憑證（執行續期會再申請）'); };
+    results = await ensureDomainCerts({ root: certDir(ACME_ENV, rt.certRoot), domains: ds, issue: issue ? (d) => issueDomainCert(rt, d) : fail });
+  } else {
+    const miss = rt.mode === 'custom' && main ? uncoveredHosts(main.cert, ds) : [];
+    results = ds.map((host) => (miss.includes(host) ? { host, error: '憑證未涵蓋' } : { host, notAfter: main?.notAfter }));
+  }
+  domainCtx.clear(); domainState.clear();
+  for (const r of results) {
+    if (r.error || !r.notAfter) { domainState.set(r.host, { error: r.error || '沒有憑證' }); plog(`ERR 憑證 ${r.host}：${r.error || '沒有憑證'}`); continue; }
+    if (r.key) domainCtx.set(r.host, tls.createSecureContext({ key: r.key, cert: r.cert }));
+    domainState.set(r.host, { expiresAt: r.notAfter.toISOString() });
+  }
+}
+
+/** 所有 listener 共用：servername 是額外網域且有自己的憑證就用它，其餘用主憑證。 */
+const SNI = sniCallback((name) => domainCtx.get(name));
+const frontOpts = (ctx) => ({ ...ctx, SNICallback: SNI });
+
 /** 申請／沿用目前設定的憑證，並更新 Proxy 狀態。Token 只在此刻讀取，不進 log。 */
 function obtainCert(force) {
   certBusy ??= (async () => {
     ps.renewing = true; ps.certError = null;
     try {
       const r = await issueCert(RT, force);
-      ps.cert = { notAfter: r.notAfter };
+      ps.cert = { notAfter: r.notAfter }; curMain = { cert: r.cert, notAfter: r.notAfter };
       plog(r.renewed ? `憑證已更新，到期 ${r.notAfter.toISOString()}` : `沿用既有憑證，到期 ${r.notAfter.toISOString()}`);
       return r;
     } catch (e) {
@@ -1395,7 +1454,7 @@ const closeServer = (s) => new Promise((r) => { if (!s) return r(); s.close(() =
 
 /** 開一個額外 listener：一律綁 127.0.0.1，把 [::1] 的同號 port 留給後端；失敗只記在它自己的狀態。 */
 async function openListener(port) {
-  const server = createFront(secureCtx, { onRequest: (req, res) => proxy.onRequest(req, res, port), onUpgrade: (req, sock, head) => proxy.onUpgrade(req, sock, head, port) });
+  const server = createFront(frontOpts(secureCtx), { onRequest: (req, res) => proxy.onRequest(req, res, port), onUpgrade: (req, sock, head) => proxy.onUpgrade(req, sock, head, port) });
   server.on('tlsClientError', () => {});
   const l = { server, state: 'listening' };
   extraListeners.set(port, l);
@@ -1430,13 +1489,14 @@ async function startProxy() {
   ps.phase = 'starting';
   await closeServer(httpsServer); await closeServer(httpServer);
   secureCtx = null; await syncListeners();
-  httpsServer = httpServer = null; ps.https = { listening: false, error: null }; ps.http = { listening: false, error: null };
+  httpsServer = httpServer = null; ps.https = { listening: false, error: null }; ps.http = { listening: false, error: null }; mainInUse = false;
+  try { RT = { ...RT, domains: resolveRuntime(loadConfig(), process.env).domains }; } catch { /* 設定檔壞掉：沿用先前的額外網域 */ }
   let c;
   try { c = await obtainCert(false); } catch (e) { ps.phase = 'error'; return; }
   secureCtx = { key: c.key, cert: c.cert };
 
   // ALPN：瀏覽器端 HTTP/2，WebSocket upgrade 走 HTTP/1.1；後端維持 HTTP/1.1
-  httpsServer = createFront({ key: c.key, cert: c.cert }, {
+  httpsServer = createFront(frontOpts(secureCtx), {
     onRequest: (req, res) => {
       if (/^\/devhub(\/|\?|$)/i.test(req.url) && !onExtraDomain(req)) return admin(req, res, true); // /devhub 保留給管理介面（額外網域不提供）
       proxy.onRequest(req, res);
@@ -1450,9 +1510,11 @@ async function startProxy() {
   });
   for (const [name, server, port] of [['https', httpsServer, HTTPS_PORT], ['http', httpServer, HTTP_PORT]]) {
     try { await listen(server, port); ps[name] = { listening: true, error: null }; plog(`監聽 :${port}（${name}，僅接受本機連線）`); }
-    catch (e) { ps[name] = { listening: false, error: await bindError(port, e) }; plog(`ERR ${ps[name].error}`); }
+    catch (e) { mainInUse ||= e.code === 'EADDRINUSE'; ps[name] = { listening: false, error: await bindError(port, e) }; plog(`ERR ${ps[name].error}`); }
   }
   await syncListeners(true);
+  const doms = refreshDomains(RT, curMain);
+  if (RT.mode !== 'letsencrypt') await doms; // 本機 CA／自備憑證只是讀檔；Let's Encrypt 可能要等 DNS 傳播，在背景進行，不擋代理啟動
   ps.phase = ps.https.listening && ps.http.listening ? 'running' : 'error';
   clearInterval(renewTimer);
   // 每 12 小時檢查；到期前 30 天自動續期並熱更新，不需重啟
@@ -1476,6 +1538,7 @@ function setSecure(ctx) {
 async function renewCert(force) {
   const r = await obtainCert(force);
   if (r.renewed) setSecure({ key: r.key, cert: r.cert });
+  await refreshDomains(RT, curMain); // 額外網域逐一檢查續期；先前失敗的網域在此重試（不強制重新申請未到期的）
   return r;
 }
 
@@ -1572,15 +1635,17 @@ async function applyTlsSettings(body) {
     const oldHost = RT.host;
     const r = await applyTlsChange({
       rt: RT, raw, input: body,
-      deps: { issue: issueCert, copyCerts: copyCertFiles, commit: (next) => writeConfig(next) },
+      deps: { issue: issueCert, issueDomains, copyCerts: copyCertFiles, commit: (next) => writeConfig(next) },
     }).catch((e) => { throw asHttp(e); });
     RT = r.rt;
     Object.assign(ps, { host: RT.host, enabled: proxyOn(), disabledReason: process.env.DEVHUB_PROXY === 'off' ? '環境變數 DEVHUB_PROXY=off' : null, certError: null });
     if (r.cert) {
-      ps.cert = { notAfter: r.cert.notAfter };
+      ps.cert = { notAfter: r.cert.notAfter }; curMain = { cert: r.cert.cert, notAfter: r.cert.notAfter };
       plog(`設定已套用，憑證到期 ${r.cert.notAfter.toISOString()}`);
       if (httpsServer?.listening) setSecure({ key: r.cert.key, cert: r.cert.cert }); else await startProxy();
     } else plog('設定已套用（不需重新申請憑證）');
+    for (const d of r.domainCerts) if (d.error) domainState.set(d.host, { error: d.error });
+    if (curMain) await refreshDomains(RT, curMain, false); // 剛申請的已寫檔，這裡只載入；失敗的保留錯誤，不在同一次套用重複申請
     const newUrl = RT.host !== oldHost ? `https://${RT.host}${HTTPS_PORT === 443 ? '' : ':' + HTTPS_PORT}/devhub/` : null;
     return { ok: true, reissued: r.reissued, newUrl };
   } finally { tlsBusy = false; }

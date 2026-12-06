@@ -27,9 +27,11 @@ export function duckdnsSub(host) {
   return sub;
 }
 
-/** 啟動前驗證：供應商名稱合法，且 duckdns 的主機名稱正確。失敗丟錯並說明原因。 */
-export function validateTls(tls, host, env = process.env) {
-  if (providerName(tls, env) === 'duckdns') duckdnsSub(host);
+/** 啟動前驗證：供應商名稱合法，且 duckdns 的主機名稱與每個額外網域（proxy.domains）都是 <name>.duckdns.org。失敗丟錯並說明原因。 */
+export function validateTls(tls, host, env = process.env, domains = []) {
+  if (providerName(tls, env) !== 'duckdns') return;
+  duckdnsSub(host);
+  for (const d of domains) { try { duckdnsSub(d); } catch { throw new Error(`tls.dnsProvider 為 duckdns 時，proxy.domains 的每個網域都必須是 <name>${DUCKDNS_SUFFIX}（目前：${d}）`); } }
 }
 
 /** 把字串中的 token 換成 ***（含 URL 編碼後的形式）。 */

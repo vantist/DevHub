@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { needsRenewal, parseEnvFile, loadCloudflareToken, cloudflareDns, ensureCert, issueWithAcme, certDir, ensurePrivateDir } from '../src/server/certs.mjs';
+import tls from 'node:tls';
+import { needsRenewal, parseEnvFile, loadCloudflareToken, cloudflareDns, ensureCert, issueWithAcme, certDir, ensurePrivateDir, sniCallback, ensureDomainCerts } from '../src/server/certs.mjs';
+import { createRootCa, issueLeaf } from '../src/server/localca.mjs';
+import { applyTlsChange, currentSettings, resolveRuntime } from '../src/server/tlspanel.mjs';
 import { assertMode } from './platform-helpers.mjs';
 
 const DAY = 86_400_000;
@@ -116,4 +119,111 @@ test('issueWithAcme：建立 TXT 驗證、完成後刪除；帳號金鑰存 600 
 test('certDir：staging 另放子目錄避免與正式憑證混用', () => {
   assert.equal(certDir('production', '/r'), '/r');
   assert.equal(certDir('staging', '/r'), path.join('/r', 'staging'));
+});
+
+// ---------- 額外網域（proxy.domains）----------
+const cnOf = (servername, port) => new Promise((resolve, reject) => {
+  const s = tls.connect({ host: '127.0.0.1', port, servername, rejectUnauthorized: false }, () => { const cn = s.getPeerCertificate().subject.CN; s.destroy(); resolve(cn); });
+  s.on('error', reject);
+});
+
+test('sni selects domain cert', async () => {
+  const ca = createRootCa();
+  const main = issueLeaf({ ca, host: 'dev.example.com' }), share = issueLeaf({ ca, host: 'share.example.dev' });
+  const ctxs = new Map([['share.example.dev', tls.createSecureContext(share)]]);
+  const server = tls.createServer({ ...main, SNICallback: sniCallback((n) => ctxs.get(n)) }, (s) => s.end());
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  try {
+    assert.equal(await cnOf('dev.example.com', port), 'dev.example.com');
+    assert.equal(await cnOf('share.example.dev', port), 'share.example.dev');
+    assert.equal(await cnOf('SHARE.example.dev', port), 'share.example.dev');
+    assert.equal(await cnOf('other.example.org', port), 'dev.example.com');
+  } finally { await new Promise((r) => server.close(r)); }
+});
+
+test('per-domain issuance', async () => {
+  const home = fs.realpathSync(tmp()), root = path.join(home, 'certs');
+  const raw = { proxy: { host: 'dev.example.com', cfEnvFile: '~/.config/devhub/cf.env', certDir: '~/certs' }, tls: { dnsProvider: 'cloudflare', duckdnsEnvFile: '~/.config/devhub/duckdns.env' } };
+  const rt = resolveRuntime(raw, {}, home);
+  const order = [];
+  let active = 0;
+  const issue = async (d) => {
+    assert.equal(active++, 0, '一次只申請一張');
+    order.push(d);
+    await new Promise((r) => setTimeout(r, 10));
+    active--;
+    if (d === 'artifacts.example.dev') throw new Error('Cloudflare 找不到 artifacts.example.dev 所屬的 zone');
+    return { key: `K-${d}`, cert: `C-${d}` };
+  };
+  const commits = [], mainIssue = [];
+  const deps = {
+    issue: async (r, force) => { mainIssue.push(force); return null; },
+    issueDomains: (r, ds) => ensureDomainCerts({ root, domains: ds, now, issue, parseExpiry: () => new Date(+now + 90 * DAY) }),
+    commit: (n) => commits.push(n),
+  };
+  const settings = { ...currentSettings(raw), domains: ['share.example.dev', 'artifacts.example.dev'] };
+  const apply = (input) => applyTlsChange({ rt, raw, input, env: {}, home, deps });
+
+  // Let's Encrypt：新增網域沒帶確認 → 409，什麼都沒做
+  await assert.rejects(apply({ settings }), (e) => e.status === 409 && e.extra.needsConfirm === true && /share\.example\.dev/.test(e.message));
+  assert.deepEqual([order, commits.length], [[], 0]);
+
+  const r = await apply({ settings, confirmReissue: true });
+  assert.deepEqual(order, ['share.example.dev', 'artifacts.example.dev']); // 依序
+  assert.deepEqual(mainIssue, []); // 主網域憑證不動
+  assert.equal(commits.length, 1); // 設定照樣寫入
+  assert.deepEqual(commits[0].proxy.domains, ['share.example.dev', 'artifacts.example.dev']);
+  const byHost = Object.fromEntries(r.domainCerts.map((c) => [c.host, c]));
+  assert.equal(byHost['share.example.dev'].cert, 'C-share.example.dev');
+  assert.match(byHost['artifacts.example.dev'].error, /zone/);
+  assert.equal(fs.readFileSync(path.join(root, 'share.example.dev', 'share.example.dev.crt'), 'utf8'), 'C-share.example.dev');
+
+  // 移除網域：不申請、不需確認；憑證檔保留
+  const r2 = await applyTlsChange({ rt: r.rt, raw: r.raw, input: { settings: { ...settings, domains: [] } }, env: {}, home, deps });
+  assert.equal(r2.raw.proxy.domains, undefined);
+  assert.equal(order.length, 2);
+  assert.ok(fs.existsSync(path.join(root, 'share.example.dev', 'share.example.dev.crt')));
+
+  // 無效網域：驗證拒絕並指出是哪一筆
+  await assert.rejects(apply({ settings: { ...settings, domains: ['api.dev.example.com'] }, confirmReissue: true }), (e) => e.status === 400 && /proxy\.domains\[0\]/.test(e.message));
+  fs.rmSync(home, { recursive: true });
+});
+
+test('status shape', async (t) => {
+  const { spawn } = await import('node:child_process');
+  const net = await import('node:net');
+  const http = await import('node:http');
+  const ROOT = path.dirname(path.dirname(new URL(import.meta.url).pathname));
+  const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+  const dir = fs.realpathSync(tmp());
+  const [api, hs, hp, busy, ok] = [await freePort(), await freePort(), await freePort(), await freePort(), await freePort()];
+  const blocker = net.createServer();
+  await new Promise((r) => blocker.listen(busy, '127.0.0.1', r));
+  const cfg = path.join(dir, 'services.json');
+  fs.writeFileSync(cfg, JSON.stringify({ proxy: { host: 'dev.localhost', domains: ['share.example.dev'], certDir: path.join(dir, 'certs') }, tls: { mode: 'local-ca' }, services: {
+    shell: { path: '/', port: 6201, listen: ok, cwd: '', cmd: 'x' },
+    content: { path: '/', port: 6202, listen: busy, cwd: '', cmd: 'x' },
+  } }));
+  const env = { ...process.env, DEVHUB_PORT: String(api), DEVHUB_HTTPS_PORT: String(hs), DEVHUB_HTTP_PORT: String(hp), DEVHUB_CONFIG: cfg, DEVHUB_STATE_DIR: path.join(dir, 'state'), DEVHUB_CA_DIR: path.join(dir, 'ca'), DEVHUB_CERT_ROOT: path.join(dir, 'certs') };
+  const child = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
+  t.after(() => { child.kill(); blocker.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const get = () => new Promise((resolve, reject) => http.get({ host: '127.0.0.1', port: api, path: '/api/state', headers: { 'X-Devhub': '1' }, timeout: 5000 }, (res) => { let b = ''; res.on('data', (d) => (b += d)); res.on('end', () => { try { resolve(JSON.parse(b).proxy); } catch (e) { reject(e); } }); }).on('error', reject));
+  let ps;
+  for (const end = Date.now() + 20000; Date.now() < end; await new Promise((r) => setTimeout(r, 150))) {
+    try { ps = await get(); } catch { continue; }
+    if (ps.phase === 'running' && ps.listeners?.length >= 3) break;
+  }
+  // 既有欄位不變
+  assert.equal(ps.https.listening, true); assert.equal(ps.http.listening, true); assert.ok(ps.cert.notAfter);
+  assert.deepEqual(ps.certs.map((c) => c.host), ['dev.localhost', 'share.example.dev']);
+  assert.ok(ps.certs.every((c) => c.expiresAt && !c.error), JSON.stringify(ps.certs));
+  const byPort = Object.fromEntries(ps.listeners.map((l) => [l.port, l]));
+  assert.equal(byPort[`${hs}/${hp}`].state, 'listening');
+  assert.equal(byPort[ok].state, 'listening');
+  assert.equal(byPort[busy].state, 'in-use');
+  assert.ok(byPort[busy].error);
+  // local-ca：額外網域由同一張伺服器憑證涵蓋
+  const cn = await new Promise((resolve, reject) => { const s = tls.connect({ host: '127.0.0.1', port: ok, servername: 'share.example.dev', rejectUnauthorized: false }, () => { const c = s.getPeerCertificate(); s.destroy(); resolve(c.subjectaltname); }); s.on('error', reject); });
+  assert.match(cn, /DNS:share\.example\.dev/);
 });

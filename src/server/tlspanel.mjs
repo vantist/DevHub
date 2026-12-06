@@ -5,7 +5,8 @@ import os from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
 import dnsPromises from 'node:dns/promises';
-import { expandHome } from '../shared/config.mjs';
+import { expandHome, validateDomains } from '../shared/config.mjs';
+import { buildTable } from './proxy.mjs';
 import { plat } from '../shared/platform.mjs';
 import { parseEnvFile, cloudflareProbe, loadCloudflareToken, ensurePrivateDir } from './certs.mjs';
 import { tlsMode, MODES, caInfo, loadCustomCert } from './localca.mjs';
@@ -29,6 +30,7 @@ export function resolveRuntime(cfg, env = process.env, home = os.homedir()) {
   const proxy = cfg.proxy || {}, tls = cfg.tls || {};
   return {
     host: proxy.host || '',
+    domains: buildTable(cfg).domains, // proxy.domains 額外網域（各自持有憑證）
     tls,
     cfEnvFile: expandHome(env.DEVHUB_CF_ENV || proxy.cfEnvFile || plat.userPath('cf.env'), home),
     duckdnsEnvFile: expandHome(env.DEVHUB_DUCKDNS_ENV || tls.duckdnsEnvFile || plat.userPath('duckdns.env'), home),
@@ -93,14 +95,17 @@ export function parseSettings(s, home = os.homedir()) {
   if (!HOST_RE.test(host) && !(mode !== 'letsencrypt' && host === 'localhost')) throw new PanelError(400, `主機名稱格式不正確：${host || '空白'}`);
   const dnsProvider = s.dnsProvider ?? 'cloudflare';
   if (!PROVIDERS.includes(dnsProvider)) throw new PanelError(400, `不支援的 DNS 供應商：${dnsProvider}`);
-  if (mode === 'letsencrypt') { try { validateTls({ dnsProvider }, host, {}); } catch (e) { throw new PanelError(400, e.message); } }
+  // domains 沒送時為 undefined：套用時沿用設定檔現有的值（只改主機或模式的舊呼叫端不會清掉額外網域）
+  let domains;
+  try { domains = s.domains === undefined ? undefined : validateDomains(s.domains, host); } catch (e) { throw new PanelError(400, e.message); }
+  if (mode === 'letsencrypt') { try { validateTls({ dnsProvider }, host, {}, domains); } catch (e) { throw new PanelError(400, e.message); } }
   if (mode === 'custom') { checkHomePath(s.certFile, home); checkHomePath(s.keyFile, home); }
   const dflt = defaultPaths(), blank = (v) => typeof v !== 'string' || !v.trim();
   const cfEnvFile = blank(s.cfEnvFile) ? dflt.cfEnvFile : (checkEnvFilePath(s.cfEnvFile, home), s.cfEnvFile.trim());
   const duckdnsEnvFile = blank(s.duckdnsEnvFile) ? dflt.duckdnsEnvFile : (checkEnvFilePath(s.duckdnsEnvFile, home), s.duckdnsEnvFile.trim());
   const certDir = blank(s.certDir) ? dflt.certDir : (checkHomePath(s.certDir, home), s.certDir.trim());
   return {
-    host, mode, dnsProvider, certFile: mode === 'custom' ? s.certFile.trim() : '', keyFile: mode === 'custom' ? s.keyFile.trim() : '', cfEnvFile, duckdnsEnvFile, certDir,
+    host, domains, mode, dnsProvider, certFile: mode === 'custom' ? s.certFile.trim() : '', keyFile: mode === 'custom' ? s.keyFile.trim() : '', cfEnvFile, duckdnsEnvFile, certDir,
     duckdnsSetIp: s.duckdnsSetIp === undefined || !!s.duckdnsSetIp, txtResolvers: checkResolvers(s.txtResolvers),
   };
 }
@@ -109,7 +114,7 @@ export function parseSettings(s, home = os.homedir()) {
 export function currentSettings(cfg) {
   const proxy = cfg.proxy || {}, tls = cfg.tls || {};
   return {
-    host: proxy.host || '', mode: tls.mode || 'letsencrypt', certFile: tls.certFile || '', keyFile: tls.keyFile || '', dnsProvider: tls.dnsProvider || 'cloudflare',
+    host: proxy.host || '', domains: Array.isArray(proxy.domains) ? proxy.domains : [], mode: tls.mode || 'letsencrypt', certFile: tls.certFile || '', keyFile: tls.keyFile || '', dnsProvider: tls.dnsProvider || 'cloudflare',
     cfEnvFile: proxy.cfEnvFile || plat.userPath('cf.env'), duckdnsEnvFile: tls.duckdnsEnvFile || plat.userPath('duckdns.env'),
     certDir: proxy.certDir || plat.userPath('certs'), duckdnsSetIp: tls.duckdnsSetIp !== false, txtResolvers: tls.txtResolvers || {}, // 沒寫視為 true：本機開發網域一定指向 127.0.0.1
   };
@@ -124,7 +129,10 @@ export function mergeSettings(raw, s) {
   // 預設模式不寫入，讓設定檔維持精簡、舊設定檔不需修改
   if (s.mode === 'letsencrypt') delete tls.mode; else tls.mode = s.mode;
   if (s.mode === 'custom') { tls.certFile = s.certFile; tls.keyFile = s.keyFile; } else { delete tls.certFile; delete tls.keyFile; }
-  return { ...raw, proxy: { ...(raw.proxy || {}), host: s.host, cfEnvFile: s.cfEnvFile, certDir: s.certDir }, tls };
+  const proxy = { ...(raw.proxy || {}), host: s.host, cfEnvFile: s.cfEnvFile, certDir: s.certDir };
+  // 沒給 domains 時不動；空清單不寫入，設定檔維持精簡
+  if (s.domains) { if (s.domains.length) proxy.domains = s.domains; else delete proxy.domains; }
+  return { ...raw, proxy, tls };
 }
 
 /**
@@ -136,6 +144,8 @@ export function reissuePlan(oldRt, newRt, env = process.env) {
   if (oldRt.mode !== newRt.mode) return { force: true, reason: `憑證模式 ${oldRt.mode} → ${newRt.mode}` };
   if (newRt.mode === 'custom' && (oldRt.certFile !== newRt.certFile || oldRt.keyFile !== newRt.keyFile)) return { force: true, reason: '自備憑證檔變更' };
   if (oldRt.host !== newRt.host) return { force: false, reason: `主機名稱 ${oldRt.host || '（無）'} → ${newRt.host}` };
+  // 本機 CA 簽一張涵蓋所有網域的伺服器憑證：網域增減要重簽（不對外申請，沒有次數限制）
+  if (newRt.mode === 'local-ca' && [...(oldRt.domains || [])].sort().join() !== [...(newRt.domains || [])].sort().join()) return { force: true, reason: '其他網域變更' };
   if (newRt.mode !== 'letsencrypt') return null;
   const a = providerName(oldRt.tls, env), b = providerName(newRt.tls, env);
   if (a !== b) return { force: true, reason: `DNS 供應商 ${a} → ${b}` };
@@ -322,6 +332,7 @@ export async function testConnection({ settings, token, setIp = false, queryLoca
  */
 export async function applyTlsChange({ rt, raw, input, env = process.env, home = os.homedir(), deps }) {
   const s = parseSettings(input.settings, home);
+  if (s.domains === undefined) { try { s.domains = validateDomains(raw.proxy?.domains, s.host); } catch (e) { throw new PanelError(400, e.message); } }
   const cur = currentSettings(raw);
   for (const [k, v] of Object.entries(ENV_LOCK)) if (env[v] && s[k] !== cur[k]) throw new PanelError(400, `${k} 被環境變數 ${v} 鎖定，請先移除該環境變數`);
   const tokens = input.tokens || {}, clear = input.clearTokens || [];
@@ -331,8 +342,11 @@ export async function applyTlsChange({ rt, raw, input, env = process.env, home =
   const newRaw = mergeSettings(raw, s);
   const newRt = resolveRuntime(newRaw, env, home);
   const plan = reissuePlan(rt, newRt, env);
+  // Let's Encrypt 每個額外網域一張：只申請新加入的，既有的不動；移除的網域不申請（憑證檔保留）
+  const added = newRt.mode === 'letsencrypt' ? newRt.domains.filter((d) => rt.mode !== 'letsencrypt' || !(rt.domains || []).includes(d)) : [];
   // 只有 Let's Encrypt 有申請次數限制，才需要二次確認；本機 CA 與自備憑證不對外申請
-  if (plan && newRt.mode === 'letsencrypt' && !input.confirmReissue) throw new PanelError(409, `需要重新申請憑證（${plan.reason}）。Let's Encrypt 有申請次數限制，請確認後再套用`, { needsConfirm: true, reason: plan.reason });
+  const reason = [plan?.reason, added.length ? `新增網域 ${added.join('、')}` : ''].filter(Boolean).join('；');
+  if ((plan || added.length) && newRt.mode === 'letsencrypt' && !input.confirmReissue) throw new PanelError(409, `需要申請憑證（${reason}）。Let's Encrypt 有申請次數限制，請確認後再套用`, { needsConfirm: true, reason });
 
   const fileOf = (p) => (p === 'duckdns' ? newRt.duckdnsEnvFile : newRt.cfEnvFile);
   const ops = [...Object.entries(tokens).filter(([, v]) => v).map(([p, v]) => [p, v]), ...clear.map((p) => [p, null])];
@@ -348,8 +362,10 @@ export async function applyTlsChange({ rt, raw, input, env = process.env, home =
     let cert = null;
     if (plan) cert = await deps.issue(newRt, plan.force);
     else if (rt.certRoot !== newRt.certRoot) deps.copyCerts?.(rt, newRt);
+    // 額外網域依序申請；失敗只記在該網域的結果，設定照樣寫入，之後可單獨重試（續期時會再申請）
+    const domainCerts = added.length && deps.issueDomains ? await deps.issueDomains(newRt, added) : [];
     deps.commit(newRaw);
-    return { rt: newRt, raw: newRaw, cert, reissued: !!plan };
+    return { rt: newRt, raw: newRaw, cert, reissued: !!plan, domainCerts };
   } catch (e) {
     for (const [f, text] of snaps) { try { restore(f, text); } catch { /* 還原失敗時保留原錯誤 */ } }
     for (const [p, v] of ops) if (v) e.message = maskSecret(e.message, v);
