@@ -1210,6 +1210,7 @@ function updateConfig(mutate) {
   const raw = readRawConfig();
   mutate(raw);
   writeConfig(raw); // 設定可能含環境變數值，維持 600
+  syncListeners(); // 服務的 listen 增減時只開關差異，不重啟
   return raw;
 }
 function updateStacks(mutate) {
@@ -1222,7 +1223,7 @@ async function saveService(key, body, isNew) {
   const input = { ...body, key: isNew ? body.key : key };
   const raw = readRawConfig();
   if (!isNew && (raw.services[key]?.kind || 'process') !== (body.kind || 'process')) throw new HttpError(400, 'kind 建立後不可變更');
-  const svc = validated(() => validateService(raw.services, input, { isNew, orcaRepos }));
+  const svc = validated(() => validateService(raw.services, input, { isNew, orcaRepos, devhubPorts: [PORT, HTTPS_PORT, HTTP_PORT] }));
   updateConfig((r) => { r.services[input.key.trim()] = svc; });
   return { key: input.key.trim(), conf: svc };
 }
@@ -1320,9 +1321,11 @@ const ps = { // Proxy 狀態（給 UI）
   https: { listening: false, error: null }, http: { listening: false, error: null },
   cert: null, phase: 'idle', renewing: false, certError: null,
 };
-const proxyStatus = () => ({ ...ps, adminViaProxy: adminViaProxyNow(), cert: ps.cert && { notAfter: ps.cert.notAfter.toISOString(), daysLeft: Math.floor((ps.cert.notAfter - Date.now()) / 86_400_000) } });
+/** 額外 listener：port → {server, state:'listening'|'in-use'|'error', error?}。 */
+const extraListeners = new Map();
+const proxyStatus = () => ({ ...ps, listeners: [...extraListeners].sort(([a], [b]) => a - b).map(([port, l]) => ({ port, state: l.state, ...(l.error ? { error: l.error } : {}) })), adminViaProxy: adminViaProxyNow(), cert: ps.cert && { notAfter: ps.cert.notAfter.toISOString(), daysLeft: Math.floor((ps.cert.notAfter - Date.now()) / 86_400_000) } });
 
-let httpsServer = null, httpServer = null, renewTimer = null, certBusy = null, lastCustomCert = null;
+let httpsServer = null, httpServer = null, renewTimer = null, certBusy = null, lastCustomCert = null, secureCtx = null;
 
 /** 以指定的執行期設定申請／沿用憑證（不動 Proxy 狀態）；force=true 時一定重新申請。 */
 async function issueCert(rt, force) {
@@ -1382,20 +1385,54 @@ async function bindError(port, e) {
 // macOS 只允許一般使用者綁定「全部介面」的低號 port（綁 127.0.0.1:443 會 EACCES），所以不指定位址（plat.bindHost 回傳 undefined）；
 // 改在連線層擋掉所有非本機來源，避免開發中的服務暴露到區網。Windows 可直接綁 127.0.0.1，同時避免防火牆提示。
 const isLoopback = (a) => ['127.0.0.1', '::1'].includes(cleanIp(a));
-const listen = (server, port) => new Promise((resolve, reject) => {
+const listen = (server, port, host = plat.bindHost()) => new Promise((resolve, reject) => {
   server.on('connection', (sock) => { if (!isLoopback(sock.remoteAddress)) sock.destroy(); });
   server.once('error', reject);
-  server.listen(port, plat.bindHost(), () => { server.off('error', reject); resolve(); });
+  server.listen(port, host, () => { server.off('error', reject); resolve(); });
 });
 const closeServer = (s) => new Promise((r) => { if (!s) return r(); s.close(() => r()); s.closeAllConnections?.(); });
+
+/** 開一個額外 listener：一律綁 127.0.0.1，把 [::1] 的同號 port 留給後端；失敗只記在它自己的狀態。 */
+async function openListener(port) {
+  const server = createFront(secureCtx, { onRequest: (req, res) => proxy.onRequest(req, res, port), onUpgrade: (req, sock, head) => proxy.onUpgrade(req, sock, head, port) });
+  server.on('tlsClientError', () => {});
+  const l = { server, state: 'listening' };
+  extraListeners.set(port, l);
+  try { await listen(server, port, '127.0.0.1'); plog(`監聽 127.0.0.1:${port}（額外 listener）`); }
+  catch (e) { Object.assign(l, { server: null, state: e.code === 'EADDRINUSE' ? 'in-use' : 'error', error: await bindError(port, e) }); plog(`ERR ${l.error}`); }
+}
+
+/**
+ * 依設定同步額外 listener：不再需要的關掉，新出現的打開；rebind=true 時全部重綁（例如占用解除後）。
+ * 代理沒在跑（沒有憑證）時只關不開。依序執行，連續儲存設定不會重複開同一個 port。
+ */
+let listenerOps = Promise.resolve();
+function syncListeners(rebind = false) {
+  listenerOps = listenerOps.then(() => doSyncListeners(rebind)).catch((e) => plog(`ERR 額外 listener：${e.message}`)); // 一次失敗不卡住之後的同步
+  return listenerOps;
+}
+async function doSyncListeners(rebind) {
+  let want = new Set();
+  try { want = new Set(buildTable(loadConfig()).services.map((s) => s.listen).filter((p) => p !== null)); } catch (e) { plog(`ERR 額外 listener：讀設定失敗 ${e.message}`); return; }
+  if (!secureCtx) want.clear();
+  for (const [port, l] of [...extraListeners]) {
+    if (want.has(port) && !rebind) continue;
+    extraListeners.delete(port);
+    await closeServer(l.server);
+    if (!want.has(port)) plog(`關閉 127.0.0.1:${port}（額外 listener）`);
+  }
+  for (const port of want) if (!extraListeners.has(port)) await openListener(port);
+}
 
 async function startProxy() {
   if (!proxyOn()) { ps.phase = 'disabled'; return; }
   ps.phase = 'starting';
   await closeServer(httpsServer); await closeServer(httpServer);
+  secureCtx = null; await syncListeners();
   httpsServer = httpServer = null; ps.https = { listening: false, error: null }; ps.http = { listening: false, error: null };
   let c;
   try { c = await obtainCert(false); } catch (e) { ps.phase = 'error'; return; }
+  secureCtx = { key: c.key, cert: c.cert };
 
   // ALPN：瀏覽器端 HTTP/2，WebSocket upgrade 走 HTTP/1.1；後端維持 HTTP/1.1
   httpsServer = createFront({ key: c.key, cert: c.cert }, {
@@ -1414,6 +1451,7 @@ async function startProxy() {
     try { await listen(server, port); ps[name] = { listening: true, error: null }; plog(`監聽 :${port}（${name}，僅接受本機連線）`); }
     catch (e) { ps[name] = { listening: false, error: await bindError(port, e) }; plog(`ERR ${ps[name].error}`); }
   }
+  await syncListeners(true);
   ps.phase = ps.https.listening && ps.http.listening ? 'running' : 'error';
   clearInterval(renewTimer);
   // 每 12 小時檢查；到期前 30 天自動續期並熱更新，不需重啟
@@ -1421,10 +1459,17 @@ async function startProxy() {
   renewTimer.unref();
 }
 
+/** 熱更新主 listener 與所有額外 listener 的憑證。 */
+function setSecure(ctx) {
+  secureCtx = ctx;
+  httpsServer?.setSecureContext(ctx);
+  for (const l of extraListeners.values()) l.server?.setSecureContext(ctx);
+}
+
 /** 續期並熱更新憑證；force=手動續期。 */
 async function renewCert(force) {
   const r = await obtainCert(force);
-  if (r.renewed && httpsServer) httpsServer.setSecureContext({ key: r.key, cert: r.cert });
+  if (r.renewed) setSecure({ key: r.key, cert: r.cert });
   return r;
 }
 
@@ -1528,7 +1573,7 @@ async function applyTlsSettings(body) {
     if (r.cert) {
       ps.cert = { notAfter: r.cert.notAfter };
       plog(`設定已套用，憑證到期 ${r.cert.notAfter.toISOString()}`);
-      if (httpsServer?.listening) httpsServer.setSecureContext({ key: r.cert.key, cert: r.cert.cert }); else await startProxy();
+      if (httpsServer?.listening) setSecure({ key: r.cert.key, cert: r.cert.cert }); else await startProxy();
     } else plog('設定已套用（不需重新申請憑證）');
     const newUrl = RT.host !== oldHost ? `https://${RT.host}${HTTPS_PORT === 443 ? '' : ':' + HTTPS_PORT}/devhub/` : null;
     return { ok: true, reissued: r.reissued, newUrl };

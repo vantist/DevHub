@@ -40,10 +40,10 @@ export function normalizePrestart(steps) {
  * 驗證並標準化一個服務設定。
  * @param {Record<string,object>} services 目前全部服務
  * @param {{key:string, [k:string]:any}} input 編輯器送來的內容
- * @param {{isNew:boolean, orcaRepos?:string[]}} opt
+ * @param {{isNew:boolean, orcaRepos?:string[], devhubPorts?:number[]}} opt devhubPorts：devhub 自己的管理、HTTPS、HTTP port，listen 不可與之相同
  * @returns {object} 可直接寫入 services.json 的服務物件（不含 key）
  */
-export function validateService(services, input, { isNew, orcaRepos = null }) {
+export function validateService(services, input, { isNew, orcaRepos = null, devhubPorts = [4999, 443, 80] }) {
   const key = typeof input.key === 'string' ? input.key.trim() : '';
   if (!KEY_RE.test(key)) throw new Error('key 只能用英數、底線、連字號，且以英文字母開頭（最長 40 字）');
   if (isNew && Object.hasOwn(services, key)) throw new Error(`key 重複：${key}`);
@@ -94,6 +94,7 @@ export function validateService(services, input, { isNew, orcaRepos = null }) {
 
 
   const routeExtra = hasRoute ? validateRouteOptions(input, { stripPrefix: !!input.stripPrefix, host }) : {};
+  Object.assign(routeExtra, validateUpstream(input, { hasRoute, port, devhubPorts }));
   const out = isProc ? { path, port, stripPrefix: !!input.stripPrefix } : { ...validateContainerFields(input, kind, services, key), ...(hasRoute ? { path, stripPrefix: !!input.stripPrefix } : {}), ...(hasPort ? { port } : {}) };
   for (const f of ['label', 'role']) { const v = (input[f] ?? '').trim(); if (v.length > 60) throw new Error(`${f} 過長（上限 60 字）`); if (v) out[f] = v; }
   if (repo) out.repo = repo;
@@ -174,6 +175,30 @@ function validateRouteOptions(input, { stripPrefix, host }) {
     const t = Number(input.timeout);
     if (!Number.isFinite(t) || t < 1 || t > 3600) throw new Error('timeout 必須是 1 到 3600 的數字（秒，上游多久沒有資料就回 504）');
     out.timeout = t;
+  }
+  return out;
+}
+
+/** 代理只轉送到本機：開放任意主機會讓代理變成對外跳板。 */
+export const UPSTREAM_HOSTS = ['127.0.0.1', '::1', 'localhost'];
+const isSet = (v) => v !== undefined && v !== null && v !== '';
+
+/** 上游位址 upstreamHost 與額外 listener 的 listen（全部選填；沒設就不寫入）。 */
+function validateUpstream(input, { hasRoute, port, devhubPorts }) {
+  const out = {};
+  if (isSet(input.upstreamHost)) {
+    const h = String(input.upstreamHost).trim().toLowerCase();
+    if (!UPSTREAM_HOSTS.includes(h)) throw new Error(`upstreamHost 只能是 ${UPSTREAM_HOSTS.join('、')}`);
+    out.upstreamHost = h;
+  }
+  if (isSet(input.listen)) {
+    const l = Number(input.listen);
+    if (!hasRoute) throw new Error('設了 listen 就必須有 path（額外 listener 依 path 轉送）');
+    if (!Number.isInteger(l) || l < 1024 || l > 65535) throw new Error('listen 必須是 1024 到 65535 之間的整數');
+    if (devhubPorts.includes(l)) throw new Error(`listen 與 devhub 自己的 port 衝突：${l}`);
+    // 額外 listener 綁 127.0.0.1:<listen>；轉回 127.0.0.1（或可能解析成它的 localhost）的同號 port 會轉給自己
+    if (l === port && (out.upstreamHost ?? '127.0.0.1') !== '::1') throw new Error(`listen 與 port 相同（${l}）會轉回自己：後端請綁 [::1]，並設 upstreamHost: "::1"`);
+    out.listen = l;
   }
   return out;
 }
