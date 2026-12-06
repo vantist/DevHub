@@ -64,9 +64,11 @@ export function validateService(services, input, { isNew, orcaRepos = null, devh
   const hasRoute = isProc || path !== '';
   const host = typeof input.host === 'string' ? input.host.trim().toLowerCase() : '';
   if (host && !HOST_RE.test(host)) throw new Error('host 必須是主機名稱（如 api 或 api.dev.localhost），只能用英數、連字號與 .');
-  // 宣告 host 時 path 可用 "/" 代表該主機名稱底下全部路徑
-  const pathOk = path === '/' ? !!host : path.length >= 2 && !path.endsWith('/');
-  if (hasRoute && (!path.startsWith('/') || !pathOk || /[\s?#]/.test(path))) throw new Error('path 必須以 / 開頭、不可含空白或 ?#、不可以 / 結尾（只有設了 host 才能用單獨的 /）');
+  // 額外 listener 的 port（null＝主 listener）；範圍等驗證在 validateUpstream
+  const listen = isSet(input.listen) ? Number(input.listen) : null;
+  // 宣告 host 或 listen 時 path 可用 "/" 代表該主機名稱／listener 底下全部路徑
+  const pathOk = path === '/' ? !!host || listen !== null : path.length >= 2 && !path.endsWith('/');
+  if (hasRoute && (!path.startsWith('/') || !pathOk || /[\s?#]/.test(path))) throw new Error('path 必須以 / 開頭、不可含空白或 ?#、不可以 / 結尾（只有設了 host 或 listen 才能用單獨的 /）');
   if (/^\/devhub(\/|$)/i.test(path)) throw new Error('/devhub 保留給 devhub 管理介面，不能當作服務路徑');
   const hasPort = isProc || (input.port !== undefined && input.port !== null && input.port !== '');
   const port = hasPort ? Number(input.port) : undefined;
@@ -74,7 +76,8 @@ export function validateService(services, input, { isNew, orcaRepos = null, devh
   if (path && !hasPort) throw new Error('設了 path 就必須有 port（代理要轉送到哪個 port）');
   for (const [k, s] of Object.entries(services)) {
     if (k === key) continue;
-    if (path && s.path && s.path.toLowerCase() === path.toLowerCase() && (s.host || '').toLowerCase() === host) throw new Error(`path 與服務 ${k} 衝突：${s.path}${host ? `（host ${host}）` : ''}`);
+    // 各 listener 各自比對路由，只有同 listen + host + path 才衝突
+    if (path && s.path && s.path.toLowerCase() === path.toLowerCase() && (s.host || '').toLowerCase() === host && (isSet(s.listen) ? Number(s.listen) : null) === listen) throw new Error(`path 與服務 ${k} 衝突：${s.path}${host ? `（host ${host}）` : ''}${listen !== null ? `（listen ${listen}）` : ''}`);
     if (hasPort && s.port === port) throw new Error(`port 與服務 ${k} 衝突：${port}`);
   }
 

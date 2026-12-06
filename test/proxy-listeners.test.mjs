@@ -28,6 +28,29 @@ test('listen validation', () => {
   assert.throws(() => validateService({}, { key: 'k', kind: 'process', cwd: '', cmd: 'x', path: '/k', port: 5000, listen: 4999 }, { isNew: true }), /devhub/);
 });
 
+test('listen allows path / without host', () => {
+  const v = (extra) => validateService({}, { key: 'artifactShell', kind: 'process', cwd: '', cmd: 'x', port: 8444, upstreamHost: '::1', ...extra }, { isNew: true });
+  const out = v({ listen: 8444, path: '/' });
+  assert.deepEqual([out.path, out.listen, out.host], ['/', 8444, undefined]);
+  assert.throws(() => v({ path: '/' }), /host/); // 主 listener 沒有 host 時仍不可用單獨的 /
+});
+
+test('path conflict scoped by listener', () => {
+  const services = {
+    main: { kind: 'process', path: '/x', port: 6001, cwd: '', cmd: 'x' },
+    shell: { kind: 'process', path: '/', port: 6002, listen: 8444, upstreamHost: '::1', cwd: '', cmd: 'x' },
+    h: { kind: 'process', path: '/y', host: 'api', port: 6003, listen: 8443, cwd: '', cmd: 'x' },
+  };
+  const v = (extra) => validateService(services, { key: 'k', kind: 'process', cwd: '', cmd: 'x', port: 7000, ...extra }, { isNew: true });
+  assert.equal(v({ path: '/x', listen: 8443 }).listen, 8443); // 主 listener vs 額外 listener
+  assert.equal(v({ path: '/', listen: 8443 }).listen, 8443); // 不同額外 listener
+  assert.equal(v({ path: '/y', listen: 8443 }).listen, 8443); // 同 listener、不同 host
+  assert.equal(v({ path: '/y', host: 'api' }).path, '/y'); // 同 host、不同 listener
+  assert.throws(() => v({ path: '/x' }), /main/);
+  assert.throws(() => v({ path: '/', listen: 8444 }), /shell/);
+  assert.throws(() => v({ path: '/Y', host: 'api', listen: 8443 }), /h/);
+});
+
 test('routes by listener', () => {
   const t = buildTable({ proxy: { host: 'dev.example.com' }, services: {
     artifactShell: { path: '/', host: 'dev.example.com', port: 8444, listen: 8444, upstreamHost: '::1' },
