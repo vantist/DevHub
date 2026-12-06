@@ -176,3 +176,24 @@ test('MCP 設計規則：需 --yes 的操作都要求 confirm；唯讀與破壞�
   const params = new Set(TOOLS.flatMap((t) => Object.values(t.actions).flatMap((a) => a.params)));
   for (const banned of ['token', 'tokenFile', 'follow', 'reveal', 'yes', 'clearToken']) assert.ok(!params.has(banned), `MCP 不該有參數 ${banned}`);
 });
+
+test('listener and domain fields：CLI 說明列出 listen、upstreamHost、domains；proxy status 純文字列出每個網域的憑證與每個 listener', async () => {
+  const { proxyText } = await import('../src/cli/cli-admin.mjs');
+  const notes = (n) => [...COMMAND_DOCS[n].usage, ...(COMMAND_DOCS[n].notes ?? [])].join('\n');
+  for (const f of ['listen', 'upstreamHost']) assert.match(notes('service'), new RegExp(`\\b${f}\\b`), `service 說明沒有 ${f}`);
+  assert.match(notes('tls'), /\bdomains\b/);
+  assert.match(notes('proxy'), /certs/);
+  const p = {
+    enabled: true, phase: 'running', httpsPort: 443, httpPort: 80, https: { listening: true, error: null }, http: { listening: true, error: null }, cert: { daysLeft: 60 }, certError: null,
+    certs: [{ host: 'dev.example.com', expiresAt: '2027-02-01T00:00:00.000Z' }, { host: 'share.example.dev', error: 'DNS token 沒有這個 zone 的權限' }],
+    listeners: [{ port: '443/80', state: 'listening' }, { port: 8444, state: 'listening' }, { port: 8443, state: 'in-use', error: 'EADDRINUSE' }],
+  };
+  const text = proxyText(p);
+  assert.match(text, /dev\.example\.com.*2027-02-01/);
+  assert.match(text, /share\.example\.dev.*DNS token 沒有這個 zone 的權限/);
+  assert.match(text, /443\/80.*監聽中/);
+  assert.match(text, /8444.*監聽中/);
+  assert.match(text, /8443.*port 被占用.*EADDRINUSE/);
+  // 舊格式（沒有 certs／listeners）照舊
+  assert.doesNotMatch(proxyText({ ...p, certs: undefined, listeners: undefined }), /憑證：|監聽：/);
+});

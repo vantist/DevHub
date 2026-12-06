@@ -231,7 +231,7 @@ before(async () => {
   ] };
   let orca = path.join(tmp, 'fake-orca');
   orca = writeFakeBin(orca, `#!/usr/bin/env node\nconst d = ${JSON.stringify(data)};\nconst a = process.argv.slice(2).join(' ');\nprocess.stdout.write(JSON.stringify({ result: a.startsWith('worktree') ? { worktrees: d.worktrees } : { repos: d.repos } }));\n`);
-  env = { ...process.env, DEVHUB_URL: `http://127.0.0.1:${port}`, DEVHUB_ACTOR: 'cli-tester', DEVHUB_SESSION: 'sess-cli', DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), ORCA_CLI_COMMAND: orca, CLAUDE_CONFIG_DIR: path.join(tmp, 'claude') };
+  env = { ...process.env, DEVHUB_URL: `http://127.0.0.1:${port}`, DEVHUB_ACTOR: 'cli-tester', DEVHUB_SESSION: 'sess-cli', DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), DEVHUB_CERT_ROOT: path.join(tmp, 'certs'), DEVHUB_CA_DIR: path.join(tmp, 'ca'), ORCA_CLI_COMMAND: orca, CLAUDE_CONFIG_DIR: path.join(tmp, 'claude') };
   devhub = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
   await waitFor(async () => hasWorktrees(await state()), { what: 'devhub 啟動並取得 worktree 清單' });
   // MCP server：不帶 DEVHUB_SESSION／DEVHUB_ACTOR，session 由 actor 與 cwd 推導（和 CLI 的 sess-cli 不同）
@@ -453,6 +453,85 @@ test('分組 tool：devhub_service 新增、修改、show 遮蔽秘密、刪除�
   assert.ok((await call('devhub_service', { action: 'list' })).structuredContent.services.some((x) => x.key === 'tmpsvc'), '被拒絕後服務仍在');
   assert.equal((await call('devhub_service', { action: 'delete', service: 'tmpsvc', confirm: true })).isError, false);
   assert.ok(!(await call('devhub_service', { action: 'list' })).structuredContent.services.some((x) => x.key === 'tmpsvc'));
+});
+
+test('listener and domain fields：CLI、MCP、管理 API 寫出相同的 listen／upstreamHost／proxy.domains，無效值錯誤相同，proxy status 有 certs 與 listeners', async () => {
+  const readCfg = () => JSON.parse(fs.readFileSync(path.join(tmp, 'services.json'), 'utf8'));
+  const fields = { key: 'ln', path: '/ln', port: 5000, listen: 8444, upstreamHost: '::1', repo: 'repoA', cwd: '.', cmd: 'echo hi' };
+  const sets = Object.entries(fields).map(([k, v]) => `${k}=${v}`);
+  // 三個入口依序：新增 → 只改 upstreamHost → 無效值（upstreamHost、listen）→ 記下設定與錯誤 → 刪除
+  const entries = {
+    mcp: {
+      add: () => call('devhub_service', { action: 'add', set: sets }),
+      update: (set) => call('devhub_service', { action: 'update', service: 'ln', set: [set] }),
+      err: (r) => (r.isError ? r.structuredContent.error : null),
+    },
+    cli: {
+      add: () => cliJson(['service', 'add', ...sets.map((s) => `--set=${s}`)]),
+      update: (set) => cliJson(['service', 'update', 'ln', `--set=${set}`]),
+      err: (r) => (r.code !== 0 ? r.json.error : null),
+    },
+    api: {
+      add: () => api('POST', '/api/services', fields),
+      update: (set) => { const [k, v] = set.split('='); const cur = readCfg().services.ln; return api('PUT', '/api/services/ln', { ...cur, key: 'ln', [k]: /^\d+$/.test(v) ? Number(v) : v }); },
+      err: (r) => r.error ?? null,
+    },
+  };
+  const got = {};
+  for (const [name, e] of Object.entries(entries)) {
+    assert.equal(e.err(await e.add()), null, `${name} add`);
+    const added = readCfg().services.ln;
+    assert.equal(e.err(await e.update('upstreamHost=localhost')), null, `${name} update`);
+    const updated = readCfg().services.ln;
+    const badHost = e.err(await e.update('upstreamHost=10.0.0.5')), badListen = e.err(await e.update('listen=1023'));
+    got[name] = { added, updated, badHost, badListen, after: readCfg().services.ln };
+    await api('DELETE', '/api/services/ln');
+  }
+  assert.equal(got.api.added.listen, 8444);
+  assert.equal(got.api.added.upstreamHost, '::1');
+  assert.equal(got.api.updated.upstreamHost, 'localhost');
+  assert.match(got.api.badHost, /127\.0\.0\.1.*::1.*localhost/);
+  assert.match(got.api.badListen, /1024.*65535/);
+  assert.deepEqual(got.api.after, got.api.updated, '無效值沒有寫入');
+  assert.deepEqual(got.mcp, got.api);
+  assert.deepEqual(got.cli, got.api);
+
+  // proxy.domains：tls apply --set domains=[...]（local-ca 不對外申請）
+  const domSet = ['host=dev.example.com', 'mode=local-ca', 'domains=["share.example.dev"]'];
+  const host = (await api('GET', '/api/tls')).settings.host;
+  const before = fs.readFileSync(path.join(tmp, 'services.json'), 'utf8');
+  const badDomMcp = await call('devhub_tls', { action: 'apply', set: [...domSet.slice(0, 2), 'domains=["dev.example.com"]'], confirm: true });
+  const badDomCli = await cliJson(['tls', 'apply', '--yes', ...domSet.slice(0, 2).map((s) => `--set=${s}`), '--set=domains=["dev.example.com"]']);
+  assert.equal(badDomMcp.isError, true);
+  assert.match(badDomMcp.structuredContent.error, /dev\.example\.com/);
+  assert.equal(badDomCli.json.error, badDomMcp.structuredContent.error);
+  assert.equal((await api('GET', '/api/tls')).settings.host, host, '無效的網域沒有寫入');
+  const okMcp = await call('devhub_tls', { action: 'apply', set: domSet, confirm: true });
+  assert.equal(okMcp.isError, false, JSON.stringify(okMcp.structuredContent));
+  const afterMcp = readCfg().proxy;
+  assert.deepEqual(afterMcp.domains, ['share.example.dev']);
+  const okCli = await cliJson(['tls', 'apply', '--yes', ...domSet.map((s) => `--set=${s}`)]);
+  assert.equal(okCli.code, 0, JSON.stringify(okCli.json));
+  assert.deepEqual(readCfg().proxy, afterMcp, 'CLI 與 MCP 寫出相同的 proxy 設定');
+  const shown = await call('devhub_tls', { action: 'show' });
+  assert.deepEqual(shown.structuredContent.settings.domains, ['share.example.dev']);
+  const tlsText = await new Promise((resolve) => {
+    const c = spawn(process.execPath, [BIN, 'tls', 'show'], { cwd: tmp, env });
+    let out = ''; c.stdout.on('data', (d) => { out += d; }); c.on('close', () => resolve(out));
+  });
+  assert.match(tlsText, /domains\s+share\.example\.dev/);
+
+  // proxy status：兩邊都帶 certs 與 listeners
+  const st = await call('devhub_proxy', { action: 'status' }), stCli = await cliJson(['proxy', 'status']);
+  assert.ok(Array.isArray(st.structuredContent.proxy.certs) && Array.isArray(st.structuredContent.proxy.listeners));
+  assert.deepEqual(Object.keys(stCli.json.proxy).sort(), Object.keys(st.structuredContent.proxy).sort());
+  // MCP 說明列出新欄位
+  const desc = toolList().map((t) => t.description).join('\n');
+  for (const f of ['listen', 'upstreamHost', 'domains', 'certs', 'listeners']) assert.match(desc, new RegExp(`\\b${f}\\b`), `MCP 說明沒有 ${f}`);
+  // 還原，避免影響其他測試
+  fs.writeFileSync(path.join(tmp, 'services.json'), before);
+  await waitFor(async () => (await api('GET', '/api/tls')).settings.mode === 'letsencrypt', { what: '設定檔還原後 TLS 設定重新載入' });
+  fs.rmSync(path.join(tmp, 'ca'), { recursive: true, force: true }); // local-ca 產生的根 CA：其他測試預期尚未建立
 });
 
 test('分組 tool：proxy／tls／ca／machine／server／config／plugin 各至少一個 action，需同意的缺 confirm 被拒', async () => {
