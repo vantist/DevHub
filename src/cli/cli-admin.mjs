@@ -6,7 +6,13 @@ import { EXIT, CliError, usage, enc, intOpt, applySets, confirm } from './cliuti
 const getState = (ctx, refresh = false) => ctx.client.get(`/api/state${refresh ? '?refresh=1' : ''}`);
 
 // ---------- proxy ----------
-export const proxyText = (p) => (p.enabled ? `Proxy ${p.phase}：https ${p.httpsPort} ${p.https.listening ? '監聽中' : p.https.error || '未監聽'}；http ${p.httpPort} ${p.http.listening ? '監聽中' : p.http.error || '未監聽'}${p.cert ? `；憑證剩 ${p.cert.daysLeft} 天` : ''}${p.certError ? `\n憑證錯誤：${p.certError}` : ''}` : `Proxy 已停用${p.disabledReason ? `（${p.disabledReason}）` : ''}`);
+const LISTENER_STATE = { listening: '監聽中', 'in-use': 'port 被占用', error: '錯誤' };
+/** 每個網域的憑證與每個 listener 各一行；舊版伺服器沒有 certs／listeners 時不顯示。 */
+const proxyDetail = (p) => [
+  ...(p.certs?.length ? ['憑證：', ...p.certs.map((c) => `  ${c.host}  ${c.error ? `✘ ${c.error}` : c.expiresAt ? `到期 ${c.expiresAt.slice(0, 10)}` : '尚未取得'}`)] : []),
+  ...(p.listeners?.length ? ['監聽：', ...p.listeners.map((l) => `  ${l.port}  ${LISTENER_STATE[l.state] ?? l.state}${l.error ? `（${l.error}）` : ''}`)] : []),
+].map((l) => `\n${l}`).join('');
+export const proxyText = (p) => (p.enabled ? `Proxy ${p.phase}：https ${p.httpsPort} ${p.https.listening ? '監聽中' : p.https.error || '未監聽'}；http ${p.httpPort} ${p.http.listening ? '監聽中' : p.http.error || '未監聽'}${p.cert ? `；憑證剩 ${p.cert.daysLeft} 天` : ''}${p.certError ? `\n憑證錯誤：${p.certError}` : ''}${proxyDetail(p)}` : `Proxy 已停用${p.disabledReason ? `（${p.disabledReason}）` : ''}`);
 
 /** proxy 的 Log：先取尾端，--follow 再接 SSE（initial=0 避免重複）。 */
 async function proxyLogs(ctx) {
@@ -48,7 +54,7 @@ export async function readToken(ctx) {
 }
 
 const tlsText = (i) => [
-  `host        ${i.settings.host || '（未設定）'}`, `mode        ${i.settings.mode}`, `dnsProvider ${i.settings.dnsProvider}`, `certDir     ${i.settings.certDir}`, `cfEnvFile   ${i.settings.cfEnvFile}`, `duckdnsEnvFile ${i.settings.duckdnsEnvFile}`, `duckdnsSetIp ${i.settings.duckdnsSetIp}`,
+  `host        ${i.settings.host || '（未設定）'}`, `domains     ${i.settings.domains?.length ? i.settings.domains.join(', ') : '（無）'}`, `mode        ${i.settings.mode}`, `dnsProvider ${i.settings.dnsProvider}`, `certDir     ${i.settings.certDir}`, `cfEnvFile   ${i.settings.cfEnvFile}`, `duckdnsEnvFile ${i.settings.duckdnsEnvFile}`, `duckdnsSetIp ${i.settings.duckdnsSetIp}`,
   ...Object.entries(i.tokens).map(([p, t]) => `token ${p}：${t.set ? '已設定' : '未設定'}${t.fromEnv ? '（環境變數優先）' : ''}`),
   ...(i.settings.mode === 'letsencrypt' && i.tokens[i.settings.dnsProvider] && !i.tokens[i.settings.dnsProvider].set && i.tokenGuide ? [`→ ${i.tokenGuide}`] : []),
   ...(Object.keys(i.envLocked).length ? [`被環境變數鎖定：${Object.entries(i.envLocked).map(([k, v]) => `${k}（${v}）`).join('、')}`] : []), `autoStart   ${i.autoStart ? 'on' : 'off'}`,
@@ -74,7 +80,7 @@ export async function cmdTls(ctx, [sub]) {
     const r = await ctx.client.request('POST', '/api/tls/apply', { settings, tokens: token ? { [p]: token } : {}, clearTokens: o['clear-token'] ? [p] : [], token, confirmReissue: !!o.reissue });
     return { ok: true, json: { ok: true, reissued: r.reissued, newUrl: r.newUrl }, text: `✔ 已套用${r.reissued ? '，憑證已重新申請並熱更新' : ''}${r.newUrl ? `；主機名稱已變更，請改開 ${r.newUrl}` : ''}` };
   } catch (e) {
-    if (e.extra?.data?.needsConfirm) throw new CliError(`${e.message}。確定要重新申請憑證請加 --reissue`, EXIT.CONFIRM);
+    if (e.extra?.data?.needsConfirm) throw new CliError(`${e.message}。確定要申請憑證（含新增的其他網域）請加 --reissue`, EXIT.CONFIRM);
     throw e;
   }
 }
