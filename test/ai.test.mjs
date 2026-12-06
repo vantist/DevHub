@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { shimScript, onlyProbeMcp, defaultAgent, readOnlyMcp, MCP_TOOLS, MCP_ISOLATED, AI_AGENTS, CONSENT_VERSION, REQUIRED_FLAGS, AiError, aiSettingsOf, aiSettingsRaw, updateAiSettings, aiGate, detectAgents, missingFlags, versionOf, buildCommand, agentEnv, redactForAgent, buildPrompt, PROMPT_MAX, parseResult, redactText, normalizeHistory, HISTORY_TURNS, HISTORY_MAX, ANSWER_MAX, normalizeSuggestion, createAiService } from '../src/server/ai.mjs';
+import { shimScript, onlyProbeMcp, defaultAgent, readOnlyMcp, MCP_TOOLS, MCP_ISOLATED, AI_AGENTS, CONSENT_VERSION, REQUIRED_FLAGS, AiError, aiSettingsOf, aiSettingsRaw, updateAiSettings, aiGate, detectAgents, missingFlags, versionOf, buildCommand, agentEnv, redactForAgent, buildPrompt, PROMPT_MAX, parseResult, redactText, normalizeHistory, HISTORY_TURNS, HISTORY_MAX, ANSWER_MAX, normalizeSuggestion, createAiService, SUGGESTION_SCHEMA } from '../src/server/ai.mjs';
 import { applyRequest, mergedValue, stableJson, diffLines, compactDiff, parseChat, historyOf, answerText, clampPos, serviceFailed, validCtx, pickAgent, enterAction, CHAT_KEEP } from '../src/ui/aisuggest.mjs';
 import { describeOp } from '../src/server/audit.mjs';
 import { TOOLS, buildCall } from '../src/cli/mcp.mjs';
@@ -270,6 +270,39 @@ test('normalizeSuggestion：只接受 service／stack 的 add／update，拿掉�
   assert.deepEqual(r.changes[1].value, { port: 2 }, '只有佔位值的 env 整個拿掉');
   assert.deepEqual(r.rejected.map((x) => x.key), ['api', 'ghost', 'api', '1bad', 'x', 'y', 'new']);
   assert.throws(() => normalizeSuggestion(null), (e) => e.code === 'aiBadOutput');
+});
+
+test('domain add suggestion：只接受 domain 的 add、網域驗證與 R3 相同、網域排在服務前；upstreamHost 驗證與 R2 相同；提示列出新欄位', () => {
+  const cfg = { services: { api: { port: 1 } }, stacks: {}, proxy: { host: 'dev.example.com', domains: ['old.example.dev'] } };
+  const shell = { host: 'share.example.dev', path: '/', port: 8443, upstreamHost: '::1' };
+  const r = normalizeSuggestion({
+    summary: 's', steps: [],
+    changes: [
+      { target: 'service', action: 'add', key: 'artifactShell', json: JSON.stringify(shell), reason: '' },
+      { target: 'domain', action: 'add', key: 'Share.Example.dev', json: '{}', reason: 'r' },
+      { target: 'domain', action: 'add', key: 'old.example.dev', json: '{}', reason: '' },
+      { target: 'domain', action: 'update', key: 'x.example.dev', json: '{}', reason: '' },
+      { target: 'domain', action: 'delete', key: 'old.example.dev', json: '{}', reason: '' },
+      { target: 'domain', action: 'add', key: '10.0.0.5', json: '{}', reason: '' },
+      { target: 'domain', action: 'add', key: 'dev.example.com', json: '{}', reason: '' },
+      { target: 'service', action: 'update', key: 'api', json: '{"upstreamHost":"example.com"}', reason: '' },
+    ],
+  }, cfg);
+  assert.deepEqual(r.changes.map((c) => [c.target, c.action, c.key]), [['domain', 'add', 'share.example.dev'], ['service', 'add', 'artifactShell']], '網域先於服務');
+  assert.deepEqual(r.changes[1].value, shell);
+  const why = Object.fromEntries(r.rejected.map((x) => [`${x.action} ${x.key}`, x.reason]));
+  assert.equal(why['add old.example.dev'], '網域已存在');
+  assert.equal(why['update x.example.dev'], '只接受 domain 的 add');
+  assert.equal(why['delete old.example.dev'], '只接受 domain 的 add');
+  assert.match(why['add 10.0.0.5'], /10\.0\.0\.5.*不是有效的網域名稱/);
+  assert.match(why['add dev.example.com'], /就是 proxy\.host/);
+  assert.match(why['update api'], /upstreamHost 只能是 127\.0\.0\.1、::1、localhost/);
+  assert.equal(r.rejected.length, 6);
+  // 沒有 proxy 設定時照樣可新增網域
+  assert.deepEqual(normalizeSuggestion({ changes: [{ target: 'domain', action: 'add', key: 'share.example.dev', json: '{}' }] }, {}).changes.map((c) => c.key), ['share.example.dev']);
+  assert.ok(SUGGESTION_SCHEMA.properties.changes.items.properties.target.enum.includes('domain'));
+  const p = buildPrompt({ question: 'q', context: {} });
+  for (const s of ['listen', 'upstreamHost', 'proxy.domains', 'host', '"domain"']) assert.ok(p.includes(s), s);
 });
 
 // ---------- 工作與限流 ----------
