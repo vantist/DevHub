@@ -228,7 +228,7 @@ import { proxyPill, certPill, machinePill, worktreeIssue, worktreePill, gonePill
 import { parsePrefs, notifySupport, notifyTestMessage, createNotifier, diffState, KINDS } from './ui/notify.mjs';
 import { clampLogHeight, defaultLogHeight, dockScrollDelta, isAtBottom } from './ui/logdock.mjs';
 import { t, num, setLang, getLang, detectLang, isLang, has, LANGS, locale } from './ui/i18n.mjs';
-import { applyRequest, mergedValue, stableJson, diffLines, compactDiff, parseChat, historyOf, clampPos, serviceFailed, pickAgent, enterAction, CHAT_KEEP } from './ui/aisuggest.mjs';
+import { applyRequest, applyBlocker, mergedValue, stableJson, diffLines, compactDiff, parseChat, historyOf, clampPos, serviceFailed, pickAgent, enterAction, CHAT_KEEP } from './ui/aisuggest.mjs';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let S = null, last = '';
@@ -1572,7 +1572,7 @@ $('#aiHead').addEventListener('pointerdown', (e) => {
 // 按兩下標題列：回到右下角
 $('#aiHead').addEventListener('dblclick', (e) => { if (e.target.closest('button,select')) return; aiP.pos = null; try { localStorage.removeItem(AI_POS_KEY); } catch { /* 無妨 */ } placeAi(); });
 const aiPhase = (j) => t(`ai.phase.${j.phase === 'starting' || j.phase === 'parsing' ? j.phase : 'running'}`, { name: AI_NAMES[j.agent] });
-const aiCurrent = (c) => (c.action === 'add' ? null : c.target === 'service' ? S.services.find((x) => x.key === c.key)?.conf ?? null : { members: S.stacks[c.key]?.raw ?? [] });
+const aiCurrent = (c) => (c.action === 'add' || c.target === 'domain' ? null : c.target === 'service' ? S.services.find((x) => x.key === c.key)?.conf ?? null : { members: S.stacks[c.key]?.raw ?? [] });
 /** 一項建議的差異：服務以目前（遮蔽過的）設定為底；新增時整份都是新增行。 */
 function aiDiffHtml(c) {
   const cur = aiCurrent(c);
@@ -1584,10 +1584,13 @@ function aiCardHtml(turn, c, i) {
   const d = turn.decided[i], conf = aiP.confirm?.id === turn.id && aiP.confirm.i === i;
   const head = `<div class="ttl">${esc(t('ai.card', { target: t(`ai.target.${c.target}`), key: c.key }))} <span class="aitag">${t(`ai.change.${c.action}`)}</span>${d ? ` <span class="aitag ${d === 'applied' ? 'ok' : 'mute'}">${t(d === 'applied' ? 'ai.appliedTag' : 'ai.skippedTag')}</span>` : ''}</div>`;
   if (d) return `<div class="aicard done">${head}</div>`;
-  const act = `data-t="${esc(turn.id)}" data-i="${i}"`;
+  const act = `data-t="${esc(turn.id)}" data-i="${i}"`, wait = applyBlocker(turn.result.changes, turn.decided, i);
+  // 網域在 Let's Encrypt 模式要申請憑證：伺服器回 needsConfirm 後，卡片內再確認一次（與設定面板相同的說明）
+  const ask = conf && aiP.confirm.reissue ? `${t('tls.confirmTitle')}${t('colon')}${t('tls.reissueDomains', { list: c.key })}${t('tls.confirmNote')}` : t(c.target === 'domain' ? 'ai.applyDomainConfirm' : 'ai.applyOneConfirm');
   return `<div class="aicard">${head}${c.reason ? `<div class="src">${esc(c.reason)}</div>` : ''}${aiDiffHtml(c)}
-    ${conf ? `<div class="step"><b>${t('ai.applyOneConfirm')}</b><div class="row"><button class="p" data-ai="applyok" ${act} ${aiP.busy ? 'disabled' : ''}>${t('ai.applyOk')}</button><button data-ai="back" ${act} ${aiP.busy ? 'disabled' : ''}>${t('btn.back')}</button></div></div>`
-    : `<div class="row"><button class="p" data-ai="apply" ${act} ${aiP.busy ? 'disabled' : ''}>${t('ai.applyOne')}</button><button data-ai="skip" ${act} ${aiP.busy ? 'disabled' : ''}>${t('ai.skip')}</button></div>`}</div>`;
+    ${wait ? `<div class="note">${esc(t('ai.domainFirst', { name: wait }))}</div>` : ''}
+    ${conf ? `<div class="step"><b>${esc(ask)}</b><div class="row"><button class="p" data-ai="applyok" ${act} ${aiP.busy ? 'disabled' : ''}>${t('ai.applyOk')}</button><button data-ai="back" ${act} ${aiP.busy ? 'disabled' : ''}>${t('btn.back')}</button></div></div>`
+    : `<div class="row"><button class="p" data-ai="apply" ${act} ${aiP.busy || wait ? 'disabled' : ''}>${t('ai.applyOne')}</button><button data-ai="skip" ${act} ${aiP.busy ? 'disabled' : ''}>${t('ai.skip')}</button></div>`}</div>`;
 }
 function aiTurnHtml(x) {
   const q = `<div class="aiq"><span class="sr">${t('ai.you')}${t('colon')}</span>${esc(x.q)}${x.ctx && x.ctx.kind !== 'general' ? `<div>${aiChip(x.ctx, false)}</div>` : ''}</div>`;
@@ -1669,9 +1672,22 @@ async function aiSend() {
 }
 /** 套用一項建議（使用者已在卡片確認）：服務修改以未遮蔽的目前設定為底（PUT 是整份取代）。 */
 async function aiApply(x, i) {
-  const c = x.result.changes[i];
+  const c = x.result.changes[i], reissue = !!aiP.confirm?.reissue;
+  if (applyBlocker(x.result.changes, x.decided, i)) return;
   aiP.busy = true; aiP.error = ''; renderAi();
   try {
+    if (c.target === 'domain') { // 網域走設定面板同一條 TLS 套用流程；失敗就停在這裡，後面的服務維持不能套用
+      const q = applyRequest(c, (await call('GET', '/api/tls')).settings);
+      try { await call(q.method, q.url, { ...q.body, confirmReissue: reissue }); } catch (e) {
+        if (e.data?.needsConfirm && !reissue) { aiP.confirm = { id: x.id, i, reissue: true }; aiP.busy = false; renderAi(); return $(`#aiLog [data-ai="applyok"][data-t="${CSS.escape(x.id)}"]`)?.focus(); }
+        throw new Error(t('ai.applyFail', { name: c.key, err: e.message }));
+      }
+      x.decided[i] = 'applied'; aiP.confirm = null; aiSave();
+      toast(t('ai.appliedOne', { name: c.key }), true);
+      render.force = true; load();
+      aiP.busy = false; renderAi();
+      return $(`#aiLog [data-t="${CSS.escape(x.id)}"][data-i="${i + 1}"]`)?.focus() ?? $('#aiQ')?.focus();
+    }
     const cur = c.action === 'add' ? null : c.target === 'service' ? (await call('GET', '/api/state?reveal=1')).services.find((y) => y.key === c.key)?.conf ?? null : { members: S.stacks[c.key]?.raw ?? [] };
     const q = applyRequest(c, cur);
     try { await call(q.method, q.url, q.body); } catch (e) { throw new Error(t('ai.applyFail', { name: c.key, err: e.message })); }

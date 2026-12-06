@@ -7,7 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { findCli, killTree, shellLine } from './plugins.mjs';
-import { redactConfig, maskUrlCreds, SECRET_KEY_RE } from '../shared/config.mjs';
+import { redactConfig, maskUrlCreds, SECRET_KEY_RE, validateDomains } from '../shared/config.mjs';
+import { UPSTREAM_HOSTS } from './svc.mjs';
 import { ROOT } from '../shared/paths.mjs';
 
 /** 支援的 agent（順序即介面列出的順序）與各自的 CLI 指令名稱。 */
@@ -187,7 +188,7 @@ export const SUGGESTION_SCHEMA = {
       type: 'array',
       items: {
         type: 'object', additionalProperties: false, required: ['target', 'action', 'key', 'json', 'reason'],
-        properties: { target: { type: 'string', enum: ['service', 'stack'] }, action: { type: 'string', enum: ['add', 'update'] }, key: { type: 'string' }, json: { type: 'string' }, reason: { type: 'string' } },
+        properties: { target: { type: 'string', enum: ['domain', 'service', 'stack'] }, action: { type: 'string', enum: ['add', 'update'] }, key: { type: 'string' }, json: { type: 'string' }, reason: { type: 'string' } },
       },
     },
   },
@@ -320,7 +321,14 @@ const FIELD_GUIDE = `devhub service config fields (services.json → services.<k
 - env {NAME: value}, envFile (relative path or list), prestart [{cmd, cwd, when: "always"|"changed", watch: [paths]}], dependsOn [keys], healthcheck {http: "/health"} | {tcp: true} | {exec: "cmd"}, requires {node: ">=20"}, restartAt ["04:00"].
 - worktreeInit {copy: [glob], deps: "path"|[...], run: [cmd]}.
 - Container service: kind "container" with image or build {context, file}, ports ["host:container"], environment {...}, volumes; kind "compose" with composeFile and project.
-Stacks (stacks.<name>): {"members": ["key", "@other-stack"]} in start order.`;
+- Proxy routing (all optional): host (serve only on this host; a bare name like "api" means api.<proxy.host>), listen (integer 1024-65535: extra HTTPS port on 127.0.0.1; the service is then served only on that port, never on 443), upstreamHost ("127.0.0.1" default, "::1" or "localhost" only: the address the proxy forwards to).
+- proxy.domains (target "domain"): extra domains, each with its own certificate; only services whose host equals that domain are served there. Not proxy.host itself or its subdomains.
+Stacks (stacks.<name>): {"members": ["key", "@other-stack"]} in start order.
+Scenarios:
+1. Split by FQDN (e.g. a share shell and a content origin on separate domains): add the domain, then a service with {"host": "share.example.dev", "path": "/"}.
+2. Split by port on the same domain: {"listen": 8444, "path": "/"} serves https://<proxy.host>:8444/.
+3. Backend binds only [::1] (e.g. launchSettings https://[::1]:8444): {"upstreamHost": "::1"}.
+4. App decides its mode by the Host port (the proxy keeps Host, e.g. dev.example.com:8444): use the same number for listen and port with {"upstreamHost": "::1"}; listen equal to port with 127.0.0.1 is rejected (it would loop back to the proxy).`;
 
 /**
  * 組出提問：規則、欄位說明、遮蔽過的設定、前幾輪對話與使用者的問題。lang 決定回覆語言。超過 PROMPT_MAX 時截掉設定內容（問題、對話與規則保留）。
@@ -333,6 +341,7 @@ Rules:
 - The read-only devhub MCP tools (${MCP_TOOLS.join(', ')}) show the actual state: service status, ports and port holders, log tails, masked config, worktrees and repos. Use them when the answer depends on what is running or why something fails; they cannot change anything.
 - devhub applies nothing automatically: propose config changes in "changes"; the user reviews a diff and applies them.
 - Each change: target "service" or "stack", action "add" (new key) or "update" (existing key; give only the fields to change), key, json (a JSON object string with the fields), reason.
+- To add an extra domain to proxy.domains: target "domain", action "add", key = the domain, json "{}". Domains can only be added, never updated or removed. Put it before the services that use it.
 - Environment variable values shown as "<redacted>" are hidden from you; never output "<redacted>", "***" or guessed secrets. Leave existing env values out of updates.
 - Never propose deleting anything. Keep the list short (at most ${MAX_CHANGES} changes); use an empty list when no config change is needed.
 - "summary" answers the question in plain language; "steps" lists what the user should do, in order.
@@ -401,11 +410,20 @@ const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
  * @param {any} raw agent 回傳的物件
  * @param {{services:object, stacks:object}} cfg 目前設定（判斷 add／update 的 key 是否存在）
  */
-export function normalizeSuggestion(raw, { services = {}, stacks = {} } = {}) {
+export function normalizeSuggestion(raw, { services = {}, stacks = {}, proxy = {} } = {}) {
   if (!raw || typeof raw !== 'object') throw new AiError(502, 'agent 回傳的結果不是物件', 'aiBadOutput');
-  const changes = [], rejected = [];
+  const changes = [], rejected = [], domains = Array.isArray(proxy?.domains) ? [...proxy.domains] : [];
   for (const c of (Array.isArray(raw.changes) ? raw.changes : []).slice(0, MAX_CHANGES)) {
-    const key = str(c?.key, 80).trim(), reject = (why) => rejected.push({ target: str(c?.target, 20), action: str(c?.action, 20), key, reason: why });
+    const key = str(c?.key, 253).trim(), reject = (why) => rejected.push({ target: str(c?.target, 20), action: str(c?.action, 20), key, reason: why });
+    if (c?.target === 'domain') {
+      if (c.action !== 'add') { reject('只接受 domain 的 add'); continue; }
+      const d = key.toLowerCase();
+      if (domains.includes(d)) { reject('網域已存在'); continue; }
+      try { validateDomains([...domains, key], proxy?.host); } catch (e) { reject(e.message); continue; } // 與 tls apply 同一套驗證
+      domains.push(d);
+      changes.push({ target: 'domain', action: 'add', key: d, value: {}, reason: str(c.reason, 500) });
+      continue;
+    }
     if (!['service', 'stack'].includes(c?.target) || !['add', 'update'].includes(c?.action)) { reject('只接受 service／stack 的 add／update'); continue; }
     let value = typeof c.json === 'string' ? tryJson(c.json) : c.value;
     if (!value || typeof value !== 'object' || Array.isArray(value)) { reject('json 不是物件'); continue; }
@@ -422,6 +440,8 @@ export function normalizeSuggestion(raw, { services = {}, stacks = {} } = {}) {
         if (value[k] && !Object.keys(value[k]).length) delete value[k];
       }
       if (!Object.keys(value).length) { reject('沒有可套用的欄位'); continue; }
+      // 與 validateService 同一條規則：預覽階段就擋下，不讓使用者套用必定失敗的變更
+      if (value.upstreamHost !== undefined && !UPSTREAM_HOSTS.includes(String(value.upstreamHost).trim().toLowerCase())) { reject(`upstreamHost 只能是 ${UPSTREAM_HOSTS.join('、')}`); continue; }
     } else {
       const members = Array.isArray(value) ? value : value.members;
       if (!Array.isArray(members) || !members.length || !members.every((m) => typeof m === 'string' && m)) { reject('members 必須是非空的字串陣列'); continue; }
@@ -429,6 +449,8 @@ export function normalizeSuggestion(raw, { services = {}, stacks = {} } = {}) {
     }
     changes.push({ target: c.target, action: c.action, key, value, reason: str(c.reason, 500) });
   }
+  const rank = { domain: 0, service: 1, stack: 2 }; // 套用順序：網域先寫，服務的 host 才有自己的憑證與隔離
+  changes.sort((a, b) => rank[a.target] - rank[b.target]);
   return { summary: str(raw.summary, 4000), steps: (Array.isArray(raw.steps) ? raw.steps : []).filter((s) => typeof s === 'string').slice(0, 20).map((s) => s.slice(0, 500)), changes, rejected };
 }
 
