@@ -161,6 +161,9 @@ a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}`;
 const page = (lang, title, body) => `<!doctype html><html lang="${HTML_LANG[lang]}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
 <style>${STYLE}</style><main>${body}</main></html>`;
 
+/** 後端位址 host:port（IPv6 加方括號）。 */
+const upstreamOf = ({ upstream = '127.0.0.1', port }) => `${upstream.includes(':') ? `[${upstream}]` : upstream}:${port}`;
+
 const STATE_CLASS = { running: 'ok', starting: 'warn', stopping: 'warn', building: 'warn' };
 /** 服務狀態碼 → 語系文字；不認得的狀態顯示「未知」（不原樣輸出內部值）。 */
 const KNOWN = new Set(['running', 'starting', 'stopping', 'building', 'stopped']);
@@ -168,46 +171,48 @@ const stateText = (d, s) => (KNOWN.has(s) ? d[s] : d.unknown);
 
 /**
  * 沒有對應路由的說明頁：列出目前的服務路徑與狀態（可點擊）、管理介面連結與新增服務的做法。
- * 只列路徑、名稱與狀態，不含 port、環境變數或設定值；宣告了 host 的服務只在該主機名稱上列出。
- * @param {{path:string, host:string, table:{services:object[]}, states:Record<string,string>, lang:string, adminUrl:string, adminViaProxy?:boolean}} o adminViaProxy=false（server.adminViaProxy 關閉）時不放 /devhub/ 連結，只提示本機網址
+ * 只列路徑、名稱與狀態，不含 port、環境變數或設定值；只列這個主機與這個 listener 上比對得到的服務（宣告了 host 的服務只在該主機名稱上列出，額外網域只列宣告它的服務）。
+ * @param {{path:string, host:string, table:{services:object[], domains?:string[]}, states:Record<string,string>, lang:string, adminUrl:string, adminViaProxy?:boolean, listenPort?:number|null, adminHref?:string}} o adminViaProxy=false（server.adminViaProxy 關閉）時不放 /devhub/ 連結，只提示本機網址；
+ *   listenPort：請求進來的額外 listener（主 listener 為 null）；adminHref：管理介面入口（額外網域與額外 listener 上用主網域的絕對網址）
  */
-export function noRoutePage({ path, host, table, states = {}, lang, adminUrl, adminViaProxy = true }) {
+export function noRoutePage({ path, host, table, states = {}, lang, adminUrl, adminViaProxy = true, listenPort = null, adminHref = '/devhub/' }) {
   const d = DICT[lang] || DICT.en;
   const reqHost = String(host || '').replace(/:\d+$/, '').toLowerCase();
+  const isolated = (table.domains || []).includes(reqHost);
   const rows = table.services
-    .filter((s) => s.path && (!s.host || s.host === reqHost))
+    .filter((s) => s.path && (s.listen ?? null) === listenPort && (s.host ? s.host === reqHost : !isolated))
     .sort((a, b) => a.path.localeCompare(b.path))
     .map((s) => `<li><a href="${esc(s.path)}/">${esc(s.path)}</a><span class="st ${STATE_CLASS[states[s.key]] || ''}">${esc(s.key)}・${esc(stateText(d, states[s.key]))}</span></li>`);
   return page(lang, d.noRouteTitle, `<h1>${esc(d.noRouteTitle)}</h1>
 <p>${fill(esc(d.noRouteLead), { path: `<code>${esc(String(path).slice(0, 120))}</code>` })}</p>
 <h2>${esc(d.services)}</h2>${rows.length ? `<ul>${rows.join('')}</ul>` : `<p>${esc(d.empty)}</p>`}
 <h2>${esc(d.add)}</h2><p>${esc(d.addHow)}</p>
-${adminBlock(d, adminViaProxy, adminUrl, d.admin)}`);
+${adminBlock(d, adminViaProxy, adminUrl, d.admin, true, adminHref)}`);
 }
 
 /** 管理介面入口：允許經代理開啟時給按鈕加本機網址；關閉時（/devhub/ 會回 404）只提示本機網址。 */
-const adminBlock = (d, viaProxy, adminUrl, label, withLocal = true) => viaProxy
-  ? `<a class="b" href="/devhub/">${esc(label)}</a>${withLocal ? `\n<p>${fill(esc(d.adminLocal), { url: `<code>${esc(adminUrl)}</code>` })}</p>` : ''}`
+const adminBlock = (d, viaProxy, adminUrl, label, withLocal = true, href = '/devhub/') => viaProxy
+  ? `<a class="b" href="${esc(href)}">${esc(label)}</a>${withLocal ? `\n<p>${fill(esc(d.adminLocal), { url: `<code>${esc(adminUrl)}</code>` })}</p>` : ''}`
   : `<p>${fill(esc(d.adminOff), { url: `<code>${esc(adminUrl)}</code>` })}</p>`;
 
 /**
  * 後端連不上的錯誤說明頁。
  * poll=true（GET 且後端連不上，不含逾時）時加上自動偵測（pollPage）：按鈕帶本頁網址到管理介面確認啟動，啟動後本頁偵測到可連線就轉到服務。
  * 逾時（504）與非 GET 不偵測：後端其實接受連線，自動重新整理只會再等一次逾時；非 GET 重新整理會重送表單。
- * @param {{key:string, port:number, status:number, code:string, state?:string|null}} i state 為狀態碼（starting、stopped、stopping、building…），沒有就顯示「無法取得」
- * @param {{adminUrl?:string, adminViaProxy?:boolean, poll?:boolean, now?:number}} [o] now：產生頁面的時間（伺服器時鐘），用來判斷啟動失敗是不是這次的
+ * @param {{key:string, upstream?:string, port:number, status:number, code:string, state?:string|null}} i state 為狀態碼（starting、stopped、stopping、building…），沒有就顯示「無法取得」；upstream 為上游位址（預設 127.0.0.1）
+ * @param {{adminUrl?:string, adminViaProxy?:boolean, adminHref?:string, poll?:boolean, now?:number}} [o] now：產生頁面的時間（伺服器時鐘），用來判斷啟動失敗是不是這次的；adminHref 見 noRoutePage
  */
-export function errorPage(i, lang, { adminUrl = '', adminViaProxy = true, poll = false, now = Date.now() } = {}) {
+export function errorPage(i, lang, { adminUrl = '', adminViaProxy = true, adminHref = '/devhub/', poll = false, now = Date.now() } = {}) {
   const d = DICT[lang] || DICT.en;
   const why = i.status === 504 ? d.errTimeout : d.errUnreachable;
   const state = i.state === 'starting' ? d.st_starting : i.state ? stateText(d, i.state) : d.st_unavailable;
   const head = `<h1>${esc(i.key)}${SEP[lang]}${esc(why)}</h1>
-<p>${esc(d.state)}${SEP[lang]}<strong id="dhst">${esc(state)}</strong>　${esc(d.backend)}${SEP[lang]}<code>127.0.0.1:${esc(i.port)}</code>${SEP[lang] === '：' ? `　（${esc(i.code)}）` : ` (${esc(i.code)})`}</p>`;
+<p>${esc(d.state)}${SEP[lang]}<strong id="dhst">${esc(state)}</strong>　${esc(d.backend)}${SEP[lang]}<code>${esc(upstreamOf(i))}</code>${SEP[lang] === '：' ? `　（${esc(i.code)}）` : ` (${esc(i.code)})`}</p>`;
   if (!poll || i.status === 504) return page(lang, `${i.key}: ${why}`, `${head}
 <p>${esc(d.errHint)}</p>
-${adminBlock(d, adminViaProxy, adminUrl, d.errAction, false)}`);
+${adminBlock(d, adminViaProxy, adminUrl, d.errAction, false, adminHref)}`);
   // 管理介面入口：允許經代理開啟用 /devhub/，否則用本機網址（/devhub/ 會回 404）；確認與啟動都在管理介面，不在本頁（本頁在服務的網域下，不能呼叫管理 API）
-  const admin = adminViaProxy ? '/devhub/' : `${String(adminUrl).replace(/\/+$/, '')}/`;
+  const admin = adminViaProxy ? adminHref : `${String(adminUrl).replace(/\/+$/, '')}/`;
   const data = { key: i.key, t0: now, admin, sep: SEP[lang], ...Object.fromEntries(['p_waiting', 'p_starting', 'p_building', 'p_stopping', 'p_ready', 'p_failed', 'p_gaveup'].map((k) => [k, d[k]])), s_stopped: d.stopped, s_starting: d.st_starting, s_building: d.building, s_stopping: d.stopping };
   return page(lang, `${i.key}: ${why}`, `${head}
 <p>${esc(d.errHintPoll)}</p>
