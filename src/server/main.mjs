@@ -19,7 +19,7 @@ import { checkAdminRequest, parseActor, parseOrigin, ADMIN_SECURITY_HEADERS } fr
 import { configPath, ensureConfig, redactConfig, expandHome } from '../shared/config.mjs';
 import { createAudit, describeOp } from './audit.mjs';
 import { createClaims, ClaimError, publicClaim, describeClaim, cleanReason, CLAIM_DEFAULT_TTL_MS } from './claims.mjs';
-import { buildTable, createProxy, createFront, httpsRedirectLocation, cleanIp } from './proxy.mjs';
+import { buildTable, createProxy, createFront, httpsRedirectLocation, cleanIp, onMain } from './proxy.mjs';
 import { certDir, ensureCert, issueWithAcme, ensurePrivateDir, DIRECTORY } from './certs.mjs';
 import { createDnsProvider, validateTls } from './dnsproviders.mjs';
 import { ensureLocalCa, issueLeaf, leafMatchesCa, loadCustomCert, caInfo, trustGuide, caCertPath } from './localca.mjs';
@@ -1313,6 +1313,7 @@ const proxy = createProxy({
   states: async () => Object.fromEntries((await SNAP.get()).services.map((s) => [s.key, s.status])),
   adminUrl: `http://${HOST}:${PORT}`,
   adminViaProxy: adminViaProxyNow,
+  adminProxyUrl: () => `https://${RT.host}${HTTPS_PORT === 443 ? '' : ':' + HTTPS_PORT}/devhub/`,
   failure: (key) => startFails.get(key) || null,
 });
 
@@ -1437,7 +1438,7 @@ async function startProxy() {
   // ALPN：瀏覽器端 HTTP/2，WebSocket upgrade 走 HTTP/1.1；後端維持 HTTP/1.1
   httpsServer = createFront({ key: c.key, cert: c.cert }, {
     onRequest: (req, res) => {
-      if (/^\/devhub(\/|\?|$)/i.test(req.url)) return admin(req, res, true); // /devhub 保留給管理介面
+      if (/^\/devhub(\/|\?|$)/i.test(req.url) && !onExtraDomain(req)) return admin(req, res, true); // /devhub 保留給管理介面（額外網域不提供）
       proxy.onRequest(req, res);
     },
     onUpgrade: proxy.onUpgrade,
@@ -1457,6 +1458,11 @@ async function startProxy() {
   // 每 12 小時檢查；到期前 30 天自動續期並熱更新，不需重啟
   renewTimer = setInterval(() => renewCert(false).catch(() => {}), RENEW_CHECK_MS);
   renewTimer.unref();
+}
+
+/** 請求主機是額外網域（proxy.domains）。設定檔壞掉時視為主網域：管理介面仍要能開來修設定。 */
+function onExtraDomain(req) {
+  try { return !onMain(buildTable(loadConfig()), req.headers.host || '', null); } catch { return false; }
 }
 
 /** 熱更新主 listener 與所有額外 listener 的憑證。 */
