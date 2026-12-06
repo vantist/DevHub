@@ -65,7 +65,7 @@ header.top.logging{box-shadow:inset 4px 0 var(--accent),0 1px 0 var(--line)}
 .ib:hover::before,.ib:focus-visible::before{opacity:1}.ib[aria-expanded=true]::before{opacity:0}
 .pop{position:absolute;top:calc(100% + 8px);left:0;z-index:60;min-width:260px;max-width:min(360px,calc(100vw - 32px));padding:12px 14px;background:var(--surface);border-radius:var(--radius-md);box-shadow:var(--shadow-3),inset 0 0 0 1px var(--line);font-size:13px;line-height:1.5;outline:none}
 .pop{max-height:calc(100dvh - 72px);overflow:auto}.pop[hidden]{display:none}.pop.r{left:auto;right:0}
-.pop h3{margin:0 0 8px;font-size:13px}
+.pop h3{margin:0 0 8px;font-size:13px}.pop h4{margin:0 0 4px;font-size:12px;color:var(--ink-3);font-weight:500}
 .pop dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0 0 10px}.pop dt{color:var(--ink-3)}.pop dd{margin:0;overflow-wrap:anywhere}
 .pop .steps{margin:0 0 10px;padding-left:18px}.pop .steps li{margin:0 0 4px}.pop code{overflow-wrap:anywhere}
 .pop .nt{margin:0 0 10px;color:var(--ink-3)}
@@ -401,8 +401,12 @@ function proxyPop(p) {
   if (!p.enabled) return `<h3>Proxy</h3><div class="na">${t('proxy.disabled')}${p.disabledReason ? `${t('colon')}${esc(p.disabledReason)}` : ''}</div>`;
   const port = (l, name, n) => `<dt>${name} ${n}</dt><dd><span class="dot ${l.listening ? 'running' : l.error ? 'bad' : 'stopped'}"></span>${l.listening ? t('proxy.listening') : l.error ? esc(l.error) : t('proxy.notListening')}</dd>`;
   const url = p.https.listening ? `https://${p.host}${p.httpsPort === 443 ? '' : ':' + p.httpsPort}/devhub/` : '';
-  return `<h3>Proxy${p.phase === 'starting' ? t('proxy.startingParen') : ''}</h3><dl>${port(p.https, 'HTTPS', p.httpsPort)}${port(p.http, 'HTTP', p.httpPort)}${url ? `<dt>${t('proxy.url')}</dt><dd><a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a></dd>` : ''}</dl>
-    <div class="acts"><button data-pxlog>Log</button>${p.phase === 'error' ? `<button data-px="rebind">${t('proxy.rebind')}</button>` : ''}</div>`;
+  // 憑證：每個網域一列（到期日或錯誤）；監聽：主 listener（443/80）與每個額外 listener 一個狀態點
+  const certs = p.certs?.length ? `<h4>${t('proxy.certs')}</h4><dl>${p.certs.map((c) => `<dt>${esc(c.host)}</dt><dd>${c.error ? `<span class="dot bad"></span>${esc(c.error)}` : c.expiresAt ? esc(c.expiresAt.slice(0, 10)) : '—'}</dd>`).join('')}</dl>` : '';
+  const lstate = (l) => (l.state === 'listening' ? t('proxy.listening') : l.state === 'in-use' ? t('proxy.inUse') : l.error ? esc(l.error) : t('proxy.notListening'));
+  const listeners = p.listeners?.length ? `<h4>${t('proxy.listeners')}</h4><dl>${p.listeners.map((l) => `<dt>${esc(String(l.port))}</dt><dd><span class="dot ${l.state === 'listening' ? 'running' : 'bad'}"></span>${lstate(l)}${l.state === 'in-use' && l.error ? ` <span class="src">${esc(l.error)}</span>` : ''}</dd>`).join('')}</dl>` : `<dl>${port(p.https, 'HTTPS', p.httpsPort)}${port(p.http, 'HTTP', p.httpPort)}</dl>`;
+  return `<h3>Proxy${p.phase === 'starting' ? t('proxy.startingParen') : ''}</h3>${url ? `<dl><dt>${t('proxy.url')}</dt><dd><a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a></dd></dl>` : ''}${certs}${listeners}
+    <div class="acts"><button data-pxlog>Log</button>${p.phase === 'error' || p.listeners?.some((l) => l.state !== 'listening') ? `<button data-px="rebind">${t('proxy.rebind')}</button>` : ''}</div>`;
 }
 function certPop(p) {
   if (!p.enabled || (!p.cert && !p.certError)) return '';
@@ -1159,7 +1163,7 @@ async function openServiceEditor(key) {
   sv = {
     isNew: !key, key: key || '', remote: c.remote, status: cur?.status || 'stopped', error: '', imp: null,
     f: { kind: c.kind || 'process', repo: c.repo || '', role: c.role || '', label: c.label || '', cwd: c.cwd ?? '', cmd: c.cmd || '', path: c.path || (c.kind && c.kind !== 'process' ? '' : '/'), port: c.port ?? '', stripPrefix: !!c.stripPrefix, stopTimeoutSec: c.stopTimeoutSec ?? '', restartAt: (c.restartAt ?? []).join(', '), dependsOn: depLines(c.dependsOn), ...hcFields(c.healthcheck), envFile: envFileLines(c.envFile), wCopy: (c.worktreeInit?.copy ?? []).join('\n'), wRun: (c.worktreeInit?.run ?? []).join('\n'), wDeps: c.worktreeInit?.deps ?? '', requires: Object.entries(c.requires || {}).map(([t, v]) => `${t} ${v}`).join('\n'),
-      host: c.host || '', rewritePrefix: c.rewritePrefix || '', timeout: c.timeout ?? '', changeOrigin: !!c.changeOrigin, noForwarded: c.xForwarded === false,
+      host: c.host || '', listen: c.listen ?? '', upstreamHost: c.upstreamHost || '', rewritePrefix: c.rewritePrefix || '', timeout: c.timeout ?? '', changeOrigin: !!c.changeOrigin, noForwarded: c.xForwarded === false,
       reqH: c.requestHeaders ? JSON.stringify(c.requestHeaders) : '', resH: (() => { const m = { ...(c.rewriteHeaders || {}), ...(c.responseHeaders || {}) }; return Object.keys(m).length ? JSON.stringify(m) : ''; })(), // 舊 rewriteHeaders 併入，存檔後只留 responseHeaders
       container: c.container || '', image: c.image || '', createArgs: (c.createArgs || []).join('\n'), readyCmd: c.readyCmd || '', project: c.project || '', composeFile: c.composeFile || '',
       ...buildFields(c) },
@@ -1173,6 +1177,11 @@ async function openServiceEditor(key) {
 function closeServiceEditor() { sv = null; $('#sedit').classList.remove('open'); }
 const setSeTitle = () => { $('#seTitle').textContent = sv.isNew ? t('svc.new') : t('sv.editTitle', { name: sv.title }); };
 
+/** 服務 host 是完整網域、卻不是 proxy.host（或其子網域）也不在 proxy.domains：照舊用主憑證、不隔離，編輯器顯示提示。網域清單取自 proxy 狀態的 certs。 */
+function hostOutsideDomains(h) {
+  const host = String(h || '').trim().toLowerCase(), base = S.proxy?.host, known = (S.proxy?.certs || []).map((c) => c.host);
+  return !!base && host.includes('.') && host !== base && !host.endsWith(`.${base}`) && !known.includes(host);
+}
 /** 選填欄位依主題分組；回傳各組已設定的項目數（標題旁顯示，有值的組開啟編輯時自動展開）。 */
 function svCounts() {
   const f = sv.f, on = (...v) => v.filter((x) => x !== '' && x != null && x !== false).length, ln = (t) => unlines(String(t ?? '')).length;
@@ -1180,7 +1189,7 @@ function svCounts() {
     show: on(f.role, f.label),
     env: sv.env.filter(([k]) => k.trim()).length + ln(f.envFile) + ln(f.requires),
     ready: on(f.hcType, f.stopTimeoutSec, f.readyCmd) + ln(f.dependsOn),
-    route: on(f.host, f.rewritePrefix, f.timeout, f.changeOrigin, f.noForwarded, f.reqH, f.resH),
+    route: on(f.host, f.listen, f.upstreamHost, f.rewritePrefix, f.timeout, f.changeOrigin, f.noForwarded, f.reqH, f.resH),
     build: on(f.repo, f.bContext, f.bFile, f.bTarget) + ln(f.bArgs),
     cargs: ln(f.createArgs) + ln(f.ports) + ln(f.volumes) + ln(f.environment),
     pre: sv.steps.length,
@@ -1230,7 +1239,10 @@ function renderServiceEditor() {
       <div class="g2">${area('sf-deps', 'dependsOn', f.dependsOn, 'db service_healthy')}${fld('sf-stopt', t('sv.stopTimeout'), f.stopTimeoutSec, '10')}</div>`)}
     ${grp('sched', t('sv.g.sched'), `<div class="note" style="color:var(--ink-3)">${t('sv.schedNote')}</div>
       ${fld('sf-rst', 'restartAt', f.restartAt, '04:00, 13:30', `title="${esc(t('sv.restartAtTip'))}"`)}`)}
-    ${grp('route', t('sv.g.route'), `<div class="g3">${fld('sf-host', 'host', f.host, 'api', `title="${esc(t('sv.hostTip'))}"`)}${fld('sf-rwp', 'rewritePrefix', f.rewritePrefix, '/v2')}${fld('sf-tmo', t('sv.timeoutSec'), f.timeout, '30')}</div>
+    ${grp('route', t('sv.g.route'), `<div class="g3">${fld('sf-host', 'host', f.host, 'api', `title="${esc(t('sv.hostTip'))}"`)}${fld('sf-listen', 'listen port', f.listen, '8444', `inputmode="numeric" title="${esc(t('sv.listenTip'))}"`)}
+        <div><label class="l" for="sf-up">${t('sv.upstream')}</label><select id="sf-up" title="${esc(t('sv.upstreamTip'))}">${[['', '127.0.0.1'], ['::1', '::1'], ['localhost', 'localhost']].map(([v, label]) => `<option value="${v}" ${f.upstreamHost === v ? 'selected' : ''}>${label}</option>`).join('')}</select></div></div>
+      <div class="note" id="sv-hostdom" ${hostOutsideDomains(f.host) ? '' : 'hidden'}>${t('sv.hostNoDomain')}</div>
+      <div class="g2">${fld('sf-rwp', 'rewritePrefix', f.rewritePrefix, '/v2')}${fld('sf-tmo', t('sv.timeoutSec'), f.timeout, '30')}</div>
       <div class="g2"><label><input type="checkbox" id="sf-chg" ${f.changeOrigin ? 'checked' : ''}> ${t('sv.changeOrigin')}</label><label><input type="checkbox" id="sf-nofwd" ${f.noForwarded ? 'checked' : ''}> ${t('sv.noFwd')}</label></div>
       <label class="l" for="sf-reqh">requestHeaders</label>${inp('sf-reqh', f.reqH, '{"X-Env":"dev","Cookie":null}', `title="${esc(t('sv.reqHTip'))}"`)}
       <label class="l" for="sf-resh">responseHeaders</label>${inp('sf-resh', f.resH, '{"X-Frame-Options":null,"Content-Security-Policy":[{"from":"a","to":"b"}]}', `title="${esc(t('sv.resHTip'))}"`)}`)}
@@ -1255,7 +1267,7 @@ function renderServiceEditor() {
 }
 
 /** 錯誤訊息提到的欄位名稱 → 輸入框；用於展開收合區塊並聚焦。 */
-const ERR_FIELDS = [[/worktreeInit\.run|worktreeInit.*run/, '#sf-wrun'], [/worktreeInit\.copy|worktreeInit.*copy/, '#sf-wcopy'], [/worktreeInit\.deps|worktreeInit.*deps/, '#sf-wdeps'], [/requestHeaders/, '#sf-reqh'], [/responseHeaders|rewriteHeaders/, '#sf-resh'], [/rewritePrefix/, '#sf-rwp'], [/dependsOn/, '#sf-deps'], [/stopTimeoutSec|停止逾時/, '#sf-stopt'], [/restartAt/, '#sf-rst'], [/envFile/, '#sf-envf'], [/requires/, '#sf-req'], [/prestart/, '[data-sc]'], [/createArgs/, '#sf-cargs'], [/readyCmd/, '#sf-ready'], [/healthcheck|retries|intervalSec|startPeriodSec/, '#sf-hcv'], [/build|context/, '#sf-bctx'], [/volumes/, '#sf-vols'], [/ports/, '#sf-ports'], [/environment/, '#sf-envs'], [/\bhost\b|子網域/, '#sf-host'], [/timeout/, '#sf-tmo']];
+const ERR_FIELDS = [[/worktreeInit\.run|worktreeInit.*run/, '#sf-wrun'], [/worktreeInit\.copy|worktreeInit.*copy/, '#sf-wcopy'], [/worktreeInit\.deps|worktreeInit.*deps/, '#sf-wdeps'], [/requestHeaders/, '#sf-reqh'], [/responseHeaders|rewriteHeaders/, '#sf-resh'], [/rewritePrefix/, '#sf-rwp'], [/dependsOn/, '#sf-deps'], [/stopTimeoutSec|停止逾時/, '#sf-stopt'], [/restartAt/, '#sf-rst'], [/envFile/, '#sf-envf'], [/requires/, '#sf-req'], [/prestart/, '[data-sc]'], [/createArgs/, '#sf-cargs'], [/readyCmd/, '#sf-ready'], [/healthcheck|retries|intervalSec|startPeriodSec/, '#sf-hcv'], [/build|context/, '#sf-bctx'], [/volumes/, '#sf-vols'], [/ports/, '#sf-ports'], [/environment/, '#sf-envs'], [/\blisten\b/, '#sf-listen'], [/upstreamHost/, '#sf-up'], [/\bhost\b|子網域/, '#sf-host'], [/timeout/, '#sf-tmo']];
 function revealError() {
   const src = sv.errRaw ?? sv.error ?? '', sel = ERR_FIELDS.find(([re]) => re.test(src))?.[1], el = sel && document.querySelector(`#seBody ${sel}`);
   if (!el) return;
@@ -1268,6 +1280,7 @@ function updateCounts() {
   document.querySelectorAll('#seBody details.grp').forEach((d) => { const n = cnt[d.dataset.g]; d.firstElementChild.textContent = d.dataset.t + (n ? ` · ${n}` : ''); });
 }
 $('#sedit').addEventListener('input', () => { if (sv) updateCounts(); });
+$('#sedit').addEventListener('input', (e) => { if (sv && e.target.id === 'sf-host') $('#sv-hostdom').hidden = !hostOutsideDomains(e.target.value); });
 $('#sedit').addEventListener('change', () => { if (sv) updateCounts(); });
 
 /** 把表單目前的值收回 sv（新增／移除列之前呼叫，避免重畫時遺失輸入）。 */
@@ -1276,7 +1289,7 @@ function collectService() {
   const set = (name, id, fb) => { const x = v(id); sv.f[name] = x === undefined ? fb : x; };
   sv.key = (v('#sf-key') ?? sv.key).trim();
   sv.f.kind = v('#sf-kind') ?? sv.f.kind;
-  for (const [n, id] of [['repo', '#sf-repo'], ['role', '#sf-role'], ['label', '#sf-label'], ['cwd', '#sf-cwd'], ['cmd', '#sf-cmd'], ['path', '#sf-path'], ['port', '#sf-port'], ['stopTimeoutSec', '#sf-stopt'], ['restartAt', '#sf-rst'], ['dependsOn', '#sf-deps'], ['hcType', '#sf-hct'], ['hcValue', '#sf-hcv'], ['hcStatus', '#sf-hcs'], ['hcInterval', '#sf-hci'], ['hcTimeout', '#sf-hcto'], ['hcRetries', '#sf-hcr'], ['hcStart', '#sf-hcsp'], ['envFile', '#sf-envf'], ['wCopy', '#sf-wcopy'], ['wRun', '#sf-wrun'], ['wDeps', '#sf-wdeps'], ['requires', '#sf-req'], ['host', '#sf-host'], ['rewritePrefix', '#sf-rwp'], ['timeout', '#sf-tmo'], ['reqH', '#sf-reqh'], ['resH', '#sf-resh'], ['container', '#sf-container'], ['image', '#sf-image'], ['createArgs', '#sf-cargs'], ['readyCmd', '#sf-ready'], ['project', '#sf-project'], ['composeFile', '#sf-cfile'], ['bContext', '#sf-bctx'], ['bFile', '#sf-bfile'], ['bArgs', '#sf-bargs'], ['bTarget', '#sf-btarget'], ['ports', '#sf-ports'], ['volumes', '#sf-vols'], ['environment', '#sf-envs']]) set(n, id, sv.f[n]);
+  for (const [n, id] of [['repo', '#sf-repo'], ['role', '#sf-role'], ['label', '#sf-label'], ['cwd', '#sf-cwd'], ['cmd', '#sf-cmd'], ['path', '#sf-path'], ['port', '#sf-port'], ['stopTimeoutSec', '#sf-stopt'], ['restartAt', '#sf-rst'], ['dependsOn', '#sf-deps'], ['hcType', '#sf-hct'], ['hcValue', '#sf-hcv'], ['hcStatus', '#sf-hcs'], ['hcInterval', '#sf-hci'], ['hcTimeout', '#sf-hcto'], ['hcRetries', '#sf-hcr'], ['hcStart', '#sf-hcsp'], ['envFile', '#sf-envf'], ['wCopy', '#sf-wcopy'], ['wRun', '#sf-wrun'], ['wDeps', '#sf-wdeps'], ['requires', '#sf-req'], ['host', '#sf-host'], ['listen', '#sf-listen'], ['upstreamHost', '#sf-up'], ['rewritePrefix', '#sf-rwp'], ['timeout', '#sf-tmo'], ['reqH', '#sf-reqh'], ['resH', '#sf-resh'], ['container', '#sf-container'], ['image', '#sf-image'], ['createArgs', '#sf-cargs'], ['readyCmd', '#sf-ready'], ['project', '#sf-project'], ['composeFile', '#sf-cfile'], ['bContext', '#sf-bctx'], ['bFile', '#sf-bfile'], ['bArgs', '#sf-bargs'], ['bTarget', '#sf-btarget'], ['ports', '#sf-ports'], ['volumes', '#sf-vols'], ['environment', '#sf-envs']]) set(n, id, sv.f[n]);
   if ($('#sf-strip')) sv.f.stripPrefix = $('#sf-strip').checked;
   if ($('#sf-chg')) { sv.f.changeOrigin = $('#sf-chg').checked; sv.f.noForwarded = $('#sf-nofwd').checked; }
   if (document.querySelector('[data-ek]') || sv.f.kind === 'process') sv.env = [...document.querySelectorAll('[data-ek]')].map((el) => [el.value, document.querySelector(`[data-ev="${el.dataset.ek}"]`).value]);
@@ -1397,7 +1410,7 @@ function saveServiceEditor() {
   const hdr = (txt, name) => { if (!txt.trim()) return undefined; try { return JSON.parse(txt); } catch (err) { throw new Error(t('sv.badJson', { name, err: err.message })); } };
   let adv;
   try { adv = { requestHeaders: hdr(sv.f.reqH, 'requestHeaders'), responseHeaders: hdr(sv.f.resH, 'responseHeaders') }; } catch (err) { sv.error = err.message; sv.errRaw = null; sv.reveal = true; return renderServiceEditor(); }
-  Object.assign(adv, { host: sv.f.host.trim(), rewritePrefix: sv.f.rewritePrefix.trim(), timeout: sv.f.timeout === '' ? undefined : Number(sv.f.timeout), changeOrigin: sv.f.changeOrigin, xForwarded: sv.f.noForwarded ? false : undefined });
+  Object.assign(adv, { host: sv.f.host.trim(), listen: String(sv.f.listen).trim() === '' ? undefined : Number(sv.f.listen), upstreamHost: sv.f.upstreamHost || undefined, rewritePrefix: sv.f.rewritePrefix.trim(), timeout: sv.f.timeout === '' ? undefined : Number(sv.f.timeout), changeOrigin: sv.f.changeOrigin, xForwarded: sv.f.noForwarded ? false : undefined });
   const env = {}; for (const [k, val] of sv.env) if (k.trim()) env[k.trim()] = val;
   const f = sv.f, kind = f.kind, isP = kind === 'process';
   const body = { key: sv.key, kind, repo: f.repo, role: f.role, label: f.label, path: f.path, port: f.port === '' ? (isP ? NaN : undefined) : Number(f.port), stripPrefix: f.stripPrefix, stopTimeoutSec: f.stopTimeoutSec === '' ? undefined : Number(f.stopTimeoutSec), restartAt: f.restartAt.split(/[\s,，、]+/).filter(Boolean), remote: sv.remote, ...adv };
@@ -1712,7 +1725,7 @@ async function openTls() {
   await loadAi();
   try { tl = { info: await call('GET', '/api/tls'), tok: {}, clear: {}, checks: null, confirm: null, error: '', busy: false }; }
   catch (e) { return toast(e.message); }
-  const f = tl.info.settings; tl.f = { ...f, doh: lines(f.txtResolvers.doh), udp: lines(f.txtResolvers.udp) };
+  const f = tl.info.settings; tl.f = { ...f, domains: [...(f.domains || [])], doh: lines(f.txtResolvers.doh), udp: lines(f.txtResolvers.udp) };
   $('#tls').classList.add('open'); renderTls();
 }
 function closeTls() { tl = null; $('#tls').classList.remove('open'); }
@@ -1720,9 +1733,18 @@ const tlPayload = () => {
   const f = tl.f, txtResolvers = {};
   if (f.dnsProvider === 'duckdns') { if (f.doh.trim()) txtResolvers.doh = unlines(f.doh); if (f.udp.trim()) txtResolvers.udp = unlines(f.udp); }
   else Object.assign(txtResolvers, tl.info.settings.txtResolvers);
-  return { host: f.host, mode: f.mode, certFile: f.certFile, keyFile: f.keyFile, dnsProvider: f.dnsProvider, cfEnvFile: f.cfEnvFile, duckdnsEnvFile: f.duckdnsEnvFile, certDir: f.certDir, duckdnsSetIp: f.duckdnsSetIp, txtResolvers: Object.keys(txtResolvers).length ? txtResolvers : undefined };
+  return { host: f.host, domains: tlDomains(), mode: f.mode, certFile: f.certFile, keyFile: f.keyFile, dnsProvider: f.dnsProvider, cfEnvFile: f.cfEnvFile, duckdnsEnvFile: f.duckdnsEnvFile, certDir: f.certDir, duckdnsSetIp: f.duckdnsSetIp, txtResolvers: Object.keys(txtResolvers).length ? txtResolvers : undefined };
 };
-const tlReissue = () => tl.f.mode !== 'letsencrypt' ? '' : tl.f.host.trim().toLowerCase() !== tl.info.settings.host ? t('tls.reissueHost', { from: tl.info.settings.host, to: tl.f.host.trim() }) : tl.f.dnsProvider !== tl.info.settings.dnsProvider ? t('tls.reissueDns', { from: tl.info.settings.dnsProvider, to: tl.f.dnsProvider }) : '';
+/** 其他網域（proxy.domains）：空白列不送出，伺服器負責驗證。 */
+const tlDomains = () => tl.f.domains.map((d) => d.trim().toLowerCase()).filter(Boolean);
+const tlReissue = () => {
+  if (tl.f.mode !== 'letsencrypt') return '';
+  const s = tl.info.settings;
+  const main = tl.f.host.trim().toLowerCase() !== s.host ? t('tls.reissueHost', { from: s.host, to: tl.f.host.trim() }) : tl.f.dnsProvider !== s.dnsProvider ? t('tls.reissueDns', { from: s.dnsProvider, to: tl.f.dnsProvider }) : '';
+  // 新加入的網域各申請一張（Let's Encrypt 有申請次數限制）；從其他模式切過來時全部都要申請
+  const added = tlDomains().filter((d) => s.mode !== 'letsencrypt' || !(s.domains || []).includes(d));
+  return [main, added.length ? t('tls.reissueDomains', { list: added.join(t('sep')) }) : ''].filter(Boolean).join(t('sep'));
+};
 const caGuide = (ca) => {
   if (!ca.exists) return `<div class="note">${t('tls.caMissing')}</div>`;
   const steps = (g) => g.steps.map((x) => `<div class="note">${esc(x.label)}</div><pre class="code" tabindex="0">${esc(x.cmd)}</pre>`).join('');
@@ -1769,6 +1791,10 @@ function renderTls() {
     ${aiSettingsHtml()}
     <label class="l" for="tl-mode">${t('tls.cert')}</label><select id="tl-mode" data-f="mode">${Object.entries(MODE_NAMES).map(([k, v]) => `<option value="${k}" ${k === mode ? 'selected' : ''}>${v}</option>`).join('')}</select>
     ${field('host', t('tls.host'), mode === 'letsencrypt' ? 'dev.example.com' : 'dev.localhost')}
+    <details class="grp" data-doms ${tl.domOpen ?? f.domains.length ? 'open' : ''}><summary>${t('tls.domains')}${f.domains.length ? ` · ${f.domains.length}` : ''}</summary>
+      ${f.domains.map((d, i) => `<div class="row"><input type="text" data-dom="${i}" value="${esc(d)}" placeholder="share.example.dev" aria-label="${esc(t('tls.domains'))}" autocomplete="off" style="flex:1"><button data-tl="domrm" data-i="${i}" ${tl.busy ? 'disabled' : ''}>${t('btn.remove')}</button></div>`).join('')}
+      <button data-tl="domadd" ${tl.busy ? 'disabled' : ''}>${t('tls.domainAdd')}</button>
+      <div class="note">${t('tls.domainsNote')}</div></details>
     ${body}
     ${mode === 'custom' ? '' : `<details class="grp" data-certdir ${tl.certOpen || tl.picking === 'certDir' ? 'open' : ''}><summary>${t('tls.certDir')}</summary><div class="row"><input type="text" id="tl-certDir" data-f="certDir" value="${esc(f.certDir)}" placeholder="${esc(info.defaults.certDir)}" autocomplete="off" style="flex:1" ${lock('certDir')}><button data-tl="pick" data-k="certDir" ${tl.busy || info.envLocked.certDir ? 'disabled' : ''}>${t('tls.pick')}</button></div>${tl.picking === 'certDir' ? `<div class="note">${t('tls.pickWait')}</div>` : ''}<div class="note">${t('tls.blankIsDefault', { path: info.defaults.certDir })}</div><div class="note">${t('tls.actualPath')} ${revealBtn('certDir', info.resolved.certDir)}</div></details>`}
     <div class="note">${t('tls.pathNote')}${mode === 'letsencrypt' ? t('tls.reissueNote') : ''}</div>
@@ -1789,11 +1815,12 @@ function tlCheckView(c) {
   const p = c.params || {}, tail = c.code === 'setIp' ? ` ${t(p.live ? 'tls.chk.setIpLive' : 'tls.chk.setIpSlow', p)}` : p.hint ? ` ${t(`tls.hint.${p.hint}`, p)}` : '';
   return { name: t(TL_CHK_NAME[c.code]), detail: t(key, p) + tail };
 }
-$('#tlBody').addEventListener('toggle', (e) => { if (tl && e.target.dataset?.certdir !== undefined) tl.certOpen = e.target.open; }, true); // 重繪（選取、切換模式）時保留展開狀態
+$('#tlBody').addEventListener('toggle', (e) => { if (!tl) return; if (e.target.dataset?.certdir !== undefined) tl.certOpen = e.target.open; if (e.target.dataset?.doms !== undefined) tl.domOpen = e.target.open; }, true); // 重繪（選取、切換模式）時保留展開狀態
 $('#tlBody').addEventListener('input', (e) => {
   const d = e.target.dataset; if (!tl) return;
   if (d.f) tl.f[d.f] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
   if (d.tok) tl.tok[d.tok] = e.target.value;
+  if (d.dom) tl.f.domains[Number(d.dom)] = e.target.value;
   if (d.f === 'duckdnsSetIp') $('#tlBody').querySelector('[data-dnsno]').hidden = e.target.checked; // 關閉時立刻顯示「devhub 不會更新 DNS」說明
   if (d.f === 'dnsProvider' || d.f === 'mode') { tl.checks = null; renderTls(); }
 });
@@ -1826,6 +1853,8 @@ $('#tlBody').addEventListener('click', async (e) => {
     return;
   }
   if (a === 'reveal') { try { await call('POST', '/api/tls/reveal', { target: b.dataset.k }); } catch (err) { if (tl) { tl.error = err.message; renderTls(); } } return; }
+  if (a === 'domadd') { tl.f.domains = [...tl.f.domains, '']; tl.domOpen = true; renderTls(); return $('#tlBody').querySelector(`[data-dom="${tl.f.domains.length - 1}"]`)?.focus(); }
+  if (a === 'domrm') { tl.f.domains = tl.f.domains.filter((_, i) => i !== Number(b.dataset.i)); return renderTls(); }
   if (a === 'clear') { tl.clear[b.dataset.p] = !tl.clear[b.dataset.p]; tl.tok[b.dataset.p] = ''; return renderTls(); }
   if (a === 'test' || a === 'setip') {
     try { tl.checks = (await tlRun('/api/tls/test', a === 'setip' ? { setIp: true } : undefined)).checks; } catch (err) { tl.checks = null; tl.error = err.message; }
@@ -1843,7 +1872,7 @@ $('#tlBody').addEventListener('click', async (e) => {
       // 寫入或清除了 token、主機變更：重新讀取狀態並留在面板上，讓標籤顯示「已設定」（絕不回顯 token）；本機 CA 也留著顯示根 CA 與信任指引
       const touched = Object.values(tl.tok).some(Boolean) || Object.values(tl.clear).some(Boolean);
       if (touched || r.newUrl || tl.f.mode === 'local-ca') {
-        tl.info = await call('GET', '/api/tls'); const f = tl.info.settings; tl.f = { ...f, doh: lines(f.txtResolvers.doh), udp: lines(f.txtResolvers.udp) };
+        tl.info = await call('GET', '/api/tls'); const f = tl.info.settings; tl.f = { ...f, domains: [...(f.domains || [])], doh: lines(f.txtResolvers.doh), udp: lines(f.txtResolvers.udp) };
         tl.error = ''; tl.ok = touched ? t('tls.tokenUpdated') : ''; tl.tok = {}; tl.clear = {}; tl.confirm = null; tl.busy = false; return renderTls();
       }
       closeTls();
