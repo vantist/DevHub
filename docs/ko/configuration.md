@@ -20,6 +20,7 @@ title: "설정 레퍼런스"
   "repos": { "my-app": "~/code/my-app" },  // 선택: repo 목록(이름 → 메인 checkout 경로). worktree는 git으로 가져오며 에이전트 호출 시에도 자동 발견
   "proxy": {
     "host": "dev.example.com",         // 개발용 도메인. 빈 문자열 = 프록시 비활성화
+    "domains": [],                     // 선택: 다른 도메인(각자 인증서를 가지며 그 host를 선언한 서비스만 제공). https-proxy.md 참고
     "cfEnvFile": "~/.config/devhub/cf.env",   // CLOUDFLARE_API_TOKEN이 들어 있는 파일
     "certDir": "~/.config/devhub/certs",      // 인증서와 ACME 계정 키의 디렉터리
     "rules": []                        // 특별 규칙. 아래 참고
@@ -63,7 +64,9 @@ title: "설정 레퍼런스"
 | `port` | 서비스가 실제로 대기하는 port(1–65535). 다른 서비스와 겹칠 수 없습니다 |
 | `stopTimeoutSec` | 중지 기한(초. 기본 10, 1–300): SIGTERM 뒤 프로세스 그룹 전체가 종료되고 port가 해제될 때까지 기다리며, 시간이 지나면 모든 것에 SIGKILL을 보냅니다. 중지하는 동안 "강제 중지"를 누르면 바로 SIGKILL을 보냅니다. Windows 동작은 [windows.md](windows.md#정상-종료의-한계) 참고 |
 | `stripPrefix` | `true`: 전달하기 전에 `path`를 제거(순수 API 백엔드용). `false`: 접두사를 유지(서비스 자체가 기본 경로를 지원하는 경우. 예: 프런트엔드 개발 서버의 `PUBLIC_URL`) |
-| `host` | 선택. 서브도메인. `api`는 `api.<proxy.host>`로 확장되며 전체 이름도 받습니다. 그 호스트 이름에서만 적용되고 `path`를 `/`로 하면 모든 경로가 대상입니다. 인증서가 서브도메인을 포함해야 합니다. [https-proxy.md](https-proxy.md#고급-라우팅) 참고 |
+| `host` | 선택. 서브도메인. `api`는 `api.<proxy.host>`로 확장되며 전체 이름도 받습니다. 그 호스트 이름에서만 적용되고 `path`를 `/`로 하면 모든 경로가 대상입니다. 인증서가 서브도메인을 포함해야 합니다. [https-proxy.md](https-proxy.md#고급-라우팅) 참고. `proxy.domains`에 있는 도메인만 자체 인증서를 가지며 다른 서비스와 분리됩니다 |
+| `listen` | 선택, 1024–65535. devhub가 `127.0.0.1:<listen>`에 추가 HTTPS listener를 열며 이 서비스는 그 port에서만 동작합니다(443에서는 동작하지 않음). 같은 `listen`의 서비스는 listener를 함께 쓰며 `path`로 나뉘고, 단독 `/`를 `path`로 쓸 수 있습니다. devhub 자신의 port는 쓸 수 없습니다. `port`와 같으면 `upstreamHost: "::1"`이 필요합니다. [추가 listener](https-proxy.md#추가-listener) 참고 |
+| `upstreamHost` | 선택. 프록시가 전달할 로컬 주소: `127.0.0.1`(기본), `::1`, `localhost`. 그 밖의 값은 거부됩니다. 백엔드가 `[::1]`에만 바인딩하면 `"::1"`로 설정합니다. [업스트림 주소](https-proxy.md#업스트림-주소) 참고 |
 | `rewritePrefix` | 선택. 전달하기 전에 `path`를 이 접두사로 바꿉니다(`/a/x` → `/v2/x`). `stripPrefix: true`와 함께 쓸 수 없습니다 |
 | `requestHeaders`／`responseHeaders` | 선택. `{ "name": "value" }`. 값이 `null`이면 그 헤더를 제거합니다. `responseHeaders`의 값은 `[{ "from": "…", "to": "…" }]`일 수도 있으며 이는 부분 문자열 교체입니다(예: CSP의 일부만 바꿀 때). 예전 `rewriteHeaders` 필드는 읽을 때 `responseHeaders`에 병합되며 UI에서 저장하면 새 필드만 남습니다 |
 | `changeOrigin` | 선택. `true`: 업스트림의 `Host`를 `127.0.0.1:<port>`로 바꿉니다(기본적으로는 원래 Host가 유지됨) |
@@ -82,6 +85,7 @@ title: "설정 레퍼런스"
 | `healthcheck` | 선택(프로세스와 컨테이너 서비스). 준비 상태와 지속적인 상태 점검. 없으면 port만 확인합니다(컨테이너는 이미지의 상태도). [준비 상태 모델](#준비-상태-모델) 참고 |
 | `kind` | `process`(기본), `container`, `compose`. 아래 참고 |
 | `proxy.host` | 개발용 도메인. 비우면 프록시를 비활성화하며 관리 UI는 계속 동작합니다 |
+| `proxy.domains` | 선택, 도메인 목록. `proxy.host` 외의 추가 도메인으로, 각자 인증서를 가지며(SNI로 선택) `host`가 그 도메인인 서비스만 제공합니다. `proxy.host` 자체, 그 하위 도메인, 중복은 쓸 수 없습니다. 없거나 `[]`이면 이전과 같습니다. [추가 도메인](https-proxy.md#추가-도메인) 참고 |
 | `proxy.cfEnvFile` | `CLOUDFLARE_API_TOKEN`이 들어 있는 파일. 기본 `~/.config/devhub/cf.env`. token은 사용자가 관리 UI의 "설정"에 입력하거나(또는 파일을 직접 만들어) 두는 것이며 agent는 절대 다루지 않습니다 |
 | `proxy.certDir` | 인증서 디렉터리. 기본 `~/.config/devhub/certs` |
 | `proxy.rules` | 선언적 특별 규칙. 서비스 경로보다 우선합니다. 아래 참고 |

@@ -87,6 +87,7 @@ https://github.com/vantist/DevHub/blob/main/docs/ja/agents.md#agent-plugin-と�
 | 依存関係とヘルスチェック | `dependsOn` が起動順を決め、`healthcheck` が healthy／unhealthy を表示し続けます（[詳細](https://devhub.vantist.dev/docs/ja/configuration/#依存関係とヘルスチェック)） |
 | 再現できる実行環境 | `envFile`、ツールバージョンの確認、環境スナップショット。機密値はマスクされます（[詳細](https://devhub.vantist.dev/docs/ja/configuration/#再現可能な実行環境)） |
 | HTTPS リバースプロキシ | パスプレフィックスまたはサブドメインで 1 つの開発ドメインを共有。Let's Encrypt の自動発行・更新、またはローカル CA（[詳細](https://devhub.vantist.dev/docs/ja/https-proxy/#推奨される順序)） |
+| 複数のドメインと port | `proxy.domains` で無関係なドメインにそれぞれ証明書を持たせて分離し、サービスの `listen` で HTTPS port を追加、`upstreamHost` で `[::1]` だけにバインドするバックエンドへ転送。本番と同じ FQDN／port の振り分けをローカルで再現できます（[詳細](https://devhub.vantist.dev/docs/ja/https-proxy/#追加ドメイン)） |
 | 新しい worktree の自動初期化 | 初回起動時に git 管理外の設定ファイルをコピーし、`node_modules` をリンクまたはインストールします（[詳細](https://devhub.vantist.dev/docs/ja/configuration/#worktree-の初期化)） |
 | 定時再起動 | `restartAt` で毎日自動で再起動します。ライセンスが毎日切れる開発サーバーに便利です（[詳細](https://devhub.vantist.dev/docs/ja/configuration/#定時再起動)） |
 | ブラウザー通知 | 予期せぬ停止、ビルドの失敗、ヘルス状態の変化、新バージョンをシステム通知でお知らせします（[詳細](https://devhub.vantist.dev/docs/ja/usage/#ブラウザー通知)） |
@@ -97,6 +98,8 @@ https://github.com/vantist/DevHub/blob/main/docs/ja/agents.md#agent-plugin-と�
 ![worktree 切り替えメニュー](docs/images/en/worktree-switcher.png)
 
 ![サービスのヘルス状態](docs/images/en/health-status.png)
+
+![Proxy の証明書と待ち受けの状態](docs/images/en/proxy-status.png)
 
 ![worktree の初期化ページ](docs/images/en/worktree-init-panel.png)
 
@@ -115,7 +118,7 @@ Claude Code では `/devhub:update` で自動更新をオンにします。ほ�
 | [インストールと初回セットアップ](https://devhub.vantist.dev/docs/ja/getting-started/) | 初めてインストールするとき、設定ファイルの場所を知りたいとき、repo リストと worktree のソース |
 | [設定リファレンス](https://devhub.vantist.dev/docs/ja/configuration/) | `services.json` のフィールド、prestart、スタック、依存関係とヘルスチェック、準備完了モデル、envFile とツールのバージョン要件、コンテナの kind、環境変数を調べるとき |
 | [UI の使い方](https://devhub.vantist.dev/docs/ja/usage/) | サービスマトリクス、スタック、worktree の切り替え、ログ、エディター、アクティビティログの使い方を知りたいとき |
-| [HTTPS リバースプロキシ](https://devhub.vantist.dev/docs/ja/https-proxy/) | 各サービスで開発用ドメインと HTTPS を共有したいとき：Let's Encrypt（Cloudflare／DuckDNS）、ローカルの自己署名 CA、独自の証明書、高度なルーティング（サブドメイン、ヘッダー、タイムアウト、HTTP/2）、設定パネル、社内プロキシ |
+| [HTTPS リバースプロキシ](https://devhub.vantist.dev/docs/ja/https-proxy/) | 各サービスで開発用ドメインと HTTPS を共有したいとき：Let's Encrypt（Cloudflare／DuckDNS）、ローカルの自己署名 CA、独自の証明書、高度なルーティング（サブドメイン、その他のドメイン、追加 port、ヘッダー、タイムアウト、HTTP/2）、設定パネル、社内プロキシ |
 | [Podman / Docker コンテナ](https://devhub.vantist.dev/docs/ja/containers/) | データベースなどのコンテナをサービスと一緒に起動したいとき、Containerfile／Dockerfile からビルドしたいとき |
 | [agent での使い方](https://devhub.vantist.dev/docs/ja/agents/) | Claude Code、Codex、Antigravity からサービスを再起動させたいとき：plugin のインストール、サーバーコマンドと自動起動、CLI コマンド、MCP サーバー、終了コード、claim、管理 API token、監査 |
 | [CLI と UI の機能対応](https://devhub.vantist.dev/docs/ja/cli-parity/) | UI のある機能がどの CLI コマンドに対応するか、意図的に除外されているものは何かを調べるとき |

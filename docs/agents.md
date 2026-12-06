@@ -297,7 +297,7 @@ devhub ca path                   # 根 CA 憑證路徑
 devhub ca trust                  # 只印各平台的信任安裝指令，不自動提權
 ```
 
-可用 `--set` 的欄位：`host`、`mode`（`letsencrypt`｜`local-ca`｜`custom`）、`certFile`、`keyFile`（custom 用）、`dnsProvider`、`cfEnvFile`、`duckdnsEnvFile`、`certDir`、`duckdnsSetIp`、`txtResolvers`（JSON）。DNS token 由使用者在管理介面輸入，見 [DNS 供應商 token（給 agent）](#dns-供應商-token給-agent)；`--token-stdin`（stdin）、`--token-file`（檔案）是使用者自己在終端機用的替代寫法，agent 不要代為執行，兩者都**不接受命令列參數**（會進 shell 歷史與程序清單）也不會輸出；`--clear-token` 清除目前供應商的 token。Let's Encrypt 模式下主機名稱或供應商變更會重新申請憑證，必須另加 `--reissue`，否則 exit 8；`local-ca`、`custom` 不對外申請，不需要。`devhub ca trust` 的指令需要使用者自行執行（部分要 sudo），agent 不要替使用者安裝系統信任。
+可用 `--set` 的欄位：`host`、`mode`（`letsencrypt`｜`local-ca`｜`custom`）、`certFile`、`keyFile`（custom 用）、`dnsProvider`、`cfEnvFile`、`duckdnsEnvFile`、`certDir`、`duckdnsSetIp`、`txtResolvers`（JSON）、`domains`（其他網域，JSON 陣列，見 [https-proxy.md](https-proxy.md#額外網域)）。DNS token 由使用者在管理介面輸入，見 [DNS 供應商 token（給 agent）](#dns-供應商-token給-agent)；`--token-stdin`（stdin）、`--token-file`（檔案）是使用者自己在終端機用的替代寫法，agent 不要代為執行，兩者都**不接受命令列參數**（會進 shell 歷史與程序清單）也不會輸出；`--clear-token` 清除目前供應商的 token。Let's Encrypt 模式下主機名稱或供應商變更會重新申請憑證，必須另加 `--reissue`，否則 exit 8；`local-ca`、`custom` 不對外申請，不需要。`devhub ca trust` 的指令需要使用者自行執行（部分要 sudo），agent 不要替使用者安裝系統信任。
 
 **容器引擎**
 

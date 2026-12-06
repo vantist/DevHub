@@ -87,6 +87,7 @@ By default the server can only be started manually; to start it automatically wh
 | Dependencies and health checks | `dependsOn` sets the startup order and `healthcheck` keeps showing healthy／unhealthy ([details](https://devhub.vantist.dev/docs/en/configuration/#dependencies-and-health-checks)) |
 | Reproducible runtime environment | `envFile`, tool version checks and an environment snapshot, with sensitive values masked ([details](https://devhub.vantist.dev/docs/en/configuration/#reproducible-runtime-environment)) |
 | HTTPS reverse proxy | Path prefixes or subdomains on one development domain, Let's Encrypt issued and renewed automatically, or a local CA ([details](https://devhub.vantist.dev/docs/en/https-proxy/#recommended-order)) |
+| Multiple domains and ports | `proxy.domains` gives unrelated domains their own certificates and isolation, a service's `listen` opens an extra HTTPS port, and `upstreamHost` reaches backends bound only to `[::1]`, so production-style FQDN and port routing runs locally ([details](https://devhub.vantist.dev/docs/en/https-proxy/#extra-domains)) |
 | New worktree initialization | The first start copies git-ignored config files and links or installs `node_modules` ([details](https://devhub.vantist.dev/docs/en/configuration/#worktree-initialization)) |
 | Scheduled restart | `restartAt` restarts a service every day, handy for a dev server whose license expires daily ([details](https://devhub.vantist.dev/docs/en/configuration/#scheduled-restart)) |
 | Browser notifications | System notifications for unexpected stops, build failures, health changes and new versions ([details](https://devhub.vantist.dev/docs/en/usage/#browser-notifications)) |
@@ -97,6 +98,8 @@ By default the server can only be started manually; to start it automatically wh
 ![Worktree switcher](docs/images/en/worktree-switcher.png)
 
 ![Service health state](docs/images/en/health-status.png)
+
+![Proxy certificates and listeners](docs/images/en/proxy-status.png)
 
 ![worktree initialization page](docs/images/en/worktree-init-panel.png)
 
@@ -115,7 +118,7 @@ The admin UI is available in Traditional Chinese, English, Japanese and Korean; 
 | [Installation and first-time setup](https://devhub.vantist.dev/docs/en/getting-started/) | First install, finding the config file location, the repo list and worktree sources |
 | [Configuration reference](https://devhub.vantist.dev/docs/en/configuration/) | Looking up `services.json` fields, prestart, stacks, dependencies and health checks, the readiness model, envFile and tool version requirements, container kinds, environment variables |
 | [Using the UI](https://devhub.vantist.dev/docs/en/usage/) | Learning the service matrix, stacks, worktree switching, logs, the editor and the activity log |
-| [HTTPS reverse proxy](https://devhub.vantist.dev/docs/en/https-proxy/) | Letting services share a development domain with HTTPS: Let's Encrypt (Cloudflare／DuckDNS), local self-signed CA, your own certificate, advanced routing (subdomains, headers, timeouts, HTTP/2), the Settings panel, corporate proxy |
+| [HTTPS reverse proxy](https://devhub.vantist.dev/docs/en/https-proxy/) | Letting services share a development domain with HTTPS: Let's Encrypt (Cloudflare／DuckDNS), local self-signed CA, your own certificate, advanced routing (subdomains, other domains, extra ports, headers, timeouts, HTTP/2), the Settings panel, corporate proxy |
 | [Podman / Docker containers](https://devhub.vantist.dev/docs/en/containers/) | Starting databases and other containers together with services, or building from a Containerfile／Dockerfile |
 | [Using devhub with agents](https://devhub.vantist.dev/docs/en/agents/) | Letting Claude Code, Codex and Antigravity restart services: plugin installation, server commands and autostart, CLI commands, the MCP server, exit codes, claims, the admin API token, audit |
 | [CLI and UI feature parity](https://devhub.vantist.dev/docs/en/cli-parity/) | Finding which CLI command matches a UI feature, and which are deliberately excluded |

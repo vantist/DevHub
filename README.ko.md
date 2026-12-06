@@ -87,6 +87,7 @@ https://github.com/vantist/DevHub/blob/main/docs/ko/agents.md#agent-plugin으로
 | 의존성과 상태 점검 | `dependsOn`이 시작 순서를 정하고 `healthcheck`가 healthy／unhealthy를 계속 보여 줍니다([자세히](https://devhub.vantist.dev/docs/ko/configuration/#의존성과-상태-점검)) |
 | 재현 가능한 실행 환경 | `envFile`, 도구 버전 점검, 환경 스냅샷. 민감한 값은 가려집니다([자세히](https://devhub.vantist.dev/docs/ko/configuration/#재현-가능한-실행-환경)) |
 | HTTPS 리버스 프록시 | 경로 접두사 또는 서브도메인으로 개발 도메인 하나를 공유. Let's Encrypt 자동 발급·갱신 또는 로컬 CA([자세히](https://devhub.vantist.dev/docs/ko/https-proxy/#권장-순서)) |
+| 여러 도메인과 port | `proxy.domains`로 관련 없는 도메인에 각자 인증서를 주고 분리하며, 서비스의 `listen`으로 HTTPS port를 추가하고 `upstreamHost`로 `[::1]`에만 바인딩하는 백엔드에 전달합니다. 운영 환경과 같은 FQDN／port 분기를 로컬에서 재현합니다([자세히](https://devhub.vantist.dev/docs/ko/https-proxy/#추가-도메인)) |
 | 새 worktree 자동 초기화 | 처음 시작할 때 git이 무시하는 설정 파일을 복사하고 `node_modules`를 링크하거나 설치합니다([자세히](https://devhub.vantist.dev/docs/ko/configuration/#worktree-초기화)) |
 | 정시 재시작 | `restartAt`으로 매일 자동 재시작합니다. 라이선스가 매일 만료되는 개발 서버에 편리합니다([자세히](https://devhub.vantist.dev/docs/ko/configuration/#정시-재시작)) |
 | 브라우저 알림 | 예기치 않은 중지, 빌드 실패, 상태 변화, 새 버전을 시스템 알림으로 알려 줍니다([자세히](https://devhub.vantist.dev/docs/ko/usage/#브라우저-알림)) |
@@ -97,6 +98,8 @@ https://github.com/vantist/DevHub/blob/main/docs/ko/agents.md#agent-plugin으로
 ![worktree 전환 메뉴](docs/images/en/worktree-switcher.png)
 
 ![서비스 상태](docs/images/en/health-status.png)
+
+![Proxy 인증서와 리스너 상태](docs/images/en/proxy-status.png)
 
 ![worktree 초기화 페이지](docs/images/en/worktree-init-panel.png)
 
@@ -115,7 +118,7 @@ Claude Code에서는 `/devhub:update`로 자동 업데이트를 켭니다. 다�
 | [설치와 첫 설정](https://devhub.vantist.dev/docs/ko/getting-started/) | 처음 설치할 때, 설정 파일 위치를 찾을 때, repo 목록과 worktree 소스 |
 | [설정 레퍼런스](https://devhub.vantist.dev/docs/ko/configuration/) | `services.json` 필드, prestart, 스택, 의존성과 상태 점검, 준비 상태 모델, envFile과 도구 버전 요구 사항, 컨테이너 kind, 환경 변수를 찾아볼 때 |
 | [UI 사용 안내](https://devhub.vantist.dev/docs/ko/usage/) | 서비스 매트릭스, 스택, worktree 전환, 로그, 편집기, 활동 기록의 사용법을 익힐 때 |
-| [HTTPS 리버스 프록시](https://devhub.vantist.dev/docs/ko/https-proxy/) | 여러 서비스가 개발용 도메인과 HTTPS를 함께 쓰게 할 때: Let's Encrypt(Cloudflare／DuckDNS), 로컬 자체 서명 CA, 직접 준비한 인증서, 고급 라우팅(서브도메인, 헤더, 타임아웃, HTTP/2), 설정 패널, 회사 프록시 |
+| [HTTPS 리버스 프록시](https://devhub.vantist.dev/docs/ko/https-proxy/) | 여러 서비스가 개발용 도메인과 HTTPS를 함께 쓰게 할 때: Let's Encrypt(Cloudflare／DuckDNS), 로컬 자체 서명 CA, 직접 준비한 인증서, 고급 라우팅(서브도메인, 다른 도메인, 추가 port, 헤더, 타임아웃, HTTP/2), 설정 패널, 회사 프록시 |
 | [Podman / Docker 컨테이너](https://devhub.vantist.dev/docs/ko/containers/) | 데이터베이스 같은 컨테이너를 서비스와 함께 시작하거나 Containerfile／Dockerfile로 빌드할 때 |
 | [agent에서 사용하기](https://devhub.vantist.dev/docs/ko/agents/) | Claude Code, Codex, Antigravity가 서비스를 재시작하게 할 때: plugin 설치, 서버 명령과 자동 시작, CLI 명령, MCP 서버, 종료 코드, claim, 관리 API token, 감사 |
 | [CLI와 UI 기능 대응](https://devhub.vantist.dev/docs/ko/cli-parity/) | UI의 어떤 기능이 어느 CLI 명령에 대응하는지, 의도적으로 제외된 것은 무엇인지 찾을 때 |
