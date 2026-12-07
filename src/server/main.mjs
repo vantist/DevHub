@@ -13,6 +13,7 @@ import { terminate } from './stop.mjs';
 import { plat } from '../shared/platform.mjs';
 import { gitWorktrees, normalizeRepos, worktreeGone, createGitCache, mergeWorktrees, uniqueRepoName, worktreeDetails } from './worktrees.mjs';
 import { createSwr, expandStack, planStart, runStart, planRestart, runRestart, planStop, runStop, stackConcurrency, projectNameFromRemote, serviceLabel, fetchGitlabName, resolveProjectName, compareServices, groupServices, createSnapshotter, createListenerCache, createBackoff, applyStackEdit, deleteStack, writeJsonAtomic, selectLogLines } from '../shared/lib.mjs';
+import { expandEnvRefs, envReferrers, hasRefs } from './envref.mjs';
 import { validateService, isSafeRelPath, serviceReferrers, runPrestart, normalizePrestart, newestMtime } from './svc.mjs';
 import { normalizeEnvFile, loadEnvFiles, mergeServiceEnv, maskEnv, maskServiceConf, normalizeRequires, detectRequires, checkRequires } from './repro.mjs';
 import { readinessOf, createHealthTracker, normalizeHealthcheck, probeOnce, orderByDeps, depsOf, hcOpts, describeHc, pollUntil } from '../shared/health.mjs';
@@ -25,7 +26,7 @@ import { certDir, ensureCert, ensureDomainCerts, sniCallback, issueWithAcme, ens
 import { createDnsProvider, validateTls } from './dnsproviders.mjs';
 import { ensureLocalCa, issueLeaf, leafMatchesCa, loadCustomCert, uncoveredHosts, caInfo, trustGuide, caCertPath } from './localca.mjs';
 import { enableEnvProxy } from './netproxy.mjs';
-import { createContainerManager, isContainerKind, CONTAINER_WT } from './container.mjs';
+import { createContainerManager, isContainerKind, isRouteKind, CONTAINER_WT } from './container.mjs';
 import { findContainerfile, hashContext, autoImageTag, buildSpec, buildArgv, managedRun, spawnBuild, ensureImage } from './containerbuild.mjs';
 import { sanitizeEnv, readEnvPassthrough } from '../shared/cleanenv.mjs';
 import { createUpdateService } from './updatecheck.mjs';
@@ -164,14 +165,14 @@ function saveState() {
 }
 
 /**
- * 服務清單 = services.json 中的程序服務（要有 path 與 port）加上全部容器／compose 服務（路由選填）；
+ * 服務清單包含 services.json 的所有服務；
  * 每次呼叫重讀，新增服務即自動多一列。代理路由由 proxy.buildTable 另外只取有 path 與 port 者。
  */
 function loadRoutes(cfg) {
-  return Object.entries(cfg.services).filter(([, svc]) => isContainerKind(svc) || (svc.path && Number.isInteger(svc.port))).map(([key, svc]) => ({ key, path: svc.path, port: svc.port, upstreamHost: svc.upstreamHost, kind: svc.kind || 'process' }));
+  return Object.entries(cfg.services).map(([key, svc]) => ({ key, path: svc.path, port: svc.port, upstreamHost: svc.upstreamHost, kind: svc.kind || 'process' }));
 }
 /** 服務的 port 是否在它的 upstreamHost 上監聽。 */
-const routeUp = (r) => isListening(r.port, 400, r.upstreamHost);
+const routeUp = (r) => Number.isInteger(r.port) ? isListening(r.port, 400, r.upstreamHost) : false;
 
 // ---------- 容器引擎（Podman／Docker） ----------
 // 關掉 podman 呼叫外部 compose provider 時印的警告（含 ANSI 色碼），免得塞滿 Log 與錯誤訊息
@@ -478,6 +479,7 @@ async function stopService(key) {
   const cfg = loadConfig();
   const route = loadRoutes(cfg).find((r) => r.key === key);
   if (!route) throw new HttpError(404, `未知服務：${key}`, { code: 'svcUnknown', params: { key } });
+  if (isRouteKind(cfg.services[key])) throw new HttpError(400, '只轉送的路由沒有程序可操作');
   if (isContainerKind(cfg.services[key])) return stopContainerService(key, cfg.services[key]);
   const p = liveProc(key);
   if (!p && !(await routeUp(route))) return;
@@ -576,8 +578,14 @@ const readText = (p) => fs.readFileSync(p, 'utf8');
 function declaredEnv(svc, wtPath) {
   const files = normalizeEnvFile(svc.envFile);
   if (files && !wtPath) throw new Error('envFile 需要 worktree（服務尚未選擇或執行於任何 worktree）');
-  return mergeServiceEnv(files ? loadEnvFiles(wtPath, files, { read: readText }) : { vars: {}, sources: {} }, svc.env);
+  return mergeServiceEnv(files ? loadEnvFiles(wtPath, files, { read: readText }) : { vars: {}, sources: {} }, resolveServiceEnv(svc.env).vars);
 }
+function resolveServiceEnv(env, cfg) {
+  if (!Object.values(env ?? {}).some(hasRefs)) return { vars: env, expanded: [] };
+  cfg ??= loadConfig();
+  return expandEnvRefs(env, cfg.services, { ...cfg.proxy, httpsPort: HTTPS_PORT });
+}
+
 const svcEnv = (svc, wtPath) => plat.svcEnv(cleanEnv(), declaredEnv(svc, wtPath).vars);
 
 /** 檢查服務的工具版本：設定檔 requires 不符為 errors（擋下啟動）；版本檔自動偵測不符只是 warnings（舊設定沒宣告過）。 */
@@ -988,6 +996,10 @@ async function serviceStatuses(cfg, routes) {
         runningWorktree: cs.status === 'stopped' ? undefined : CONTAINER_WT, selected: state.selected[r.key] || '', prestart: !!svc.build, building: building.get(r.key) || null, conf: svc,
       };
     }
+    if (isRouteKind(svc)) {
+      const up = await timed(`isListening ${r.key}`, routeUp(r));
+      return { key: r.key, kind: svc.kind, path: r.path, port: r.port, configured: true, status: up ? 'running' : 'stopped', conf: svc };
+    }
     const proc = liveProc(r.key);
     const up = await timed(`isListening ${r.key}`, routeUp(r));
     const status = stopping.has(r.key) ? 'stopping' : building.has(r.key) && !proc ? 'building' : proc ? (building.has(r.key) ? 'building' : up ? 'running' : 'starting') : up ? 'occupied' : 'stopped';
@@ -1114,7 +1126,7 @@ async function groupKeys(cfg, project) {
 async function startGroup(project, body, op) {
   const cfg = loadConfig();
   const { keys, services } = await groupKeys(cfg, project);
-  const startable = keys.filter((k) => services.find((s) => s.key === k).configured);
+  const startable = keys.filter((k) => !isRouteKind(cfg.services[k]) && services.find((s) => s.key === k).configured);
   if (!startable.length) throw new HttpError(400, `${project} 沒有已設定啟動方式的服務`);
   return launch(cfg, `專案：${project}`, startable, body, false, op);
 }
@@ -1160,6 +1172,7 @@ async function launch(cfg, name, keys, body, register, op) {
   const unknown = keys.filter((k) => !loadRoutes(cfg).some((r) => r.key === k));
   if (unknown.length) throw new HttpError(400, `組合含未知服務：${unknown.join(', ')}`);
   try { keys = orderByDeps(keys, cfg.services); } catch (e) { throw new HttpError(400, e.message); } // 依賴先啟動；依賴不在組合內也會帶入
+  keys = keys.filter((k) => !isRouteKind(cfg.services[k]));
   const { want, paths } = await wantMap(cfg, keys, body);
   const statuses = await serviceStatuses(cfg, loadRoutes(cfg));
   const running = Object.fromEntries(statuses.filter((s) => s.runningWorktree).map((s) => [s.key, s.runningWorktree]));
@@ -1225,13 +1238,19 @@ function updateStacks(mutate) {
 }
 
 /** 新增／編輯服務（key 不可改）。執行中的服務也可編輯，變更於下次啟動才生效。 */
-async function saveService(key, body, isNew) {
+async function saveService(key, body, isNew, res) {
   const orcaRepos = Object.keys(await loadWorktrees());
   const input = { ...body, key: isNew ? body.key : key };
   const raw = readRawConfig();
   if (!isNew && (raw.services[key]?.kind || 'process') !== (body.kind || 'process')) throw new HttpError(400, 'kind 建立後不可變更');
   const svc = validated(() => validateService(raw.services, input, { isNew, orcaRepos, devhubPorts: [PORT, HTTPS_PORT, HTTP_PORT] }));
   updateConfig((r) => { r.services[input.key.trim()] = svc; });
+  if (usesSharedPort(svc) && !sharesMainPort(raw.services, svc.port)) {
+    // 經 /devhub/ 儲存時，先送完回應，重綁才不會切掉本次 HTTPS 連線。
+    res.once('finish', () => {
+      startProxy().catch((e) => { ps.phase = 'error'; plog(`ERR ${e.message}`); }).finally(() => SNAP.invalidate());
+    });
+  }
   return { key: input.key.trim(), conf: svc };
 }
 
@@ -1243,6 +1262,8 @@ async function removeService(key) {
   if (refs.length) throw new HttpError(409, `服務 ${key} 被組合引用：${refs.join('、')}`, { referrers: refs });
   const dependents = Object.keys(raw.services).filter((k) => k !== key && depsOf(raw.services, k).some((d) => d.service === key));
   if (dependents.length) throw new HttpError(409, `服務 ${key} 被 dependsOn 引用：${dependents.join('、')}`, { referrers: dependents });
+  const envUsers = envReferrers(raw.services, key).filter((k) => k !== key);
+  if (envUsers.length) throw new HttpError(409, `服務 ${key} 被 env 引用：${envUsers.join('、')}`, { referrers: envUsers });
   if (liveProc(key)) throw new HttpError(409, `${key} 執行中，請先停止再刪除`);
   updateConfig((r) => { delete r.services[key]; });
   delete state.selected[key];
@@ -1493,13 +1514,24 @@ async function doSyncListeners(rebind) {
   for (const port of want) if (!extraListeners.has(port)) await openListener(port);
 }
 
-async function startProxy() {
+const usesSharedPort = (svc) => isRouteKind(svc) && svc.upstreamHost === '::1' && [HTTPS_PORT, HTTP_PORT].includes(svc.port);
+const sharesMainPort = (services, port) => Object.values(services).some((svc) => usesSharedPort(svc) && svc.port === port);
+
+let proxyBinding = Promise.resolve();
+function startProxy() {
+  const binding = proxyBinding.then(bindProxy);
+  proxyBinding = binding.catch(() => {});
+  return binding;
+}
+
+async function bindProxy() {
   if (!proxyOn()) { ps.phase = 'disabled'; return; }
   ps.phase = 'starting';
   await closeServer(httpsServer); await closeServer(httpServer);
   secureCtx = null; await syncListeners();
   httpsServer = httpServer = null; ps.https = { listening: false, error: null }; ps.http = { listening: false, error: null };
-  try { RT = { ...RT, domains: resolveRuntime(loadConfig(), process.env).domains }; } catch { /* 設定檔壞掉：沿用先前的額外網域 */ }
+  let services = {};
+  try { const cfg = loadConfig(); services = cfg.services; RT = { ...RT, domains: resolveRuntime(cfg, process.env).domains }; } catch { /* 設定檔壞掉：沿用先前的額外網域 */ }
   let c;
   try { c = await obtainCert(false); } catch (e) { ps.phase = 'error'; return; }
   secureCtx = { key: c.key, cert: c.cert };
@@ -1517,8 +1549,9 @@ async function startProxy() {
     res.writeHead(301, { Location: httpsRedirectLocation(req.headers.host, req.url, HTTPS_PORT, RT.host) });
     res.end();
   });
+  // 共用連接埠時，主 listener 只占 IPv4，讓上游在相同 port 監聽 [::1]。
   for (const [name, server, port] of [['https', httpsServer, HTTPS_PORT], ['http', httpServer, HTTP_PORT]]) {
-    try { await listen(server, port); ps[name] = { listening: true, error: null }; plog(`監聽 :${port}（${name}，僅接受本機連線）`); }
+    try { await listen(server, port, sharesMainPort(services, port) ? plat.bindHost() ?? '0.0.0.0' : undefined); ps[name] = { listening: true, error: null }; plog(`監聽 :${port}（${name}，僅接受本機連線）`); }
     catch (e) { ps[name] = { listening: false, ...(await bindError(port, e)) }; plog(`ERR ${ps[name].error}`); }
   }
   await syncListeners(true);
@@ -1863,6 +1896,8 @@ async function apiRoutes(req, res, url, op) {
   const post = req.method === 'POST';
   const knownKey = (k) => { if (!Object.hasOwn(loadConfig().services, k)) throw new HttpError(404, `找不到服務：${k}`, { code: 'svcNotFound', params: { key: k } }); return k; };
   const knownService = (k) => { if (!loadRoutes(loadConfig()).some((r) => r.key === k)) throw new HttpError(404, `未知服務：${k}`, { code: 'svcUnknown', params: { key: k } }); return k; };
+  const serviceOperation = a === 'services' && b && c && (post || c === 'env' || c === 'restart-at');
+  if (serviceOperation && isRouteKind(loadConfig().services[b])) throw new HttpError(400, '只轉送的路由沒有程序可操作');
 
   if (req.method === 'GET' && a === 'audit') {
     const q = url.searchParams, limit = Number(q.get('limit') ?? 100);
@@ -1972,8 +2007,20 @@ async function apiRoutes(req, res, url, op) {
   }
   if (req.method === 'GET' && a === 'state') {
     const st = await fullState(url.searchParams.get('refresh') === '1');
-    // 服務設定的 env 值預設遮蔽（agent 讀取會進對話紀錄）；reveal=1 才給原值（介面編輯表單與 CLI 的 service show --reveal）
-    return json(url.searchParams.get('reveal') === '1' ? st : { ...st, assets: ASSETS.current().hash, services: st.services.map((s) => (s.conf ? { ...s, conf: maskServiceConf(s.conf) } : s)) });
+    const reveal = url.searchParams.get('reveal') === '1';
+    const cfg = url.searchParams.get('expandEnv') === '1' ? loadConfig() : null;
+    const services = st.services.map((s) => {
+      const conf = reveal ? s.conf : maskServiceConf(s.conf);
+      if (!cfg) return { ...s, conf };
+      try {
+        const { vars, expanded } = resolveServiceEnv(s.conf?.env, cfg);
+        const values = Object.fromEntries(expanded.map((key) => [key, vars[key]]));
+        return { ...s, conf, expandedEnv: reveal ? values : maskEnv(values) };
+      } catch (e) {
+        return { ...s, conf, envExpansionError: reveal ? e.message : '環境變數的服務網址無法展開' };
+      }
+    });
+    return json({ ...st, ...(reveal ? {} : { assets: ASSETS.current().hash }), services });
   }
   if (req.method === 'GET' && a === 'logs' && b && c === 'text') { // CLI：純文字取尾端／自某時間起，不串流
     knownService(b);
@@ -2027,8 +2074,8 @@ async function apiRoutes(req, res, url, op) {
   if (post && a === 'proxy' && b === 'rebind') { await startProxy(); return json(proxyStatus()); }
 
   if (req.method === 'GET' && a === 'services' && b && c === 'env') return json(await envSnapshot(knownKey(b), url.searchParams.get('worktree') || undefined));
-  if (post && a === 'services' && !b) return json(await saveService(null, await readJson(req), true), 201);
-  if (req.method === 'PUT' && a === 'services' && b && !c) return json(await saveService(knownKey(b), await readJson(req), false));
+  if (post && a === 'services' && !b) return json(await saveService(null, await readJson(req), true, res), 201);
+  if (req.method === 'PUT' && a === 'services' && b && !c) return json(await saveService(knownKey(b), await readJson(req), false, res));
   if (req.method === 'DELETE' && a === 'services' && b && !c) return json(await removeService(b));
   if (req.method === 'PUT' && a === 'services' && b && c === 'restart-at') { const body = await readJson(req); return json(await editServiceRestartAt(knownKey(b), body.mode, body.times)); }
   if (post && a === 'services' && b && c === 'rebuild') { const body = await readJson(req); const key = knownService(b); if (body.restart) enforceClaims(op, [{ key, action: 'restart' }]);

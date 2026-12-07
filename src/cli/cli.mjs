@@ -229,7 +229,7 @@ const OPTIONS = {
   wait: { type: 'boolean', default: true }, timeout: { type: 'string' }, rebuild: { type: 'boolean' }, takeover: { type: 'boolean' },
   'force-switch': { type: 'boolean' }, 'force-older': { type: 'boolean' }, restart: { type: 'boolean' }, tail: { type: 'string' }, follow: { type: 'boolean' }, since: { type: 'string' },
   file: { type: 'string' }, session: { type: 'string' }, ttl: { type: 'string' }, 'wait-claim': { type: 'string' }, reason: { type: 'string' }, claim: { type: 'boolean', default: true }, repo: { type: 'string' }, service: { type: 'string' }, limit: { type: 'string' }, help: { type: 'boolean' }, copy: { type: 'boolean', default: true },
-  lang: { type: 'string' }, 'dry-run': { type: 'boolean' }, 'read-only': { type: 'boolean' }, yes: { type: 'boolean' }, force: { type: 'boolean' }, override: { type: 'boolean' }, set: { type: 'string', multiple: true }, 'token-stdin': { type: 'boolean' }, reveal: { type: 'boolean' }, 'token-file': { type: 'string' }, 'clear-token': { type: 'boolean' }, reissue: { type: 'boolean' }, 'set-ip': { type: 'boolean' },
+  lang: { type: 'string' }, 'dry-run': { type: 'boolean' }, 'read-only': { type: 'boolean' }, yes: { type: 'boolean' }, force: { type: 'boolean' }, override: { type: 'boolean' }, set: { type: 'string', multiple: true }, unset: { type: 'string', multiple: true }, 'token-stdin': { type: 'boolean' }, reveal: { type: 'boolean' }, 'token-file': { type: 'string' }, 'clear-token': { type: 'boolean' }, reissue: { type: 'boolean' }, 'set-ip': { type: 'boolean' },
   agent: { type: 'string' }, stack: { type: 'string' }, proxy: { type: 'boolean' }, history: { type: 'string' },
   all: { type: 'boolean' }, remove: { type: 'boolean' }, overwrite: { type: 'boolean' }, members: { type: 'string' }, 'from-running': { type: 'boolean' }, 'keep-existing': { type: 'boolean' }, switch: { type: 'boolean' }, refresh: { type: 'boolean' }, details: { type: 'boolean' }, key: { type: 'string' }, name: { type: 'string' },
 };
@@ -247,7 +247,7 @@ async function readInput(ctx) {
   catch (e) { throw usage(`JSON 輸入無效：${e.message}`); }
 }
 
-const getState = (ctx, refresh = false, reveal = false) => ctx.client.get(`/api/state${refresh || reveal ? `?${[refresh && 'refresh=1', reveal && 'reveal=1'].filter(Boolean).join('&')}` : ''}`);
+const getState = (ctx, refresh = false, reveal = false, expand = false) => ctx.client.get(`/api/state${refresh || reveal || expand ? `?${[refresh && 'refresh=1', reveal && 'reveal=1', expand && 'expandEnv=1'].filter(Boolean).join('&')}` : ''}`);
 const svcOf = (st, key) => st.services.find((s) => s.key === key);
 const branchOf = (st, p) => (p ? Object.values(st.worktrees).flat().find((w) => w.path === p)?.branch || path.basename(p) : '');
 
@@ -367,6 +367,7 @@ async function serviceOps(ctx, op, names, st, tgt) {
     const res = { service: name, ok: false };
     results.push(res);
     const fail = (msg) => { res.error = msg; return null; };
+    if (s.kind === 'route') { fail('只轉送的路由沒有程序可操作'); break; }
     if (!s.configured) { fail('未設定啟動方式'); break; }
     if (s.protectedBy) { fail(`port ${s.port} 被系統程序占用（${s.protectedBy}），不可操作`); break; }
     if (s.status === 'occupied' && !o.takeover) { fail(`port ${s.port} 被 devhub 以外的程序占用；確定要${op === 'stop' ? '停止' : '接管'}請加 --takeover`); break; }
@@ -497,7 +498,7 @@ const lastOpText = (l) => (l ? `${l.actor.replace(':', '：')} ${l.op} · ${form
 function statusRow(st, s) {
   return {
     key: s.key, kind: s.kind || 'process', label: s.label, project: s.project, repo: s.repo, path: s.path ?? null, port: s.port ?? null, status: s.status,
-    ...(s.kind && s.kind !== 'process' ? { members: s.members ?? null } : {}), // 容器／compose：成員數
+    ...(isCtr(s) ? { members: s.members ?? null } : {}), // 容器／compose：成員數
     ...(isCtr(s) || s.conf?.healthcheck ? { health: s.health ?? null, ...(s.healthError ? { healthError: s.healthError } : {}) } : {}), // 健康狀態：starting／healthy／unhealthy（沒設 healthcheck 的程序服務不輸出）
     ...(s.conf?.dependsOn ? { dependsOn: parseDependsOn(s.conf.dependsOn) } : {}),
     ...(s.conf?.restartAt?.length ? { restartAt: s.conf.restartAt, nextRestartAt: s.nextRestartAt ?? null } : {}), // 定時重啟：時間清單與下一次（服務停止中為 null）
@@ -669,7 +670,9 @@ async function cmdService(ctx, [sub, key, ...more]) {
   const o = ctx.opts;
   if (sub === 'suggest') return cmdServiceSuggest(ctx);
   // 預設拿遮蔽版（env 值是 ***）；show --reveal 要原值，update 只給 --set 時以現有設定為底，也要原值才不會把 *** 存回
-  const st = await getState(ctx, false, (sub === 'show' && !!o.reveal) || (sub === 'update' && !o.file && !!o.set?.length));
+  if (o.unset?.length && sub !== 'update') throw usage('--unset 只能用於 service update');
+  const patch = o.set?.length || o.unset?.length;
+  const st = await getState(ctx, false, (sub === 'show' && !!o.reveal) || (sub === 'update' && !o.file && !!patch), sub === 'show');
   const need = () => { if (!key) throw usage(`用法：devhub service ${sub} <服務>`); };
   const row = (s) => ({ key: s.key, kind: s.kind || 'process', label: s.label, project: s.project, repo: s.repo, role: s.role, path: s.path, port: s.port, configured: s.configured, status: s.status });
   /** 服務參數可用 key／port／路徑／名稱；找不到時列出候選。 */
@@ -679,12 +682,12 @@ async function cmdService(ctx, [sub, key, ...more]) {
   if (sub === 'list') { const rows = st.services.map(row); return { ok: true, json: { ok: true, services: rows }, text: table(rows, [['key', (r) => r.key], ['專案', (r) => r.project], ['角色', (r) => r.role || '-'], ['path', (r) => r.path ?? '-'], ['port', (r) => r.port ?? '-'], ['狀態', (r) => r.status]]) }; }
   if (sub === 'show') {
     const k = target(), s = svcOf(st, k), sr = statusRow(st, s);
-    return { ok: true, json: { ok: true, ...row(s), runtime: sr, conf: s.conf, revealed: !!o.reveal }, text: `${k}：${sr.status}${sr.port ? `，port ${sr.port}` : ''}${sr.pid ? `，pid ${sr.pid}` : ''}${sr.worktreeBranch ? `，worktree ${sr.worktreeBranch}` : ''}${sr.selectedWorktree ? `（選擇：${branchOf(st, sr.selectedWorktree)}）` : ''}\n${JSON.stringify(s.conf, null, 2)}` };
+    return { ok: true, json: { ok: true, ...row(s), runtime: sr, conf: s.conf, expandedEnv: s.expandedEnv, envExpansionError: s.envExpansionError, revealed: !!o.reveal }, text: `${k}：${sr.status}${sr.port ? `，port ${sr.port}` : ''}${sr.pid ? `，pid ${sr.pid}` : ''}${sr.worktreeBranch ? `，worktree ${sr.worktreeBranch}` : ''}${sr.selectedWorktree ? `（選擇：${branchOf(st, sr.selectedWorktree)}）` : ''}\n${JSON.stringify(s.conf, null, 2)}${Object.keys(s.expandedEnv ?? {}).length ? `\n展開後的 env：\n${JSON.stringify(s.expandedEnv, null, 2)}` : ''}${s.envExpansionError ? `\n${s.envExpansionError}` : ''}` };
   }
   if (sub === 'add') { const r = await ctx.client.request('POST', '/api/services', applySets(await input(), o.set)); return { ok: true, json: { ok: true, ...r }, text: `✔ 已新增服務 ${r.key}` }; }
   if (sub === 'update') {
-    const k = target(), base = o.file || !o.set?.length ? await readInput(ctx) : { ...svcOf(st, k).conf };
-    const r = await ctx.client.request('PUT', `/api/services/${enc(k)}`, applySets(base, o.set));
+    const k = target(), base = o.file || !patch ? await readInput(ctx) : svcOf(st, k).conf;
+    const r = await ctx.client.request('PUT', `/api/services/${enc(k)}`, applySets(base, o.set, o.unset));
     return { ok: true, json: { ok: true, ...r }, text: `✔ 已更新服務 ${r.key}（下次啟動生效）` };
   }
   if (sub === 'restart-at') { // 定時重啟時間：list（預設）、add、remove、set、clear；一次可給多個 HH:MM

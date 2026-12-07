@@ -95,6 +95,7 @@ before(async () => {
   const cmd = (p) => `node ${FAKE} slow ${p} 0`;
   fs.writeFileSync(path.join(tmp, 'services.json'), JSON.stringify({
     stackTimeoutSec: 20,
+    proxy: { host: 'dev.localhost', domains: ['share.example.dev', 'content.example.dev'] },
     services: {
       api: { path: '/api', port: p1, role: '後端', repo: 'repoA', cwd: '.', cmd: cmd(p1) },
       web: { path: '/web', port: p2, role: '前端', repo: 'repoA', cwd: '.', cmd: cmd(p2) },
@@ -701,4 +702,46 @@ test('service restart-at：add／remove／set／clear／list，一次多個；�
   assert.deepEqual(audit.map((e) => e.params.mode).reverse().slice(0, 3), ['add', 'add', 'remove'], '稽核記下操作與時間（新到舊 reverse 後依序）');
   assert.equal((await cj(['stop', 'sched'])).code, 0);
   assert.equal((await cj(['service', 'delete', 'sched', '--yes'])).code, 0);
+});
+
+test('service add via stdin, env reference validation and service update with optional path', async () => {
+  const port = await freePort();
+  const route = { key: 'shareRoute', kind: 'route', host: 'share.example.dev', path: '/', port, upstreamHost: '::1' };
+  const routeResult = await cj(['service', 'add'], { input: JSON.stringify(route) });
+  assert.equal(routeResult.code, 0, routeResult.stdout);
+  const script = path.join(tmp, 'print-env.mjs');
+  fs.writeFileSync(script, `import http from 'node:http';
+    http.createServer((req, res) => res.end(JSON.stringify({ BASE: process.env.BASE, LITERAL: process.env.LITERAL }))).listen(${port}, '127.0.0.1');`);
+  const worker = { cmd: `node "${script}"`, repo: 'repoA', port, env: { BASE: '${service:shareRoute.origin}/Aico', API_TOKEN: '${service:shareRoute.url}', LITERAL: '$HOME' } };
+  const added = await cj(['service', 'add'], { input: JSON.stringify({ key: 'worker', ...worker, path: '/worker' }) });
+  assert.equal(added.code, 0, added.stdout);
+  const updateFile = path.join(tmp, 'worker.json');
+  fs.writeFileSync(updateFile, JSON.stringify(worker));
+  assert.equal((await cj(['service', 'update', 'worker', '--file', updateFile])).code, 0);
+  const shown = await cj(['service', 'show', 'worker', '--reveal']);
+  assert.equal(shown.json.conf.path, undefined);
+  assert.equal(shown.json.conf.env.LITERAL, '$HOME');
+  assert.equal(shown.json.expandedEnv.BASE, 'https://share.example.dev/Aico');
+  const masked = (await cj(['service', 'show', 'worker'])).json;
+  assert.equal(masked.conf.env.API_TOKEN, '***');
+  assert.equal(masked.expandedEnv.API_TOKEN, '***');
+  const worktree = { cwd: wt.main };
+  const readWorker = async () => (await fetch(`http://127.0.0.1:${port}`)).json();
+  assert.equal((await cj(['start', 'worker', '--here'], worktree)).code, 0);
+  assert.deepEqual(await readWorker(), { BASE: 'https://share.example.dev/Aico', LITERAL: '$HOME' });
+  assert.equal((await cj(['service', 'update', 'shareRoute', '--set', 'host=content.example.dev'])).code, 0);
+  assert.equal((await cj(['restart', 'worker', '--here'], worktree)).code, 0);
+  assert.equal((await readWorker()).BASE, 'https://content.example.dev/Aico');
+  assert.equal((await cj(['stop', 'worker'], worktree)).code, 0);
+  assert.ok((await svc('worker')).key);
+  assert.equal((await cj(['service', 'update', 'worker', '--unset', 'env.BASE', '--unset', 'env.API_TOKEN'])).code, 0);
+  assert.deepEqual((await cj(['service', 'show', 'worker'])).json.conf.env, { LITERAL: '$HOME' });
+  for (const key of ['missing', 'worker']) {
+    const bad = await cj(['service', 'update', 'worker', '--set', `env.BASE=\${service:${key}.origin}`]);
+    assert.equal(bad.code, 1, bad.stdout);
+    assert.match(bad.json.error, /不存在|沒有代理路由/);
+  }
+  assert.equal((await cj(['service', 'update', 'worker', '--set', 'path=/worker'])).code, 0);
+  assert.equal((await cj(['service', 'update', 'worker', '--unset', 'path'])).code, 0);
+  assert.equal((await cj(['service', 'show', 'worker'])).json.conf.path, undefined);
 });

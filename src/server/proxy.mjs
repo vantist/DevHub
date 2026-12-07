@@ -21,7 +21,7 @@ export function buildTable(cfg) {
   const base = cfg.proxy?.host || 'devhub';
   const services = Object.entries(cfg.services || {})
     .filter(([, s]) => s.path && Number.isInteger(s.port))
-    .map(([key, s]) => ({ key, path: s.path === '/' ? '' : s.path, host: hostOf(s.host, base), port: s.port, listen: Number.isInteger(s.listen) ? s.listen : null, upstream: s.upstreamHost || '127.0.0.1', stripPrefix: !!s.stripPrefix, rewritePrefix: s.rewritePrefix, opts: routeOpts(s) }))
+    .map(([key, s]) => ({ key, path: s.path === '/' ? '' : s.path, host: hostOf(s.host, base), port: s.port, listen: Number.isInteger(s.listen) ? s.listen : null, upstream: s.upstreamHost || '127.0.0.1', stripPrefix: !!s.stripPrefix, ...(s.kind === 'route' ? { forwardOnly: true } : {}), rewritePrefix: s.rewritePrefix, opts: routeOpts(s) }))
     .sort((a, b) => b.path.length - a.path.length); // 最長前綴優先
   const b = String(base).toLowerCase();
   const domains = (Array.isArray(cfg.proxy?.domains) ? cfg.proxy.domains : [])
@@ -139,6 +139,7 @@ export function matchRoute(url, table, hostHeader = '', listenPort = null) {
       const out = { kind: 'proxy', key: s.key, upstream: s.upstream, port: s.port, path: mapPath(pathname, s, s.path.length) + (query ? `?${query}` : ''), opts: s.opts };
       // 剝／改寫前綴時 `/x` 會讓上游收到 "/"，頁面的相對資源被解析到網域根目錄；給 onRequest 補斜線用的轉址目標
       if (s.path && (s.stripPrefix || s.opts.rewritePrefix) && pathname.length === s.path.length) out.slash = `${s.path}/${query ? `?${query}` : ''}`;
+      if (s.forwardOnly) out.forwardOnly = true;
       return out;
     }
   }
@@ -229,10 +230,10 @@ export function createProxy({ getTable, log = () => {}, describe = () => null, s
     const finish = (reachable) => {
       sock.destroy();
       if (res.headersSent) return;
-      const f = reachable ? null : failure(m.key);
+      const f = reachable || m.forwardOnly ? null : failure(m.key);
       const local = ['127.0.0.1', '::1'].includes(cleanIp(req.socket.remoteAddress));
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Devhub-Probe': '1' });
-      res.end(JSON.stringify({ reachable, state: reachable ? null : describe(m.key), ...(f ? { failed: { at: f.at, ...(local ? { error: f.error } : {}) } } : {}) }));
+      res.end(JSON.stringify({ reachable, state: reachable ? null : m.forwardOnly ? 'external' : describe(m.key), ...(f ? { failed: { at: f.at, ...(local ? { error: f.error } : {}) } } : {}) }));
     };
     sock.setTimeout(1000, () => finish(false));
     sock.once('connect', () => finish(true));
@@ -281,7 +282,7 @@ export function createProxy({ getTable, log = () => {}, describe = () => null, s
       const status = e.code === 'ETIMEDOUT' ? 504 : 502;
       const code = e.code || e.message;
       const html = wantsHtml(req);
-      text(res, status, errorBody({ key: m.key, upstream: m.upstream, port: m.port, status, code, state: describe(m.key) }, html, pickLang(req.headers['accept-language']), { adminUrl, adminViaProxy: adminViaProxy(), adminHref, poll: req.method === 'GET' }), html ? PAGE_HEADERS : {});
+      text(res, status, errorBody({ key: m.key, upstream: m.upstream, port: m.port, status, code, state: m.forwardOnly ? 'external' : describe(m.key) }, html, pickLang(req.headers['accept-language']), { adminUrl, adminViaProxy: adminViaProxy(), adminHref, poll: req.method === 'GET' }), html ? PAGE_HEADERS : {});
       done(req, res, t0, status, `${m.key}:${m.port} ${e.code || ''}`.trim());
     });
     res.on('close', () => { if (!res.writableFinished) up.destroy(); });

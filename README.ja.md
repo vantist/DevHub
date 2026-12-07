@@ -95,6 +95,15 @@ https://github.com/vantist/DevHub/blob/main/docs/ja/agents.md#agent-plugin-と�
 | AI 提案（既定はオフ） | 右下やサービス横の ✦ からチャットパネルを開き、続けて質問もできます。ローカルの Claude Code、Codex、Antigravity が変更案を出します（agent は devhub の読み取り専用ツールで状態を確認するだけです）。差分を確認して「適用」を押したときだけ書き込みます。有効にするには同意が必要です（[詳細](https://devhub.vantist.dev/docs/ja/usage/#ai-提案)） |
 | 4 言語の UI | 繁體中文、English、日本語、한국어。ヘッダーで即時に切り替えられます（[詳細](https://devhub.vantist.dev/docs/ja/usage/#ヘッダー)） |
 
+<details>
+<summary>転送専用ルートの編集</summary>
+
+転送専用ルートでは複数ドメインでアップストリームを共有できます。他のサービスは `env` から URL を参照できます。 [転送専用ルートの編集](https://devhub.vantist.dev/docs/en/https-proxy/#forward-only-routes)
+
+![転送専用ルートの編集](site/img/en/forward-route-editor.png)
+
+</details>
+
 ![worktree 切り替えメニュー](docs/images/en/worktree-switcher.png)
 
 ![サービスのヘルス状態](docs/images/en/health-status.png)

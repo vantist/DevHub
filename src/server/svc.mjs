@@ -1,6 +1,7 @@
 // 服務設定驗證與 prestart 判斷／執行（純邏輯，檔案系統與外部指令皆可注入以便測試）。
 import { mergeResponseHeaders } from './proxy.mjs';
 import { KINDS, validateContainerFields } from './container.mjs';
+import { validateEnvRefs, envReferrers } from './envref.mjs';
 import { parseDependsOn, dependsOnForStore, normalizeHealthcheck, orderByDeps } from '../shared/health.mjs';
 import { normalizeServiceWorktreeInit } from './worktreeinit.mjs';
 import { normalizeRestartAt } from './schedule.mjs';
@@ -58,19 +59,20 @@ export function validateService(services, input, { isNew, orcaRepos = null, devh
 
   const kind = input.kind ?? 'process';
   if (!KINDS.includes(kind)) throw new Error(`kind 只能是 ${KINDS.join('、')}`);
-  const isProc = kind === 'process';
-  // 容器／compose 的代理路由是選填的（例如 postgres 這類 TCP 服務只顯示 port）；程序服務必填
+  const isProc = kind === 'process', isRoute = kind === 'route';
+  if (isRoute) for (const f of ROUTE_ONLY_REJECTS) if (!isBlank(input[f])) throw new Error(`${f} 不能用在只轉送的路由（kind: "route"）：devhub 不啟動任何程式，只把請求轉到已經在跑的上游；要由 devhub 啟動請改用程序或容器服務`);
+  // 代理路由是選填的（例如 postgres 這類 TCP 服務、背景 worker 只顯示 port）；只轉送的路由必填
   const path = typeof input.path === 'string' ? input.path.trim() : '';
-  const hasRoute = isProc || path !== '';
+  const hasRoute = isRoute || path !== '';
   const host = typeof input.host === 'string' ? input.host.trim().toLowerCase() : '';
   if (host && !HOST_RE.test(host)) throw new Error('host 必須是主機名稱（如 api 或 api.dev.localhost），只能用英數、連字號與 .');
   // 額外 listener 的 port（null＝主 listener）；範圍等驗證在 validateUpstream
   const listen = isSet(input.listen) ? Number(input.listen) : null;
   // 宣告 host 或 listen 時 path 可用 "/" 代表該主機名稱／listener 底下全部路徑
   const pathOk = path === '/' ? !!host || listen !== null : path.length >= 2 && !path.endsWith('/');
-  if (hasRoute && (!path.startsWith('/') || !pathOk || /[\s?#]/.test(path))) throw new Error('path 必須以 / 開頭、不可含空白或 ?#、不可以 / 結尾（只有設了 host 或 listen 才能用單獨的 /）');
+  if ((hasRoute || (isSet(input.path) && typeof input.path !== 'string')) && (!path.startsWith('/') || !pathOk || /[\s?#]/.test(path))) throw new Error('path 必須以 / 開頭、不可含空白或 ?#、不可以 / 結尾（只有設了 host 或 listen 才能用單獨的 /）');
   if (/^\/devhub(\/|$)/i.test(path)) throw new Error('/devhub 保留給 devhub 管理介面，不能當作服務路徑');
-  const hasPort = isProc || (input.port !== undefined && input.port !== null && input.port !== '');
+  const hasPort = isProc || isRoute || (input.port !== undefined && input.port !== null && input.port !== '');
   const port = hasPort ? Number(input.port) : undefined;
   if (hasPort && (!Number.isInteger(port) || port < 1 || port > 65535)) throw new Error('port 必須是 1 到 65535 的整數');
   if (path && !hasPort) throw new Error('設了 path 就必須有 port（代理要轉送到哪個 port）');
@@ -78,7 +80,8 @@ export function validateService(services, input, { isNew, orcaRepos = null, devh
     if (k === key) continue;
     // 各 listener 各自比對路由，只有同 listen + host + path 才衝突
     if (path && s.path && s.path.toLowerCase() === path.toLowerCase() && (s.host || '').toLowerCase() === host && (isSet(s.listen) ? Number(s.listen) : null) === listen) throw new Error(`path 與服務 ${k} 衝突：${s.path}${host ? `（host ${host}）` : ''}${listen !== null ? `（listen ${listen}）` : ''}`);
-    if (hasPort && s.port === port) throw new Error(`port 與服務 ${k} 衝突：${port}`);
+    // 只轉送的路由不占用 port（上游由別人啟動）：多條路由可指向同一個上游，也可指向另一個服務的 port
+    if (hasPort && !isRoute && s.kind !== 'route' && s.port === port) throw new Error(`port 與服務 ${k} 衝突：${port}`);
   }
 
   const cmd = typeof input.cmd === 'string' ? input.cmd.trim() : '';
@@ -98,7 +101,11 @@ export function validateService(services, input, { isNew, orcaRepos = null, devh
 
   const routeExtra = hasRoute ? validateRouteOptions(input, { stripPrefix: !!input.stripPrefix, host }) : {};
   Object.assign(routeExtra, validateUpstream(input, { hasRoute, port, devhubPorts }));
-  const out = isProc ? { path, port, stripPrefix: !!input.stripPrefix } : { ...validateContainerFields(input, kind, services, key), ...(hasRoute ? { path, stripPrefix: !!input.stripPrefix } : {}), ...(hasPort ? { port } : {}) };
+  // devhub 自己的 listener 綁在 127.0.0.1：轉到同號 port 的 127.0.0.1（或可能解析成它的 localhost）會轉回 devhub
+  if (isRoute && (devhubPorts.includes(port) || Object.values(services).some((s) => s.listen === port)) && routeExtra.upstreamHost !== '::1') throw new Error(`port ${port} 是 devhub 自己的 port，轉送到 127.0.0.1 會轉回 devhub：上游請綁 [::1]，並設 upstreamHost: "::1"`);
+  if (listen !== null && Object.entries(services).some(([k, s]) => k !== key && s.kind === 'route' && s.port === listen && s.upstreamHost !== '::1')) throw new Error(`listen ${listen} 會讓同號上游的路由轉回 devhub，請先調整該路由的 upstreamHost 或 port`);
+  if (!hasRoute) { const refs = envReferrers(services, key).filter((k) => k !== key); if (refs.length) throw new Error(`服務 ${refs.join('、')} 的 env 引用了這個服務的對外網址（\${service:${key}.…}），不能拿掉 path`); }
+  const out = isProc ? { ...(hasRoute ? { path } : {}), port, stripPrefix: !!input.stripPrefix } : isRoute ? { kind, path, port, stripPrefix: !!input.stripPrefix } : { ...validateContainerFields(input, kind, services, key), ...(hasRoute ? { path, stripPrefix: !!input.stripPrefix } : {}), ...(hasPort ? { port } : {}) };
   for (const f of ['label', 'role']) { const v = (input[f] ?? '').trim(); if (v.length > 60) throw new Error(`${f} 過長（上限 60 字）`); if (v) out[f] = v; }
   if (repo) out.repo = repo;
   if (input.stopTimeoutSec !== undefined && input.stopTimeoutSec !== null && input.stopTimeoutSec !== '') {
@@ -108,6 +115,7 @@ export function validateService(services, input, { isNew, orcaRepos = null, devh
   }
   if (input.remote && String(input.remote).trim()) out.remote = String(input.remote).trim();
   Object.assign(out, routeExtra);
+  if (isRoute) return out;
   const restartAt = normalizeRestartAt(input.restartAt); // 程序、容器、compose 都可定時重啟
   if (restartAt) out.restartAt = restartAt;
   const deps = dependsOnForStore(parseDependsOn(input.dependsOn, key));
@@ -136,11 +144,16 @@ export function validateService(services, input, { isNew, orcaRepos = null, devh
   if (wti) out.worktreeInit = wti;
   out.cwd = cwd;
   out.cmd = cmd;
+  validateEnvRefs(env, { ...services, [key]: out });
   if (Object.keys(env).length) out.env = env;
   const prestart = normalizePrestart(input.prestart);
   if (prestart.length) out.prestart = prestart;
   return out;
 }
+
+/** 只轉送的路由用不到的欄位：填了就報錯，避免以為 devhub 會啟動或監看什麼。 */
+const ROUTE_ONLY_REJECTS = ['cmd', 'cwd', 'repo', 'readyCmd', 'container', 'composeFile', 'environment', 'build', 'env', 'envFile', 'requires', 'prestart', 'worktreeInit', 'healthcheck', 'dependsOn', 'restartAt', 'stopTimeoutSec', 'remote'];
+const isBlank = (v) => v === undefined || v === null || v === '' || (typeof v === 'object' && !Object.keys(v).length);
 
 const HOST_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/;
 

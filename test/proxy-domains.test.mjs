@@ -99,15 +99,15 @@ test('admin only on main', () => {
 
 // ---------- 整合：實際啟動 devhub，確認 /devhub/ 與 / 只在主 listener 加 proxy.host ----------
 const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
-const api = (port, p) => new Promise((resolve, reject) => {
-  http.get({ host: '127.0.0.1', port, path: p, timeout: 5000, headers: { 'X-Devhub': '1' } }, (res) => {
+const api = (port, p, method = 'GET', data) => new Promise((resolve, reject) => {
+  http.request({ method, host: '127.0.0.1', port, path: p, timeout: 5000, headers: { 'X-Devhub': '1', 'Content-Type': 'application/json' } }, (res) => {
     let b = ''; res.on('data', (d) => (b += d)); res.on('end', () => resolve({ status: res.statusCode, body: b }));
-  }).on('error', reject);
+  }).on('error', reject).end(data ? JSON.stringify(data) : undefined);
 });
-const httpsGet = (port, host, p, ca) => new Promise((resolve, reject) => {
-  https.get({ host: '127.0.0.1', port, path: p, servername: host.replace(/:\d+$/, ''), ca, agent: false, timeout: 5000, headers: { Host: host, Accept: 'text/html' } }, (res) => {
+const httpsGet = (port, host, p, ca, method = 'GET', data) => new Promise((resolve, reject) => {
+  https.request({ method, host: '127.0.0.1', port, path: p, servername: host.replace(/:\d+$/, ''), ca, agent: false, timeout: 5000, headers: { Host: host, Accept: 'text/html', 'X-Devhub': '1', 'Content-Type': 'application/json' } }, (res) => {
     let b = ''; res.on('data', (d) => (b += d)); res.on('end', () => resolve({ status: res.statusCode, location: res.headers.location, body: b }));
-  }).on('error', reject);
+  }).on('error', reject).end(data ? JSON.stringify(data) : undefined);
 });
 const waitFor = async (fn, ms = 15000) => { const end = Date.now() + ms; for (;;) { try { const v = await fn(); if (v) return v; } catch { /* 重試 */ } if (Date.now() > end) throw new Error('等待逾時'); await new Promise((r) => setTimeout(r, 150)); } };
 
@@ -163,4 +163,47 @@ test('custom cert not covering an extra domain: certs entry has code uncovered',
   const share = await waitFor(async () => JSON.parse((await api(ap, '/api/state')).body).proxy.certs?.find((c) => c.host === 'share.localhost' && c.error));
   assert.equal(share.code, 'uncovered', JSON.stringify(share));
   assert.ok(share.error); // CLI 仍有說明文字
+});
+
+test('forward-only routes share the main HTTPS port with an IPv6 upstream and preserve each Host', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-forward-'));
+  const [ap, hs, hp] = [await freePort(), await freePort(), await freePort()];
+  const cfg = path.join(dir, 'services.json');
+  const domains = ['share.example.dev', 'content.example.dev'];
+  fs.writeFileSync(cfg, JSON.stringify({ proxy: { host: 'dev.localhost', domains }, tls: { mode: 'local-ca' }, services: {} }));
+  const env = { ...process.env, DEVHUB_PROXY: 'on', DEVHUB_PORT: String(ap), DEVHUB_HTTPS_PORT: String(hs), DEVHUB_HTTP_PORT: String(hp), DEVHUB_CONFIG: cfg, DEVHUB_STATE_DIR: path.join(dir, 'state'), DEVHUB_CA_DIR: path.join(dir, 'ca'), DEVHUB_CERT_ROOT: path.join(dir, 'certs') };
+  const child = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
+  const backend = http.createServer((req, res) => res.end(req.headers.host));
+  t.after(() => { child.kill(); backend.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const state = async () => JSON.parse((await api(ap, '/api/state?refresh=1')).body);
+  await waitFor(async () => (await state()).proxy.https.listening);
+
+  const ca = fs.readFileSync(path.join(dir, 'ca', 'rootCA.pem'));
+  const route = { kind: 'route', path: '/', port: hs, upstreamHost: '::1' };
+  // 從代理上的管理介面儲存第一條時會重綁主埠，必須先收到儲存回應。
+  const first = await httpsGet(hs, `dev.localhost:${hs}`, '/devhub/api/services', ca, 'POST', { ...route, key: 'forward0', host: domains[0] });
+  assert.equal(first.status, 201, first.body);
+  const second = await api(ap, '/api/services', 'POST', { ...route, key: 'forward1', host: domains[1] });
+  assert.equal(second.status, 201, second.body);
+  const down = await waitFor(async () => {
+    const r = await httpsGet(hs, domains[0], '/', ca);
+    return r.status === 502 ? r : null;
+  });
+  assert.equal(down.status, 502);
+  assert.doesNotMatch(down.body, /id="dhb"/);
+  await new Promise((resolve, reject) => backend.once('error', reject).listen(hs, '::1', resolve));
+  for (const [index, host] of domains.entries()) {
+    const r = await httpsGet(hs, host, '/', ca);
+    assert.equal(r.status, 200);
+    assert.equal(r.body, host);
+    const status = await waitFor(async () => (await state()).services.find((s) => s.key === `forward${index}` && s.status === 'running'));
+    assert.equal(status.kind, 'route');
+    assert.equal(status.pid, undefined);
+    assert.equal(status.runningWorktree, undefined);
+  }
+  assert.equal((await api(ap, '/api/services/forward0/takeover', 'POST', {})).status, 400);
+  assert.equal((await api(ap, '/api/stacks', 'POST', { name: 'Routes', members: ['forward0', 'forward1'] })).status, 200);
+  const job = await api(ap, '/api/stacks/Routes/start', 'POST', {});
+  assert.equal(job.status, 202, job.body);
+  assert.deepEqual(JSON.parse(job.body).steps, []);
 });

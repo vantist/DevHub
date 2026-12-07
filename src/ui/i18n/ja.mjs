@@ -10,6 +10,7 @@ export default {
   'field.name': '名前',
   'actor.ui': '画面', 'actor.system': 'システム',
   'time.ago': '{t}前', 'time.tomorrow': '明日',
+  'kind.route': '転送専用ルート',
   'kind.process': 'プロセス', 'kind.container': 'コンテナ', 'kind.compose': 'compose プロジェクト',
   'wt.mainSuffix': '（メイン）', 'wt.gone': '{name}（存在しません）',
   'wpk.main': 'メイン checkout', 'wpk.btn': '{name} の worktree：{branch}（押すと切り替え）', 'wpk.dialog': '{name} の worktree を切り替え', 'wpk.search': 'ブランチやフォルダを検索', 'wpk.dirty': '未コミットの変更あり', 'wpk.inUse': '選択中', 'wpk.empty': '該当する worktree はありません', 'wpk.lastCommit': '最終コミット：{at}', 'wpk.noWt': 'worktree 不要',

@@ -353,10 +353,16 @@ test('Log 停靠捲動量：原位可見不捲，會被蓋到則捲到上方可�
   assert.equal(dockScrollDelta(300, 400, 600, 400), 300); // 列比可見區高：最多捲到列頂貼齊視窗頂
 });
 
-test('專案列計數與組合卡片同一套推導：佔用算執行中', () => {
-  const m = [{ key: 'a', status: 'running' }, { key: 'b', status: 'occupied' }];
-  assert.equal(stackStatus(m).running, 1 + 1);
-  assert.match(readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8'), /const running = stackStatus\(members\)\.running/);
+test('專案列與組合同時計入執行中與佔用的程序，略過只轉送的路由', () => {
+  const members = [
+    { key: 'a', status: 'running' },
+    { key: 'b', status: 'occupied' },
+    { key: 'c', status: 'stopped', kind: 'route' },
+    { key: 'd', status: 'running', kind: 'route' },
+  ];
+  const { running, total, state } = stackStatus(members);
+  assert.deepEqual({ running, total, state }, { running: 2, total: 2, state: 'all' });
+  assert.match(readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8'), /const \{ running, total, state \} = stackStatus\(members\)/);
 });
 test('Log 把手防止文字選取', () => {
   const h = readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8');

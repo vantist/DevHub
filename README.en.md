@@ -95,6 +95,15 @@ By default the server can only be started manually; to start it automatically wh
 | AI suggestions (off by default) | Open the chat panel from the ✦ in the corner or next to a service and ask follow-ups; Claude Code, Codex or Antigravity on your machine proposes changes (it can only read devhub state through read-only tools), shown as a diff and written only when you press "Apply". Needs your consent to turn on ([details](https://devhub.vantist.dev/docs/en/usage/#ai-suggestions)) |
 | Four-language UI | 繁體中文, English, 日本語, 한국어, switched live from the header ([details](https://devhub.vantist.dev/docs/en/usage/#header)) |
 
+<details>
+<summary>Forward-only route editor</summary>
+
+Forward-only routes can share an upstream across domains. Other services can reference their URLs in `env`. [Forward-only route editor](https://devhub.vantist.dev/docs/en/https-proxy/#forward-only-routes)
+
+![Forward-only route editor](site/img/en/forward-route-editor.png)
+
+</details>
+
 ![Worktree switcher](docs/images/en/worktree-switcher.png)
 
 ![Service health state](docs/images/en/health-status.png)

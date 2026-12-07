@@ -100,7 +100,7 @@ Ask first, but there is no confirmation flag (passing one is an error):
 
 - [references/commands.md](references/commands.md): full command table, naming a service, identity, `--json` shape.
 - [references/onboarding.md](references/onboarding.md): adding a project that is not in devhub (`service suggest`).
-- [references/services-and-stacks.md](references/services-and-stacks.md): editing service config, stacks and projects, containers, scheduled restarts.
+- [references/services-and-stacks.md](references/services-and-stacks.md): service config, forward-only routes, URL references, stacks, containers and scheduled restarts.
 - [references/worktree-init.md](references/worktree-init.md): first-start setup of new worktrees (copied files, node_modules, `run` commands).
 - [references/proxy-and-certs.md](references/proxy-and-certs.md): HTTPS proxy, TLS, local CA, DNS token handoff, container engine.
 - [references/server.md](references/server.md): starting, checking and restarting the devhub server.

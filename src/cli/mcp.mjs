@@ -57,6 +57,7 @@ const P = {
   members: strs('Stack members: service keys or @other-stack; array order is start order'),
   fromRunning: bool('Save the services devhub is currently running as the stack (not together with members)'),
   set: strs('Field assignments key=value (a.b for nested; JSON-parsable values are JSON; env.* is always text); repeatable', 1000),
+  unset: strs('Fields to remove after applying set; use a.b for nested fields', 1000),
   json: { type: 'object', description: 'Whole JSON input (same as CLI --file or stdin); update replaces the whole config, then set applies' },
   setIp: bool('tls test only: also set the DuckDNS A record to 127.0.0.1 and wait for it to take effect (changes public DNS; needs confirm; Let\'s Encrypt + DuckDNS only)'),
   reissue: bool('Allow reissuing the certificate (required in Let\'s Encrypt mode when hostname or provider changes)'),
@@ -84,7 +85,7 @@ const FLAG = {
   waitClaim: val('wait-claim'), reason: val('reason'), ttl: val('ttl'), override: flag('override'), tail: val('tail'), since: val('since'), limit: val('limit'), repo: val('repo'), refresh: flag('refresh'), details: flag('details'), name: val('name'), all: flag('all'), remove: flag('remove'), overwrite: flag('overwrite'), initForce: flag('force'),
   actor: val('actor'), service: val('service'), key: val('key'), fromRunning: flag('from-running'), reissue: flag('reissue'), setIp: flag('set-ip'), dryRun: flag('dry-run'), lang: val('lang'),
   agent: val('agent'), stack: val('stack'), proxy: flag('proxy'), history: () => ['--history=-'],
-  members: (v) => [`--members=${v.join(',')}`], set: (v) => v.map((x) => `--set=${x}`), json: () => ['--file=-'],
+  members: (v) => [`--members=${v.join(',')}`], set: (v) => v.map((x) => `--set=${x}`), unset: (v) => v.map((x) => `--unset=${x}`), json: () => ['--file=-'],
 };
 
 const TGT = ['here', 'worktree'];
@@ -149,9 +150,9 @@ export const TOOLS = [
   { name: 'devhub_service', destructive: true, summary: 'Service config: show, add, update, delete, suggest (detect an unregistered project), pick a worktree, scheduled restarts, import containers. Changes apply at the next start, except restart-at (immediate). show masks env and secret values (no reveal). delete needs confirm. Optional proxy routing fields: host (route only on that hostname; services on a proxy.domains domain must declare it), listen (1024-65535: devhub opens an extra HTTPS listener on 127.0.0.1:<listen> and the service routes only there), upstreamHost (forward target: 127.0.0.1, ::1 or localhost; default 127.0.0.1; required ::1 when listen equals port and the backend binds [::1]). Example: {action:"update", service:"shell", set:["listen=8444", "upstreamHost=::1"]}. Scheduled restart example: {action:"restart-at", service:"api", op:"add", times:["04:00","13:30"]}.',
     actions: {
       list: A('List services', [], { cmd: ['service', 'list'] }),
-      show: A('Status and full config (values of env, environment, build.args shown as ***)', ['service'], { cmd: ['service', 'show'], pos: ['service'], required: ['service'] }),
-      add: A('Add a service (whole json, or set field by field)', ['set', 'json'], { cmd: ['service', 'add'] }),
-      update: A('Update a service: set alone merges into the current config; json replaces it, then set applies', ['service', 'set', 'json'], { cmd: ['service', 'update'], pos: ['service'], required: ['service'] }),
+      show: A('Status, raw config and expanded env (secrets masked)', ['service'], { cmd: ['service', 'show'], pos: ['service'], required: ['service'] }),
+      add: A('Add a service (whole json or set fields). kind: "route" forwards to an existing upstream with path and port, without cmd or worktree. Process env can reference an existing route with ${service:<key>.origin}, .url or .host', ['set', 'json'], { cmd: ['service', 'add'] }),
+      update: A('Update a service: set and unset edit the current config unless json replaces it first; unset applies last', ['service', 'set', 'unset', 'json'], { cmd: ['service', 'update'], pos: ['service'], required: ['service'] }),
       delete: A('Delete a service (irreversible; refused while running or used by a stack)', ['service', 'confirm'], { cmd: ['service', 'delete'], pos: ['service'], required: ['service'], consent: (a) => `刪除服務 ${a.service}（從設定檔移除，無法還原）` }),
       suggest: A('Read-only, writes nothing: scan the project (here or worktree) for web services not yet registered; returns prefilled configs (key, cwd, cmd, port, path, healthcheck, envFile, prestart) with evidence and confidence. Show them to the user, add only after they confirm', [...TGT], { cmd: ['service', 'suggest'] }),
       select: A('Change only the selected worktree, no start or stop (needs here or worktree)', ['service', ...TGT], { cmd: ['service', 'select'], pos: ['service'], required: ['service'] }),

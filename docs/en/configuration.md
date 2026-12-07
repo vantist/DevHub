@@ -60,8 +60,8 @@ Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#
 | `repos` | Optional. Names map to main checkout paths; manage it with `devhub repo add`/`remove` or “Repo list” in the admin UI, see [getting-started.md](getting-started.md#repo-list-and-worktree-sources) |
 | `containerEngine` | Optional, `podman` (default) or `docker`, see [containers.md](containers.md) |
 | `services.<key>` | The key is the service identifier and must be unique. Only a service with `path` and `port` becomes a proxy route |
-| `path` | Path prefix, which must start with `/`. Matches both `/x` and `/x/*`, case-insensitively. `/devhub` can't be used (reserved for the admin UI) |
-| `port` | The port the service actually listens on (1–65535); it can't repeat another service's |
+| `path` | Optional for process and container services. Path prefix, which must start with `/`. Matches both `/x` and `/x/*`, case-insensitively. `/devhub` can't be used (reserved for the admin UI) |
+| `port` | The target port (1–65535). Forward-only routes can share an upstream port. Other services must use distinct ports |
 | `stopTimeoutSec` | Stop deadline (seconds, default 10, 1–300): after SIGTERM wait for the whole process group to end and the port to be released, then SIGKILL everything on timeout; while stopping you can press "Force stop" to SIGKILL immediately. For Windows behavior see [windows.md](windows.md#limits-of-graceful-stop) |
 | `stripPrefix` | `true`: remove `path` before forwarding (for pure API backends); `false`: keep the prefix (the service itself supports a base path, such as a frontend dev server's `PUBLIC_URL`). When the prefix is stripped, a browser opening `path` without the trailing slash is redirected (302) to add it; see [HTTPS reverse proxy](https-proxy.md) |
 | `host` | Optional. A subdomain; `api` expands to `api.<proxy.host>`, and the full name is also accepted. It applies only on that host name, and `path` can be `/` for all paths. The certificate must cover the subdomain, see [https-proxy.md](https-proxy.md#advanced-routing); only a domain listed in `proxy.domains` gets its own certificate and isolation from other services |
@@ -83,7 +83,7 @@ Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#
 | `worktreeInit` | Optional. Top level: project name → `{ copy, deps, run }` (project level); inside a service: `{ copy, deps, run }` (service level, process services only). The first time a service starts in a new worktree, copies git-ignored config files and handles dependencies such as `node_modules`; the two levels are merged, see [worktree initialization](#worktree-initialization) |
 | `dependsOn` | Optional. Services this one depends on, whose condition must be met before startup, see [Dependencies and health checks](#dependencies-and-health-checks) |
 | `healthcheck` | Optional (process and container services). Readiness and continuous health checks; without it only the port is checked (for containers also the image's health), see [Readiness model](#readiness-model) |
-| `kind` | `process` (default), `container`, `compose`, see below |
+| `kind` | `process` (default), `container`, `compose`, or `route`. See [forward-only routes](https-proxy.md#forward-only-routes) |
 | `proxy.host` | The dev domain. Empty disables the proxy; the admin UI still works |
 | `proxy.domains` | Optional, a list of domains. Extra domains besides `proxy.host`, each with its own certificate (picked by SNI), serving only the services whose `host` is that domain; it can't contain `proxy.host` itself, a subdomain of it or duplicates. Absent or `[]` = as before. See [Extra domains](https-proxy.md#extra-domains) |
 | `proxy.cfEnvFile` | File holding `CLOUDFLARE_API_TOKEN`, default `~/.config/devhub/cf.env`; the user enters the token in the management UI's "Settings" (or creates the file themselves), an agent never handles it |
@@ -413,6 +413,36 @@ Each has a `path` (an exact match by default, or a prefix match with `prefix: tr
 - `respond`: respond directly, for example `{ "path": "/web/env-config.js", "respond": { "status": 200, "headers": { "Content-Type": "application/javascript" }, "body": "window.__env__ = {...};" } }`.
 - `redirect`: for example `{ "path": "/web", "redirect": { "to": "/web/", "status": 302, "keepQuery": true } }`, which adds the trailing slash for a frontend.
 - `proxy`: forward to the given port, optionally stripping a given prefix, for example the HMR WebSocket: `{ "path": "/web/ws", "proxy": { "port": 5201, "stripPrefix": "/web" } }`. It also accepts `rewritePrefix`, `requestHeaders`, `responseHeaders`, `changeOrigin`, `xForwarded` and `timeout`, with the same meaning as the service fields.
+
+## Reference another service’s proxy URL
+
+Process service `env` values can reference the devhub proxy URL of any configured service with a route. Save the route first. The admin UI, CLI and MCP reject references to missing services or services without a proxy route.
+
+| Syntax | Result |
+|---|---|
+| `${service:share.origin}` | `https://share.example.dev` with no trailing slash |
+| `${service:share.url}` | The origin followed by the configured path, including `/` for a whole domain |
+| `${service:share.host}` | Hostname and HTTPS port when it differs from 443 |
+
+The hostname comes from `host` or `proxy.host`. A name like `api` becomes `api.<proxy.host>`. Use the full name for an extra domain in `proxy.domains`. The port comes from `listen` or the main HTTPS listener. Values expand at process start. If an address changes, restart the consuming process. Only `${service:…}` expands. Existing literals such as `$HOME` and values read from `envFile` stay as written. Use `service show` for raw and expanded values. Secrets remain masked unless you pass `--reveal` on the CLI.
+
+**ASP.NET Core**
+
+```json
+{
+  "env": {
+    "Oidc__RedirectUris__0": "${service:share.origin}/Api/v2/ArtifactShares/SignIn",
+    "Artifacts__ContentOrigin": "${service:content.origin}",
+    "Artifacts__Share__FrontendBaseUrl": "${service:share.origin}/Aico"
+  }
+}
+```
+
+Use `Section__Key` for nested keys and `Section__Array__0` for the first item. Put `Section__0__Key` in `env` when that item is an object.
+
+**Node and `.env`**
+
+Set a standalone default in `.env` (for example, `CONTENT_ORIGIN=http://localhost:5100`). Set `"envFile": ".env"` and `"env": {"CONTENT_ORIGIN": "${service:content.origin}"}` in devhub. The explicit `env` value overrides `.env`. Read `process.env.CONTENT_ORIGIN` in the app.
 
 ## Environment variables
 

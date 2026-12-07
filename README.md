@@ -95,6 +95,15 @@ agy plugin install https://github.com/vantist/DevHub
 | AI 建議（預設關閉） | 右下角 ✦ 或服務旁的 ✦ 開對話面板，可追問；由本機的 Claude Code、Codex 或 Antigravity 提出建議（agent 只能用 devhub 唯讀工具查狀態），差異預覽後你按「套用」才寫入；需要你同意授權才啟用（[說明](https://devhub.vantist.dev/docs/usage/#ai-建議)） |
 | 四語系介面 | 繁體中文、English、日本語、한국어，頁首即時切換（[說明](https://devhub.vantist.dev/docs/usage/#頁首)） |
 
+<details>
+<summary>只轉送的路由編輯器</summary>
+
+多個網域可使用只轉送的路由共用上游。其他服務可在 `env` 引用這些網址。 [只轉送的路由編輯器](https://devhub.vantist.dev/docs/https-proxy/#只轉送的路由)
+
+![只轉送的路由編輯器](site/img/forward-route-editor.png)
+
+</details>
+
 ![worktree 切換選單](docs/worktree-switcher.png)
 
 ![服務的健康狀態](docs/health-status.png)
