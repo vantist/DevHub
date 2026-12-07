@@ -88,7 +88,6 @@ https://github.com/vantist/DevHub/blob/main/docs/ja/agents.md#agent-plugin-と�
 | 再現できる実行環境 | `envFile`、ツールバージョンの確認、環境スナップショット。機密値はマスクされます（[詳細](https://devhub.vantist.dev/docs/ja/configuration/#再現可能な実行環境)） |
 | HTTPS リバースプロキシ | パスプレフィックスまたはサブドメインで 1 つの開発ドメインを共有。Let's Encrypt の自動発行・更新、またはローカル CA（[詳細](https://devhub.vantist.dev/docs/ja/https-proxy/#推奨される順序)） |
 | 複数のドメインと port | `proxy.domains` で無関係なドメインにそれぞれ証明書を持たせて分離し、サービスの `listen` で HTTPS port を追加、`upstreamHost` で `[::1]` だけにバインドするバックエンドへ転送。本番と同じ FQDN／port の振り分けをローカルで再現できます（[詳細](https://devhub.vantist.dev/docs/ja/https-proxy/#追加ドメイン)） |
-| [転送専用ルートの編集](https://devhub.vantist.dev/docs/en/https-proxy/#forward-only-routes) | 転送専用ルートでは複数ドメインでアップストリームを共有できます。他のサービスは `env` から URL を参照できます。 |
 | 新しい worktree の自動初期化 | 初回起動時に git 管理外の設定ファイルをコピーし、`node_modules` をリンクまたはインストールします（[詳細](https://devhub.vantist.dev/docs/ja/configuration/#worktree-の初期化)） |
 | 定時再起動 | `restartAt` で毎日自動で再起動します。ライセンスが毎日切れる開発サーバーに便利です（[詳細](https://devhub.vantist.dev/docs/ja/configuration/#定時再起動)） |
 | ブラウザー通知 | 予期せぬ停止、ビルドの失敗、ヘルス状態の変化、新バージョンをシステム通知でお知らせします（[詳細](https://devhub.vantist.dev/docs/ja/usage/#ブラウザー通知)） |
@@ -99,7 +98,9 @@ https://github.com/vantist/DevHub/blob/main/docs/ja/agents.md#agent-plugin-と�
 <details>
 <summary>転送専用ルートの編集</summary>
 
-![転送専用ルートの編集](site/img/forward-route-editor.png)
+転送専用ルートでは複数ドメインでアップストリームを共有できます。他のサービスは `env` から URL を参照できます。 [転送専用ルートの編集](https://devhub.vantist.dev/docs/en/https-proxy/#forward-only-routes)
+
+![転送専用ルートの編集](site/img/en/forward-route-editor.png)
 
 </details>
 

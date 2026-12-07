@@ -1891,7 +1891,8 @@ async function apiRoutes(req, res, url, op) {
   const post = req.method === 'POST';
   const knownKey = (k) => { if (!Object.hasOwn(loadConfig().services, k)) throw new HttpError(404, `找不到服務：${k}`, { code: 'svcNotFound', params: { key: k } }); return k; };
   const knownService = (k) => { if (!loadRoutes(loadConfig()).some((r) => r.key === k)) throw new HttpError(404, `未知服務：${k}`, { code: 'svcUnknown', params: { key: k } }); return k; };
-  if (a === 'services' && b && c && (post || c === 'env' || c === 'restart-at') && isRouteKind(loadConfig().services[b])) throw new HttpError(400, '只轉送的路由沒有程序可操作');
+  const serviceOperation = a === 'services' && b && c && (post || c === 'env' || c === 'restart-at');
+  if (serviceOperation && isRouteKind(loadConfig().services[b])) throw new HttpError(400, '只轉送的路由沒有程序可操作');
 
   if (req.method === 'GET' && a === 'audit') {
     const q = url.searchParams, limit = Number(q.get('limit') ?? 100);

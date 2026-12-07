@@ -6,8 +6,8 @@ Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; thi
 
 This release **requires restarting the devhub server** with `devhub server restart` after updating.
 
-- **Forward-only routes** let multiple domains share one upstream port and report its reachability. Process services can omit `path`; CLI and MCP updates can remove fields. (#68)
-- **Cross-service URLs** can be referenced from process service `env` values and resolve again on restart. (#68)
+- **Forward-only routes** let multiple domains share one upstream port and report its reachability. Process services can omit `path`; CLI and MCP updates can remove fields. (#69)
+- **Cross-service URLs** can be referenced from process service `env` values and resolve again on restart. (#69)
 
 ## 0.28.2 — 2026-12-07
 
