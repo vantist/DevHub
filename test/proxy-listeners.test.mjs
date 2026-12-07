@@ -79,8 +79,8 @@ const req = (port, method, p, body) => new Promise((resolve, reject) => {
   r.on('error', reject); r.end(data);
 });
 const waitFor = async (fn, ms = 15000) => { const end = Date.now() + ms; for (;;) { try { const v = await fn(); if (v) return v; } catch { /* 重試 */ } if (Date.now() > end) throw new Error('等待逾時'); await new Promise((r) => setTimeout(r, 150)); } };
-const tlsOk = (port) => new Promise((resolve) => {
-  const s = tls.connect({ host: '127.0.0.1', port, rejectUnauthorized: false, servername: 'dev.localhost' }, () => { s.destroy(); resolve(true); });
+const tlsOk = (port, ca) => new Promise((resolve) => {
+  const s = tls.connect({ host: '127.0.0.1', port, ca, servername: 'dev.localhost' }, () => { s.destroy(); resolve(true); });
   s.on('error', () => resolve(false));
 });
 
@@ -98,6 +98,7 @@ test('listener lifecycle', async (t) => {
   const child = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
   t.after(() => { child.kill(); blocker.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
+  const ca = () => fs.readFileSync(path.join(dir, 'ca', 'rootCA.pem'));
   const proxyState = async () => JSON.parse((await req(api, 'GET', '/api/state')).body).proxy;
   const byPort = (ps, p) => ps.listeners?.find((l) => l.port === p);
   const ps = await waitFor(async () => { const s = await proxyState(); return s.phase !== 'starting' && s.phase !== 'idle' && byPort(s, p2) && s; });
@@ -107,18 +108,18 @@ test('listener lifecycle', async (t) => {
   assert.match(byPort(ps, p1).error, new RegExp(String(p1))); // CLI 仍有說明文字
   assert.equal(byPort(ps, p2).state, 'listening');
   assert.equal(ps.https.listening, true);
-  assert.equal(await tlsOk(p2), true);
-  assert.equal(await tlsOk(hs), true);
+  assert.equal(await tlsOk(p2, ca()), true);
+  assert.equal(await tlsOk(hs, ca()), true);
 
   await new Promise((r) => blocker.close(r));
   const rebound = JSON.parse((await req(api, 'POST', '/api/proxy/rebind', {})).body);
   assert.equal(byPort(rebound, p1).state, 'listening');
-  assert.equal(await tlsOk(p1), true);
+  assert.equal(await tlsOk(p1, ca()), true);
 
   const del = await req(api, 'DELETE', '/api/services/two');
   assert.equal(del.status, 200, del.body);
   await waitFor(async () => !byPort(await proxyState(), p2));
-  assert.equal(await tlsOk(p2), false);
+  assert.equal(await tlsOk(p2, ca()), false);
   assert.equal(byPort(await proxyState(), p1).state, 'listening');
 });
 
@@ -138,10 +139,11 @@ test('service on [::1] with same listen port: probes use upstreamHost, never dev
   const child = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
   t.after(async () => { await req(api, 'POST', '/api/services/shell/stop', {}).catch(() => {}); child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
 
+  const ca = () => fs.readFileSync(path.join(dir, 'ca', 'rootCA.pem'));
   const st = async () => JSON.parse((await req(api, 'GET', '/api/state')).body);
   const svc = async () => (await st()).services.find((s) => s.key === 'shell');
   await waitFor(async () => (await st()).proxy.listeners?.find((l) => l.port === p)?.state === 'listening');
-  assert.equal(await tlsOk(p), true); // devhub 自己的 127.0.0.1 listener 已在
+  assert.equal(await tlsOk(p, ca()), true); // devhub 自己的 127.0.0.1 listener 已在
   assert.equal((await svc()).status, 'stopped');
 
   const r = await req(api, 'POST', '/api/services/shell/start', { worktree: repo });
@@ -151,6 +153,6 @@ test('service on [::1] with same listen port: probes use upstreamHost, never dev
   const stop = await req(api, 'POST', '/api/services/shell/stop', {});
   assert.equal(stop.status, 200, stop.body);
   assert.equal(child.exitCode, null);
-  assert.equal(await tlsOk(p), true); // 停服務不會砍到 devhub 的 listener
+  assert.equal(await tlsOk(p, ca()), true); // 停服務不會砍到 devhub 的 listener
   assert.equal((await svc()).status, 'stopped');
 });

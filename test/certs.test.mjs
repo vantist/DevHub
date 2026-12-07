@@ -122,8 +122,9 @@ test('certDir：staging 另放子目錄避免與正式憑證混用', () => {
 });
 
 // ---------- 額外網域（proxy.domains）----------
-const cnOf = (servername, port) => new Promise((resolve, reject) => {
-  const s = tls.connect({ host: '127.0.0.1', port, servername, rejectUnauthorized: false }, () => { const cn = s.getPeerCertificate().subject.CN; s.destroy(); resolve(cn); });
+const cnOf = (servername, port, ca) => new Promise((resolve, reject) => {
+  // 驗證憑證鏈；略過主機名稱比對，因為未知 SNI 要確認退回主網域憑證
+  const s = tls.connect({ host: '127.0.0.1', port, servername, ca, checkServerIdentity: () => undefined }, () => { const cn = s.getPeerCertificate().subject.CN; s.destroy(); resolve(cn); });
   s.on('error', reject);
 });
 
@@ -135,10 +136,10 @@ test('sni selects domain cert', async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const { port } = server.address();
   try {
-    assert.equal(await cnOf('dev.example.com', port), 'dev.example.com');
-    assert.equal(await cnOf('share.example.dev', port), 'share.example.dev');
-    assert.equal(await cnOf('SHARE.example.dev', port), 'share.example.dev');
-    assert.equal(await cnOf('other.example.org', port), 'dev.example.com');
+    assert.equal(await cnOf('dev.example.com', port, ca.cert), 'dev.example.com');
+    assert.equal(await cnOf('share.example.dev', port, ca.cert), 'share.example.dev');
+    assert.equal(await cnOf('SHARE.example.dev', port, ca.cert), 'share.example.dev');
+    assert.equal(await cnOf('other.example.org', port, ca.cert), 'dev.example.com');
   } finally { await new Promise((r) => server.close(r)); }
 });
 
@@ -224,6 +225,6 @@ test('status shape', async (t) => {
   assert.equal(byPort[busy].state, 'in-use');
   assert.ok(byPort[busy].error);
   // local-ca：額外網域由同一張伺服器憑證涵蓋
-  const cn = await new Promise((resolve, reject) => { const s = tls.connect({ host: '127.0.0.1', port: ok, servername: 'share.example.dev', rejectUnauthorized: false }, () => { const c = s.getPeerCertificate(); s.destroy(); resolve(c.subjectaltname); }); s.on('error', reject); });
+  const cn = await new Promise((resolve, reject) => { const s = tls.connect({ host: '127.0.0.1', port: ok, servername: 'share.example.dev', ca: fs.readFileSync(path.join(dir, 'ca', 'rootCA.pem')) }, () => { const c = s.getPeerCertificate(); s.destroy(); resolve(c.subjectaltname); }); s.on('error', reject); });
   assert.match(cn, /DNS:share\.example\.dev/);
 });

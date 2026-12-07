@@ -104,8 +104,8 @@ const api = (port, p) => new Promise((resolve, reject) => {
     let b = ''; res.on('data', (d) => (b += d)); res.on('end', () => resolve({ status: res.statusCode, body: b }));
   }).on('error', reject);
 });
-const get = (port, host, p) => new Promise((resolve, reject) => {
-  https.get({ host: '127.0.0.1', port, path: p, servername: host.replace(/:\d+$/, ''), rejectUnauthorized: false, agent: false, timeout: 5000, headers: { Host: host, Accept: 'text/html' } }, (res) => {
+const httpsGet = (port, host, p, ca) => new Promise((resolve, reject) => {
+  https.get({ host: '127.0.0.1', port, path: p, servername: host.replace(/:\d+$/, ''), ca, agent: false, timeout: 5000, headers: { Host: host, Accept: 'text/html' } }, (res) => {
     let b = ''; res.on('data', (d) => (b += d)); res.on('end', () => resolve({ status: res.statusCode, location: res.headers.location, body: b }));
   }).on('error', reject);
 });
@@ -125,6 +125,8 @@ test('admin only on main: proxy', async (t) => {
   t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
   await waitFor(async () => { const s = JSON.parse((await api(ap, '/api/state')).body).proxy; return s.https.listening && s.listeners?.find((l) => l.port === lp)?.state === 'listening'; });
 
+  const ca = fs.readFileSync(path.join(dir, 'ca', 'rootCA.pem'));
+  const get = (port, host, p) => httpsGet(port, host, p, ca);
   const main = `dev.localhost:${hs}`, share = `share.localhost:${hs}`, side = `dev.localhost:${lp}`;
   assert.equal((await get(hs, main, '/devhub/')).status, 200);
   const root = await get(hs, main, '/');
