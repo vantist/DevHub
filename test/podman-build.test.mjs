@@ -185,3 +185,13 @@ test('同名的使用者容器（沒有 devhub 標籤）：拒絕並說明，絕
   assert.equal(calls('rm').length, rm);
   assert.ok('user-owned' in fake().containers);
 });
+
+test('設定檔寫到一半（不完整的 JSON）時 devhub 不會結束：背景的 repo 探索只記錄錯誤', NO_PODMAN, async () => {
+  const cfg = fs.readFileSync(path.join(tmp, 'services.json'), 'utf8');
+  const until = Date.now() + 1500;
+  const hammer = setInterval(() => { for (let i = 0; i < 20; i++) { fs.writeFileSync(path.join(tmp, 'services.json'), ''); fs.writeFileSync(path.join(tmp, 'services.json'), cfg); } }, 1);
+  try {
+    while (Date.now() < until) await raw('GET', '/api/state?refresh=1'); // 讀到空檔可以回錯誤，但連線不能被重置（devhub 當掉）
+  } finally { clearInterval(hammer); fs.writeFileSync(path.join(tmp, 'services.json'), cfg); }
+  await waitFor(async () => (await raw('GET', '/api/state?refresh=1')).status === 200, { what: '設定檔寫完後 devhub 恢復正常回應' });
+});
