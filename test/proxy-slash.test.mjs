@@ -66,6 +66,17 @@ test('整合：瀏覽器 GET／HEAD 開剝前綴服務沒有結尾斜線的路�
     const h = await r.request('HEAD', '/aicoStorybook', { accept: HTML });
     assert.equal(h.res.statusCode, 302);
     assert.equal(h.res.headers.location, '/aicoStorybook/');
+    // 惡意 query 只能出現在 `?` 之後，Location 仍是同源的相對路徑
+    for (const q of ['?//evil.example', '?/\\evil.example', '?@evil.example', '?http://evil.example/']) {
+      const e = await r.request('GET', `/aicoStorybook${q}`, { accept: HTML });
+      assert.equal(e.res.statusCode, 302);
+      assert.equal(e.res.headers.location, `/aicoStorybook/${q}`);
+      const u = new URL(e.res.headers.location, 'https://dev.localhost');
+      assert.equal(u.origin, 'https://dev.localhost');
+      assert.equal(u.pathname, '/aicoStorybook/');
+    }
+    const upper = await r.request('GET', '/AICOSTORYBOOK?x=1', { accept: HTML });
+    assert.equal(upper.res.headers.location, '/aicoStorybook/?x=1'); // 不回填請求路徑
     assert.deepEqual(r.seen, []); // 都沒有轉給上游
     const ok = await r.request('GET', '/aicoStorybook/', { accept: HTML });
     assert.equal(ok.res.statusCode, 200);
