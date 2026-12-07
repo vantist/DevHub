@@ -110,7 +110,7 @@ export function stripPrefix(pathname, prefix) {
  * 決定一個請求的去向。
  * @param {string} url req.url（含 query）
  * @param {number|null} [listenPort] 請求進來的額外 listener port；主 listener 為 null，只比對沒有 listen 的服務
- * @returns {{kind:'respond',status:number,headers:object,body:string}|{kind:'redirect',status:number,location:string}|{kind:'proxy',key:string,upstream:string,port:number,path:string,opts:object}|{kind:'none'}}
+ * @returns {{kind:'respond',status:number,headers:object,body:string}|{kind:'redirect',status:number,location:string}|{kind:'proxy',key:string,upstream:string,port:number,path:string,opts:object,slash?:string}|{kind:'none'}}
  */
 export function matchRoute(url, table, hostHeader = '', listenPort = null) {
   const q = url.indexOf('?');
@@ -136,7 +136,10 @@ export function matchRoute(url, table, hostHeader = '', listenPort = null) {
       if (s.listen !== listenPort) continue;
       if (onlyHost ? !s.host || s.host !== reqHost : !!s.host) continue;
       if (!pathMatches(pathname, s.path, true)) continue;
-      return { kind: 'proxy', key: s.key, upstream: s.upstream, port: s.port, path: mapPath(pathname, s, s.path.length) + (query ? `?${query}` : ''), opts: s.opts };
+      const out = { kind: 'proxy', key: s.key, upstream: s.upstream, port: s.port, path: mapPath(pathname, s, s.path.length) + (query ? `?${query}` : ''), opts: s.opts };
+      // 剝／改寫前綴時 `/x` 會讓上游收到 "/"，頁面的相對資源被解析到網域根目錄；給 onRequest 補斜線用的轉址目標
+      if (s.path && (s.stripPrefix || s.opts.rewritePrefix) && pathname.length === s.path.length) out.slash = `${pathname}/${query ? `?${query}` : ''}`;
+      return out;
     }
   }
   return { kind: 'none' };
@@ -261,6 +264,7 @@ export function createProxy({ getTable, log = () => {}, describe = () => null, s
     }
 
     if (req.method === 'GET' && req.headers['x-devhub-probe'] === '1') return probe(req, res, m); // 不記 proxy.log：輪詢會洗版
+    if (m.slash && ['GET', 'HEAD'].includes(req.method) && wantsHtml(req)) { res.writeHead(302, { Location: m.slash, 'Cache-Control': 'no-store' }); res.end(); return done(req, res, t0, 302, `${m.key} slash`); }
     const o = m.opts || {};
     const h2 = req.httpVersion.startsWith('2');
     const up = http.request({ agent, host: m.upstream, port: m.port, method: req.method, path: m.path, headers: upstreamHeaders(req, m, false) }, (upRes) => {

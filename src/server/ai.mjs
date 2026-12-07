@@ -317,7 +317,7 @@ export function normalizeHistory(h) {
 
 const FIELD_GUIDE = `devhub service config fields (services.json → services.<key>):
 - key: letters first, then letters, digits, _ or -. repo: project (repo) name as listed by Orca or the "repos" setting.
-- Process service: cwd (path relative to the worktree), cmd (shell command), port (integer), path (proxy route like "/app"), stripPrefix (bool), label, role.
+- Process service: cwd (path relative to the worktree), cmd (shell command), port (integer), path (proxy route like "/app"), stripPrefix (bool; with stripPrefix or rewritePrefix, a browser GET/HEAD for the bare path without a trailing slash is redirected 302 to "<path>/" so relative assets resolve; proxy.rules take precedence), label, role.
 - env {NAME: value}, envFile (relative path or list), prestart [{cmd, cwd, when: "always"|"changed", watch: [paths]}], dependsOn [keys], healthcheck {http: "/health"} | {tcp: true} | {exec: "cmd"}, requires {node: ">=20"}, restartAt ["04:00"].
 - worktreeInit {copy: [glob], deps: "path"|[...], run: [cmd]}.
 - Container service: kind "container" with image or build {context, file}, ports ["host:container"], environment {...}, volumes; kind "compose" with composeFile and project.

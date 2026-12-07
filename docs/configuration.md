@@ -63,7 +63,7 @@ title: "設定檔參考"
 | `path` | 路徑前綴，必須以 `/` 開頭。同時比對 `/x` 與 `/x/*`，不分大小寫。不可使用 `/devhub`（保留給管理介面） |
 | `port` | 服務實際監聽的 port（1–65535），不可與其他服務重複 |
 | `stopTimeoutSec` | 停止期限（秒，預設 10，可設 1–300）：SIGTERM 後等整個程序群組結束且 port 釋放，逾時一併 SIGKILL；停止中可按「強制停止」立即 SIGKILL。Windows 的行為見 [windows.md](windows.md#優雅停止的限制) |
-| `stripPrefix` | `true`：轉送前剝掉 `path`（純 API 後端用）；`false`：保留前綴（服務本身支援 base path，例如前端 dev server 的 `PUBLIC_URL`） |
+| `stripPrefix` | `true`：轉送前剝掉 `path`（純 API 後端用）；`false`：保留前綴（服務本身支援 base path，例如前端 dev server 的 `PUBLIC_URL`）。剝前綴時瀏覽器開沒有結尾斜線的 `path` 會自動 302 補斜線，見 [HTTPS 反向代理](https-proxy.md) |
 | `host` | 選填。子網域，`api` 展開成 `api.<proxy.host>`，也可寫完整名稱；只在該主機名稱生效，`path` 可用 `/` 代表全部路徑。憑證要涵蓋子網域，見 [https-proxy.md](https-proxy.md#進階路由)；寫 `proxy.domains` 裡的網域才有自己的憑證並與其他服務隔離 |
 | `listen` | 選填，1024–65535。devhub 另在 `127.0.0.1:<listen>` 開一個 HTTPS listener，這個服務只在該 port 生效（不在 443）；同一個 `listen` 的服務共用 listener、依 `path` 分流，可用單獨的 `/` 當 `path`。不能是 devhub 自己的 port；與 `port` 相同時必須設 `upstreamHost: "::1"`。見[額外 listener](https-proxy.md#額外-listener) |
 | `upstreamHost` | 選填。代理轉送的本機位址：`127.0.0.1`（預設）、`::1` 或 `localhost`，其他值拒絕；後端只綁 `[::1]` 時設 `"::1"`。見[上游位址](https-proxy.md#上游位址) |

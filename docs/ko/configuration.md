@@ -63,7 +63,7 @@ title: "설정 레퍼런스"
 | `path` | 경로 접두사. `/`로 시작해야 합니다. `/x`와 `/x/*` 모두에 대소문자 구분 없이 일치합니다. `/devhub`는 쓸 수 없습니다(관리 UI용으로 예약) |
 | `port` | 서비스가 실제로 대기하는 port(1–65535). 다른 서비스와 겹칠 수 없습니다 |
 | `stopTimeoutSec` | 중지 기한(초. 기본 10, 1–300): SIGTERM 뒤 프로세스 그룹 전체가 종료되고 port가 해제될 때까지 기다리며, 시간이 지나면 모든 것에 SIGKILL을 보냅니다. 중지하는 동안 "강제 중지"를 누르면 바로 SIGKILL을 보냅니다. Windows 동작은 [windows.md](windows.md#정상-종료의-한계) 참고 |
-| `stripPrefix` | `true`: 전달하기 전에 `path`를 제거(순수 API 백엔드용). `false`: 접두사를 유지(서비스 자체가 기본 경로를 지원하는 경우. 예: 프런트엔드 개발 서버의 `PUBLIC_URL`) |
+| `stripPrefix` | `true`: 전달하기 전에 `path`를 제거(순수 API 백엔드용). `false`: 접두사를 유지(서비스 자체가 기본 경로를 지원하는 경우. 예: 프런트엔드 개발 서버의 `PUBLIC_URL`). 접두사를 제거할 때 브라우저에서 끝 슬래시 없이 `path`를 열면 302로 슬래시를 붙입니다. [HTTPS 리버스 프록시](https-proxy.md) 참고 |
 | `host` | 선택. 서브도메인. `api`는 `api.<proxy.host>`로 확장되며 전체 이름도 받습니다. 그 호스트 이름에서만 적용되고 `path`를 `/`로 하면 모든 경로가 대상입니다. 인증서가 서브도메인을 포함해야 합니다. [https-proxy.md](https-proxy.md#고급-라우팅) 참고. `proxy.domains`에 있는 도메인만 자체 인증서를 가지며 다른 서비스와 분리됩니다 |
 | `listen` | 선택, 1024–65535. devhub가 `127.0.0.1:<listen>`에 추가 HTTPS listener를 열며 이 서비스는 그 port에서만 동작합니다(443에서는 동작하지 않음). 같은 `listen`의 서비스는 listener를 함께 쓰며 `path`로 나뉘고, 단독 `/`를 `path`로 쓸 수 있습니다. devhub 자신의 port는 쓸 수 없습니다. `port`와 같으면 `upstreamHost: "::1"`이 필요합니다. [추가 listener](https-proxy.md#추가-listener) 참고 |
 | `upstreamHost` | 선택. 프록시가 전달할 로컬 주소: `127.0.0.1`(기본), `::1`, `localhost`. 그 밖의 값은 거부됩니다. 백엔드가 `[::1]`에만 바인딩하면 `"::1"`로 설정합니다. [업스트림 주소](https-proxy.md#업스트림-주소) 참고 |
