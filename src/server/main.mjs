@@ -1238,14 +1238,19 @@ function updateStacks(mutate) {
 }
 
 /** 新增／編輯服務（key 不可改）。執行中的服務也可編輯，變更於下次啟動才生效。 */
-async function saveService(key, body, isNew) {
+async function saveService(key, body, isNew, res) {
   const orcaRepos = Object.keys(await loadWorktrees());
   const input = { ...body, key: isNew ? body.key : key };
   const raw = readRawConfig();
   if (!isNew && (raw.services[key]?.kind || 'process') !== (body.kind || 'process')) throw new HttpError(400, 'kind 建立後不可變更');
   const svc = validated(() => validateService(raw.services, input, { isNew, orcaRepos, devhubPorts: [PORT, HTTPS_PORT, HTTP_PORT] }));
   updateConfig((r) => { r.services[input.key.trim()] = svc; });
-  if (usesSharedPort(svc) && !sharesMainPort(raw.services, svc.port)) await startProxy();
+  if (usesSharedPort(svc) && !sharesMainPort(raw.services, svc.port)) {
+    // 經 /devhub/ 儲存時，先送完回應，重綁才不會切掉本次 HTTPS 連線。
+    res.once('finish', () => {
+      startProxy().catch((e) => { ps.phase = 'error'; plog(`ERR ${e.message}`); }).finally(() => SNAP.invalidate());
+    });
+  }
   return { key: input.key.trim(), conf: svc };
 }
 
@@ -2069,8 +2074,8 @@ async function apiRoutes(req, res, url, op) {
   if (post && a === 'proxy' && b === 'rebind') { await startProxy(); return json(proxyStatus()); }
 
   if (req.method === 'GET' && a === 'services' && b && c === 'env') return json(await envSnapshot(knownKey(b), url.searchParams.get('worktree') || undefined));
-  if (post && a === 'services' && !b) return json(await saveService(null, await readJson(req), true), 201);
-  if (req.method === 'PUT' && a === 'services' && b && !c) return json(await saveService(knownKey(b), await readJson(req), false));
+  if (post && a === 'services' && !b) return json(await saveService(null, await readJson(req), true, res), 201);
+  if (req.method === 'PUT' && a === 'services' && b && !c) return json(await saveService(knownKey(b), await readJson(req), false, res));
   if (req.method === 'DELETE' && a === 'services' && b && !c) return json(await removeService(b));
   if (req.method === 'PUT' && a === 'services' && b && c === 'restart-at') { const body = await readJson(req); return json(await editServiceRestartAt(knownKey(b), body.mode, body.times)); }
   if (post && a === 'services' && b && c === 'rebuild') { const body = await readJson(req); const key = knownService(b); if (body.restart) enforceClaims(op, [{ key, action: 'restart' }]);

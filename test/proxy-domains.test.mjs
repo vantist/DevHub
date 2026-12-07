@@ -104,10 +104,10 @@ const api = (port, p, method = 'GET', data) => new Promise((resolve, reject) => 
     let b = ''; res.on('data', (d) => (b += d)); res.on('end', () => resolve({ status: res.statusCode, body: b }));
   }).on('error', reject).end(data ? JSON.stringify(data) : undefined);
 });
-const httpsGet = (port, host, p, ca) => new Promise((resolve, reject) => {
-  https.get({ host: '127.0.0.1', port, path: p, servername: host.replace(/:\d+$/, ''), ca, agent: false, timeout: 5000, headers: { Host: host, Accept: 'text/html' } }, (res) => {
+const httpsGet = (port, host, p, ca, method = 'GET', data) => new Promise((resolve, reject) => {
+  https.request({ method, host: '127.0.0.1', port, path: p, servername: host.replace(/:\d+$/, ''), ca, agent: false, timeout: 5000, headers: { Host: host, Accept: 'text/html', 'X-Devhub': '1', 'Content-Type': 'application/json' } }, (res) => {
     let b = ''; res.on('data', (d) => (b += d)); res.on('end', () => resolve({ status: res.statusCode, location: res.headers.location, body: b }));
-  }).on('error', reject);
+  }).on('error', reject).end(data ? JSON.stringify(data) : undefined);
 });
 const waitFor = async (fn, ms = 15000) => { const end = Date.now() + ms; for (;;) { try { const v = await fn(); if (v) return v; } catch { /* 重試 */ } if (Date.now() > end) throw new Error('等待逾時'); await new Promise((r) => setTimeout(r, 150)); } };
 
@@ -178,12 +178,17 @@ test('forward-only routes share the main HTTPS port with an IPv6 upstream and pr
   const state = async () => JSON.parse((await api(ap, '/api/state?refresh=1')).body);
   await waitFor(async () => (await state()).proxy.https.listening);
 
-  for (const [index, host] of domains.entries()) {
-    const r = await api(ap, '/api/services', 'POST', { key: `forward${index}`, kind: 'route', host, path: '/', port: hs, upstreamHost: '::1' });
-    assert.equal(r.status, 201, r.body);
-  }
   const ca = fs.readFileSync(path.join(dir, 'ca', 'rootCA.pem'));
-  const down = await httpsGet(hs, domains[0], '/', ca);
+  const route = { kind: 'route', path: '/', port: hs, upstreamHost: '::1' };
+  // 從代理上的管理介面儲存第一條時會重綁主埠，必須先收到儲存回應。
+  const first = await httpsGet(hs, `dev.localhost:${hs}`, '/devhub/api/services', ca, 'POST', { ...route, key: 'forward0', host: domains[0] });
+  assert.equal(first.status, 201, first.body);
+  const second = await api(ap, '/api/services', 'POST', { ...route, key: 'forward1', host: domains[1] });
+  assert.equal(second.status, 201, second.body);
+  const down = await waitFor(async () => {
+    const r = await httpsGet(hs, domains[0], '/', ca);
+    return r.status === 502 ? r : null;
+  });
   assert.equal(down.status, 502);
   assert.doesNotMatch(down.body, /id="dhb"/);
   await new Promise((resolve, reject) => backend.once('error', reject).listen(hs, '::1', resolve));
