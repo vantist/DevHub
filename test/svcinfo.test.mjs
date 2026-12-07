@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { agentName, placeLabel, serviceUrl, canOpen } from '../src/ui/svcinfo.mjs';
+import { agentName, placeLabel, serviceUrl, listenInput, canOpen } from '../src/ui/svcinfo.mjs';
 
 test('agentName：CLI 辨識與 MCP client 名稱換成產品名；舊版的 agent、未知名稱回傳 null', () => {
   assert.equal(agentName('agent:claude-code'), 'Claude Code');
@@ -32,6 +32,23 @@ test('serviceUrl：proxy 網址優先（HTTPS ＞ HTTP），proxy 沒監聽或�
   assert.equal(serviceUrl({ path: '/app', port: 3000 }, { ...px, enabled: false }), 'http://localhost:3000/');
   assert.equal(serviceUrl({ port: 3000 }, px), 'http://localhost:3000/');
   assert.equal(serviceUrl({}, px), '');
+});
+
+test('serviceUrl：服務的 host 取代主機名稱（簡寫展開），listen 用該 port 的 HTTPS listener', () => {
+  const px = { enabled: true, host: 'dev.example.test', https: { listening: true }, http: { listening: true }, httpsPort: 443, httpPort: 80, listeners: [{ port: 8444, state: 'listening' }, { port: 8445, state: 'in-use' }] };
+  assert.equal(serviceUrl({ path: '/', port: 5100, conf: { host: 'share.example.dev' } }, px), 'https://share.example.dev/');
+  assert.equal(serviceUrl({ path: '/x', port: 5100, conf: { host: 'API' } }, px), 'https://api.dev.example.test/x');
+  assert.equal(serviceUrl({ path: '/', port: 5100, conf: { listen: 8444 } }, px), 'https://dev.example.test:8444/');
+  assert.equal(serviceUrl({ path: '/', port: 5100, conf: { host: 'share.example.dev', listen: 8444 } }, px), 'https://share.example.dev:8444/');
+  assert.equal(serviceUrl({ path: '/', port: 5100, conf: { listen: 8445 } }, px), 'http://localhost:5100/'); // listener 沒在監聽
+});
+
+test('listenInput：空白為未設定，數字轉數字，其他文字原樣交給伺服器驗證', () => {
+  assert.equal(listenInput(''), undefined);
+  assert.equal(listenInput('  '), undefined);
+  assert.equal(listenInput(' 8444 '), 8444);
+  assert.equal(listenInput(8444), 8444);
+  assert.equal(listenInput('abc'), 'abc');
 });
 
 test('canOpen：只有有程序在監聽的狀態', () => {

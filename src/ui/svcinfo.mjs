@@ -26,15 +26,33 @@ export function placeLabel(p, worktrees = {}) {
 
 /**
  * 服務的開啟網址：有 proxy 路徑且 proxy 在監聽 → proxy 網址（HTTPS 優先）；否則有 port → http://localhost:<port>/。都沒有回傳空字串。
- * @param {{path?:string, port?:number}} s
- * @param {{enabled?:boolean, host?:string, https?:{listening?:boolean}, http?:{listening?:boolean}, httpsPort?:number, httpPort?:number}} [proxy]
+ * 服務的 `host`（簡寫展開成 `<host>.<proxy.host>`）取代主機名稱；設了 `listen` 只在該 port 的 HTTPS listener 生效。
+ * @param {{path?:string, port?:number, conf?:{host?:string, listen?:number}}} s
+ * @param {{enabled?:boolean, host?:string, https?:{listening?:boolean}, http?:{listening?:boolean}, httpsPort?:number, httpPort?:number, listeners?:{port:number|string, state:string}[]}} [proxy]
  */
 export function serviceUrl(s, proxy) {
   if (s.path && proxy?.enabled && proxy.host) {
-    if (proxy.https?.listening) return `https://${proxy.host}${proxy.httpsPort === 443 ? '' : `:${proxy.httpsPort}`}${s.path}`;
-    if (proxy.http?.listening) return `http://${proxy.host}${proxy.httpPort === 80 ? '' : `:${proxy.httpPort}`}${s.path}`;
+    const h = String(s.conf?.host || '').trim().toLowerCase();
+    const host = !h ? proxy.host : h.includes('.') ? h : `${h}.${proxy.host}`;
+    const listen = s.conf?.listen;
+    if (Number.isInteger(listen)) {
+      if (proxy.listeners?.some((l) => l.port === listen && l.state === 'listening')) return `https://${host}:${listen}${s.path}`;
+    } else {
+      if (proxy.https?.listening) return `https://${host}${proxy.httpsPort === 443 ? '' : `:${proxy.httpsPort}`}${s.path}`;
+      if (proxy.http?.listening) return `http://${host}${proxy.httpPort === 80 ? '' : `:${proxy.httpPort}`}${s.path}`;
+    }
   }
   return s.port ? `http://localhost:${s.port}/` : '';
+}
+
+/**
+ * 服務編輯器的 listen 欄位：空白 → 未設定；數字 → 數字；其他文字原樣送出，讓伺服器驗證回報錯誤（Number 轉成 NaN 會變成 null 而被靜默忽略）。
+ * @param {string|number} v
+ */
+export function listenInput(v) {
+  const t = String(v ?? '').trim();
+  if (t === '') return undefined;
+  return Number.isNaN(Number(t)) ? t : Number(t);
 }
 
 /** 狀態可以開啟網站（有程序在監聽）。 */

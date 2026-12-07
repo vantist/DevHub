@@ -129,15 +129,17 @@ test('service on [::1] with same listen port: probes use upstreamHost, never dev
   fs.mkdirSync(repo);
   const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { stdio: 'ignore' });
   git('init', '-b', 'main'); git('commit', '--allow-empty', '-m', 'init');
-  const [api, hs, hp, p] = [await freePort(), await freePort(), await freePort(), await freePort()];
-  const cmd = `"${process.execPath}" -e "const s=require('net').createServer(c=>c.end()).listen(${p},'::1');process.on('SIGTERM',()=>{s.close();process.exit(0)});setInterval(()=>{},1000)"`;
+  const [api, hs, hp, p, p2] = [await freePort(), await freePort(), await freePort(), await freePort(), await freePort()];
+  const cmdOn = (port) => `"${process.execPath}" -e "const s=require('net').createServer(c=>c.end()).listen(${port},'::1');process.on('SIGTERM',()=>{s.close();process.exit(0)});setInterval(()=>{},1000)"`;
   const cfg = path.join(dir, 'services.json');
   fs.writeFileSync(cfg, JSON.stringify({ repos: { app: repo }, proxy: { host: 'dev.localhost', certDir: path.join(dir, 'certs') }, tls: { mode: 'local-ca' }, services: {
-    shell: { path: '/', port: p, listen: p, upstreamHost: '::1', repo: 'app', cwd: '.', cmd },
+    shell: { path: '/', port: p, listen: p, upstreamHost: '::1', repo: 'app', cwd: '.', cmd: cmdOn(p) },
+    // 只綁 [::1]、沒有 listen：健康檢查若連 127.0.0.1 會被拒，永遠不會 healthy
+    api: { path: '/api', port: p2, upstreamHost: '::1', healthcheck: { tcp: true, intervalSec: 1 }, repo: 'app', cwd: '.', cmd: cmdOn(p2) },
   } }));
   const env = { ...process.env, DEVHUB_PORT: String(api), DEVHUB_HTTPS_PORT: String(hs), DEVHUB_HTTP_PORT: String(hp), DEVHUB_CONFIG: cfg, DEVHUB_STATE_DIR: path.join(dir, 'state'), DEVHUB_CA_DIR: path.join(dir, 'ca'), DEVHUB_CERT_ROOT: path.join(dir, 'certs'), ORCA_CLI_COMMAND: path.join(dir, 'no-such-orca') };
   const child = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
-  t.after(async () => { await req(api, 'POST', '/api/services/shell/stop', {}).catch(() => {}); child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(async () => { for (const k of ['shell', 'api']) await req(api, 'POST', `/api/services/${k}/stop`, {}).catch(() => {}); child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
 
   const ca = () => fs.readFileSync(path.join(dir, 'ca', 'rootCA.pem'));
   const st = async () => JSON.parse((await req(api, 'GET', '/api/state')).body);
@@ -155,4 +157,9 @@ test('service on [::1] with same listen port: probes use upstreamHost, never dev
   assert.equal(child.exitCode, null);
   assert.equal(await tlsOk(p, ca()), true); // 停服務不會砍到 devhub 的 listener
   assert.equal((await svc()).status, 'stopped');
+
+  const r2 = await req(api, 'POST', '/api/services/api/start', { worktree: repo });
+  assert.equal(r2.status, 200, r2.body);
+  const apiSvc = async () => (await st()).services.find((s) => s.key === 'api');
+  assert.equal((await waitFor(async () => { const s = await apiSvc(); return s.health === 'healthy' && s; })).status, 'running');
 });

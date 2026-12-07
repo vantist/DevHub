@@ -921,7 +921,7 @@ async function depReady(depKey, condition, cfg) {
   const { hc, error } = hcOf(svc);
   if (error) return { ok: false, why: error };
   if (condition !== 'service_healthy' || !hc) return { ok: true };
-  const r = await probeOnce(hc, { port, timeoutMs: hcOpts(hc).timeoutSec * 1000, runExec: execProbeFor(depKey, svc) });
+  const r = await probeOnce(hc, { port, host: svc?.upstreamHost, timeoutMs: hcOpts(hc).timeoutSec * 1000, runExec: execProbeFor(depKey, svc) });
   return r.ok ? { ok: true } : { ok: false, why: `${describeHc(hc, port)} ${r.error}` };
 }
 
@@ -994,7 +994,7 @@ async function serviceStatuses(cfg, routes) {
     const protectedBy = status === 'occupied' ? await timed(`protectedHolder ${r.key}`, portProtectedHolder(r.port, true).catch(() => null)) : null;
     const occupant = status === 'occupied' ? await timed(`occupant ${r.key}`, portOccupant(r.port).catch(() => null)) : null;
     const { hc, error: hcError } = hcOf(svc);
-    const h = hcError ? { status: 'unhealthy', lastError: hcError } : HEALTH.observe(r.key, hc, proc ? `${proc.pid}:${proc.startedAt}` : null, { port: r.port, runExec: execProbeFor(r.key, svc || {}) }, proc?.startedAt);
+    const h = hcError ? { status: 'unhealthy', lastError: hcError } : HEALTH.observe(r.key, hc, proc ? `${proc.pid}:${proc.startedAt}` : null, { port: r.port, host: r.upstreamHost, runExec: execProbeFor(r.key, svc || {}) }, proc?.startedAt);
     return {
       health: proc ? h?.status : undefined, healthError: h?.status === 'healthy' ? undefined : h?.lastError, healthFailures: h?.failures,
       key: r.key, kind: 'process', path: r.path, port: r.port, repo: svc?.repo || '', configured: !!(svc?.cmd && svc.repo),

@@ -223,7 +223,7 @@ button.wtb[aria-expanded=true]{box-shadow:inset 0 0 0 1px var(--accent)}button.w
 <script type="module">
 import { stackStatus, startButton, jobSummary, groupButtons, wtOptionList, shouldToggleRow, conflictOptions, wtPickItems, stackSections } from './ui/stackstate.mjs';
 import { tickElapsed, formatSeconds, formatElapsed } from './ui/uptime.mjs';
-import { agentName, placeLabel, serviceUrl, canOpen, parseLaunch, safeBack } from './ui/svcinfo.mjs';
+import { agentName, placeLabel, serviceUrl, listenInput, canOpen, parseLaunch, safeBack } from './ui/svcinfo.mjs';
 import { proxyPill, certPill, machinePill, worktreeIssue, worktreePill, gonePill, goneServices, updatePill, updateNote, popReduce, canRestartServer, serverRestarted, releaseUrl, changelogUrl, changeHtml } from './ui/headerstate.mjs';
 import { parsePrefs, notifySupport, notifyTestMessage, createNotifier, diffState, KINDS } from './ui/notify.mjs';
 import { clampLogHeight, defaultLogHeight, dockScrollDelta, isAtBottom } from './ui/logdock.mjs';
@@ -1410,7 +1410,7 @@ function saveServiceEditor() {
   const hdr = (txt, name) => { if (!txt.trim()) return undefined; try { return JSON.parse(txt); } catch (err) { throw new Error(t('sv.badJson', { name, err: err.message })); } };
   let adv;
   try { adv = { requestHeaders: hdr(sv.f.reqH, 'requestHeaders'), responseHeaders: hdr(sv.f.resH, 'responseHeaders') }; } catch (err) { sv.error = err.message; sv.errRaw = null; sv.reveal = true; return renderServiceEditor(); }
-  Object.assign(adv, { host: sv.f.host.trim(), listen: String(sv.f.listen).trim() === '' ? undefined : Number(sv.f.listen), upstreamHost: sv.f.upstreamHost || undefined, rewritePrefix: sv.f.rewritePrefix.trim(), timeout: sv.f.timeout === '' ? undefined : Number(sv.f.timeout), changeOrigin: sv.f.changeOrigin, xForwarded: sv.f.noForwarded ? false : undefined });
+  Object.assign(adv, { host: sv.f.host.trim(), listen: listenInput(sv.f.listen), upstreamHost: sv.f.upstreamHost || undefined, rewritePrefix: sv.f.rewritePrefix.trim(), timeout: sv.f.timeout === '' ? undefined : Number(sv.f.timeout), changeOrigin: sv.f.changeOrigin, xForwarded: sv.f.noForwarded ? false : undefined });
   const env = {}; for (const [k, val] of sv.env) if (k.trim()) env[k.trim()] = val;
   const f = sv.f, kind = f.kind, isP = kind === 'process';
   const body = { key: sv.key, kind, repo: f.repo, role: f.role, label: f.label, path: f.path, port: f.port === '' ? (isP ? NaN : undefined) : Number(f.port), stripPrefix: f.stripPrefix, stopTimeoutSec: f.stopTimeoutSec === '' ? undefined : Number(f.stopTimeoutSec), restartAt: f.restartAt.split(/[\s,，、]+/).filter(Boolean), remote: sv.remote, ...adv };
