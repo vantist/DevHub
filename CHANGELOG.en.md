@@ -2,6 +2,12 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.28.1 — 2026-12-07
+
+**Upgrade notes**: this release changes the server core, so updating the plugin **requires restarting the devhub server** (header "Server restart needed" → "Restart devhub server now", or `devhub server restart`) before it takes effect; managed services and the config file are not affected.
+
+- **Trailing slash added for stripped prefixes**: for a service with `stripPrefix` or `rewritePrefix`, a browser opening the path without the trailing slash (for example `/storybook`) gets a 302 to `/storybook/` (query kept, not cached), so the page's relative assets no longer hit the domain root and return 404, and you no longer need a `proxy.rules` redirect for it. Only browser GET／HEAD page requests are affected; API calls, curl, POST and services that keep their prefix behave as before, and a matching `proxy.rules` entry takes precedence. See [HTTPS reverse proxy](docs/en/https-proxy.md). (#66)
+
 ## 0.28.0 — 2026-12-07
 
 **Upgrade notes**: this release changes the server core, so updating the plugin **requires restarting the devhub server** (header "Server restart needed" → "Restart devhub server now", or `devhub server restart`) before the new routing fields work; configs without these fields behave exactly as before, and managed services and the config file are not affected.

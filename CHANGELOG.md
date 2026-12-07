@@ -2,6 +2,12 @@
 
 每版標題帶發布日期；每一條最後附上對應的 commit 連結。
 
+## 0.28.1 — 2026-12-07
+
+**升級須知**：這版改了伺服器核心，更新 plugin 後**需要重啟 devhub 伺服器**（頁首「需重啟伺服器」→「立即重啟 devhub 伺服器」，或 `devhub server restart`）才會生效；受管服務與設定檔不受影響。
+
+- **剝前綴的服務自動補結尾斜線**：服務設了 `stripPrefix` 或 `rewritePrefix` 時，瀏覽器開沒有結尾斜線的路徑（例如 `/storybook`）會 302 導向 `/storybook/`（保留 query、不快取），頁面的相對資源不再跑到網域根目錄而 404，不必再自己寫 `proxy.rules` 轉址。只影響瀏覽器的 GET／HEAD 頁面請求，API、curl、POST 與沒剝前綴的服務照舊；`proxy.rules` 有對應規則時以規則為準。見 [HTTPS 反向代理](docs/https-proxy.md)。 (#66)
+
 ## 0.28.0 — 2026-12-07
 
 **升級須知**：這版改了伺服器核心，更新 plugin 後**需要重啟 devhub 伺服器**（頁首「需重啟伺服器」→「立即重啟 devhub 伺服器」，或 `devhub server restart`）才能使用新的路由欄位；沒寫這些欄位的設定行為完全不變，受管服務與設定檔不受影響。

@@ -7,6 +7,10 @@
 - `devhub tls show` shows settings and whether each DNS token is set (never its value). `tls test --set k=v` tests a config without saving it; when host name resolution fails it queries public DoH to tell "no or wrong A record" from "public DNS says 127.0.0.1 but this machine cannot resolve it" (negative caching in the local DNS: wait or flush the DNS cache; otherwise DNS rebinding protection), and only the last case calls for editing the hosts file (Windows `C:\Windows\System32\drivers\etc\hosts` as Administrator, macOS／Linux `/etc/hosts` with sudo). With DuckDNS, `tls.duckdnsSetIp` is on by default and the test sets the A record to 127.0.0.1 itself; if the user turned it off, Cloudflare is used, or setting failed, the result says devhub will not (could not) update their DNS records and what they must do: relay that to the user. `tls test --set-ip --yes` sets the DuckDNS A record once (changes public DNS, consent required). `tls apply --set k=v --yes` rewrites proxy config and may reissue the certificate (consent required; `--reissue` is needed when the hostname or provider changes in Let's Encrypt mode).
 - `devhub ca path` and `devhub ca trust` (local CA mode, `tls.mode=local-ca`) print the root CA path and per-platform trust commands. They only print: tell the user to run them.
 
+## Trailing slash on stripped prefixes
+
+For a service with `stripPrefix` or `rewritePrefix`, a browser request (GET or HEAD, `Accept` includes `text/html`) for exactly `/<path>` without the trailing slash gets a 302 to `/<path>/` (query kept, `Cache-Control: no-store`), so the page's relative assets resolve under the prefix instead of the domain root. API calls, curl and POST are forwarded as before. Always on; a matching `proxy.rules` entry takes precedence.
+
 ## Routing by host name, port and upstream address
 
 By default every service is reached at `https://<proxy.host>/<path>` (port 443) and devhub forwards to `127.0.0.1:<port>`. Three optional service fields and one proxy field change that. Without them nothing changes. The admin UI `/devhub/`, the `/` redirect and `proxy.rules` stay on the main listener and `proxy.host` only.
