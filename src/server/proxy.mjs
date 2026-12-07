@@ -138,7 +138,7 @@ export function matchRoute(url, table, hostHeader = '', listenPort = null) {
       if (!pathMatches(pathname, s.path, true)) continue;
       const out = { kind: 'proxy', key: s.key, upstream: s.upstream, port: s.port, path: mapPath(pathname, s, s.path.length) + (query ? `?${query}` : ''), opts: s.opts };
       // 剝／改寫前綴時 `/x` 會讓上游收到 "/"，頁面的相對資源被解析到網域根目錄；給 onRequest 補斜線用的轉址目標
-      if (s.path && (s.stripPrefix || s.opts.rewritePrefix) && pathname.length === s.path.length) out.slash = `${pathname}/${query ? `?${query}` : ''}`;
+      if (s.path && (s.stripPrefix || s.opts.rewritePrefix) && pathname.length === s.path.length) out.slash = `${s.path}/${query ? `?${query}` : ''}`;
       return out;
     }
   }

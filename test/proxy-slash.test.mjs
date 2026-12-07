@@ -37,7 +37,7 @@ test('matchRoute：只在剝前綴或改寫前綴、且路徑剛好等於服務 
   } });
   assert.equal(matchRoute('/aicoStorybook', t).slash, '/aicoStorybook/');
   assert.equal(matchRoute('/aicoStorybook?a=1&b=2', t).slash, '/aicoStorybook/?a=1&b=2');
-  assert.equal(matchRoute('/AICOSTORYBOOK', t).slash, '/AICOSTORYBOOK/'); // 比對不分大小寫，沿用請求的寫法
+  assert.equal(matchRoute('/AICOSTORYBOOK', t).slash, '/aicoStorybook/'); // 比對不分大小寫；轉址目標用設定的 path（不回填使用者輸入）
   assert.equal(matchRoute('/rw', t).slash, '/rw/');
   assert.equal(matchRoute('/aicoStorybook/', t).slash, undefined);
   assert.equal(matchRoute('/aicoStorybook/x.js', t).slash, undefined);
