@@ -88,12 +88,20 @@ By default the server can only be started manually; to start it automatically wh
 | Reproducible runtime environment | `envFile`, tool version checks and an environment snapshot, with sensitive values masked ([details](https://devhub.vantist.dev/docs/en/configuration/#reproducible-runtime-environment)) |
 | HTTPS reverse proxy | Path prefixes or subdomains on one development domain, Let's Encrypt issued and renewed automatically, or a local CA ([details](https://devhub.vantist.dev/docs/en/https-proxy/#recommended-order)) |
 | Multiple domains and ports | `proxy.domains` gives unrelated domains their own certificates and isolation, a service's `listen` opens an extra HTTPS port, and `upstreamHost` reaches backends bound only to `[::1]`, so production-style FQDN and port routing runs locally ([details](https://devhub.vantist.dev/docs/en/https-proxy/#extra-domains)) |
+| [Forward-only route editor](https://devhub.vantist.dev/docs/en/https-proxy/#forward-only-routes) | Forward-only routes can share an upstream across domains. Other services can reference their URLs in `env`. |
 | New worktree initialization | The first start copies git-ignored config files and links or installs `node_modules` ([details](https://devhub.vantist.dev/docs/en/configuration/#worktree-initialization)) |
 | Scheduled restart | `restartAt` restarts a service every day, handy for a dev server whose license expires daily ([details](https://devhub.vantist.dev/docs/en/configuration/#scheduled-restart)) |
 | Browser notifications | System notifications for unexpected stops, build failures, health changes and new versions ([details](https://devhub.vantist.dev/docs/en/usage/#browser-notifications)) |
 | CLI and plugin for agents | CLI, MCP, skill, audit log, env values masked by default, an optional admin API token ([details](https://devhub.vantist.dev/docs/en/agents/)) |
 | AI suggestions (off by default) | Open the chat panel from the ✦ in the corner or next to a service and ask follow-ups; Claude Code, Codex or Antigravity on your machine proposes changes (it can only read devhub state through read-only tools), shown as a diff and written only when you press "Apply". Needs your consent to turn on ([details](https://devhub.vantist.dev/docs/en/usage/#ai-suggestions)) |
 | Four-language UI | 繁體中文, English, 日本語, 한국어, switched live from the header ([details](https://devhub.vantist.dev/docs/en/usage/#header)) |
+
+<details>
+<summary>Forward-only route editor</summary>
+
+![Forward-only route editor](site/img/forward-route-editor.png)
+
+</details>
 
 ![Worktree switcher](docs/images/en/worktree-switcher.png)
 

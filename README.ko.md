@@ -88,12 +88,20 @@ https://github.com/vantist/DevHub/blob/main/docs/ko/agents.md#agent-plugin으로
 | 재현 가능한 실행 환경 | `envFile`, 도구 버전 점검, 환경 스냅샷. 민감한 값은 가려집니다([자세히](https://devhub.vantist.dev/docs/ko/configuration/#재현-가능한-실행-환경)) |
 | HTTPS 리버스 프록시 | 경로 접두사 또는 서브도메인으로 개발 도메인 하나를 공유. Let's Encrypt 자동 발급·갱신 또는 로컬 CA([자세히](https://devhub.vantist.dev/docs/ko/https-proxy/#권장-순서)) |
 | 여러 도메인과 port | `proxy.domains`로 관련 없는 도메인에 각자 인증서를 주고 분리하며, 서비스의 `listen`으로 HTTPS port를 추가하고 `upstreamHost`로 `[::1]`에만 바인딩하는 백엔드에 전달합니다. 운영 환경과 같은 FQDN／port 분기를 로컬에서 재현합니다([자세히](https://devhub.vantist.dev/docs/ko/https-proxy/#추가-도메인)) |
+| [전달 전용 라우트 편집기](https://devhub.vantist.dev/docs/en/https-proxy/#forward-only-routes) | 전달 전용 라우트는 여러 도메인에서 업스트림을 공유합니다. 다른 서비스는 `env`에서 이 URL을 참조할 수 있습니다. |
 | 새 worktree 자동 초기화 | 처음 시작할 때 git이 무시하는 설정 파일을 복사하고 `node_modules`를 링크하거나 설치합니다([자세히](https://devhub.vantist.dev/docs/ko/configuration/#worktree-초기화)) |
 | 정시 재시작 | `restartAt`으로 매일 자동 재시작합니다. 라이선스가 매일 만료되는 개발 서버에 편리합니다([자세히](https://devhub.vantist.dev/docs/ko/configuration/#정시-재시작)) |
 | 브라우저 알림 | 예기치 않은 중지, 빌드 실패, 상태 변화, 새 버전을 시스템 알림으로 알려 줍니다([자세히](https://devhub.vantist.dev/docs/ko/usage/#브라우저-알림)) |
 | 에이전트용 CLI와 plugin | CLI, MCP, skill, 감사 기록, env 값은 기본적으로 가림, 선택형 관리 API token([자세히](https://devhub.vantist.dev/docs/ko/agents/)) |
 | AI 제안(기본값 꺼짐) | 오른쪽 아래나 서비스 옆의 ✦로 대화 패널을 열고 이어서 질문할 수 있습니다. 로컬의 Claude Code, Codex, Antigravity가 변경을 제안합니다. diff를 확인하고 "적용"을 눌러야만 저장합니다. 켜려면 동의가 필요합니다([자세히](https://devhub.vantist.dev/docs/ko/usage/#ai-제안)) |
 | 4개 언어 UI | 繁體中文, English, 日本語, 한국어. 헤더에서 바로 전환합니다([자세히](https://devhub.vantist.dev/docs/ko/usage/#헤더)) |
+
+<details>
+<summary>전달 전용 라우트 편집기</summary>
+
+![전달 전용 라우트 편집기](site/img/forward-route-editor.png)
+
+</details>
 
 ![worktree 전환 메뉴](docs/images/en/worktree-switcher.png)
 

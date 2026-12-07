@@ -33,6 +33,7 @@ const DICT = {
     errHint: '服務可能還沒啟動，或正在重啟。到 devhub 啟動它後重新整理本頁。', errAction: '開啟 devhub 啟動服務',
     errHintPoll: '服務可能還沒啟動，或正在重啟。按下方按鈕確認後啟動；本頁會自動偵測，服務可連線就轉過去。',
     st_starting: '啟動中（程序已啟動，port 尚未監聽）', st_unavailable: '無法取得',
+    st_external: '上游未啟動（只轉送的路由，不由 devhub 啟動）', errHintExternal: '這條路由只負責轉送，上游程式不由 devhub 啟動。請自行啟動上游；本頁會自動偵測，可連線就轉過去。',
     p_waiting: '等待服務啟動…', p_starting: '啟動中，等待 port 開始監聽…', p_building: '建置中…', p_stopping: '停止中…', p_ready: '服務已可連線，正在轉過去…',
     p_failed: '啟動失敗', p_gaveup: '已停止自動偵測，重新整理本頁再試。', viewLog: '看 Log',
   },
@@ -47,6 +48,7 @@ const DICT = {
     errHint: 'The service may not be started yet, or is restarting. Start it in devhub, then reload this page.', errAction: 'Open devhub to start the service',
     errHintPoll: 'The service may not be started yet, or is restarting. Use the button below to start it; this page keeps checking and opens the service as soon as it responds.',
     st_starting: 'Starting (process is up, port not listening yet)', st_unavailable: 'unavailable',
+    st_external: 'Upstream is down (forward-only route, not started by devhub)', errHintExternal: 'This route only forwards requests; devhub does not start the upstream program. Start the upstream yourself; this page keeps checking and opens it as soon as it responds.',
     p_waiting: 'Waiting for the service to start…', p_starting: 'Starting, waiting for the port to listen…', p_building: 'Building…', p_stopping: 'Stopping…', p_ready: 'The service is up, opening it…',
     p_failed: 'Failed to start', p_gaveup: 'Stopped checking automatically. Reload this page to try again.', viewLog: 'View log',
   },
@@ -61,6 +63,7 @@ const DICT = {
     errHint: 'サービスがまだ起動していないか、再起動中の可能性があります。devhub で起動してから、このページを再読み込みしてください。', errAction: 'devhub を開いてサービスを起動',
     errHintPoll: 'サービスがまだ起動していないか、再起動中の可能性があります。下のボタンから起動してください。このページは自動で確認を続け、サービスに接続できしだい開きます。',
     st_starting: '起動中（プロセスは起動済み、port はまだ待ち受けていません）', st_unavailable: '取得できません',
+    st_external: 'アップストリーム未起動（転送専用ルート。devhub は起動しません）', errHintExternal: 'このルートは転送のみを行い、アップストリームのプログラムは devhub が起動するものではありません。アップストリームをご自身で起動してください。このページは自動で確認を続け、接続できしだい開きます。',
     p_waiting: 'サービスの起動を待っています…', p_starting: '起動中、port の待ち受けを待っています…', p_building: 'ビルド中…', p_stopping: '停止中…', p_ready: 'サービスに接続できました。開いています…',
     p_failed: '起動に失敗しました', p_gaveup: '自動確認を終了しました。このページを再読み込みしてやり直してください。', viewLog: 'Log を見る',
   },
@@ -75,6 +78,7 @@ const DICT = {
     errHint: '서비스가 아직 시작되지 않았거나 재시작 중일 수 있습니다. devhub에서 시작한 뒤 이 페이지를 새로 고치세요.', errAction: 'devhub를 열어 서비스 시작',
     errHintPoll: '서비스가 아직 시작되지 않았거나 재시작 중일 수 있습니다. 아래 버튼으로 시작하세요. 이 페이지는 계속 확인하다가 서비스에 연결되면 바로 엽니다.',
     st_starting: '시작 중(프로세스는 실행 중, port는 아직 수신 대기 전)', st_unavailable: '확인할 수 없음',
+    st_external: '업스트림 미실행(전달 전용 라우트, devhub가 시작하지 않음)', errHintExternal: '이 라우트는 요청을 전달만 하며, 업스트림 프로그램은 devhub가 시작하지 않습니다. 업스트림을 직접 시작하세요. 이 페이지는 계속 확인하다가 연결되면 바로 엽니다.',
     p_waiting: '서비스 시작을 기다리는 중…', p_starting: '시작 중, port 수신 대기를 기다리는 중…', p_building: '빌드 중…', p_stopping: '중지 중…', p_ready: '서비스에 연결되었습니다. 여는 중…',
     p_failed: '시작하지 못했습니다', p_gaveup: '자동 확인을 멈췄습니다. 이 페이지를 새로 고쳐 다시 시도하세요.', viewLog: 'Log 보기',
   },
@@ -205,19 +209,21 @@ const adminBlock = (d, viaProxy, adminUrl, label, withLocal = true, href = '/dev
 export function errorPage(i, lang, { adminUrl = '', adminViaProxy = true, adminHref = '/devhub/', poll = false, now = Date.now() } = {}) {
   const d = DICT[lang] || DICT.en;
   const why = i.status === 504 ? d.errTimeout : d.errUnreachable;
-  const state = i.state === 'starting' ? d.st_starting : i.state ? stateText(d, i.state) : d.st_unavailable;
+  // external：只轉送的路由，上游不是 devhub 啟動的，沒有「到管理介面啟動」；可連線時照樣自動轉過去
+  const ext = i.state === 'external';
+  const state = ext ? d.st_external : i.state === 'starting' ? d.st_starting : i.state ? stateText(d, i.state) : d.st_unavailable;
   const head = `<h1>${esc(i.key)}${SEP[lang]}${esc(why)}</h1>
 <p>${esc(d.state)}${SEP[lang]}<strong id="dhst">${esc(state)}</strong>　${esc(d.backend)}${SEP[lang]}<code>${esc(upstreamOf(i))}</code>${SEP[lang] === '：' ? `　（${esc(i.code)}）` : ` (${esc(i.code)})`}</p>`;
   if (!poll || i.status === 504) return page(lang, `${i.key}: ${why}`, `${head}
-<p>${esc(d.errHint)}</p>
-${adminBlock(d, adminViaProxy, adminUrl, d.errAction, false, adminHref)}`);
+<p>${esc(ext ? d.errHintExternal : d.errHint)}</p>
+${ext ? '' : adminBlock(d, adminViaProxy, adminUrl, d.errAction, false, adminHref)}`);
   // 管理介面入口：允許經代理開啟用 /devhub/，否則用本機網址（/devhub/ 會回 404）；確認與啟動都在管理介面，不在本頁（本頁在服務的網域下，不能呼叫管理 API）
   const admin = adminViaProxy ? adminHref : `${String(adminUrl).replace(/\/+$/, '')}/`;
   const data = { key: i.key, t0: now, admin, sep: SEP[lang], ...Object.fromEntries(['p_waiting', 'p_starting', 'p_building', 'p_stopping', 'p_ready', 'p_failed', 'p_gaveup'].map((k) => [k, d[k]])), s_stopped: d.stopped, s_starting: d.st_starting, s_building: d.building, s_stopping: d.stopping };
   return page(lang, `${i.key}: ${why}`, `${head}
-<p>${esc(d.errHintPoll)}</p>
+<p>${esc(ext ? d.errHintExternal : d.errHintPoll)}</p>
 <p id="dhs" class="ps" role="status" aria-live="polite"></p><p><a id="dhl" class="lk" hidden>${esc(d.viewLog)}</a></p>
-<a class="b" id="dhb" href="${esc(admin)}">${esc(d.errAction)}</a>${adminViaProxy ? '' : `\n<p>${fill(esc(d.adminOff), { url: `<code>${esc(adminUrl)}</code>` })}</p>`}
+${ext ? '' : `<a class="b" id="dhb" href="${esc(admin)}">${esc(d.errAction)}</a>${adminViaProxy ? '' : `\n<p>${fill(esc(d.adminOff), { url: `<code>${esc(adminUrl)}</code>` })}</p>`}`}
 <div id="dh" hidden ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}></div>
 <script>${POLL_JS}</script>`);
 }

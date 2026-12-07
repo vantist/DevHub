@@ -250,6 +250,25 @@ DuckDNS 與 Cloudflare 的憑證是公開信任的，瀏覽器、Firefox、Node.
 
 ![Proxy popover 的憑證與監聽狀態](proxy-status.png)
 
+### 只轉送的路由
+
+上游已自行啟動時，使用 `kind: "route"`。填寫 `port` 和 `path`，也可用主機名稱搭配 `path: "/"` 轉送整個網域。代理預設保留原始 Host。狀態只探測上游 TCP 是否可連線，組合啟動會略過這些路由。
+
+```json
+{
+  "proxy": {
+    "host": "dev.example.dev",
+    "domains": ["share.example.dev", "content.example.dev"]
+  },
+  "services": {
+    "share": { "kind": "route", "host": "share.example.dev", "path": "/", "port": 443, "upstreamHost": "::1" },
+    "content": { "kind": "route", "host": "content.example.dev", "path": "/", "port": 443, "upstreamHost": "::1" }
+  }
+}
+```
+
+兩條路由都會轉送 HTTP 到 `[::1]:443`。上游和主代理共用 port 時，該代理 listener 改用 IPv4，把 IPv6 留給上游。本機請求的網域要解析到 `127.0.0.1`。其他程序需要用到這些網址時，見[引用其他服務的代理網址](configuration.md#引用其他服務的代理網址)。
+
 ## 設定面板
 
 頁首右側的「設定」圖示按鈕開啟面板，不用手改 `services.json` 就能調整憑證模式（Let's Encrypt／本機 CA／自備憑證）、`proxy.host`、其他網域（`proxy.domains`，見[額外網域](#額外網域)）、`tls.dnsProvider`、各供應商的 env 檔路徑、token、`tls.txtResolvers`、`tls.duckdnsSetIp` 與憑證目錄。TXT 解析器、「自動把 A 紀錄設為 127.0.0.1」（預設開啟）與憑證目錄屬進階選項，收在可展開的區塊。

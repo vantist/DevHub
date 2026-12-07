@@ -60,7 +60,7 @@ title: "設定檔參考"
 | `repos` | 選用。名稱對應主 checkout 路徑；用 `devhub repo add`／`remove` 或介面「repo 清單」管理，見 [getting-started.md](getting-started.md#repo-清單與-worktree-來源) |
 | `containerEngine` | 選用，`podman`（預設）或 `docker`，見 [containers.md](containers.md) |
 | `services.<key>` | key 是服務識別名，唯一。有 `path` 與 `port` 才會成為代理路由 |
-| `path` | 路徑前綴，必須以 `/` 開頭。同時比對 `/x` 與 `/x/*`，不分大小寫。不可使用 `/devhub`（保留給管理介面） |
+| `path` | 程序與容器服務可省略。路徑前綴必須以 `/` 開頭。同時比對 `/x` 與 `/x/*`，不分大小寫。不可使用 `/devhub`（保留給管理介面） |
 | `port` | 服務實際監聽的 port（1–65535），不可與其他服務重複 |
 | `stopTimeoutSec` | 停止期限（秒，預設 10，可設 1–300）：SIGTERM 後等整個程序群組結束且 port 釋放，逾時一併 SIGKILL；停止中可按「強制停止」立即 SIGKILL。Windows 的行為見 [windows.md](windows.md#優雅停止的限制) |
 | `stripPrefix` | `true`：轉送前剝掉 `path`（純 API 後端用）；`false`：保留前綴（服務本身支援 base path，例如前端 dev server 的 `PUBLIC_URL`）。剝前綴時瀏覽器開沒有結尾斜線的 `path` 會自動 302 補斜線，見 [HTTPS 反向代理](https-proxy.md) |
@@ -83,7 +83,7 @@ title: "設定檔參考"
 | `worktreeInit` | 選填。頂層：專案名稱 → `{ copy, deps, run }`（專案層）；服務內：`{ copy, deps, run }`（服務層，僅程序服務）。新 worktree 第一次啟動服務時複製被 git 忽略的設定檔、處理 `node_modules` 等相依性、執行 `run` 指令，兩層會合併，見 [worktree 初始化](#worktree-初始化) |
 | `dependsOn` | 選填。依賴的服務，啟動前必須達到條件，見[依賴與健康檢查](#依賴與健康檢查) |
 | `healthcheck` | 選填（程序與容器服務）。就緒與持續健康檢查；不設就只看 port（容器另看映像的 health），見[就緒模型](#就緒模型) |
-| `kind` | `process`（預設）、`container`、`compose`，見下 |
+| `kind` | `process`（預設）、`container`、`compose`、`route`，見下 |
 | `proxy.host` | 開發網域。留空則不啟用代理，管理介面仍可用 |
 | `proxy.domains` | 選填，網域清單。`proxy.host` 以外的額外網域，各自持有憑證（依 SNI 選擇），只服務 `host` 等於該網域的服務；不能是 `proxy.host` 本身、它的子網域或重複的值。沒寫或 `[]`＝與過去相同。見[額外網域](https-proxy.md#額外網域) |
 | `proxy.cfEnvFile` | 放 `CLOUDFLARE_API_TOKEN` 的檔案，預設 `~/.config/devhub/cf.env`；token 由使用者在管理介面「設定」輸入（或自己建立檔案），agent 不經手 |
@@ -413,6 +413,36 @@ title: "設定檔參考"
 - `respond`：直接回應，例如 `{ "path": "/web/env-config.js", "respond": { "status": 200, "headers": { "Content-Type": "application/javascript" }, "body": "window.__env__ = {...};" } }`。
 - `redirect`：例如 `{ "path": "/web", "redirect": { "to": "/web/", "status": 302, "keepQuery": true } }`，為前端補斜線。
 - `proxy`：轉送到指定 port，可剝掉指定前綴，例如 HMR WebSocket：`{ "path": "/web/ws", "proxy": { "port": 5201, "stripPrefix": "/web" } }`。也接受 `rewritePrefix`、`requestHeaders`、`responseHeaders`、`changeOrigin`、`xForwarded`、`timeout`，意義同服務欄位。
+
+## 引用其他服務的代理網址
+
+程序服務的 `env` 可引用其他服務的 devhub 代理網址。請先儲存被引用的路由。管理介面、CLI 和 MCP 都會在儲存時拒絕不存在或沒有代理路由的服務。
+
+| 寫法 | 結果 |
+|---|---|
+| `${service:share.origin}` | `https://share.example.dev`，結尾沒有斜線 |
+| `${service:share.url}` | origin 接上設定的路徑，整個網域的路徑為 `/` |
+| `${service:share.host}` | 主機名稱，HTTPS port 不是 443 時加上 port |
+
+主機名稱取自 `host` 或 `proxy.host`。簡寫 `api` 展開成 `api.<proxy.host>`。使用 `proxy.domains` 的額外網域時，請填完整網域。連接埠取自 `listen` 或主要 HTTPS listener。程序啟動時展開網址，改網址後請重啟使用該網址的程序。只有 `${service:…}` 語法會展開。`$HOME` 和 `envFile` 讀到的值都保留原樣。`service show` 顯示原始和展開值，秘密預設遮蔽。CLI 可用 `--reveal` 查看原值。
+
+**ASP.NET Core**
+
+```json
+{
+  "env": {
+    "Oidc__RedirectUris__0": "${service:share.origin}/Api/v2/ArtifactShares/SignIn",
+    "Artifacts__ContentOrigin": "${service:content.origin}",
+    "Artifacts__Share__FrontendBaseUrl": "${service:share.origin}/Aico"
+  }
+}
+```
+
+巢狀設定用 `Section__Key`。陣列第一個值用 `Section__Array__0`。若陣列項目是物件，可用 `Section__0__Key`。
+
+**Node 與 `.env`**
+
+先在 `.env` 設單獨執行時的預設值，例如 `CONTENT_ORIGIN=http://localhost:5100`。在 devhub 設 `"envFile": ".env"` 和 `"env": {"CONTENT_ORIGIN": "${service:content.origin}"}`。明確設定的 `env` 值會覆蓋 `.env` 的預設值。程式讀取 `process.env.CONTENT_ORIGIN`。
 
 ## 環境變數
 

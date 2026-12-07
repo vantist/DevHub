@@ -7,7 +7,7 @@ import { createHealthTracker, probeOnce, readinessOf, mergeHealth, describeHc, h
 /** 容器服務的 worktree 佔位值：容器沒有 worktree，這個固定值讓組合的「同 worktree」判斷永遠成立。 */
 export const CONTAINER_WT = '(container)';
 export const ENGINES = ['podman', 'docker'];
-export const KINDS = ['process', 'container', 'compose'];
+export const KINDS = ['process', 'container', 'compose', 'route'];
 const NAME_RE = /^[A-Za-z0-9_.][A-Za-z0-9_.-]{0,127}$/;
 const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const PORT_RE = /^(?:(?:\d{1,3}\.){3}\d{1,3}:)?(?:\d{1,5}:)?\d{1,5}(?:\/(?:tcp|udp))?$/;
@@ -18,6 +18,8 @@ const SHELL_FREE_IMAGE_RE = /^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,254}$/;
 export const isSafeName = (s) => typeof s === 'string' && NAME_RE.test(s);
 export const isImageRef = (s) => typeof s === 'string' && SHELL_FREE_IMAGE_RE.test(s);
 export const isContainerKind = (svc) => svc?.kind === 'container' || svc?.kind === 'compose';
+/** 只轉送的路由：代理把請求轉到已經在跑的上游，devhub 不啟停任何程式（沒有 cmd、pid、worktree）。 */
+export const isRouteKind = (svc) => svc?.kind === 'route';
 
 /** 設定的引擎（containerEngine，預設 podman）；其他值丟錯。 */
 export function resolveEngine(cfg) {

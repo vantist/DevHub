@@ -11,6 +11,7 @@ import { t } from './i18n.mjs';
  * @returns {{state:'all'|'partial'|'none', running:number, total:number, canStop:boolean, mismatched:{key:string, current:string}[]}}
  */
 export function stackStatus(members, want = {}) {
+  members = members.filter((m) => m.kind !== 'route');
   const up = members.filter((m) => m.status === 'running' || m.status === 'occupied');
   const state = members.length && up.length === members.length ? 'all' : up.length ? 'partial' : 'none';
   const mismatched = up
@@ -27,6 +28,7 @@ export function stackStatus(members, want = {}) {
  * @returns {{label:string, disabled:boolean, restart:boolean}} restart=true 表示要顯示「全部重啟」
  */
 export function startButton(ss) {
+  if (ss.total === 0) return { label: t('btn.start'), disabled: true, restart: false };
   if (ss.state === 'all') return { label: t('stack.allRunning'), disabled: true, restart: true };
   if (ss.state === 'partial') return { label: t('stack.startRest', { n: ss.missing }), disabled: ss.missing === 0, restart: false };
   return { label: t('btn.start'), disabled: false, restart: false };

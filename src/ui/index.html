@@ -609,7 +609,7 @@ function opLines(s) {
   return occ + (lock ? `<div class="op">${lock}</div>${why}` : '') + (o ? `<div class="op"><button data-a="auditsvc" title="${esc(`${whoTip(o)}\n${t('op.auditTip')}`)}">${esc(whoText(o))} · ${agoHtml(o.at)}</button></div>` : '');
 }
 function svcRow(s, child, showWt = !child) {
-  const ct = isCtr(s);
+  const ct = isCtr(s), route = s.kind === 'route';
   const st = s.status === 'stopping' ? `<span data-since="${s.stoppingSince}" data-fmt="s" data-pre="${esc(t('status.stopping'))} ">${t('status.stopping')} ${formatSeconds(Date.now() - s.stoppingSince)}</span>` : s.protectedBy ? t('svc.protectedBy', { who: esc(s.protectedBy) }) : s.status === 'building' && s.building ? t('svc.building', { i: s.building.i + 1, total: s.building.n }) : s.status === 'partial' && s.members ? t('svc.partial', { run: s.members.running, total: s.members.total }) : statusText(s.status);
   const kindMark = ct ? `<span class="ctr" title="${esc(t('svc.kindTitle', { kind: s.kind === 'compose' ? t('kind.compose') : t('kind.container'), engine: S.machine?.engine || 'podman' }))}">${ICON.box}</span>` : '';
   const health = s.health === 'unhealthy' ? ` <span class="stale" title="${esc(s.healthError || '')}">unhealthy</span>` : !ct && s.health ? ` <span class="na hs" title="${esc(s.healthError || t('svc.healthOk'))}">${s.health}</span>` : '';
@@ -623,7 +623,7 @@ function svcRow(s, child, showWt = !child) {
   const wtLine = btn || stale || goneTag ? `<div class="wtl">${btn}${stale}${goneTag}</div>` : '';
   const dis = s.busy || off ? 'disabled' : '';
   const lock = s.protectedBy ? `disabled title="${esc(t('svc.noTakeover'))}"` : '';
-  const acts = off ? `<span class="na">${t('svc.notConfigured')}</span>` : [
+  const acts = route ? '' : off ? `<span class="na">${t('svc.notConfigured')}</span>` : [
     s.status === 'stopped' || s.status === 'partial' ? `<button class="p" data-a="start" ${dis}>${s.status === 'partial' ? t('btn.startRest') : t('btn.start')}</button>` : '',
     s.status === 'occupied' ? `<button class="p" data-a="takeover" ${dis || lock}>${t('btn.takeover')}</button>` : '',
     gone && !off ? `<button class="p" data-a="wmask" ${dis}>${t('gone.fix')}</button>` : '',
@@ -641,12 +641,12 @@ function svcRow(s, child, showWt = !child) {
   const hot = !off && serviceFailed(s, S.jobs);
   const aiAsk = off ? '' : hot ? `<button class="aib hot" data-ai-open="svc" data-ai-q="failed" title="${esc(t('ai.askAbout', { name: s.label }))}">✦ ${t('ai.ask')}</button>` : `<button class="aib" data-ai-open="svc" aria-label="${esc(t('ai.askAbout', { name: s.label }))}" title="${esc(t('ai.askAbout', { name: s.label }))}">✦</button>`;
   const wmp = gone && ui.wm[s.key] ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="5"><div class="conf"><b>${esc(t('gone.confirm', { name: s.label, wt: wtLabel(s.repo, gone) }))}</b> ${goneTarget(s.repo)} <button class="p" data-a="wmgo" ${noGoneTarget(s.repo) ? 'disabled' : ''}>${t('gone.go')}</button> <button class="d" data-a="wmstop">${t('gone.stop')}</button> <button data-a="wmcancel">${t('btn.cancel')}</button></div></td></tr>` : '';
-  const panel = wmp ? wmp : sd ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="5"><div class="conf">${sd.referrers ? `<b>${t('del.blocked')}</b> ${sd.referrers.map(esc).join(t('sep'))} <button data-sv="delcancel">${t('btn.close')}</button>` : `<b>${t('del.confirmSvc', { name: esc(s.label) })}</b> ${ct ? t('del.noteCtr') : t('del.noteProc')} <button class="d" data-sv="delok">${t('btn.confirmDelete')}</button> <button data-sv="delcancel">${t('btn.cancel')}</button>`}</div></td></tr>`
+  const panel = wmp ? wmp : sd ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="5"><div class="conf">${sd.referrers ? `<b>${t('del.blocked')}</b> ${sd.referrers.map(esc).join(t('sep'))} <button data-sv="delcancel">${t('btn.close')}</button>` : `<b>${t('del.confirmSvc', { name: esc(s.label) })}</b> ${route ? '' : ct ? t('del.noteCtr') : t('del.noteProc')} <button class="d" data-sv="delok">${t('btn.confirmDelete')}</button> <button data-sv="delcancel">${t('btn.cancel')}</button>`}</div></td></tr>`
     : rb ? `<tr class="ex" data-k="${esc(s.key)}"><td colspan="5"><div class="conf"><b>${s.status === 'occupied' ? t('rb.external') : t('rb.running')}</b>${s.status === 'occupied' ? t('rb.askTakeover') : t('rb.ask')} <button class="p" data-a="rebuild-restart">${s.status === 'occupied' ? t('rb.buildTakeover') : t('rb.buildRestart')}</button> <button data-a="rebuild-only">${s.status === 'occupied' ? t('rb.onlyBuild') : t('rb.onlyBuildNoRestart')}</button> <button data-a="rebuild-cancel">${t('btn.cancel')}</button></div></td></tr>` : '';
   return `<tr data-k="${esc(s.key)}" class="${child ? 'child' : ''}">
     <td class="n ${child ? 'ch' : ''}">${child ? '' : '<span class="tg-sp"></span>'}${esc(child ? (s.role || s.label) : s.label)}${wtLine}</td><td class="m">${esc(s.path || '—')}</td><td class="m">${s.port ?? '—'}</td>
     <td>${kindMark}<span class="dot ${s.status}"></span>${st}${health}${(s.status === 'running' || s.status === 'partial') && s.startedAt ? ` · <span data-since="${s.startedAt}">${formatElapsed(Date.now() - s.startedAt)}</span>` : ''}${opLines(s)}${nextRestart}</td>
-    <td class="act"><div class="ab">${hot ? aiAsk : ''}${acts}${open}<button data-a="log">Log</button>${extra}${hot ? '' : aiAsk}</div></td></tr>${panel}`;
+    <td class="act"><div class="ab">${hot ? aiAsk : ''}${acts}${open}${route ? '' : '<button data-a="log">Log</button>'}${extra}${hot ? '' : aiAsk}</div></td></tr>${panel}`;
 }
 
 function groupRow(g, members) {
@@ -1162,7 +1162,7 @@ async function openServiceEditor(key) {
   }
   sv = {
     isNew: !key, key: key || '', remote: c.remote, status: cur?.status || 'stopped', error: '', imp: null,
-    f: { kind: c.kind || 'process', repo: c.repo || '', role: c.role || '', label: c.label || '', cwd: c.cwd ?? '', cmd: c.cmd || '', path: c.path || (c.kind && c.kind !== 'process' ? '' : '/'), port: c.port ?? '', stripPrefix: !!c.stripPrefix, stopTimeoutSec: c.stopTimeoutSec ?? '', restartAt: (c.restartAt ?? []).join(', '), dependsOn: depLines(c.dependsOn), ...hcFields(c.healthcheck), envFile: envFileLines(c.envFile), wCopy: (c.worktreeInit?.copy ?? []).join('\n'), wRun: (c.worktreeInit?.run ?? []).join('\n'), wDeps: c.worktreeInit?.deps ?? '', requires: Object.entries(c.requires || {}).map(([t, v]) => `${t} ${v}`).join('\n'),
+    f: { kind: c.kind || 'process', repo: c.repo || '', role: c.role || '', label: c.label || '', cwd: c.cwd ?? '', cmd: c.cmd || '', path: c.path ?? '', port: c.port ?? '', stripPrefix: !!c.stripPrefix, stopTimeoutSec: c.stopTimeoutSec ?? '', restartAt: (c.restartAt ?? []).join(', '), dependsOn: depLines(c.dependsOn), ...hcFields(c.healthcheck), envFile: envFileLines(c.envFile), wCopy: (c.worktreeInit?.copy ?? []).join('\n'), wRun: (c.worktreeInit?.run ?? []).join('\n'), wDeps: c.worktreeInit?.deps ?? '', requires: Object.entries(c.requires || {}).map(([t, v]) => `${t} ${v}`).join('\n'),
       host: c.host || '', listen: c.listen ?? '', upstreamHost: c.upstreamHost || '', rewritePrefix: c.rewritePrefix || '', timeout: c.timeout ?? '', changeOrigin: !!c.changeOrigin, noForwarded: c.xForwarded === false,
       reqH: c.requestHeaders ? JSON.stringify(c.requestHeaders) : '', resH: (() => { const m = { ...(c.rewriteHeaders || {}), ...(c.responseHeaders || {}) }; return Object.keys(m).length ? JSON.stringify(m) : ''; })(), // 舊 rewriteHeaders 併入，存檔後只留 responseHeaders
       container: c.container || '', image: c.image || '', createArgs: (c.createArgs || []).join('\n'), readyCmd: c.readyCmd || '', project: c.project || '', composeFile: c.composeFile || '',
@@ -1199,7 +1199,7 @@ function svCounts() {
 }
 
 function renderServiceEditor() {
-  const f = sv.f, k = f.kind, isP = k === 'process', isC = k === 'compose', isK = k === 'container', cnt = svCounts();
+  const f = sv.f, k = f.kind, isP = k === 'process', isC = k === 'compose', isK = k === 'container', route = k === 'route', cnt = svCounts();
   const inp = (id, v, ph = '', extra = '') => `<input type="text" id="${id}" value="${esc(v)}" placeholder="${esc(ph)}" ${extra}>`;
   const fld = (id, label, v, ph, extra) => `<div><label class="l" for="${id}">${label}</label>${inp(id, v, ph, extra)}</div>`;
   const pk = (key, i = '', label = t('pick.btn')) => `<button type="button" data-se="pick" data-pk="${key}" data-i="${i}" ${sv.picking ? 'disabled' : ''}>${label}</button>`;
@@ -1216,9 +1216,9 @@ function renderServiceEditor() {
     ${f.hcType ? `<div class="g2">${fld('sf-hci', t('sv.interval'), f.hcInterval, '5')}${fld('sf-hcto', t('sv.timeout'), f.hcTimeout, '3')}</div>
     <div class="g2">${fld('sf-hcr', t('sv.retries'), f.hcRetries, '3')}${fld('sf-hcsp', t('sv.startPeriod'), f.hcStart, '0')}</div>` : ''}` : '';
   $('#seBody').innerHTML = `
-    ${running ? `<div class="note">${t('sv.runningNote')}</div>` : ''}
+    ${running && !route ? `<div class="note">${t('sv.runningNote')}</div>` : ''}
     <div class="note" role="status" id="sv-pn" ${sv.picking || sv.pickNote ? '' : 'style="display:none"'}>${esc(sv.picking ? t('tls.pickWait') : sv.pickNote || '')}</div>
-    <div class="g2"><div><label class="l" for="sf-kind">${t('sv.kind')}</label><select id="sf-kind" ${sv.isNew ? '' : 'disabled'}><option value="process" ${isP ? 'selected' : ''}>${t('kind.process')}</option><option value="container" ${isK ? 'selected' : ''}>${t('kind.container')}</option><option value="compose" ${isC ? 'selected' : ''}>${t('kind.compose')}</option></select></div>
+    <div class="g2"><div><label class="l" for="sf-kind">${t('sv.kind')}</label><select id="sf-kind" ${sv.isNew ? '' : 'disabled'}><option value="process" ${isP ? 'selected' : ''}>${t('kind.process')}</option><option value="container" ${isK ? 'selected' : ''}>${t('kind.container')}</option><option value="compose" ${isC ? 'selected' : ''}>${t('kind.compose')}</option><option value="route" ${route ? 'selected' : ''}>${t('kind.route')}</option></select></div>
       ${fld('sf-key', t('sv.key'), sv.key, 'myService', sv.isNew ? `title="${esc(t('sv.keyTip'))}"` : `readonly title="${esc(t('sv.keyTip'))}"`)}</div>
     ${isP ? `<div class="g2">${repoSel}${pfld('sf-cwd', t('sv.cwdLabel'), f.cwd, 'src/backend/Api', `title="${esc(t('sv.cwdTip'))}"`, 'cwd')}</div>
       <label class="l" for="sf-cmd">${t('sv.cmd')}</label>${inp('sf-cmd', f.cmd, 'dotnet10 run --launch-profile X', `title="${esc(t('sv.cmdTip'))}"`)}` : ''}
@@ -1226,7 +1226,7 @@ function renderServiceEditor() {
       <div class="g2">${fld('sf-container', t('sv.containerName'), f.container, 'some-postgres')}${fld('sf-image', 'image', f.image, 'docker.io/library/postgres:latest', `title="${esc(t('sv.imageTip'))}"`)}</div>` : ''}
     ${isC ? `<div class="g2">${repoSel}${fld('sf-project', t('sv.composeProject'), f.project, 'myapp')}</div>
       ${pfld('sf-cfile', f.repo ? t('sv.composeFileRel') : t('sv.composeFileAbs'), f.composeFile, f.repo ? 'docker-compose.yml' : '/path/to/compose.yml', `title="${esc(f.repo ? t('sv.relWt') : t('sv.absPath'))}"`, 'cfile')}` : ''}
-    <div class="g3">${fld('sf-path', t('sv.proxyPath'), f.path, isP ? '/myservice' : t('sv.unset'), `title="${esc(t('sv.proxyPathTip'))}"`)}${fld('sf-port', 'port', f.port, '5000', isP ? '' : `title="${esc(t('sv.portTip'))}"`)}
+    <div class="g3">${fld('sf-path', t('sv.proxyPath'), f.path, isP || route ? '/myservice' : t('sv.unset'), `title="${esc(t('sv.proxyPathTip'))}"`)}${fld('sf-port', 'port', f.port, '5000', isP ? '' : `title="${esc(t('sv.portTip'))}"`)}
       <label style="padding-bottom:6px"><input type="checkbox" id="sf-strip" ${f.stripPrefix ? 'checked' : ''}> ${t('sv.strip')}</label></div>
     ${isP ? grp('env', t('sv.g.env'), `${sv.env.map(([ek, v], i) => `<div class="kv"><input type="text" data-ek="${i}" value="${esc(ek)}" placeholder="KEY" aria-label="${esc(t('sv.envName'))}"><input type="text" data-ev="${i}" value="${esc(v)}" placeholder="value" aria-label="${esc(t('sv.envValue'))}"><button data-se="envrm" data-i="${i}" aria-label="${esc(t('btn.remove'))}">✕</button></div>`).join('')}
       <button data-se="envadd">${t('sv.envAdd')}</button>
@@ -1235,9 +1235,9 @@ function renderServiceEditor() {
       <div class="g2">${fld('sf-bfile', 'file', f.bFile, 'Containerfile.dev')}${fld('sf-btarget', 'target', f.bTarget, 'dev')}</div>${area('sf-bargs', 'args', f.bArgs, 'KEY=VALUE')}`)
       + grp('cargs', t('sv.g.cargs'), `<div class="g2">${area('sf-ports', 'ports', f.ports, '8080:80')}${area('sf-vols', 'volumes', f.volumes, 'data:/var/lib/data')}</div>
       <div class="g2">${area('sf-envs', 'environment', f.environment, 'KEY=VALUE')}${area('sf-cargs', 'createArgs', f.createArgs, '-p\n5432:5432')}</div>`) : ''}
-    ${grp('ready', t('sv.g.ready'), `${hc}${isK ? `<label class="l" for="sf-ready">readyCmd</label>${inp('sf-ready', f.readyCmd, 'pg_isready -h 127.0.0.1 -p 5432', `title="${esc(t('sv.readyCmdTip'))}"`)}` : ''}
+    ${route ? '' : grp('ready', t('sv.g.ready'), `${hc}${isK ? `<label class="l" for="sf-ready">readyCmd</label>${inp('sf-ready', f.readyCmd, 'pg_isready -h 127.0.0.1 -p 5432', `title="${esc(t('sv.readyCmdTip'))}"`)}` : ''}
       <div class="g2">${area('sf-deps', 'dependsOn', f.dependsOn, 'db service_healthy')}${fld('sf-stopt', t('sv.stopTimeout'), f.stopTimeoutSec, '10')}</div>`)}
-    ${grp('sched', t('sv.g.sched'), `<div class="note" style="color:var(--ink-3)">${t('sv.schedNote')}</div>
+    ${route ? '' : grp('sched', t('sv.g.sched'), `<div class="note" style="color:var(--ink-3)">${t('sv.schedNote')}</div>
       ${fld('sf-rst', 'restartAt', f.restartAt, '04:00, 13:30', `title="${esc(t('sv.restartAtTip'))}"`)}`)}
     ${grp('route', t('sv.g.route'), `<div class="g3">${fld('sf-host', 'host', f.host, 'api', `title="${esc(t('sv.hostTip'))}"`)}${fld('sf-listen', 'listen port', f.listen, '8444', `inputmode="numeric" title="${esc(t('sv.listenTip'))}"`)}
         <div><label class="l" for="sf-up">${t('sv.upstream')}</label><select id="sf-up" title="${esc(t('sv.upstreamTip'))}">${[['', '127.0.0.1'], ['::1', '::1'], ['localhost', 'localhost']].map(([v, label]) => `<option value="${v}" ${f.upstreamHost === v ? 'selected' : ''}>${label}</option>`).join('')}</select></div></div>
@@ -1262,7 +1262,7 @@ function renderServiceEditor() {
     ${grp('show', t('sv.g.show'), `<div class="g2"><div><label class="l" for="sf-role">${t('sv.role')}</label>${inp('sf-role', f.role, t('sv.rolePh'), 'list="roles"')}<datalist id="roles"><option value="${esc(t('sv.roleBackend'))}"><option value="${esc(t('sv.roleFrontend'))}"></datalist></div>${fld('sf-label', t('sv.label'), f.label)}</div>`)}
     ${sv.snap ? snapHtml(sv.snap) : ''}
     ${sv.error ? `<div class="err" role="alert">${esc(sv.error)}</div>` : ''}
-    <div class="foot"><button class="aib" data-ai-open="service" ${sv.isNew ? 'style="margin-right:auto"' : ''}>✦ ${t('ai.ask')}</button>${sv.isNew ? '' : `<button data-se="snap" aria-pressed="${!!sv.snap}" title="${esc(t('sv.snapTip'))}" style="margin-right:auto">${t('sv.snap')}</button>`}<button data-se="cancel">${t('btn.cancel')}</button><button class="p" data-se="save">${t('btn.save')}</button></div>`;
+    <div class="foot"><button class="aib" data-ai-open="service" ${sv.isNew ? 'style="margin-right:auto"' : ''}>✦ ${t('ai.ask')}</button>${sv.isNew || route ? '' : `<button data-se="snap" aria-pressed="${!!sv.snap}" title="${esc(t('sv.snapTip'))}" style="margin-right:auto">${t('sv.snap')}</button>`}<button data-se="cancel">${t('btn.cancel')}</button><button class="p" data-se="save">${t('btn.save')}</button></div>`;
   if (sv.reveal) { sv.reveal = false; revealError(); }
 }
 
@@ -1317,7 +1317,6 @@ $('#sedit').addEventListener('change', (e) => {
   if (!sv) return;
   if (e.target.id === 'sf-kind') { // 程序服務預設 path 為 /；容器的路由選填，預設留空
     collectService(); sv.error = ''; sv.imp = null;
-    if (sv.f.kind === 'process' ? sv.f.path === '' : sv.f.path === '/') sv.f.path = sv.f.kind === 'process' ? '/' : '';
     renderServiceEditor();
   }
   if (e.target.id === 'sf-repo' && sv.f.kind !== 'process') { collectService(); sv.error = ''; renderServiceEditor(); } // build context 的提示隨專案有無切換（相對／絕對路徑）
@@ -1429,7 +1428,8 @@ function saveServiceEditor() {
     Object.assign(body, { container: f.container, image: f.image, readyCmd: f.readyCmd, createArgs: unlines(f.createArgs), ports: unlines(f.ports), volumes: unlines(f.volumes), environment: parseKv(f.environment) });
     if (f.bContext.trim()) body.build = { context: f.bContext.trim(), file: f.bFile.trim() || undefined, args: parseKv(f.bArgs), target: f.bTarget.trim() || undefined };
   }
-  else Object.assign(body, { project: f.project, composeFile: f.composeFile });
+  else if (kind === 'compose') Object.assign(body, { project: f.project, composeFile: f.composeFile });
+  else for (const key of ['repo', 'remote', 'stopTimeoutSec', 'restartAt', 'dependsOn']) delete body[key];
   (sv.isNew ? call('POST', '/api/services', body) : call('PUT', `/api/services/${enc(sv.key)}`, body))
     .then(() => { closeServiceEditor(); render.force = true; load(); })
     .catch((err) => { sv.error = err.message; sv.errRaw = err.raw; sv.reveal = true; renderServiceEditor(); });

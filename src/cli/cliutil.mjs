@@ -42,7 +42,7 @@ function setValue(path, raw) {
  * @param {object} base
  * @param {string[]} sets 例：['port=3000', 'env.PORT=3000', 'prestart=[{"cmd":"npm i"}]']
  */
-export function applySets(base, sets = []) {
+export function applySets(base, sets = [], unsets = []) {
   const out = structuredClone(base ?? {});
   for (const s of sets) {
     const i = s.indexOf('=');
@@ -52,6 +52,12 @@ export function applySets(base, sets = []) {
     let o = out;
     for (const p of path.slice(0, -1)) { if (!o[p] || typeof o[p] !== 'object' || Array.isArray(o[p])) o[p] = {}; o = o[p]; }
     o[path.at(-1)] = setValue(path, s.slice(i + 1));
+  }
+  for (const field of unsets) {
+    const path = field.split('.');
+    if (path.some((p) => !p || FORBIDDEN_KEYS.includes(p))) throw usage(`--unset 的欄位名稱不合法：${field}`);
+    const parent = path.slice(0, -1).reduce((o, key) => Object.hasOwn(o ?? {}, key) ? o[key] : undefined, out);
+    if (parent && typeof parent === 'object' && !Array.isArray(parent)) delete parent[path.at(-1)];
   }
   return out;
 }

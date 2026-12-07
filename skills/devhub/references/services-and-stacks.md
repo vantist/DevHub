@@ -2,8 +2,9 @@
 
 ## Edit service config
 
-- `devhub service show <service> --json` shows status and full config. `env`, `environment` and `build.args` values print as `***`.
+- `devhub service show <service> --json` shows status, raw config and any expanded service URL references. Secret values are masked.
 - `devhub service update <service> --set key=value` merges into the current config (`a.b` reaches nested fields; a value that parses as JSON is JSON; `env.*` is always text).
+- Remove fields with `service update <service> --unset path --unset env.PORT` (MCP `unset: ["path", "env.PORT"]`). A process service without `path` stays visible.
 - Whole-config replacement: pass JSON by `--file <path>` or stdin, then `--set` applies on top. Start from `devhub service show <key> --reveal --json` (field `conf`).
 - Never save content containing `***` back (the save is rejected), and never paste `--reveal` output to the user or into documents.
 - Changes apply at the next start. `service delete` needs the user's consent and is refused while the service is running or referenced by a stack.
@@ -25,6 +26,12 @@ Optional routing fields; leave them out unless the user needs one of these cases
 ```sh
 devhub service update artifactShell --set listen=8444 --set upstreamHost=::1
 ```
+
+## Forward-only routes and URL references
+
+Add a service with JSON such as `{"key":"share","kind":"route","host":"share.example.dev","path":"/","port":443,"upstreamHost":"::1"}`. Declare extra domains in `proxy.domains` first. Route services have no lifecycle controls and can share one upstream port. When sharing the main HTTPS port, the upstream must bind to `[::1]` and the domain must resolve locally to IPv4. The proxy forwards HTTP and preserves Host by default.
+
+Save any target route before referencing its URL. Set a process service's `env` to values like `${service:share.origin}/login` or `${service:share.url}`. Use `.origin` for scheme and host (no trailing slash), `.url` to include the route path, or `.host` for host and optional port. Other dollar expressions stay literal. Restart the consuming service to pick up changes. ASP.NET Core reads nested keys like `Section__Key` or `Section__0__Key`. With Node, leave defaults in `.env` and put the references in devhub's `env`, which overrides `envFile`.
 
 ## Stacks and projects
 

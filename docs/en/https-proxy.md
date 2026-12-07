@@ -250,6 +250,25 @@ The Proxy popover in the header has two parts: "Certificates", one row per domai
 
 ![Certificates and listeners in the Proxy popover](../images/en/proxy-status.png)
 
+### Forward-only routes
+
+Use `kind: "route"` for an upstream already running outside devhub. Set `port` and `path`, or combine a hostname with `path: "/"` to forward the entire domain. The proxy preserves the original Host by default. Status checks TCP reachability. Stack starts skip these routes.
+
+```json
+{
+  "proxy": {
+    "host": "dev.example.dev",
+    "domains": ["share.example.dev", "content.example.dev"]
+  },
+  "services": {
+    "share": { "kind": "route", "host": "share.example.dev", "path": "/", "port": 443, "upstreamHost": "::1" },
+    "content": { "kind": "route", "host": "content.example.dev", "path": "/", "port": 443, "upstreamHost": "::1" }
+  }
+}
+```
+
+Both routes forward HTTP to `[::1]:443`. If the upstream shares the main proxy port, that proxy listener uses IPv4 and leaves IPv6 available for the upstream. The domains must resolve to `127.0.0.1` for local requests. For process settings that depend on these URLs, see [configuration](configuration.md#reference-another-services-proxy-url).
+
 ## Settings panel
 
 The "Settings" icon button at the right of the header opens a panel where you can adjust the certificate mode (Let's Encrypt／local CA／your own certificate), `proxy.host`, other domains (`proxy.domains`, see [Extra domains](#extra-domains)), `tls.dnsProvider`, each provider's env file path, the token, `tls.txtResolvers`, `tls.duckdnsSetIp` and the certificate directory without hand-editing `services.json`. The TXT resolvers, "set the A record to 127.0.0.1 automatically" (on by default) and the certificate directory are advanced options in an expandable section.

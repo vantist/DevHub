@@ -42,7 +42,7 @@ export function serviceUrl(s, proxy) {
       if (proxy.http?.listening) return `http://${host}${proxy.httpPort === 80 ? '' : `:${proxy.httpPort}`}${s.path}`;
     }
   }
-  return s.port ? `http://localhost:${s.port}/` : '';
+  return s.kind !== 'route' && s.port ? `http://localhost:${s.port}/` : '';
 }
 
 /**

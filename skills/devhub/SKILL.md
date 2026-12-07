@@ -18,6 +18,8 @@ devhub manages the owner's local dev servers: one running instance per service. 
 
 Below, `devhub` means whichever CLI form you use. MCP maps one-to-one: `devhub restart --here` is `devhub_ops {action: "restart", here: true}`. In Codex and Antigravity the MCP server's cwd is the plugin directory, so pass `cwd: "<worktree path>"` whenever you use `here`.
 
+For proxy-only routes or service settings that reference another service's URL, see [Services, stacks and containers](references/services-and-stacks.md#forward-only-routes-and-url-references).
+
 ## First use in a repo
 
 Once per repo, before your first `restart --here`: `devhub repo list --json` (MCP `devhub_repo {action: "list"}`). If `current` is `null` or `current.saved` is `false`, ask the user whether to add this repo to devhub's repo list; they choose how: you run `devhub repo add` (MCP `devhub_repo {action: "add"}`), the admin UI "⋯ → Repo list", or `repos` in the config file. Add only after a yes; a no is fine, the discovered repo keeps working. Sources, naming, removing: [references/repos.md](references/repos.md).
