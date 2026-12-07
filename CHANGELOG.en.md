@@ -2,6 +2,12 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.28.2 — 2026-12-07
+
+**Upgrade notes**: this release changes the server core, so updating the plugin **requires restarting the devhub server** (header "Server restart needed" → "Restart devhub server now", or `devhub server restart`) before it takes effect; managed services and the config file are not affected.
+
+- **devhub no longer exits while the config file is being written**: if background repo discovery happened to read a half-written `services.json` (an editor or another program saving it), the whole devhub server exited and in-flight requests had their connections reset. It now logs the error and retries on the next worktree refresh. (#67)
+
 ## 0.28.1 — 2026-12-07
 
 **Upgrade notes**: this release changes the server core, so updating the plugin **requires restarting the devhub server** (header "Server restart needed" → "Restart devhub server now", or `devhub server restart`) before it takes effect; managed services and the config file are not affected.

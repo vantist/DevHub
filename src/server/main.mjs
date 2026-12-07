@@ -293,7 +293,8 @@ async function fetchWorktrees() {
   if (!orca) for (const [n, l] of Object.entries(wtSwr.peek() ?? {})) if (wanted[n] && !groups[n]) groups[n] = l; // 設定的 repo 這次讀取失敗：沿用上次的清單
   const hasGit = Object.keys(git.groups).length > 0 || extra; // 自動探索的 repo 已被 Orca 完整涵蓋時不算 git 來源
   worktreeSource = orca ? (hasGit ? 'orca+git' : 'orca') : hasGit ? 'git' : 'none';
-  setImmediate(() => discoverFromServices(groups)); // 不在這一輪等：登記會再觸發一次重抓
+  // 不在這一輪等：登記會再觸發一次重抓。在 setImmediate 裡丟錯會讓整個 devhub 結束，設定檔寫到一半（讀到不完整的 JSON）時只記錄、下次重抓再試
+  setImmediate(() => { try { discoverFromServices(groups); } catch (e) { console.error('從服務探索 repo 失敗：', e.message); } });
   if (!orca && !hasGit) return wtSwr.peek() ?? {};
   wtFreshAt = orcaStale || (!orca && repoErrors.length) ? 0 : Date.now(); // 沿用過期的 Orca 清單、或只靠 git 而有 repo 讀取失敗（會退回舊清單）時不採信；沒有 Orca、git 全部成功是新的清單
   repoKeys = { ...found.remotes, ...(orca?.keys ?? repoKeys), ...git.remotes }; // orca 失敗／退避中沿用上次的 remote 對照
