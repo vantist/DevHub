@@ -651,9 +651,9 @@ function svcRow(s, child, showWt = !child) {
 
 function groupRow(g, members) {
   const open = !collapsed.has(g.project);
-  const conf = members.filter((m) => m.configured);
+  const conf = members.filter((m) => m.configured && m.kind !== 'route');
   const gb = groupButtons(members, { locked: members.some((m) => m.busy) || S.jobs[`專案：${g.project}`]?.state === 'running' });
-  const running = stackStatus(members).running; // 與組合卡片同一套推導：佔用也算執行中
+  const { running, total, state } = stackStatus(members); // 與組合卡片同一套推導：佔用也算執行中
   const sels = new Set(conf.map(selectedWt));
   const cur = sels.size === 1 ? [...sels][0] : '';
   const busy = members.some((m) => m.busy);
@@ -663,7 +663,8 @@ function groupRow(g, members) {
   const goneTag = goneM.length ? `<span class="stale" title="${esc(t('gone.tip', { wt: [...new Set(goneM.map((m) => m.runningWorktree))].join(', ') }))}">${t('gone.tag')} ×${goneM.length}</span>` : '';
   const gmp = goneM.length && ui.wmg[g.project] ? `<tr class="grp" data-g="${esc(g.project)}"><td colspan="5"><div class="conf"><b>${esc(t('gone.confirmGroup', { n: goneM.length }))}</b> ${goneTarget(goneM[0].repo)} <button class="p" data-ga="wmgo" ${noGoneTarget(goneM[0].repo) ? 'disabled' : ''}>${t('gone.go')}</button> <button class="d" data-ga="wmstop">${t('gone.stop')}</button> <button data-ga="wmcancel">${t('btn.cancel')}</button></div></td></tr>` : '';
   const c = ui.gconf[g.project];
-  const gbtn = conf.length && members[0].repo ? wtBtn('gsel', members[0].repo, cur, g.project, goneM.length > 0) : '';
+  const repo = conf.find((m) => m.repo)?.repo;
+  const gbtn = repo ? wtBtn('gsel', repo, cur, g.project, goneM.length > 0) : '';
   const wtl = gbtn ? `<div class="wtl">${gbtn}</div>` : '';
   const jobMsg = job?.state === 'running' ? ` · ${t('grp.processing', { done: job.steps.filter((x) => ['up', 'skipped', 'failed'].includes(x.status)).length, total: job.steps.length })}` : '';
   const cdoc = c ? `<div class="conf"><b>${t('conf.title')}${c.some((x) => x.current !== x.wanted) ? t('conf.diffWt') : ''}</b>${c.map((x) => { const m = members.find((y) => y.key === x.key); return `<div class="c">${esc(t('conf.line', { name: m?.role || x.key, who: x.usedBy.join(t('sep')), wt: wtLabel(m?.repo, x.current), tail: x.current === x.wanted ? t('conf.affects') : t('conf.switchTo', { wt: wtLabel(m?.repo, x.wanted) }) }))}
@@ -671,7 +672,7 @@ function groupRow(g, members) {
     <button class="p" data-ga="resolve">${ui.grestart[g.project] ? t('conf.okRestart') : t('conf.okStart')}</button> <button data-ga="cancel">${t('btn.cancel')}</button></div>` : '';
   return `<tr class="grp" data-g="${esc(g.project)}">
     <td class="n"><button class="tg" data-ga="toggle" aria-expanded="${open}" title="${open ? t('btn.collapse') : t('btn.expand')}">${open ? '▾' : '▸'}</button>${esc(g.project)}${wtl}</td><td></td><td></td>
-    <td><span class="dot ${running === members.length ? 'running' : running ? 'starting' : 'stopped'}"></span>${t('grp.runningOf', { run: running, total: members.length })}${jobMsg}${goneTag}</td>
+    <td><span class="dot ${state === 'all' ? 'running' : running ? 'starting' : 'stopped'}"></span>${t('grp.runningOf', { run: running, total })}${jobMsg}${goneTag}</td>
     <td class="act"><div class="ab">${goneM.length ? `<button class="p" data-ga="wmask" ${busy ? 'disabled' : ''}>${t('gone.fix')}</button>` : ''}<button class="p" data-ga="start" ${gb.startDisabled ? 'disabled' : ''}>${esc(gb.label)}</button>${gb.restart ? `<button data-ga="restart" ${busy || job?.state === 'running' ? 'disabled' : ''}>${t('btn.restartAll')}</button>` : ''}<button class="d" data-ga="stop" ${canStop ? '' : 'disabled'}>${t('btn.stopAll')}</button></div></td></tr>
     ${gmp}${cdoc ? `<tr class="grp" data-g="${esc(g.project)}"><td colspan="5">${cdoc}</td></tr>` : ''}`;
 }
@@ -681,7 +682,7 @@ function renderRows() {
   $('#rows').innerHTML = S.groups.map((g) => {
     const members = g.keys.map((k) => by[k]);
     if (g.single) return svcRow(members[0], false);
-    const mixed = new Set(members.filter((m) => m.configured).map(selectedWt)).size > 1;
+    const mixed = new Set(members.filter((m) => m.configured && m.kind !== 'route').map(selectedWt)).size > 1;
     return groupRow(g, members) + (collapsed.has(g.project) ? '' : members.map((m) => svcRow(m, true, mixed)).join(''));
   }).join('');
 }
@@ -1262,7 +1263,7 @@ function renderServiceEditor() {
     ${grp('show', t('sv.g.show'), `<div class="g2"><div><label class="l" for="sf-role">${t('sv.role')}</label>${inp('sf-role', f.role, t('sv.rolePh'), 'list="roles"')}<datalist id="roles"><option value="${esc(t('sv.roleBackend'))}"><option value="${esc(t('sv.roleFrontend'))}"></datalist></div>${fld('sf-label', t('sv.label'), f.label)}</div>`)}
     ${sv.snap ? snapHtml(sv.snap) : ''}
     ${sv.error ? `<div class="err" role="alert">${esc(sv.error)}</div>` : ''}
-    <div class="foot"><button class="aib" data-ai-open="service" ${sv.isNew ? 'style="margin-right:auto"' : ''}>✦ ${t('ai.ask')}</button>${sv.isNew || route ? '' : `<button data-se="snap" aria-pressed="${!!sv.snap}" title="${esc(t('sv.snapTip'))}" style="margin-right:auto">${t('sv.snap')}</button>`}<button data-se="cancel">${t('btn.cancel')}</button><button class="p" data-se="save">${t('btn.save')}</button></div>`;
+    <div class="foot"><button class="aib" data-ai-open="service" ${sv.isNew || route ? 'style="margin-right:auto"' : ''}>✦ ${t('ai.ask')}</button>${sv.isNew || route ? '' : `<button data-se="snap" aria-pressed="${!!sv.snap}" title="${esc(t('sv.snapTip'))}" style="margin-right:auto">${t('sv.snap')}</button>`}<button data-se="cancel">${t('btn.cancel')}</button><button class="p" data-se="save">${t('btn.save')}</button></div>`;
   if (sv.reveal) { sv.reveal = false; revealError(); }
 }
 
