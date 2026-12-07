@@ -9,6 +9,23 @@
 - Changes apply at the next start. `service delete` needs the user's consent and is refused while the service is running or referenced by a stack.
 - Select a worktree without starting: `devhub service select <service> --here`.
 
+## Host name, extra port and upstream address
+
+Optional routing fields; leave them out unless the user needs one of these cases. Details and the proxy side (`proxy.domains`, certificates) are in [proxy-and-certs.md](proxy-and-certs.md).
+
+- Route by FQDN: `host` set to a domain listed in `proxy.domains`.
+  `{ "host": "share.example.dev", "path": "/", "port": 8443 }`
+- Same domain, route by port: `listen` (1024–65535, not a devhub port). The service is then served only on that port.
+  `{ "path": "/", "port": 5100, "listen": 8444 }`
+- Backend bound to `[::1]` only: `upstreamHost: "::1"` (allowed: `127.0.0.1`, `::1`, `localhost`). `service suggest` fills this in when `launchSettings.json` uses `[::1]`.
+  `{ "path": "/api", "port": 5100, "upstreamHost": "::1" }`
+- App picks its mode from the port in `Host`: same `listen` and `port`, which requires `upstreamHost: "::1"`.
+  `{ "path": "/", "port": 8444, "listen": 8444, "upstreamHost": "::1" }`
+
+```sh
+devhub service update artifactShell --set listen=8444 --set upstreamHost=::1
+```
+
 ## Stacks and projects
 
 - A stack is an ordered set of services (`--members` lists service keys or `@other-stack`; array order is start order). Create from what is running with `devhub stack create <name> --from-running`.

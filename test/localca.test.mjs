@@ -6,7 +6,7 @@ import path from 'node:path';
 import https from 'node:https';
 import { X509Certificate, createPrivateKey } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { tlsMode, createRootCa, issueLeaf, sanList, ensureLocalCa, leafMatchesCa, caInfo, trustGuide, loadCustomCert } from '../src/server/localca.mjs';
+import { tlsMode, createRootCa, issueLeaf, sanList, ensureLocalCa, leafMatchesCa, caInfo, trustGuide, loadCustomCert, uncoveredHosts } from '../src/server/localca.mjs';
 import { ensureCert, certDir } from '../src/server/certs.mjs';
 import { assertMode } from './platform-helpers.mjs';
 
@@ -153,4 +153,21 @@ test('loadCustomCert：成對且涵蓋主機才通過；缺檔、不成對、過
   assert.throws(() => loadCustomCert({ certFile, keyFile: f('bad2.pem', 'xx') }), /私鑰不是有效/);
   assert.throws(() => loadCustomCert({ keyFile }), /必須設定 tls\.certFile/);
   assert.ok(!(() => { try { loadCustomCert({ certFile, keyFile: f('bad3.pem', 'SECRETDATA') }); } catch (e) { return e.message.includes('SECRETDATA'); } })(), '錯誤訊息不得含私鑰內容');
+});
+
+test('san includes domains', () => {
+  const ca = createRootCa();
+  assert.deepEqual(sanList('dev.example.test', ['share.example.dev']).slice(0, 4), ['dev.example.test', '*.dev.example.test', 'share.example.dev', '*.share.example.dev']);
+  const leaf = issueLeaf({ ca, host: 'dev.example.test', domains: ['share.example.dev'] });
+  const x = new X509Certificate(leaf.cert);
+  assert.ok(x.checkHost('share.example.dev'));
+  assert.ok(x.checkHost('a.share.example.dev'));
+  assert.ok(x.checkHost('dev.example.test'));
+  // 加了網域後舊憑證不涵蓋 → 需要重簽
+  const old = issueLeaf({ ca, host: 'dev.example.test' });
+  assert.equal(leafMatchesCa(old.cert, ca.cert, 'dev.example.test', ['share.example.dev']), false);
+  assert.equal(leafMatchesCa(leaf.cert, ca.cert, 'dev.example.test', ['share.example.dev']), true);
+  // custom：沒涵蓋的網域列出來
+  assert.deepEqual(uncoveredHosts(old.cert, ['share.example.dev', 'api.dev.example.test']), ['share.example.dev']);
+  assert.deepEqual(uncoveredHosts(leaf.cert, ['share.example.dev']), []);
 });

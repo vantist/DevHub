@@ -20,6 +20,7 @@ title: "設定リファレンス"
   "repos": { "my-app": "~/code/my-app" },  // 任意：repo リスト（名前 → メイン checkout のパス）。worktree は git から取得し、エージェントの呼び出し時にも自動検出する
   "proxy": {
     "host": "dev.example.com",         // 開発用ドメイン。空文字列 = プロキシを無効化
+    "domains": [],                     // 任意：その他のドメイン（それぞれ証明書を持ち、その host を宣言したサービスだけを提供）。https-proxy.md を参照
     "cfEnvFile": "~/.config/devhub/cf.env",   // CLOUDFLARE_API_TOKEN を入れたファイル
     "certDir": "~/.config/devhub/certs",      // 証明書と ACME アカウント鍵のディレクトリ
     "rules": []                        // 特別なルール。下を参照
@@ -63,7 +64,9 @@ title: "設定リファレンス"
 | `port` | サービスが実際に待ち受ける port（1〜65535）。ほかのサービスと重複できません |
 | `stopTimeoutSec` | 停止の期限（秒。既定 10、1〜300）：SIGTERM のあと、プロセスグループ全体が終了して port が解放されるまで待ち、タイムアウトしたらすべてに SIGKILL を送ります。停止中は「強制停止」を押すとすぐに SIGKILL を送れます。Windows の動作は [windows.md](windows.md#正常停止の限界)を参照 |
 | `stripPrefix` | `true`：転送前に `path` を取り除きます（純粋な API バックエンド向け）。`false`：プレフィックスを保ちます（サービス自身がベースパスに対応している場合。たとえばフロントエンドの開発サーバーの `PUBLIC_URL`） |
-| `host` | 任意。サブドメイン。`api` は `api.<proxy.host>` に展開され、完全な名前も受け付けます。そのホスト名でだけ適用され、`path` を `/` にするとすべてのパスが対象になります。証明書がサブドメインをカバーしている必要があります。[https-proxy.md](https-proxy.md#詳細ルーティング)を参照 |
+| `host` | 任意。サブドメイン。`api` は `api.<proxy.host>` に展開され、完全な名前も受け付けます。そのホスト名でだけ適用され、`path` を `/` にするとすべてのパスが対象になります。証明書がサブドメインをカバーしている必要があります。[https-proxy.md](https-proxy.md#詳細ルーティング)を参照。`proxy.domains` にあるドメインだけが専用の証明書を持ち、他のサービスと分離されます |
+| `listen` | 任意、1024〜65535。devhub は `127.0.0.1:<listen>` に追加の HTTPS listener を開き、このサービスはその port でだけ有効になります（443 では有効になりません）。同じ `listen` のサービスは listener を共有して `path` で振り分けられ、単独の `/` を `path` にできます。devhub 自身の port は使えません。`port` と同じ値なら `upstreamHost: "::1"` が必要です。[追加 listener](https-proxy.md#追加-listener)を参照 |
+| `upstreamHost` | 任意。プロキシの転送先となるローカルアドレス：`127.0.0.1`（既定）、`::1`、`localhost`。それ以外は拒否されます。バックエンドが `[::1]` だけにバインドする場合は `"::1"` にします。[転送先アドレス](https-proxy.md#転送先アドレス)を参照 |
 | `rewritePrefix` | 任意。転送前に `path` をこのプレフィックスに置き換えます（`/a/x` → `/v2/x`）。`stripPrefix: true` とは併用できません |
 | `requestHeaders`／`responseHeaders` | 任意。`{ "name": "value" }`。値が `null` ならそのヘッダーを削除します。`responseHeaders` の値は `[{ "from": "…", "to": "…" }]` にもでき、これは部分文字列の置き換えです（たとえば CSP の一部だけを変えるとき）。古い `rewriteHeaders` フィールドは読み込み時に `responseHeaders` にマージされ、UI で保存すると新しいフィールドだけが残ります |
 | `changeOrigin` | 任意。`true`：上流の `Host` を `127.0.0.1:<port>` に変更します（既定では元の Host が保たれます） |
@@ -82,6 +85,7 @@ title: "設定リファレンス"
 | `healthcheck` | 任意（プロセスとコンテナのサービス）。準備完了と継続的なヘルスチェック。なければ port だけを確認します（コンテナはイメージのヘルスも）。[準備完了モデル](#準備完了モデル)を参照 |
 | `kind` | `process`（既定）、`container`、`compose`。下を参照 |
 | `proxy.host` | 開発用ドメイン。空にするとプロキシを無効にしますが、管理 UI は引き続き動作します |
+| `proxy.domains` | 任意、ドメインの一覧。`proxy.host` 以外の追加ドメインで、それぞれ証明書を持ち（SNI で選択）、`host` がそのドメインのサービスだけを提供します。`proxy.host` 自身、そのサブドメイン、重複は使えません。未設定または `[]` なら以前と同じです。[追加ドメイン](https-proxy.md#追加ドメイン)を参照 |
 | `proxy.cfEnvFile` | `CLOUDFLARE_API_TOKEN` を入れたファイル。既定は `~/.config/devhub/cf.env`。token は、ユーザーが管理 UI の「設定」に入力する（またはファイルを自分で作成する）もので、agent が扱うことはありません |
 | `proxy.certDir` | 証明書のディレクトリ。既定は `~/.config/devhub/certs` |
 | `proxy.rules` | 宣言的な特別ルール。サービスのルートより優先されます。下を参照 |

@@ -87,6 +87,7 @@ agy plugin install https://github.com/vantist/DevHub
 | 依賴與健康檢查 | `dependsOn` 決定啟動順序，`healthcheck` 持續顯示 healthy／unhealthy（[說明](https://devhub.vantist.dev/docs/configuration/#依賴與健康檢查)） |
 | 可重現的執行環境 | `envFile`、工具版本檢查與環境快照，敏感值遮蔽（[說明](https://devhub.vantist.dev/docs/configuration/#可重現的執行環境)） |
 | HTTPS 反向代理 | 路徑前綴或子網域共用開發網域，Let's Encrypt 自動申請續期，也可用本機 CA（[說明](https://devhub.vantist.dev/docs/https-proxy/#建議順序)） |
+| 多網域與多 port | `proxy.domains` 讓不相關的網域各有憑證並互相隔離，服務的 `listen` 另開 HTTPS port、`upstreamHost` 轉到只綁 `[::1]` 的後端，本機就能重現正式環境的 FQDN／port 分流（[說明](https://devhub.vantist.dev/docs/https-proxy/#額外網域)） |
 | 新 worktree 自動初始化 | 第一次啟動時複製被 git 忽略的設定檔、連結或安裝 `node_modules`（[說明](https://devhub.vantist.dev/docs/configuration/#worktree-初始化)） |
 | 定時重啟 | `restartAt` 每天自動重啟，適合授權每日到期的開發伺服器（[說明](https://devhub.vantist.dev/docs/configuration/#定時重啟)） |
 | 瀏覽器通知 | 服務意外停止、建置失敗、健康變化、有新版時跳出系統通知（[說明](https://devhub.vantist.dev/docs/usage/#瀏覽器通知)） |
@@ -97,6 +98,8 @@ agy plugin install https://github.com/vantist/DevHub
 ![worktree 切換選單](docs/worktree-switcher.png)
 
 ![服務的健康狀態](docs/health-status.png)
+
+![Proxy 的憑證與監聽狀態](docs/proxy-status.png)
 
 ![worktree 初始化設定頁](docs/worktree-init-panel.png)
 
@@ -113,7 +116,7 @@ Claude Code 執行 `/devhub:update` 開啟自動更新；其他 agent 與手動�
 | [安裝與首次設定](https://devhub.vantist.dev/docs/getting-started/) | 第一次安裝、要找設定檔位置、repo 清單與 worktree 來源 |
 | [設定檔參考](https://devhub.vantist.dev/docs/configuration/) | 查 `services.json` 欄位、prestart、組合、依賴與健康檢查、就緒模型、envFile 與工具版本需求、容器 kind、環境變數 |
 | [介面操作](https://devhub.vantist.dev/docs/usage/) | 學服務矩陣、組合、worktree 切換、Log、編輯器與活動紀錄的用法 |
-| [HTTPS 反向代理](https://devhub.vantist.dev/docs/https-proxy/) | 要讓各服務共用開發網域與 HTTPS：Let's Encrypt（Cloudflare／DuckDNS）、本機自簽 CA、自備憑證、進階路由（子網域、標頭、逾時、HTTP/2）、設定面板、公司 proxy |
+| [HTTPS 反向代理](https://devhub.vantist.dev/docs/https-proxy/) | 要讓各服務共用開發網域與 HTTPS：Let's Encrypt（Cloudflare／DuckDNS）、本機自簽 CA、自備憑證、進階路由（子網域、其他網域、額外 port、標頭、逾時、HTTP/2）、設定面板、公司 proxy |
 | [Podman / Docker 容器](https://devhub.vantist.dev/docs/containers/) | 要把資料庫等容器和服務一起啟動，或由 Containerfile／Dockerfile 建置 |
 | [給 agent 使用](https://devhub.vantist.dev/docs/agents/) | 讓 Claude Code、Codex、Antigravity 重啟服務：plugin 安裝、server 指令與自動啟動、CLI 指令、MCP server、exit code、claim、管理 API token、稽核 |
 | [CLI 與介面功能對照](https://devhub.vantist.dev/docs/cli-parity/) | 查某個介面功能對應哪個 CLI 指令、哪些是刻意排除的 |

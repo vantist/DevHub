@@ -2,6 +2,7 @@
 // devhub：本機 Dev Server 啟動器。零依賴，只用 Node stdlib。用法：node devhub.mjs
 import http from 'node:http';
 import net from 'node:net';
+import tls from 'node:tls';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -19,10 +20,10 @@ import { checkAdminRequest, parseActor, parseOrigin, ADMIN_SECURITY_HEADERS } fr
 import { configPath, ensureConfig, redactConfig, expandHome } from '../shared/config.mjs';
 import { createAudit, describeOp } from './audit.mjs';
 import { createClaims, ClaimError, publicClaim, describeClaim, cleanReason, CLAIM_DEFAULT_TTL_MS } from './claims.mjs';
-import { buildTable, createProxy, createFront, httpsRedirectLocation, cleanIp } from './proxy.mjs';
-import { certDir, ensureCert, issueWithAcme, ensurePrivateDir, DIRECTORY } from './certs.mjs';
+import { buildTable, createProxy, createFront, httpsRedirectLocation, cleanIp, onMain } from './proxy.mjs';
+import { certDir, ensureCert, ensureDomainCerts, sniCallback, issueWithAcme, ensurePrivateDir, DIRECTORY } from './certs.mjs';
 import { createDnsProvider, validateTls } from './dnsproviders.mjs';
-import { ensureLocalCa, issueLeaf, leafMatchesCa, loadCustomCert, caInfo, trustGuide, caCertPath } from './localca.mjs';
+import { ensureLocalCa, issueLeaf, leafMatchesCa, loadCustomCert, uncoveredHosts, caInfo, trustGuide, caCertPath } from './localca.mjs';
 import { enableEnvProxy } from './netproxy.mjs';
 import { createContainerManager, isContainerKind, CONTAINER_WT } from './container.mjs';
 import { findContainerfile, hashContext, autoImageTag, buildSpec, buildArgv, managedRun, spawnBuild, ensureImage } from './containerbuild.mjs';
@@ -116,9 +117,10 @@ const run = (cmd, args, o = {}) => {
   return PROFILE ? timed(`exec ${cmd} ${args.slice(0, 3).join(' ')}`, p) : p;
 };
 
-function isListening(port, timeout = 400) {
+/** host 是服務的 upstreamHost：後端綁 [::1] 時，127.0.0.1 上同號 port 可能是 devhub 自己的額外 listener。 */
+function isListening(port, timeout = 400, host = '127.0.0.1') {
   return new Promise((resolve) => {
-    const s = net.connect({ port, host: '127.0.0.1' });
+    const s = net.connect({ port, host });
     const done = (v) => { s.destroy(); resolve(v); };
     s.setTimeout(timeout, () => done(false));
     s.once('connect', () => done(true));
@@ -166,8 +168,10 @@ function saveState() {
  * 每次呼叫重讀，新增服務即自動多一列。代理路由由 proxy.buildTable 另外只取有 path 與 port 者。
  */
 function loadRoutes(cfg) {
-  return Object.entries(cfg.services).filter(([, svc]) => isContainerKind(svc) || (svc.path && Number.isInteger(svc.port))).map(([key, svc]) => ({ key, path: svc.path, port: svc.port, kind: svc.kind || 'process' }));
+  return Object.entries(cfg.services).filter(([, svc]) => isContainerKind(svc) || (svc.path && Number.isInteger(svc.port))).map(([key, svc]) => ({ key, path: svc.path, port: svc.port, upstreamHost: svc.upstreamHost, kind: svc.kind || 'process' }));
 }
+/** 服務的 port 是否在它的 upstreamHost 上監聽。 */
+const routeUp = (r) => isListening(r.port, 400, r.upstreamHost);
 
 // ---------- 容器引擎（Podman／Docker） ----------
 // 關掉 podman 呼叫外部 compose provider 時印的警告（含 ANSI 色碼），免得塞滿 Log 與錯誤訊息
@@ -428,10 +432,12 @@ function liveProc(key) {
   return null;
 }
 
-const listenerPids = plat.listenerPids;
+// 額外 listener 讓 devhub 自己也可能監聽服務的 port（服務綁 [::1]）：一律排除自己，免得被當成服務或占用者砍掉
+const notSelf = (pids) => pids.filter((pid) => pid !== process.pid);
+const listenerPids = async (port) => notSelf(await plat.listenerPids(port));
 
 // 狀態彙整用：全部 port 的監聽者一次查完（POSIX 一次 lsof、Windows 一次 netstat），TTL 內共用；停止／接管等要精確的路徑仍逐 port 即時查
-const LISTENERS = createListenerCache({ load: () => timed('listenerMap', plat.listenerMap()) });
+const LISTENERS = createListenerCache({ load: async () => new Map([...(await timed('listenerMap', plat.listenerMap()))].map(([port, pids]) => [port, notSelf(pids)]).filter(([, pids]) => pids.length)) });
 const pidInfo = new Map(); // `${kind}:${pid}` → { value, at }：程序名稱／工作目錄短期快取，避免每次輪詢都跑 ps／lsof
 const PID_NAME_TTL_MS = 30_000;
 async function cachedPid(kind, pid, load) {
@@ -473,13 +479,13 @@ async function stopService(key) {
   if (!route) throw new HttpError(404, `未知服務：${key}`, { code: 'svcUnknown', params: { key } });
   if (isContainerKind(cfg.services[key])) return stopContainerService(key, cfg.services[key]);
   const p = liveProc(key);
-  if (!p && !(await isListening(route.port))) return;
+  if (!p && !(await routeUp(route))) return;
   const timeoutSec = cfg.services[key].stopTimeoutSec ?? STOP_GRACE_MS / 1000;
   const ctl = { force: false };
   stopping.set(key, { since: Date.now(), timeoutSec, ctl });
   try {
     await terminate({
-      pgid: p?.pid ?? null, port: route.port, graceMs: timeoutSec * 1000, ctl, isListening,
+      pgid: p?.pid ?? null, port: route.port, graceMs: timeoutSec * 1000, ctl, isListening: () => routeUp(route),
       listenerPids: () => listenerPids(route.port), beforeKill: () => guardProtected(route.port),
     });
   } finally {
@@ -808,7 +814,7 @@ async function launchService(key, wtPath, { skipPrestart = false } = {}) {
   const wt = await resolveWorktree(svc.repo, wtPath);
   const cwd = path.join(wt.path, svc.cwd);
   if (!fs.existsSync(cwd)) throw new HttpError(400, `目錄不存在：${cwd}`);
-  if (liveProc(key) || (await isListening(route.port))) throw new HttpError(409, `${key} 已在執行或 port ${route.port} 被占用`);
+  if (liveProc(key) || (await routeUp(route))) throw new HttpError(409, `${key} 已在執行或 port ${route.port} 被占用`);
   await assertDepsReady(key, cfg);
   const fd = fs.openSync(logFile(key), 'w', 0o600);
   try {
@@ -854,7 +860,7 @@ async function rebuildService(key, wtPath, restart) {
   // 建置失敗已在上方丟錯，不會走到這裡；以建置完成當下的狀態決定重啟方式
   const route = loadRoutes(cfg).find((r) => r.key === key);
   const proc = liveProc(key);
-  const listening = await isListening(route.port);
+  const listening = await routeUp(route);
   const protectedBy = !proc && listening ? await portProtectedHolder(route.port).catch(() => null) : null;
   const decision = decideRebuildRestart({ restart, hasProc: !!proc, listening, protectedBy });
   if (decision.action === 'restart' || decision.action === 'takeover') {
@@ -881,7 +887,7 @@ async function waitUp(key, timeoutSec) {
   const route = loadRoutes(cfg).find((r) => r.key === key);
   const end = Date.now() + timeoutSec * 1000;
   while (Date.now() < end) {
-    if (await isListening(route.port)) return;
+    if (await routeUp(route)) return;
     if (state.procs[key] && !liveProc(key)) throw new Error(`${key} 啟動後結束，請看 Log`);
     await sleep(500);
   }
@@ -911,11 +917,11 @@ async function depReady(depKey, condition, cfg) {
     return condition === 'service_healthy' && cs.health && cs.health !== 'healthy' ? { ok: false, why: `健康檢查 ${cs.health}` } : { ok: true };
   }
   const port = svc?.port;
-  if (!(await isListening(port))) return { ok: false, why: `port ${port} 未監聽` };
+  if (!(await isListening(port, 400, svc?.upstreamHost))) return { ok: false, why: `port ${port} 未監聽` };
   const { hc, error } = hcOf(svc);
   if (error) return { ok: false, why: error };
   if (condition !== 'service_healthy' || !hc) return { ok: true };
-  const r = await probeOnce(hc, { port, timeoutMs: hcOpts(hc).timeoutSec * 1000, runExec: execProbeFor(depKey, svc) });
+  const r = await probeOnce(hc, { port, host: svc?.upstreamHost, timeoutMs: hcOpts(hc).timeoutSec * 1000, runExec: execProbeFor(depKey, svc) });
   return r.ok ? { ok: true } : { ok: false, why: `${describeHc(hc, port)} ${r.error}` };
 }
 
@@ -982,13 +988,13 @@ async function serviceStatuses(cfg, routes) {
       };
     }
     const proc = liveProc(r.key);
-    const up = await timed(`isListening ${r.key}`, isListening(r.port));
+    const up = await timed(`isListening ${r.key}`, routeUp(r));
     const status = stopping.has(r.key) ? 'stopping' : building.has(r.key) && !proc ? 'building' : proc ? (building.has(r.key) ? 'building' : up ? 'running' : 'starting') : up ? 'occupied' : 'stopped';
     // 受保護的系統程序占用：UI 不提供接管／停止；查詢失敗時視為可接管，後端 killPids 仍會再擋一次
     const protectedBy = status === 'occupied' ? await timed(`protectedHolder ${r.key}`, portProtectedHolder(r.port, true).catch(() => null)) : null;
     const occupant = status === 'occupied' ? await timed(`occupant ${r.key}`, portOccupant(r.port).catch(() => null)) : null;
     const { hc, error: hcError } = hcOf(svc);
-    const h = hcError ? { status: 'unhealthy', lastError: hcError } : HEALTH.observe(r.key, hc, proc ? `${proc.pid}:${proc.startedAt}` : null, { port: r.port, runExec: execProbeFor(r.key, svc || {}) }, proc?.startedAt);
+    const h = hcError ? { status: 'unhealthy', lastError: hcError } : HEALTH.observe(r.key, hc, proc ? `${proc.pid}:${proc.startedAt}` : null, { port: r.port, host: r.upstreamHost, runExec: execProbeFor(r.key, svc || {}) }, proc?.startedAt);
     return {
       health: proc ? h?.status : undefined, healthError: h?.status === 'healthy' ? undefined : h?.lastError, healthFailures: h?.failures,
       key: r.key, kind: 'process', path: r.path, port: r.port, repo: svc?.repo || '', configured: !!(svc?.cmd && svc.repo),
@@ -1210,6 +1216,7 @@ function updateConfig(mutate) {
   const raw = readRawConfig();
   mutate(raw);
   writeConfig(raw); // 設定可能含環境變數值，維持 600
+  syncListeners(); // 服務的 listen 增減時只開關差異，不重啟
   return raw;
 }
 function updateStacks(mutate) {
@@ -1222,7 +1229,7 @@ async function saveService(key, body, isNew) {
   const input = { ...body, key: isNew ? body.key : key };
   const raw = readRawConfig();
   if (!isNew && (raw.services[key]?.kind || 'process') !== (body.kind || 'process')) throw new HttpError(400, 'kind 建立後不可變更');
-  const svc = validated(() => validateService(raw.services, input, { isNew, orcaRepos }));
+  const svc = validated(() => validateService(raw.services, input, { isNew, orcaRepos, devhubPorts: [PORT, HTTPS_PORT, HTTP_PORT] }));
   updateConfig((r) => { r.services[input.key.trim()] = svc; });
   return { key: input.key.trim(), conf: svc };
 }
@@ -1312,6 +1319,7 @@ const proxy = createProxy({
   states: async () => Object.fromEntries((await SNAP.get()).services.map((s) => [s.key, s.status])),
   adminUrl: `http://${HOST}:${PORT}`,
   adminViaProxy: adminViaProxyNow,
+  adminProxyUrl: () => `https://${RT.host}${HTTPS_PORT === 443 ? '' : ':' + HTTPS_PORT}/devhub/`,
   failure: (key) => startFails.get(key) || null,
 });
 
@@ -1320,9 +1328,25 @@ const ps = { // Proxy 狀態（給 UI）
   https: { listening: false, error: null }, http: { listening: false, error: null },
   cert: null, phase: 'idle', renewing: false, certError: null,
 };
-const proxyStatus = () => ({ ...ps, adminViaProxy: adminViaProxyNow(), cert: ps.cert && { notAfter: ps.cert.notAfter.toISOString(), daysLeft: Math.floor((ps.cert.notAfter - Date.now()) / 86_400_000) } });
+/** 額外 listener：port → {server, state:'listening'|'in-use'|'error', error?}。 */
+const extraListeners = new Map();
+/** 額外網域（proxy.domains）：host → SecureContext（只有 Let's Encrypt 的各自憑證）與 host → {expiresAt}|{error}（狀態用）。 */
+const domainCtx = new Map(), domainState = new Map();
+let curMain = null; // 目前的主憑證 {cert, notAfter}
+/** 主 listener（443/80）一筆：兩個都綁上才算 listening；還沒嘗試綁定（沒有憑證、代理關閉）時不列。 */
+function mainListener() {
+  const { https: a, http: b } = ps, error = a.error || b.error, inUse = [a, b].find((x) => x.code === 'inUse');
+  if (!a.listening && !b.listening && !error) return [];
+  return [{ port: `${HTTPS_PORT}/${HTTP_PORT}`, state: a.listening && b.listening ? 'listening' : inUse ? 'in-use' : 'error', ...(error ? { error } : {}), ...(inUse ? { code: 'inUse', holders: inUse.holders } : {}) }];
+}
+/** 每個網域的憑證：主網域在前，額外網域依設定順序。 */
+const certsStatus = () => (ps.host ? [
+  { host: ps.host, ...(ps.certError ? { error: ps.certError } : ps.cert ? { expiresAt: ps.cert.notAfter.toISOString() } : {}) },
+  ...(RT.domains || []).map((host) => ({ host, ...(domainState.get(host) || {}) })),
+] : []);
+const proxyStatus = () => ({ ...ps, certs: certsStatus(), listeners: [...mainListener(), ...[...extraListeners].sort(([a], [b]) => a - b).map(([port, l]) => ({ port, state: l.state, ...(l.error ? { error: l.error } : {}), ...(l.code ? { code: l.code, holders: l.holders } : {}) }))], adminViaProxy: adminViaProxyNow(), cert: ps.cert && { notAfter: ps.cert.notAfter.toISOString(), daysLeft: Math.floor((ps.cert.notAfter - Date.now()) / 86_400_000) } });
 
-let httpsServer = null, httpServer = null, renewTimer = null, certBusy = null, lastCustomCert = null;
+let httpsServer = null, httpServer = null, renewTimer = null, certBusy = null, lastCustomCert = null, secureCtx = null;
 
 /** 以指定的執行期設定申請／沿用憑證（不動 Proxy 狀態）；force=true 時一定重新申請。 */
 async function issueCert(rt, force) {
@@ -1337,8 +1361,8 @@ async function issueCert(rt, force) {
     if (ca.created) plog(`已建立本機根 CA：${caCertPath(rt.caDir)}（請依「設定」頁或 devhub ca trust 安裝信任）`);
     return ensureCert({
       dir: certDir(ACME_ENV, rt.certRoot, 'local-ca'), host: rt.host, force,
-      isValid: (c) => leafMatchesCa(c, ca.cert, rt.host),
-      issue: async () => { plog(`以本機 CA 簽發憑證 ${rt.host}`); return issueLeaf({ ca, host: rt.host }); },
+      isValid: (c) => leafMatchesCa(c, ca.cert, rt.host, rt.domains), // 額外網域增減後舊憑證不涵蓋 → 重簽
+      issue: async () => { plog(`以本機 CA 簽發憑證 ${[rt.host, ...rt.domains].join('、')}`); return issueLeaf({ ca, host: rt.host, domains: rt.domains }); },
     });
   }
   validateTls(rt.tls, rt.host);
@@ -1353,13 +1377,59 @@ async function issueCert(rt, force) {
   });
 }
 
+/** Let's Encrypt 申請一個額外網域的憑證：與主網域共用 ACME 帳號金鑰（放在主憑證目錄）與 DNS 供應商設定。 */
+async function issueDomainCert(rt, host) {
+  validateTls(rt.tls, rt.host, process.env, [host]);
+  plog(`申請憑證（${ACME_ENV}）${host}`);
+  const dns = createDnsProvider({ tls: rt.tls, host, files: { cloudflare: rt.cfEnvFile, duckdns: rt.duckdnsEnvFile }, log: plog });
+  return issueWithAcme({ host, dir: certDir(ACME_ENV, rt.certRoot), directoryUrl: DIRECTORY[ACME_ENV], dns });
+}
+
+/** Let's Encrypt 的額外網域依序申請／沿用，各自放在 certDir/<網域>/。 */
+const issueDomains = (rt, domains) => ensureDomainCerts({ root: certDir(ACME_ENV, rt.certRoot), domains, issue: (d) => issueDomainCert(rt, d) });
+
+/**
+ * 依設定更新額外網域的憑證與狀態（依序執行，不與自己重疊）。一個網域失敗只記在它自己的狀態。
+ * - letsencrypt：每個網域一張；issue=false 時只讀既有檔案，沒有的沿用先前的錯誤（套用後不重複申請剛失敗的網域）
+ * - local-ca：伺服器憑證已涵蓋全部網域，到期日同主憑證
+ * - custom：主憑證沒涵蓋的網域標示「憑證未涵蓋」
+ */
+let domainOps = Promise.resolve();
+/** 額外網域憑證的已知錯誤：error 文字給 CLI 與 Log，code 給介面依語系顯示。 */
+const CERT_ERR = { uncovered: '憑證未涵蓋', notIssued: '尚未申請憑證（執行續期會再申請）' };
+function refreshDomains(rt, main, issue = true) {
+  domainOps = domainOps.then(() => doRefreshDomains(rt, main, issue)).catch((e) => plog(`ERR 額外網域憑證：${e.message}`));
+  return domainOps;
+}
+async function doRefreshDomains(rt, main, issue) {
+  const ds = rt.domains || [];
+  let results;
+  if (rt.mode === 'letsencrypt') {
+    const fail = async (d) => { throw new Error(domainState.get(d)?.error || CERT_ERR.notIssued); };
+    results = await ensureDomainCerts({ root: certDir(ACME_ENV, rt.certRoot), domains: ds, issue: issue ? (d) => issueDomainCert(rt, d) : fail });
+  } else {
+    const miss = rt.mode === 'custom' && main ? uncoveredHosts(main.cert, ds) : [];
+    results = ds.map((host) => (miss.includes(host) ? { host, error: CERT_ERR.uncovered } : { host, notAfter: main?.notAfter }));
+  }
+  domainCtx.clear(); domainState.clear();
+  for (const r of results) {
+    if (r.error || !r.notAfter) { const code = Object.keys(CERT_ERR).find((k) => CERT_ERR[k] === r.error); domainState.set(r.host, { error: r.error || '沒有憑證', ...(code ? { code } : {}) }); plog(`ERR 憑證 ${r.host}：${r.error || '沒有憑證'}`); continue; }
+    if (r.key) domainCtx.set(r.host, tls.createSecureContext({ key: r.key, cert: r.cert }));
+    domainState.set(r.host, { expiresAt: r.notAfter.toISOString() });
+  }
+}
+
+/** 所有 listener 共用：servername 是額外網域且有自己的憑證就用它，其餘用主憑證。 */
+const SNI = sniCallback((name) => domainCtx.get(name));
+const frontOpts = (ctx) => ({ ...ctx, SNICallback: SNI });
+
 /** 申請／沿用目前設定的憑證，並更新 Proxy 狀態。Token 只在此刻讀取，不進 log。 */
 function obtainCert(force) {
   certBusy ??= (async () => {
     ps.renewing = true; ps.certError = null;
     try {
       const r = await issueCert(RT, force);
-      ps.cert = { notAfter: r.notAfter };
+      ps.cert = { notAfter: r.notAfter }; curMain = { cert: r.cert, notAfter: r.notAfter };
       plog(r.renewed ? `憑證已更新，到期 ${r.notAfter.toISOString()}` : `沿用既有憑證，到期 ${r.notAfter.toISOString()}`);
       return r;
     } catch (e) {
@@ -1376,31 +1446,67 @@ async function bindError(port, e) {
   if (e.code === 'EADDRINUSE') {
     try { holders = await Promise.all((await listenerPids(port)).map(async (pid) => `${(await plat.processName(pid)).split('/').pop()}(pid ${pid})`)); } catch { /* 查不到就不指名 */ }
   }
-  return plat.bindError(port, e, holders);
+  // error 文字給 CLI 與 Log；code／holders 給介面依語系顯示
+  return { error: plat.bindError(port, e, holders), ...(e.code === 'EADDRINUSE' ? { code: 'inUse', holders } : {}) };
 }
 
 // macOS 只允許一般使用者綁定「全部介面」的低號 port（綁 127.0.0.1:443 會 EACCES），所以不指定位址（plat.bindHost 回傳 undefined）；
 // 改在連線層擋掉所有非本機來源，避免開發中的服務暴露到區網。Windows 可直接綁 127.0.0.1，同時避免防火牆提示。
 const isLoopback = (a) => ['127.0.0.1', '::1'].includes(cleanIp(a));
-const listen = (server, port) => new Promise((resolve, reject) => {
+const listen = (server, port, host = plat.bindHost()) => new Promise((resolve, reject) => {
   server.on('connection', (sock) => { if (!isLoopback(sock.remoteAddress)) sock.destroy(); });
   server.once('error', reject);
-  server.listen(port, plat.bindHost(), () => { server.off('error', reject); resolve(); });
+  server.listen(port, host, () => { server.off('error', reject); resolve(); });
 });
 const closeServer = (s) => new Promise((r) => { if (!s) return r(); s.close(() => r()); s.closeAllConnections?.(); });
+
+/** 開一個額外 listener：一律綁 127.0.0.1，把 [::1] 的同號 port 留給後端；失敗只記在它自己的狀態。 */
+async function openListener(port) {
+  const server = createFront(frontOpts(secureCtx), { onRequest: (req, res) => proxy.onRequest(req, res, port), onUpgrade: (req, sock, head) => proxy.onUpgrade(req, sock, head, port) });
+  server.on('tlsClientError', () => {});
+  const l = { server, state: 'listening' };
+  extraListeners.set(port, l);
+  try { await listen(server, port, '127.0.0.1'); plog(`監聽 127.0.0.1:${port}（額外 listener）`); }
+  catch (e) { Object.assign(l, { server: null, state: e.code === 'EADDRINUSE' ? 'in-use' : 'error', ...(await bindError(port, e)) }); plog(`ERR ${l.error}`); }
+}
+
+/**
+ * 依設定同步額外 listener：不再需要的關掉，新出現的打開；rebind=true 時全部重綁（例如占用解除後）。
+ * 代理沒在跑（沒有憑證）時只關不開。依序執行，連續儲存設定不會重複開同一個 port。
+ */
+let listenerOps = Promise.resolve();
+function syncListeners(rebind = false) {
+  listenerOps = listenerOps.then(() => doSyncListeners(rebind)).catch((e) => plog(`ERR 額外 listener：${e.message}`)); // 一次失敗不卡住之後的同步
+  return listenerOps;
+}
+async function doSyncListeners(rebind) {
+  let want = new Set();
+  try { want = new Set(buildTable(loadConfig()).services.map((s) => s.listen).filter((p) => p !== null)); } catch (e) { plog(`ERR 額外 listener：讀設定失敗 ${e.message}`); return; }
+  if (!secureCtx) want.clear();
+  for (const [port, l] of [...extraListeners]) {
+    if (want.has(port) && !rebind) continue;
+    extraListeners.delete(port);
+    await closeServer(l.server);
+    if (!want.has(port)) plog(`關閉 127.0.0.1:${port}（額外 listener）`);
+  }
+  for (const port of want) if (!extraListeners.has(port)) await openListener(port);
+}
 
 async function startProxy() {
   if (!proxyOn()) { ps.phase = 'disabled'; return; }
   ps.phase = 'starting';
   await closeServer(httpsServer); await closeServer(httpServer);
+  secureCtx = null; await syncListeners();
   httpsServer = httpServer = null; ps.https = { listening: false, error: null }; ps.http = { listening: false, error: null };
+  try { RT = { ...RT, domains: resolveRuntime(loadConfig(), process.env).domains }; } catch { /* 設定檔壞掉：沿用先前的額外網域 */ }
   let c;
   try { c = await obtainCert(false); } catch (e) { ps.phase = 'error'; return; }
+  secureCtx = { key: c.key, cert: c.cert };
 
   // ALPN：瀏覽器端 HTTP/2，WebSocket upgrade 走 HTTP/1.1；後端維持 HTTP/1.1
-  httpsServer = createFront({ key: c.key, cert: c.cert }, {
+  httpsServer = createFront(frontOpts(secureCtx), {
     onRequest: (req, res) => {
-      if (/^\/devhub(\/|\?|$)/i.test(req.url)) return admin(req, res, true); // /devhub 保留給管理介面
+      if (/^\/devhub(\/|\?|$)/i.test(req.url) && !onExtraDomain(req)) return admin(req, res, true); // /devhub 保留給管理介面（額外網域不提供）
       proxy.onRequest(req, res);
     },
     onUpgrade: proxy.onUpgrade,
@@ -1412,8 +1518,11 @@ async function startProxy() {
   });
   for (const [name, server, port] of [['https', httpsServer, HTTPS_PORT], ['http', httpServer, HTTP_PORT]]) {
     try { await listen(server, port); ps[name] = { listening: true, error: null }; plog(`監聽 :${port}（${name}，僅接受本機連線）`); }
-    catch (e) { ps[name] = { listening: false, error: await bindError(port, e) }; plog(`ERR ${ps[name].error}`); }
+    catch (e) { ps[name] = { listening: false, ...(await bindError(port, e)) }; plog(`ERR ${ps[name].error}`); }
   }
+  await syncListeners(true);
+  const doms = refreshDomains(RT, curMain);
+  if (RT.mode !== 'letsencrypt') await doms; // 本機 CA／自備憑證只是讀檔；Let's Encrypt 可能要等 DNS 傳播，在背景進行，不擋代理啟動
   ps.phase = ps.https.listening && ps.http.listening ? 'running' : 'error';
   clearInterval(renewTimer);
   // 每 12 小時檢查；到期前 30 天自動續期並熱更新，不需重啟
@@ -1421,10 +1530,23 @@ async function startProxy() {
   renewTimer.unref();
 }
 
+/** 請求主機是額外網域（proxy.domains）。設定檔壞掉時視為主網域：管理介面仍要能開來修設定。 */
+function onExtraDomain(req) {
+  try { return !onMain(buildTable(loadConfig()), req.headers.host || '', null); } catch { return false; }
+}
+
+/** 熱更新主 listener 與所有額外 listener 的憑證。 */
+function setSecure(ctx) {
+  secureCtx = ctx;
+  httpsServer?.setSecureContext(ctx);
+  for (const l of extraListeners.values()) l.server?.setSecureContext(ctx);
+}
+
 /** 續期並熱更新憑證；force=手動續期。 */
 async function renewCert(force) {
   const r = await obtainCert(force);
-  if (r.renewed && httpsServer) httpsServer.setSecureContext({ key: r.key, cert: r.cert });
+  if (r.renewed) setSecure({ key: r.key, cert: r.cert });
+  await refreshDomains(RT, curMain); // 額外網域逐一檢查續期；先前失敗的網域在此重試（不強制重新申請未到期的）
   return r;
 }
 
@@ -1521,15 +1643,17 @@ async function applyTlsSettings(body) {
     const oldHost = RT.host;
     const r = await applyTlsChange({
       rt: RT, raw, input: body,
-      deps: { issue: issueCert, copyCerts: copyCertFiles, commit: (next) => writeConfig(next) },
+      deps: { issue: issueCert, issueDomains, copyCerts: copyCertFiles, commit: (next) => writeConfig(next) },
     }).catch((e) => { throw asHttp(e); });
     RT = r.rt;
     Object.assign(ps, { host: RT.host, enabled: proxyOn(), disabledReason: process.env.DEVHUB_PROXY === 'off' ? '環境變數 DEVHUB_PROXY=off' : null, certError: null });
     if (r.cert) {
-      ps.cert = { notAfter: r.cert.notAfter };
+      ps.cert = { notAfter: r.cert.notAfter }; curMain = { cert: r.cert.cert, notAfter: r.cert.notAfter };
       plog(`設定已套用，憑證到期 ${r.cert.notAfter.toISOString()}`);
-      if (httpsServer?.listening) httpsServer.setSecureContext({ key: r.cert.key, cert: r.cert.cert }); else await startProxy();
+      if (httpsServer?.listening) setSecure({ key: r.cert.key, cert: r.cert.cert }); else await startProxy();
     } else plog('設定已套用（不需重新申請憑證）');
+    for (const d of r.domainCerts) if (d.error) domainState.set(d.host, { error: d.error });
+    if (curMain) await refreshDomains(RT, curMain, false); // 剛申請的已寫檔，這裡只載入；失敗的保留錯誤，不在同一次套用重複申請
     const newUrl = RT.host !== oldHost ? `https://${RT.host}${HTTPS_PORT === 443 ? '' : ':' + HTTPS_PORT}/devhub/` : null;
     return { ok: true, reissued: r.reissued, newUrl };
   } finally { tlsBusy = false; }
@@ -1626,7 +1750,7 @@ async function aiContext(body) {
   const cfg = loadConfig(), c = body.context && typeof body.context === 'object' ? body.context : {};
   const kind = c.kind ?? 'general';
   if (!['general', 'service', 'stack', 'proxy'].includes(kind)) throw new HttpError(400, 'context.kind 必須是 general、service、stack 或 proxy', { code: 'aiBadRequest' });
-  const out = { kind, services: Object.fromEntries(Object.entries(cfg.services).map(([k, v]) => [k, redactForAgent(v)])), stacks: cfg.stacks, proxy: { host: RT.host || null, enabled: proxyOn() } };
+  const out = { kind, services: Object.fromEntries(Object.entries(cfg.services).map(([k, v]) => [k, redactForAgent(v)])), stacks: cfg.stacks, proxy: { host: RT.host || null, enabled: proxyOn(), domains: Array.isArray(cfg.proxy?.domains) ? cfg.proxy.domains : [] } };
   let dir = null;
   if (kind === 'service') {
     if (typeof c.key !== 'string' || !Object.hasOwn(cfg.services, c.key)) throw new HttpError(404, `找不到服務：${String(c.key).slice(0, 80)}`, { code: 'svcNotFound', params: { key: String(c.key).slice(0, 80) } });

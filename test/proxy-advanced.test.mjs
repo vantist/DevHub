@@ -96,6 +96,51 @@ test('svc 驗證：host／rewritePrefix／標頭／timeout 的正常、邊界與
   assert.throws(() => v({ path: '/x', host: 'one', port: 6002 }, other), /衝突/);
 });
 
+test('upstreamHost rejected：只接受 127.0.0.1、::1、localhost；沒設不寫入', () => {
+  const v = (extra) => validateService({}, { key: 'k', kind: 'process', cwd: '', cmd: 'x', path: '/k', port: 5000, ...extra }, { isNew: true });
+  assert.equal(v({}).upstreamHost, undefined);
+  for (const h of ['127.0.0.1', '::1', 'localhost']) assert.equal(v({ upstreamHost: h }).upstreamHost, h);
+  for (const h of ['10.0.0.5', 'example.com']) assert.throws(() => v({ upstreamHost: h }), (e) => ['127.0.0.1', '::1', 'localhost'].every((x) => e.message.includes(x)));
+});
+
+test('upstreamHost ::1：matchRoute 帶出上游位址，HTTP、WebSocket 與偵測都連 [::1]', async () => {
+  const t = buildTable({ services: { a: { path: '/a', port: 1 }, b: { path: '/b', port: 2, upstreamHost: '::1' }, c: { path: '/c', port: 3, upstreamHost: 'localhost' } } });
+  assert.equal(matchRoute('/a/x', t).upstream, '127.0.0.1');
+  assert.equal(matchRoute('/b/x', t).upstream, '::1');
+  assert.equal(matchRoute('/c/x', t).upstream, 'localhost');
+
+  const seen = [];
+  const backend = http.createServer((req, res) => { seen.push(req.url); res.end('v6'); });
+  backend.on('upgrade', (req, socket) => { seen.push(`ws ${req.url}`); socket.end('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n'); });
+  await new Promise((r) => backend.listen(0, '::1', r));
+  const port = backend.address().port;
+  const table = buildTable({ proxy: { host: 'dev.localhost' }, services: { v6: { path: '/v6', port, upstreamHost: '::1' } } });
+  const p = createProxy({ getTable: () => table });
+  const ca = createRootCa(), leaf = issueLeaf({ ca, host: 'dev.localhost' });
+  const front = createFront({ key: leaf.key, cert: leaf.cert }, p);
+  await new Promise((r) => front.listen(0, '127.0.0.1', r));
+  const fport = front.address().port;
+  const get = (path, headers = {}) => new Promise((resolve, reject) => {
+    https.get({ host: '127.0.0.1', port: fport, path, ca: ca.cert, servername: 'dev.localhost', headers: { host: 'dev.localhost', ...headers }, agent: false }, (res) => {
+      let body = ''; res.on('data', (c) => (body += c)); res.on('end', () => resolve({ res, body }));
+    }).on('error', reject);
+  });
+  try {
+    const r = await get('/v6/x');
+    assert.equal(r.res.statusCode, 200); assert.equal(r.body, 'v6');
+    const probe = await get('/v6/x', { 'X-Devhub-Probe': '1' });
+    assert.equal(JSON.parse(probe.body).reachable, true);
+    const { connect } = await import('node:tls');
+    const sock = connect({ host: '127.0.0.1', port: fport, ca: ca.cert, servername: 'dev.localhost', ALPNProtocols: ['http/1.1'] });
+    const chunks = []; sock.on('data', (d) => chunks.push(d));
+    await new Promise((r) => sock.once('secureConnect', r));
+    sock.write('GET /v6/ws HTTP/1.1\r\nHost: dev.localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+    await sleep(200); sock.destroy();
+    assert.match(Buffer.concat(chunks).toString(), /^HTTP\/1.1 101/);
+    assert.deepEqual(seen, ['/v6/x', 'ws /v6/ws']);
+  } finally { p.close(); front.close(); front.closeAllConnections(); backend.close(); backend.closeAllConnections?.(); }
+});
+
 // ---------- 整合：假後端 + 代理 ----------
 async function rig(services, { describe } = {}) {
   const seen = [];

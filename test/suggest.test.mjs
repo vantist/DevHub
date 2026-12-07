@@ -64,6 +64,17 @@ test('.NET：launchSettings.json（含註解）取 http 的 applicationUrl 與 p
   assert.equal(c.config.port, 5101); assert.equal(c.config.cwd, 'src/Api'); assert.equal(c.config.cmd, 'dotnet run --launch-profile https'); assert.equal(c.confidence, 'high'); assert.equal(c.config.key, 'Api');
 });
 
+test('ipv6 loopback upstream：applicationUrl 綁 [::1] 時預填 upstreamHost，其他 loopback 不填', () => {
+  const dotnet = (url) => first(project({ 'Api/Api.csproj': '', 'Api/Properties/launchSettings.json': JSON.stringify({ profiles: { web: { commandName: 'Project', applicationUrl: url } } }) }));
+  const v6 = dotnet('https://[::1]:8444');
+  assert.equal(v6.config.port, 8444); assert.equal(v6.config.upstreamHost, '::1');
+  assert.doesNotThrow(() => validateService({}, v6.config, { isNew: true }));
+  for (const url of ['http://localhost:5000', 'http://127.0.0.1:5000']) {
+    const c = dotnet(url);
+    assert.equal(c.config.port, 5000, url); assert.ok(!('upstreamHost' in c.config), url);
+  }
+});
+
 test('Python：Django、FastAPI、Flask', () => {
   const dj = first(project({ 'manage.py': '' }));
   assert.equal(dj.config.cmd, 'python manage.py runserver 8000'); assert.equal(dj.config.port, 8000);

@@ -145,5 +145,23 @@ export async function ensureCert({ dir, host, now = new Date(), force = false, i
   return { key, cert, notAfter, renewed: true };
 }
 
+/**
+ * 額外網域（proxy.domains）的憑證：每個網域一張，放在 root/<網域>/，依序申請／沿用。
+ * 一個網域失敗只記在它自己的結果，不中斷其他網域（例如 DNS token 沒有該 zone 的權限）。
+ * @param {{root:string, domains:string[], now?:Date, force?:boolean, issue:(host:string)=>Promise<{key:string,cert:string}>, parseExpiry?:(pem:string)=>Date}} o
+ * @returns {Promise<Array<{host:string, key?:string, cert?:string, notAfter?:Date, renewed?:boolean, error?:string}>>}
+ */
+export async function ensureDomainCerts({ root, domains, now, force = false, issue, parseExpiry }) {
+  const out = [];
+  for (const host of domains) {
+    try { out.push({ host, ...(await ensureCert({ dir: path.join(root, host), host, now, force, issue: () => issue(host), parseExpiry })) }); }
+    catch (e) { out.push({ host, error: e.message }); }
+  }
+  return out;
+}
+
+/** 所有 listener 共用的 SNI：getCtx 依 servername（小寫）回傳額外網域的 SecureContext；沒有就用伺服器的主憑證。 */
+export const sniCallback = (getCtx) => (servername, cb) => cb(null, getCtx(String(servername || '').toLowerCase()) || null);
+
 /** 憑證根目錄：設定目錄下的 certs（POSIX ~/.config/devhub/certs、Windows %APPDATA%\devhub\certs），staging 與 local-ca 另放子目錄避免混用。 */
 export const certDir = (acmeEnv, root = plat.isWin ? plat.path.join(plat.configDir(), 'certs') : path.join(os.homedir(), '.config/devhub/certs'), mode = 'letsencrypt') => (mode === 'local-ca' ? path.join(root, 'local-ca') : acmeEnv === 'staging' ? path.join(root, 'staging') : root);

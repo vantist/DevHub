@@ -126,7 +126,7 @@ The fallback when you are offline or your company network blocks outbound access
 
 ![Settings panel: local CA](../images/en/tls-local-ca.png)
 
-- **Certificate details**: ECDSA P-256; the server certificate is valid for 365 days and covers `proxy.host`, `*.<host>`, `localhost`, `*.localhost`, `127.0.0.1` and `::1`; it is re-signed and hot-reloaded 30 days before expiry (with the same 12-hour check as Let's Encrypt). When the root CA or the host name changes, the old server certificate is detected and re-signed.
+- **Certificate details**: ECDSA P-256; the server certificate is valid for 365 days and covers `proxy.host`, `*.<host>`, `localhost`, `*.localhost`, `127.0.0.1` and `::1`, plus every domain in `proxy.domains` and its `*.<domain>`; it is re-signed and hot-reloaded 30 days before expiry (with the same 12-hour check as Let's Encrypt). When the root CA or the host name changes, the old server certificate is detected and re-signed.
 - **The root CA private key is the trust anchor**: whoever gets `rootCA-key.pem` can issue a certificate for any website that your machine will trust. It exists only in the CA directory and never appears in logs, the management API, CLI output or a repo; don't copy it to another machine, put it in a synced folder or back it up to the cloud. devhub sets no Name Constraints, so install the trust only on your own development machine and don't hand it out to colleagues.
 - **Incomplete or expired CA files**: when only one file remains, the certificate and private key don't match, or the root CA has expired, devhub refuses to start the proxy and explains why; it doesn't recreate them automatically (that would invalidate trust you already installed). To recreate, delete the two files in `ca/` first, then install trust again.
 - **Switching back to Let's Encrypt**: the panel or `devhub tls apply --yes --set mode=letsencrypt --reissue` requests again using the existing settings (rate-limited, needs a second confirmation); switching to `local-ca` needs none, since nothing is requested externally.
@@ -141,7 +141,7 @@ If you already have a certificate signed by an internal company CA, or files you
 "tls": { "mode": "custom", "certFile": "~/certs/dev.crt", "keyFile": "~/certs/dev.key" }
 ```
 
-- Both files must be PEM, and the private key must be unencrypted. They are reread at startup and every 12 hours: the private key must match the certificate, it must not be expired and it must cover `proxy.host` (SAN); if any of these fails, the Proxy row shows the reason. **devhub doesn't renew**: after you replace the files, it hot-reloads automatically within 12 hours, or press manual renewal to reread immediately.
+- Both files must be PEM, and the private key must be unencrypted. They are reread at startup and every 12 hours: the private key must match the certificate, it must not be expired and it must cover `proxy.host` (SAN); if any of these fails, the Proxy row shows the reason. When it doesn't cover one of the [extra domains](#extra-domains), only that domain is marked as not covered. **devhub doesn't renew**: after you replace the files, it hot-reloads automatically within 12 hours, or press manual renewal to reread immediately.
 - Paths are accepted only under the home directory. "Test connection" in the Settings panel runs the same checks.
 - Trust for the certificate is decided by the CA that issued it; if it is a self-signed CA, you still have to install trust on the machine (`devhub ca trust` handles only the root CA devhub generates itself).
 
@@ -158,7 +158,7 @@ All of this is optional and set on the service; a service without these settings
 
 ![Advanced routing fields when editing a service](../images/en/route-options.png)
 
-- **Subdomain (`host`)**: `"host": "docs"` expands to `docs.<proxy.host>`, and you can also write the full name. It coexists with path prefixes: `path: "/"` means all paths under that host name, or you can write just a prefix such as `/docs`. A service with `host` takes effect only on that host name and takes priority; a service without `host` applies to all host names (as before). The same `path` can be reused under different `host` values.
+- **Subdomain (`host`)**: `"host": "docs"` expands to `docs.<proxy.host>`, and you can also write the full name. It coexists with path prefixes: `path: "/"` means all paths under that host name, or you can write just a prefix such as `/docs`. A service with `host` takes effect only on that host name and takes priority; a service without `host` applies to all host names (as before), except [extra domains](#extra-domains). The same `path` can be reused under different `host` values. To give an unrelated domain its own certificate and isolate it from other services, see [Extra domains](#extra-domains); to route by port, see [Extra listeners](#extra-listeners); for a backend bound only to `[::1]`, see [Upstream address](#upstream-address).
   - **The certificate must cover the subdomain**: `local-ca` already includes `*.<proxy.host>` and needs nothing; `custom` needs your own certificate with a wildcard (`*.<host>`) or each subdomain; **in `letsencrypt` mode devhub requests only the single name `proxy.host`, with no wildcard, so subdomains give certificate errors**; use `local-ca` instead. Requesting wildcard certificates is deliberately not built in, since DuckDNS allows only one TXT record per domain, so validating `host` and `*.host` together would fail, and behavior other than Cloudflare's can't be guaranteed.
   - The subdomain must resolve to `127.0.0.1`: `*.localhost` always resolves locally in browsers; a custom domain needs a DNS wildcard or one `/etc/hosts` line each.
 - **Path**: `stripPrefix: true` removes `path` before forwarding; `rewritePrefix: "/v2"` replaces `path` with `/v2` (`/shop/x` → `/v2/x`); choose one of the two.
@@ -174,7 +174,7 @@ All of this is optional and set on the service; a service without these settings
 - **Backend not running**: browsers see an explanation page listing the service name, the state devhub sees (not started／starting／building／stopping) and an "Open devhub to start the service" button; other clients (API, curl) still get the plain-text 502, and a timeout is 504.
 - **Start and come back**: the button opens the admin UI, which asks right away "Start <service> with this worktree?" (the currently selected worktree is preselected, and you can pick another). Confirm, and it starts the service and takes you back to the original URL, path and query string included. Cancelling the question and starting the service by hand on its row works too: you are taken back once it starts, and "Stay here" cancels that. With `server.adminViaProxy` off, the button opens `http://127.0.0.1:4999` on this machine instead.
 - **Automatic checking**: when a GET request hits an unreachable backend, the page checks the service by itself, shows progress, and opens the service as soon as it responds; if the start fails it shows the reason with a "View log" link and stops (the detailed reason only goes to a browser on this machine). The checks carry `X-Devhub-Probe: 1` and are answered by the proxy itself, never forwarded to the backend; the interval grows from 1 to 10 seconds, is 30 seconds in background tabs, and checking stops after 15 minutes. Timeout (504) pages and non-GET requests don't check.
-- **Security**: confirming and starting happen in the admin UI; the page never calls the admin API, and the admin API's Host／Origin／Sec-Fetch-Site checks, `server.adminViaProxy` and the token are unchanged. The page's CSP allows only the inline checking script (pinned by hash), connecting back to the same origin. The return URL must be https on the proxy domain, one of its subdomains, or a service's declared `host`.
+- **Security**: confirming and starting happen in the admin UI; the page never calls the admin API, and the admin API's Host／Origin／Sec-Fetch-Site checks, `server.adminViaProxy` and the token are unchanged. The page's CSP allows only the inline checking script (pinned by hash), connecting back to the same origin. The return URL must be https on the proxy domain, one of its subdomains, a service's declared `host`, an [extra domain](#extra-domains) or the port of an [extra listener](#extra-listeners).
 - **Page language and style**: the pages follow the browser's `Accept-Language` in Traditional Chinese, English, Japanese or Korean (any Chinese maps to Traditional Chinese, anything else to English); they match the admin UI's look and are self-contained (no external resources; only the backend-not-responding page carries the inline checking script).
 
 ![Explanation page when the backend isn't running](../images/en/proxy-error.png)
@@ -185,9 +185,74 @@ The `proxy` rules in `proxy.rules` also accept `rewritePrefix`, `requestHeaders`
 
 **Trade-offs**: modeled on local-development usage of Caddy, Traefik, portless and nginx, devhub includes only the subset that takes a line or two of config and has clear value for local development (subdomains, rewriting, headers, timeouts, HTTP/2, the error page). **Not done**: multiple upstreams per route／load balancing (to alternate between worktrees, just give each service its own path or subdomain), HTTP/3, compression, caching, backend TLS, regular-expression rewriting and retries.
 
+### Extra domains
+
+`proxy.domains` lists domains besides `proxy.host`, each with its own certificate (picked by SNI). Use it to reproduce the production setup where each FQDN is isolated, for example an artifact share shell and the artifact content on different domains, without running a second reverse proxy.
+
+```json
+"proxy": { "host": "dev.example.com", "domains": ["share.example.dev"] },
+"services": { "artifactShell": { "host": "share.example.dev", "path": "/", "port": 5100 } }
+```
+
+- **Only services that declare it**: on an extra domain only services whose `host` is that domain match; services without `host` never show up there (the main domain stays open to them as before). The admin UI `/devhub/`, the `/` redirect to it and `proxy.rules` apply only on the main domain; when nothing matches on an extra domain, the 404 help page lists only that domain's services.
+- **Validation**: it can't be `proxy.host` itself or one of its subdomains (such as `api.<proxy.host>`; put those in the service's `host` instead), can't repeat, and IP addresses aren't accepted; in DuckDNS mode every domain must be `<name>.duckdns.org`. The error says which entry is wrong.
+- **Certificates**:
+
+  | `tls.mode` | What happens |
+  |---|---|
+  | `letsencrypt` | One certificate per domain, stored in `certDir/<domain>/` (the main domain's location is unchanged). Adding requests only the newly added domains, one after another, and needs a second confirmation (`--reissue` in the CLI); renewal checks each one. A failing domain (for example the DNS token has no permission for its zone) doesn't affect the main domain or the others: the config is still written, the Proxy status shows the reason, and you can retry it alone later (manual renewal) |
+  | `local-ca` | The server certificate is re-signed with each domain and `*.<domain>` added to the SAN and hot-reloaded, with no confirmation |
+  | `custom` | Your certificate is kept; a domain it doesn't cover is marked as not covered in the Proxy status, and the other domains work |
+
+- **Removing**: once removed from the list, the domain's certificate and routes are no longer served; the certificate files in `certDir` are kept and reused if you add it back.
+- **DNS**: every domain must resolve to `127.0.0.1`. With DuckDNS and "set the A record to 127.0.0.1 automatically" on, requesting the certificate sets it too; with Cloudflare add the A record yourself (DNS only), or use the hosts file.
+- **How to set it**: "Other domains" under the host name in the Settings panel (opened automatically when it has entries; add and remove one at a time); in the CLI `devhub tls apply --yes --set 'domains=["share.example.dev"]'` (`[]` clears it); in MCP `devhub_tls apply`. All three use the same validation.
+- **Backward compatible**: a service whose `host` is a full domain not in `proxy.domains` keeps working as before (main certificate, not isolated), and the service editor hints that you should add it to Other domains to give it its own certificate and isolation. Without `proxy.domains`, or with `[]`, nothing changes.
+
+### Extra listeners
+
+When a service sets `listen`, devhub opens an extra HTTPS listener on `127.0.0.1:<listen>`, and the service is served only on that port, not on the main listener (443). Use it to reproduce "same domain, routed by port", for example `https://dev.example.com:8444`.
+
+```json
+"services": {
+  "artifactShell":   { "path": "/", "port": 5100, "listen": 8444 },
+  "artifactContent": { "path": "/", "port": 5200, "listen": 8445 }
+}
+```
+
+- Services with the same `listen` share one listener and are split by `path`; a service with `listen` may use a bare `/` as `path`. Paths conflict only when `listen`, `host` and `path` are all the same.
+- It always binds `127.0.0.1` (on every platform), leaving the same port on `[::1]` to the backend.
+- The value must be 1024–65535 and can't be one of devhub's own ports (the admin port 4999, `DEVHUB_HTTPS_PORT`, `DEVHUB_HTTP_PORT`).
+- **The app picks its mode from the port in `Host`** (the browser opens `:8444` and the app listens on 8444 itself): use the same number for `listen` and `port`, bind the backend to `[::1]` and set `upstreamHost: "::1"`. devhub holds `127.0.0.1:8444`, so without `::1` it would forward to itself, and saving is rejected. The backend receives `Host: dev.example.com:8444`.
+
+  ```json
+  "services": { "artifactShell": { "path": "/", "port": 8444, "listen": 8444, "upstreamHost": "::1" } }
+  ```
+
+- Config changes take effect immediately with no restart: a new port opens, and a port closes once the last service using it is deleted.
+- When another program holds a port, only that one is marked "Port in use" and the main listener and other listeners keep working; free it, then `devhub proxy rebind` (or "Rebind" in the Proxy popover) rebinds every listener.
+- Extra listeners have no port-80 redirect; the admin UI, the `/` redirect and `proxy.rules` don't apply on them.
+- In the UI it is "listen port" on the same row as `host` under "Advanced routing" in the service editor; in the CLI `devhub service update <service> --set listen=8444`.
+
+### Upstream address
+
+`upstreamHost` decides which local address the proxy forwards to: `127.0.0.1` (default), `::1` or `localhost`. Anything else is rejected, so the proxy can't become a relay to other hosts. HTTP, WebSocket and the "backend not running" check all use it. When the backend binds only `[::1]` (for example an ASP.NET Core `applicationUrl` of `http://[::1]:5100`), forwarding to the default `127.0.0.1` shows "backend not running"; set `"::1"`. `devhub service suggest` fills it in when it reads such a `launchSettings.json`.
+
+```json
+"services": { "api": { "path": "/api", "port": 5100, "upstreamHost": "::1" } }
+```
+
+In the UI it is the "Upstream address" drop-down under "Advanced routing" in the service editor; in the CLI `devhub service update api --set upstreamHost=::1`. `proxy.rules` still forward to `127.0.0.1`.
+
+### Proxy status
+
+The Proxy popover in the header has two parts: "Certificates", one row per domain (expiry date or the error), and "Listeners", one status dot per port (the `443/80` main listener and each `listen`, with the reason when a port is in use or fails). `devhub proxy status` and MCP `devhub_proxy status` return the same `certs` and `listeners`.
+
+![Certificates and listeners in the Proxy popover](../images/en/proxy-status.png)
+
 ## Settings panel
 
-The "Settings" icon button at the right of the header opens a panel where you can adjust the certificate mode (Let's Encrypt／local CA／your own certificate), `proxy.host`, `tls.dnsProvider`, each provider's env file path, the token, `tls.txtResolvers`, `tls.duckdnsSetIp` and the certificate directory without hand-editing `services.json`. The TXT resolvers, "set the A record to 127.0.0.1 automatically" (on by default) and the certificate directory are advanced options in an expandable section.
+The "Settings" icon button at the right of the header opens a panel where you can adjust the certificate mode (Let's Encrypt／local CA／your own certificate), `proxy.host`, other domains (`proxy.domains`, see [Extra domains](#extra-domains)), `tls.dnsProvider`, each provider's env file path, the token, `tls.txtResolvers`, `tls.duckdnsSetIp` and the certificate directory without hand-editing `services.json`. The TXT resolvers, "set the A record to 127.0.0.1 automatically" (on by default) and the certificate directory are advanced options in an expandable section.
 
 ![Settings panel](../images/en/tls-panel.png)
 
@@ -242,7 +307,8 @@ Symptoms such as certificates, binding 443／80, DNS rebinding (`/etc/hosts`), c
 ## Limitations
 
 - DNS providers supported in Let's Encrypt mode: Cloudflare and DuckDNS (DNS-01). Other providers must be added to `src/server/dnsproviders.mjs` yourself (implementing `setTxt` and `removeTxt` is enough); for a domain on neither, use `local-ca` or `custom`.
-- The local CA issues only for `proxy.host` (a single host name plus wildcard subdomains) and doesn't support several unrelated domains; you install trust yourself and devhub never elevates privileges; there is no revocation (CRL／OCSP) or root CA rotation, so changing the root CA means deleting the files and recreating them.
-- Your own certificate isn't renewed, and encrypted private keys aren't supported.
+- The local CA signs one server certificate covering `proxy.host`, `proxy.domains` and their wildcard subdomains; you install trust yourself and devhub never elevates privileges; there is no revocation (CRL／OCSP) or root CA rotation, so changing the root CA means deleting the files and recreating them.
+- Your own certificate isn't renewed, and encrypted private keys aren't supported; there is a single certificate file pair, which must cover every extra domain.
+- Extra listeners have no port-80 redirect; different extra domains can't use different DNS providers or tokens; `proxy.rules` apply only on the main listener and `proxy.host`.
 - HTTP/2 (ALPN) is supported on the browser side and the backend is always HTTP/1.1; there is no HTTP/3, compression or caching; WebSocket over HTTP/2 (extended CONNECT) isn't supported, and browsers fall back to HTTP/1.1.
 - There are no multiple upstreams or load balancing; Let's Encrypt mode doesn't request wildcard certificates, so subdomain routes need `local-ca` or your own wildcard certificate.

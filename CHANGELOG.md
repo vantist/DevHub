@@ -2,6 +2,16 @@
 
 每版標題帶發布日期；每一條最後附上對應的 commit 連結。
 
+## 0.28.0 — 2026-12-07
+
+**升級須知**：這版改了伺服器核心，更新 plugin 後**需要重啟 devhub 伺服器**（頁首「需重啟伺服器」→「立即重啟 devhub 伺服器」，或 `devhub server restart`）才能使用新的路由欄位；沒寫這些欄位的設定行為完全不變，受管服務與設定檔不受影響。
+
+- **其他網域（`proxy.domains`）**：主機名稱以外的網域可以各自持有憑證（依 SNI 選擇），只服務 `host` 等於該網域的服務，不同 FQDN 互不混到；管理介面、`/` 轉址與 `proxy.rules` 仍只在主網域。Let's Encrypt 模式每個網域各申請一張（二次確認、依序申請、一個失敗不影響其他），本機 CA 把網域加進 SAN，自備憑證會標出沒涵蓋的網域；移除網域時憑證檔保留。設定面板「其他網域」、`devhub tls apply --set 'domains=[...]'` 與 MCP `devhub_tls apply` 都能設定，見 [HTTPS 反向代理](docs/https-proxy.md)。 (#65)
+- **額外 HTTPS port（`listen`）**：服務設了 `listen`，devhub 另在 `127.0.0.1:<listen>` 開一個 HTTPS listener，這個服務只在該 port 生效，同一個 port 的服務依 `path` 分流；改設定即時開關，不必重啟。port 被占用時只有它標示「port 被占用」，釋放後 `devhub proxy rebind` 重綁。 (#65)
+- **上游位址（`upstreamHost`）**：可選 `127.0.0.1`（預設）、`::1` 或 `localhost`，後端只綁 `[::1]` 時也連得到，HTTP、WebSocket、健康檢查與「後端沒啟動」偵測都適用；其他位址一律拒絕。`listen` 與 `port` 同號時必須用 `::1`。`devhub service suggest` 讀到 `launchSettings.json` 綁 `[::1]` 時會自動預填。 (#65)
+- **Proxy 狀態分「憑證」與「監聽」**：頁首 Proxy popover 每個網域一列顯示到期日或錯誤，每個 port 一個狀態點；`devhub proxy status` 與 MCP 回傳同樣的 `certs` 與 `listeners`。服務編輯器「進階路由」多了「listen port」與「上游位址」，`host` 不在其他網域清單時會提示；服務的「開啟」連到它的網域與 listen port。 (#65)
+- **AI 建議認得新欄位**：AI 建議能提出 `listen`、`upstreamHost`，也能建議新增其他網域；套用時先寫網域（Let's Encrypt 模式照樣二次確認），網域沒套用成功就不寫服務。 (#65)
+
 ## 0.27.0 — 2026-12-05
 
 **升級須知**：這版改了伺服器核心，更新 plugin 後**需要重啟 devhub 伺服器**（頁首「需重啟伺服器」→「立即重啟 devhub 伺服器」，或 `devhub server restart`）切換選單才看得到未提交變更與最後 commit 時間；沒重啟前新介面照常可用，只是少了這兩項。受管服務與設定檔不受影響。

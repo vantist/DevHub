@@ -12,18 +12,29 @@ const FORWARDED = ['x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-host'];
 
 /**
  * 由 services.json 組出路由表。
- * - services：有 path 與 port 的服務；path 同時比對 `/x` 與 `/x/*`
+ * - services：有 path 與 port 的服務；path 同時比對 `/x` 與 `/x/*`；listen 為額外 listener 的 port（null＝主 listener），upstream 為轉送位址
  * - rules：proxy.rules 宣告式特殊規則（respond／redirect／proxy），優先於服務路由
- * @returns {{host:string, rules:object[], services:object[]}}
+ * - domains：proxy.domains 額外網域（小寫）；proxy.host 與它的子網域不算（手改設定的防呆，避免主網域被當成隔離網域）
+ * @returns {{host:string, rules:object[], services:object[], domains:string[]}}
  */
 export function buildTable(cfg) {
   const base = cfg.proxy?.host || 'devhub';
   const services = Object.entries(cfg.services || {})
     .filter(([, s]) => s.path && Number.isInteger(s.port))
-    .map(([key, s]) => ({ key, path: s.path === '/' ? '' : s.path, host: hostOf(s.host, base), port: s.port, stripPrefix: !!s.stripPrefix, rewritePrefix: s.rewritePrefix, opts: routeOpts(s) }))
+    .map(([key, s]) => ({ key, path: s.path === '/' ? '' : s.path, host: hostOf(s.host, base), port: s.port, listen: Number.isInteger(s.listen) ? s.listen : null, upstream: s.upstreamHost || '127.0.0.1', stripPrefix: !!s.stripPrefix, rewritePrefix: s.rewritePrefix, opts: routeOpts(s) }))
     .sort((a, b) => b.path.length - a.path.length); // 最長前綴優先
-  return { host: base, rules: cfg.proxy?.rules || [], services };
+  const b = String(base).toLowerCase();
+  const domains = (Array.isArray(cfg.proxy?.domains) ? cfg.proxy.domains : [])
+    .filter((d) => typeof d === 'string').map((d) => d.trim().toLowerCase())
+    .filter((d) => d && d !== b && !d.endsWith(`.${b}`));
+  return { host: base, rules: cfg.proxy?.rules || [], services, domains };
 }
+
+/** Host 標頭去掉 port、轉小寫。 */
+const bareHost = (h) => String(h || '').replace(/:\d+$/, '').toLowerCase();
+
+/** 請求打在主 listener 且主機不是額外網域：只有這裡提供管理介面、根路徑轉址與 proxy.rules。 */
+export const onMain = (table, hostHeader, listenPort = null) => listenPort === null && !(table.domains || []).includes(bareHost(hostHeader));
 
 /** service.host：沒有「.」的簡寫（`api`）展開成 `api.<proxy.host>`；一律小寫。 */
 export function hostOf(h, base) {
@@ -43,6 +54,9 @@ export function mergeResponseHeaders(o) {
   for (const [n, subs] of Object.entries(o.rewriteHeaders || {})) if (!have.has(n.toLowerCase())) out[n] = subs;
   return Object.keys(out).length ? out : undefined;
 }
+
+/** 連線用的 host:port（IPv6 位址加方括號），給 changeOrigin 的 Host 與錯誤訊息。 */
+export const hostPort = (host, port) => `${host.includes(':') ? `[${host}]` : host}:${port}`;
 
 /** 每條路由的選用行為（都沒設就是空物件，行為與過去完全相同）。 */
 function routeOpts(o) {
@@ -95,13 +109,16 @@ export function stripPrefix(pathname, prefix) {
 /**
  * 決定一個請求的去向。
  * @param {string} url req.url（含 query）
- * @returns {{kind:'respond',status:number,headers:object,body:string}|{kind:'redirect',status:number,location:string}|{kind:'proxy',key:string,port:number,path:string,opts:object}|{kind:'none'}}
+ * @param {number|null} [listenPort] 請求進來的額外 listener port；主 listener 為 null，只比對沒有 listen 的服務
+ * @returns {{kind:'respond',status:number,headers:object,body:string}|{kind:'redirect',status:number,location:string}|{kind:'proxy',key:string,upstream:string,port:number,path:string,opts:object}|{kind:'none'}}
  */
-export function matchRoute(url, table, hostHeader = '') {
+export function matchRoute(url, table, hostHeader = '', listenPort = null) {
   const q = url.indexOf('?');
   const pathname = q < 0 ? url : url.slice(0, q);
   const query = q < 0 ? '' : url.slice(q + 1);
-  for (const r of table.rules) {
+  const reqHost = bareHost(hostHeader);
+  const extraDomain = (table.domains || []).includes(reqHost);
+  for (const r of listenPort === null && !extraDomain ? table.rules : []) { // proxy.rules 只在主 listener 加非額外網域生效
     if (!pathMatches(pathname, r.path, !!r.prefix)) continue;
     if (r.respond) return { kind: 'respond', status: r.respond.status ?? 200, headers: r.respond.headers || {}, body: r.respond.body ?? '' };
     if (r.redirect) {
@@ -110,16 +127,16 @@ export function matchRoute(url, table, hostHeader = '') {
     }
     if (r.proxy) {
       const p = r.proxy.stripPrefix ? stripPrefix(pathname, r.proxy.stripPrefix) : r.proxy.rewritePrefix ? mapPath(pathname, { rewritePrefix: r.proxy.rewritePrefix }, r.path.length) : pathname;
-      return { kind: 'proxy', key: r.path, port: r.proxy.port, path: p + (query ? `?${query}` : ''), opts: routeOpts(r.proxy) };
+      return { kind: 'proxy', key: r.path, upstream: '127.0.0.1', port: r.proxy.port, path: p + (query ? `?${query}` : ''), opts: routeOpts(r.proxy) };
     }
   }
-  const reqHost = hostHeader.replace(/:\d+$/, '').toLowerCase();
-  // 宣告了 host 的服務只在該主機名稱上生效且優先；沒宣告的對所有主機生效（與過去相同）
-  for (const onlyHost of [true, false]) {
+  // 宣告了 host 的服務只在該主機名稱上生效且優先；沒宣告的對所有主機生效（與過去相同），但額外網域只比對明確宣告它的服務（網域隔離）
+  for (const onlyHost of extraDomain ? [true] : [true, false]) {
     for (const s of table.services) {
+      if (s.listen !== listenPort) continue;
       if (onlyHost ? !s.host || s.host !== reqHost : !!s.host) continue;
       if (!pathMatches(pathname, s.path, true)) continue;
-      return { kind: 'proxy', key: s.key, port: s.port, path: mapPath(pathname, s, s.path.length) + (query ? `?${query}` : ''), opts: s.opts };
+      return { kind: 'proxy', key: s.key, upstream: s.upstream, port: s.port, path: mapPath(pathname, s, s.path.length) + (query ? `?${query}` : ''), opts: s.opts };
     }
   }
   return { kind: 'none' };
@@ -163,22 +180,22 @@ const wantsHtml = (req) => /text\/html/.test(req.headers.accept || '');
 
 /**
  * 後端沒回應時的錯誤頁：瀏覽器（Accept 含 text/html）看到四語系說明頁，其他用戶端維持純文字。
- * @param {{key:string, port:number, status:number, code:string, state?:string|null}} i state 為狀態碼（見 proxypages.mjs）
+ * @param {{key:string, upstream?:string, port:number, status:number, code:string, state?:string|null}} i state 為狀態碼（見 proxypages.mjs）
  * @param {boolean} wantsHtml @param {string} [lang] pickLang 的結果
  */
 export function errorBody(i, wantsHtml, lang = 'zh-TW', admin = {}) {
   if (wantsHtml) return errorPage(i, lang, admin);
-  return `${i.status} ${i.status === 504 ? 'Gateway Timeout' : 'Bad Gateway'}：${i.key} 後端 127.0.0.1:${i.port} ${i.status === 504 ? '逾時沒有回應' : '沒有回應'}（${i.code}）`;
+  return `${i.status} ${i.status === 504 ? 'Gateway Timeout' : 'Bad Gateway'}：${i.key} 後端 ${hostPort(i.upstream || '127.0.0.1', i.port)} ${i.status === 504 ? '逾時沒有回應' : '沒有回應'}（${i.code}）`;
 }
 
 /**
  * 建立代理處理器。
- * @param {{getTable:()=>object, log?:(e:object)=>void, describe?:(key:string)=>string|null, states?:()=>Promise<Record<string,string>>, adminUrl?:string}} deps
- *   describe：回傳服務目前狀態碼（starting、stopped、stopping、building），給錯誤頁顯示；states：全部服務的狀態碼（key → status），給「沒有對應路由」頁列表；adminUrl：本機管理介面網址；adminViaProxy：目前是否開放經代理網域（/devhub/）開啟管理介面；
+ * @param {{getTable:()=>object, log?:(e:object)=>void, adminProxyUrl?:()=>string, describe?:(key:string)=>string|null, states?:()=>Promise<Record<string,string>>, adminUrl?:string}} deps
+ *   describe：回傳服務目前狀態碼（starting、stopped、stopping、building），給錯誤頁顯示；states：全部服務的狀態碼（key → status），給「沒有對應路由」頁列表；adminUrl：本機管理介面網址；adminViaProxy：目前是否開放經代理網域（/devhub/）開啟管理介面；adminProxyUrl：主網域的管理介面絕對網址（額外網域與額外 listener 的說明頁用）；
  *   failure：服務最近一次啟動失敗或程序意外結束 {at, error}（之後又啟動就清掉），沒有回 null，給錯誤頁的自動偵測
  * @returns {{onRequest:Function, onUpgrade:Function}}
  */
-export function createProxy({ getTable, log = () => {}, describe = () => null, states = async () => ({}), adminUrl = 'http://127.0.0.1:4999', adminViaProxy = () => true, failure = () => null }) {
+export function createProxy({ getTable, log = () => {}, describe = () => null, states = async () => ({}), adminUrl = 'http://127.0.0.1:4999', adminViaProxy = () => true, adminProxyUrl = () => '/devhub/', failure = () => null }) {
   const agent = new http.Agent({ keepAlive: true }); // 專用連線池，close() 時可完整釋放
   const done = (req, res, t0, status, target) => {
     // 只記路徑，不記 query／標頭（query 可能帶 OIDC code、token）
@@ -195,7 +212,7 @@ export function createProxy({ getTable, log = () => {}, describe = () => null, s
     for (const [k, v] of forwardHeaders(req.rawHeaders, { remote: req.socket.remoteAddress, upgrade, authority: req.authority, xForwarded: o.xForwarded !== false })) {
       headers[k] = k in headers ? `${headers[k]}${k.toLowerCase() === 'cookie' ? '; ' : ', '}${v}` : v;
     }
-    if (o.changeOrigin) applyHeaderOps(headers, { Host: `127.0.0.1:${m.port}` });
+    if (o.changeOrigin) applyHeaderOps(headers, { Host: hostPort(m.upstream, m.port) });
     return applyHeaderOps(headers, o.requestHeaders);
   };
 
@@ -205,7 +222,7 @@ export function createProxy({ getTable, log = () => {}, describe = () => null, s
    * 跨站網頁讀不到：自訂標頭需要 CORS 預檢，這個回應不帶任何 Access-Control-* 標頭。
    */
   const probe = (req, res, m) => {
-    const sock = net.connect({ host: '127.0.0.1', port: m.port });
+    const sock = net.connect({ host: m.upstream, port: m.port });
     const finish = (reachable) => {
       sock.destroy();
       if (res.headersSent) return;
@@ -219,21 +236,26 @@ export function createProxy({ getTable, log = () => {}, describe = () => null, s
     sock.once('error', () => finish(false));
   };
 
-  function onRequest(req, res) {
+  /** listenPort：請求進來的額外 listener port；主 listener 不帶（null）。 */
+  function onRequest(req, res, listenPort = null) {
     const t0 = Date.now();
     const table = getTable();
-    const m = matchRoute(req.url, table, req.headers.host || req.authority || '');
+    const host = req.headers.host || req.authority || '';
+    const m = matchRoute(req.url, table, host, listenPort);
+    // 額外網域與額外 listener 不提供 /devhub/：說明頁的管理入口改用主網域的絕對網址
+    const main = onMain(table, host, listenPort);
+    const adminHref = main ? '/devhub/' : adminProxyUrl();
     if (m.kind === 'respond') { res.writeHead(m.status, m.headers); res.end(m.body); return done(req, res, t0, m.status, 'respond'); }
     if (m.kind === 'redirect') { res.writeHead(m.status, { Location: m.location, 'Cache-Control': 'no-store' }); res.end(); return done(req, res, t0, m.status, 'redirect'); }
     if (m.kind === 'none') {
       if (!wantsHtml(req)) { text(res, 404, NO_ROUTE(table.host)); return done(req, res, t0, 404, '-'); }
       // 沒有服務佔用 / 時，瀏覽器開網域首頁就是要管理介面：已允許經代理開啟就導過去（有服務佔用 / 時走不到這裡，照常轉給服務）；
       // 未允許則顯示說明頁，教使用者怎麼開。302 不快取，之後把 / 配給服務立即生效
-      if (['GET', 'HEAD'].includes(req.method) && req.url.split('?')[0] === '/' && adminViaProxy()) { res.writeHead(302, { Location: '/devhub/', 'Cache-Control': 'no-store' }); res.end(); return done(req, res, t0, 302, 'devhub'); }
+      if (['GET', 'HEAD'].includes(req.method) && req.url.split('?')[0] === '/' && main && adminViaProxy()) { res.writeHead(302, { Location: '/devhub/', 'Cache-Control': 'no-store' }); res.end(); return done(req, res, t0, 302, 'devhub'); }
       // 狀態取不到（快照失敗）時照樣出頁，只是狀態顯示「未知」；錯誤寫進 proxy.log
       return void states().catch((e) => { log({ ip: cleanIp(req.socket.remoteAddress), method: req.method, host: req.headers.host, path: req.url.split('?')[0], status: 404, ms: 0, target: `states: ${e.message}` }); return {}; }).then((st) => {
         const path = req.url.split('?')[0];
-        text(res, 404, noRoutePage({ path, host: req.headers.host || req.authority || '', table, states: st, lang: pickLang(req.headers['accept-language']), adminUrl, adminViaProxy: adminViaProxy() }), PAGE_HEADERS);
+        text(res, 404, noRoutePage({ path, host, table, states: st, lang: pickLang(req.headers['accept-language']), adminUrl, adminViaProxy: adminViaProxy(), listenPort, adminHref }), PAGE_HEADERS);
         done(req, res, t0, 404, '-');
       });
     }
@@ -241,7 +263,7 @@ export function createProxy({ getTable, log = () => {}, describe = () => null, s
     if (req.method === 'GET' && req.headers['x-devhub-probe'] === '1') return probe(req, res, m); // 不記 proxy.log：輪詢會洗版
     const o = m.opts || {};
     const h2 = req.httpVersion.startsWith('2');
-    const up = http.request({ agent, host: '127.0.0.1', port: m.port, method: req.method, path: m.path, headers: upstreamHeaders(req, m, false) }, (upRes) => {
+    const up = http.request({ agent, host: m.upstream, port: m.port, method: req.method, path: m.path, headers: upstreamHeaders(req, m, false) }, (upRes) => {
       const h = applyHeaderOps({ ...upRes.headers }, o.responseHeaders);
       for (const n of HOP_BY_HOP) delete h[n]; // 同時滿足 HTTP/2 不可帶連線層標頭的限制
       delete h['proxy-connection'];
@@ -255,22 +277,22 @@ export function createProxy({ getTable, log = () => {}, describe = () => null, s
       const status = e.code === 'ETIMEDOUT' ? 504 : 502;
       const code = e.code || e.message;
       const html = wantsHtml(req);
-      text(res, status, errorBody({ key: m.key, port: m.port, status, code, state: describe(m.key) }, html, pickLang(req.headers['accept-language']), { adminUrl, adminViaProxy: adminViaProxy(), poll: req.method === 'GET' }), html ? PAGE_HEADERS : {});
+      text(res, status, errorBody({ key: m.key, upstream: m.upstream, port: m.port, status, code, state: describe(m.key) }, html, pickLang(req.headers['accept-language']), { adminUrl, adminViaProxy: adminViaProxy(), adminHref, poll: req.method === 'GET' }), html ? PAGE_HEADERS : {});
       done(req, res, t0, status, `${m.key}:${m.port} ${e.code || ''}`.trim());
     });
     res.on('close', () => { if (!res.writableFinished) up.destroy(); });
     req.pipe(up);
   }
 
-  function onUpgrade(req, socket, head) {
+  function onUpgrade(req, socket, head, listenPort = null) {
     const t0 = Date.now();
-    const m = matchRoute(req.url, getTable(), req.headers.host || '');
+    const m = matchRoute(req.url, getTable(), req.headers.host || '', listenPort);
     socket.on('error', () => {});
     if (m.kind !== 'proxy') {
       socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
       return log({ ip: cleanIp(req.socket.remoteAddress), method: 'UPGRADE', host: req.headers.host, path: req.url.split('?')[0], status: 404, ms: 0, target: '-' });
     }
-    const up = net.connect({ host: '127.0.0.1', port: m.port });
+    const up = net.connect({ host: m.upstream, port: m.port });
     up.on('error', (e) => {
       socket.end('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n');
       log({ ip: cleanIp(req.socket.remoteAddress), method: 'UPGRADE', host: req.headers.host, path: req.url.split('?')[0], status: 502, ms: Date.now() - t0, target: `${m.key}:${m.port} ${e.code || ''}`.trim() });

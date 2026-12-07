@@ -31,6 +31,33 @@ export function ensureConfig({ file, example, p = plat }) {
   return { created: true };
 }
 
+/** 主機名稱：小寫、至少兩段，最後一段不可全為數字（排除 IP）。 */
+const DOMAIN_RE = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+(?=[a-z0-9-]*[a-z])[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/**
+ * 驗證並標準化 proxy.domains（額外網域，各自持有憑證、只服務明確宣告該 host 的服務）。
+ * proxy.host 本身與它的子網域已由主憑證涵蓋、也由服務 host 簡寫使用，列進來會讓主網域被當成隔離網域，所以拒絕。
+ * @param {unknown} domains 設定值；undefined／null 視為 []
+ * @param {string} host proxy.host
+ * @returns {string[]} 去頭尾空白、轉小寫後的清單
+ */
+export function validateDomains(domains, host) {
+  if (domains === undefined || domains === null) return [];
+  if (!Array.isArray(domains)) throw new Error('proxy.domains 必須是網域清單');
+  const base = String(host || '').trim().toLowerCase();
+  const out = [];
+  domains.forEach((d, i) => {
+    const v = typeof d === 'string' ? d.trim().toLowerCase() : '';
+    const at = `proxy.domains[${i}]（${typeof d === 'string' ? d : JSON.stringify(d)}）`;
+    if (!DOMAIN_RE.test(v)) throw new Error(`${at} 不是有效的網域名稱`);
+    if (base && v === base) throw new Error(`${at} 就是 proxy.host，不需要另外列出`);
+    if (base && v.endsWith(`.${base}`)) throw new Error(`${at} 是 proxy.host 的子網域，已由主憑證涵蓋；請改用服務的 host`);
+    if (out.includes(v)) throw new Error(`${at} 重複`);
+    out.push(v);
+  });
+  return out;
+}
+
 export const SECRET_KEY_RE = /token|secret|passw(or)?d|api[-_]?key|credential|private[-_]?key|auth|dsn|jwt|cookie|bearer|salt|signing|connection[-_]?string/i;
 
 /** 值裡網址的帳密（`scheme://user:密碼@host`）遮成 `user:***`：DATABASE_URL、git remote 這類名稱看不出是秘密的值也不外洩。 */

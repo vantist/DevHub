@@ -297,7 +297,7 @@ devhub ca path                   # ルート CA 証明書のパス
 devhub ca trust                  # 各プラットフォームの信頼のインストールコマンドを表示するだけで、権限の昇格はしません
 ```
 
-`--set` で使えるフィールド：`host`、`mode`（`letsencrypt`｜`local-ca`｜`custom`）、`certFile` と `keyFile`（custom 用）、`dnsProvider`、`cfEnvFile`、`duckdnsEnvFile`、`certDir`、`duckdnsSetIp`、`txtResolvers`（JSON）。DNS token はユーザーが管理 UI で入力します。[DNS プロバイダー token（agent 向け）](#dns-プロバイダー-tokenagent-向け)を参照してください。`--token-stdin`（標準入力）と `--token-file`（ファイル）は、ユーザーが自分のターミナルで実行するための代替手段で、agent がユーザーの代わりに実行してはならず、どちらも**コマンドライン引数を受け付けず**（シェルの履歴とプロセス一覧に残るため）、出力もしません。`--clear-token` は現在のプロバイダーの token をクリアします。Let's Encrypt モードでは、ホスト名やプロバイダーを変更すると証明書を再度要求するので、`--reissue` も必要で、なければ exit 8 です。`local-ca` と `custom` は外部に要求しないので不要です。`devhub ca trust` のコマンドはユーザーが実行する必要があり（sudo が必要なものもあります）、agent がユーザーの代わりにシステムの信頼をインストールしてはいけません。
+`--set` で使えるフィールド：`host`、`mode`（`letsencrypt`｜`local-ca`｜`custom`）、`certFile` と `keyFile`（custom 用）、`dnsProvider`、`cfEnvFile`、`duckdnsEnvFile`、`certDir`、`duckdnsSetIp`、`txtResolvers`（JSON）、`domains`（その他のドメイン、JSON 配列。[https-proxy.md](https-proxy.md#追加ドメイン)を参照）。DNS token はユーザーが管理 UI で入力します。[DNS プロバイダー token（agent 向け）](#dns-プロバイダー-tokenagent-向け)を参照してください。`--token-stdin`（標準入力）と `--token-file`（ファイル）は、ユーザーが自分のターミナルで実行するための代替手段で、agent がユーザーの代わりに実行してはならず、どちらも**コマンドライン引数を受け付けず**（シェルの履歴とプロセス一覧に残るため）、出力もしません。`--clear-token` は現在のプロバイダーの token をクリアします。Let's Encrypt モードでは、ホスト名やプロバイダーを変更すると証明書を再度要求するので、`--reissue` も必要で、なければ exit 8 です。`local-ca` と `custom` は外部に要求しないので不要です。`devhub ca trust` のコマンドはユーザーが実行する必要があり（sudo が必要なものもあります）、agent がユーザーの代わりにシステムの信頼をインストールしてはいけません。
 
 **コンテナエンジン**
 

@@ -38,6 +38,7 @@ export default {
   // Proxy／憑證／容器引擎／版本
   'proxy.disabled': '已停用', 'proxy.listening': '監聽中', 'proxy.notListening': '未監聽', 'proxy.startingParen': '（啟動中…）', 'proxy.url': '網址',
   'proxy.rebind': '重新綁定', 'proxy.rebound': '已重新綁定',
+  'proxy.certs': '憑證', 'proxy.listeners': '監聽', 'proxy.inUse': 'port 被占用', 'proxy.cert.uncovered': '憑證未涵蓋', 'proxy.cert.notIssued': '尚未申請憑證（執行續期會再申請）',
   'cert.title': '憑證', 'cert.expires': '到期日', 'cert.daysLeft': '（剩 {n} 天）', 'cert.env': '環境', 'cert.staging': 'staging，瀏覽器不信任',
   'cert.renew': '續期', 'cert.confirmRenew': '確定續期？', 'cert.renewing': '申請中…', 'cert.requesting': "向 Let's Encrypt 申請憑證…", 'cert.renewed': '憑證已更新，到期 {date}',
   'mc.title': '停止 podman machine', 'mc.state': '狀態', 'mc.error': '錯誤', 'mc.engineFallback': '容器引擎',
@@ -136,6 +137,7 @@ export default {
   'sv.schedNote': '每天在這些時間重啟（伺服器本機時間，24 小時制，可設多個，以逗號或空白分隔）。只有服務執行中才會重啟，停止中的不會被啟動；被 agent 保留時略過並記錄。',
   'sv.restartAtTip': 'HH:MM 清單；設定欄位 restartAt',
   'sv.hostTip': '子網域', 'sv.timeoutSec': 'timeout（秒）', 'sv.changeOrigin': 'Host 改為 127.0.0.1:port', 'sv.noFwd': '不加 X-Forwarded-*',
+  'sv.listenTip': '額外 HTTPS port：服務只在 https://<主機>:<listen> 生效，devhub 綁 127.0.0.1', 'sv.upstream': '上游位址', 'sv.upstreamTip': '代理轉送的本機位址；後端只綁 [::1] 時選 ::1', 'sv.hostNoDomain': '這個網域不在「其他網域」清單：沿用主憑證、不與其他服務隔離。加到其他網域才會有自己的憑證和隔離。',
   'sv.reqHTip': 'JSON；值 null＝移除', 'sv.resHTip': 'JSON；值 null＝移除，[{from,to}]＝子字串替換',
   'sv.watchPh': '每行一個路徑或 glob；changed 必填', 'sv.stepRm': '移除此步驟', 'sv.stepAdd': '新增步驟',
   'sv.wtiNote': '新 worktree 第一次啟動時從主 checkout 補齊；與專案層設定合併（copy 取聯集，deps 覆蓋該服務所屬目錄，run 專案層先、服務層後）。', 'sv.wDeps': 'deps（相依性策略）', 'sv.wDepsInherit': '沿用專案層', 'sv.wDepsNone': 'none（不處理）',
@@ -151,6 +153,7 @@ export default {
   'snap.ready': '就緒探測', 'snap.configError': '設定錯誤：{err}', 'snap.noEnv': '沒有宣告環境變數',
   // 設定面板（代理與憑證）
   'tls.title': '設定', 'tls.reissueHost': '主機名稱 {from} → {to}', 'tls.reissueDns': 'DNS 供應商 {from} → {to}',
+  'tls.reissueDomains': '新增網域 {list}', 'tls.domains': '其他網域', 'tls.domainAdd': '＋ 新增網域', 'tls.domainsNote': '每個網域各自持有憑證，只服務 host 等於該網域的服務；管理介面只在主機名稱上提供。',
   'tls.caMissing': '根 CA 尚未建立，套用後會自動產生。', 'tls.rootCa': '根 CA', 'tls.envLocked': '被環境變數 {name} 鎖定',
   'tls.set': '已設定', 'tls.unset': '未設定', 'tls.envFirst': '（環境變數優先）', 'tls.clearOnApply': '將於套用時清除', 'tls.keepBlank': '留空＝不變更',
   'tls.pick': '選取…', 'tls.pickWait': '選檔對話框已在執行 devhub 的那台電腦上開啟，請在該處完成或取消。', 'tls.blankIsDefault': '留空＝預設路徑：{path}', 'tls.revealTitle': '在檔案總管／Finder 中顯示', 'tls.actualPath': '實際路徑：', 'tls.tokenUpdated': '已套用，token 已寫入（不會顯示在介面上）',
@@ -350,6 +353,9 @@ export default {
   "ai.change.update": "修改",
   "ai.target.service": "服務",
   "ai.target.stack": "組合",
+  "ai.target.domain": "網域",
+  "ai.applyDomainConfirm": "套用這個網域？會寫入 proxy.domains，並為它準備憑證。",
+  "ai.domainFirst": "請先套用網域 {name}，服務才會有自己的憑證與隔離。",
   "ai.rejected": "已略過 {n} 項不合法的建議：{list}",
   "ai.applyOk": "確認套用",
   "ai.applyFail": "{name} 套用失敗：{err}",

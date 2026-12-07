@@ -20,6 +20,7 @@ title: "設定檔參考"
   "repos": { "my-app": "~/code/my-app" },  // 選用：repo 清單（名稱 → 主 checkout 路徑），以 git 取得 worktree；agent 呼叫時也會自動探索
   "proxy": {
     "host": "dev.example.com",         // 你的開發網域；空字串＝不啟用代理
+    "domains": [],                     // 選填：其他網域（各自持有憑證、只服務宣告該 host 的服務），見 https-proxy.md
     "cfEnvFile": "~/.config/devhub/cf.env",   // 放 CLOUDFLARE_API_TOKEN 的檔案
     "certDir": "~/.config/devhub/certs",      // 憑證與 ACME 帳號金鑰目錄
     "rules": []                        // 特殊規則，見下
@@ -63,7 +64,9 @@ title: "設定檔參考"
 | `port` | 服務實際監聽的 port（1–65535），不可與其他服務重複 |
 | `stopTimeoutSec` | 停止期限（秒，預設 10，可設 1–300）：SIGTERM 後等整個程序群組結束且 port 釋放，逾時一併 SIGKILL；停止中可按「強制停止」立即 SIGKILL。Windows 的行為見 [windows.md](windows.md#優雅停止的限制) |
 | `stripPrefix` | `true`：轉送前剝掉 `path`（純 API 後端用）；`false`：保留前綴（服務本身支援 base path，例如前端 dev server 的 `PUBLIC_URL`） |
-| `host` | 選填。子網域，`api` 展開成 `api.<proxy.host>`，也可寫完整名稱；只在該主機名稱生效，`path` 可用 `/` 代表全部路徑。憑證要涵蓋子網域，見 [https-proxy.md](https-proxy.md#進階路由) |
+| `host` | 選填。子網域，`api` 展開成 `api.<proxy.host>`，也可寫完整名稱；只在該主機名稱生效，`path` 可用 `/` 代表全部路徑。憑證要涵蓋子網域，見 [https-proxy.md](https-proxy.md#進階路由)；寫 `proxy.domains` 裡的網域才有自己的憑證並與其他服務隔離 |
+| `listen` | 選填，1024–65535。devhub 另在 `127.0.0.1:<listen>` 開一個 HTTPS listener，這個服務只在該 port 生效（不在 443）；同一個 `listen` 的服務共用 listener、依 `path` 分流，可用單獨的 `/` 當 `path`。不能是 devhub 自己的 port；與 `port` 相同時必須設 `upstreamHost: "::1"`。見[額外 listener](https-proxy.md#額外-listener) |
+| `upstreamHost` | 選填。代理轉送的本機位址：`127.0.0.1`（預設）、`::1` 或 `localhost`，其他值拒絕；後端只綁 `[::1]` 時設 `"::1"`。見[上游位址](https-proxy.md#上游位址) |
 | `rewritePrefix` | 選填。把 `path` 換成這個前綴再轉送（`/a/x` → `/v2/x`）；不可與 `stripPrefix: true` 並用 |
 | `requestHeaders`／`responseHeaders` | 選填。`{ "名稱": "值" }`，值為 `null` 表示移除；`responseHeaders` 的值還可以是 `[{ "from": "…", "to": "…" }]`＝子字串替換（例如改 CSP 的一小段）。舊欄位 `rewriteHeaders` 讀入時自動併入 `responseHeaders`，在介面存檔後只留新欄位 |
 | `changeOrigin` | 選填。`true`：上游的 `Host` 改為 `127.0.0.1:<port>`（預設保留原 Host） |
@@ -82,6 +85,7 @@ title: "設定檔參考"
 | `healthcheck` | 選填（程序與容器服務）。就緒與持續健康檢查；不設就只看 port（容器另看映像的 health），見[就緒模型](#就緒模型) |
 | `kind` | `process`（預設）、`container`、`compose`，見下 |
 | `proxy.host` | 開發網域。留空則不啟用代理，管理介面仍可用 |
+| `proxy.domains` | 選填，網域清單。`proxy.host` 以外的額外網域，各自持有憑證（依 SNI 選擇），只服務 `host` 等於該網域的服務；不能是 `proxy.host` 本身、它的子網域或重複的值。沒寫或 `[]`＝與過去相同。見[額外網域](https-proxy.md#額外網域) |
 | `proxy.cfEnvFile` | 放 `CLOUDFLARE_API_TOKEN` 的檔案，預設 `~/.config/devhub/cf.env`；token 由使用者在管理介面「設定」輸入（或自己建立檔案），agent 不經手 |
 | `proxy.certDir` | 憑證目錄，預設 `~/.config/devhub/certs` |
 | `proxy.rules` | 宣告式特殊規則，優先於服務路由，見下 |

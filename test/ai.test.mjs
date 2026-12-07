@@ -8,8 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { shimScript, onlyProbeMcp, defaultAgent, readOnlyMcp, MCP_TOOLS, MCP_ISOLATED, AI_AGENTS, CONSENT_VERSION, REQUIRED_FLAGS, AiError, aiSettingsOf, aiSettingsRaw, updateAiSettings, aiGate, detectAgents, missingFlags, versionOf, buildCommand, agentEnv, redactForAgent, buildPrompt, PROMPT_MAX, parseResult, redactText, normalizeHistory, HISTORY_TURNS, HISTORY_MAX, ANSWER_MAX, normalizeSuggestion, createAiService } from '../src/server/ai.mjs';
-import { applyRequest, mergedValue, stableJson, diffLines, compactDiff, parseChat, historyOf, answerText, clampPos, serviceFailed, validCtx, pickAgent, enterAction, CHAT_KEEP } from '../src/ui/aisuggest.mjs';
+import { shimScript, onlyProbeMcp, defaultAgent, readOnlyMcp, MCP_TOOLS, MCP_ISOLATED, AI_AGENTS, CONSENT_VERSION, REQUIRED_FLAGS, AiError, aiSettingsOf, aiSettingsRaw, updateAiSettings, aiGate, detectAgents, missingFlags, versionOf, buildCommand, agentEnv, redactForAgent, buildPrompt, PROMPT_MAX, parseResult, redactText, normalizeHistory, HISTORY_TURNS, HISTORY_MAX, ANSWER_MAX, normalizeSuggestion, createAiService, SUGGESTION_SCHEMA } from '../src/server/ai.mjs';
+import { applyRequest, applyBlocker, mergedValue, stableJson, diffLines, compactDiff, parseChat, historyOf, answerText, clampPos, serviceFailed, validCtx, pickAgent, enterAction, CHAT_KEEP } from '../src/ui/aisuggest.mjs';
 import { describeOp } from '../src/server/audit.mjs';
 import { TOOLS, buildCall } from '../src/cli/mcp.mjs';
 import { aiResultText, main as cliMain } from '../src/cli/cli.mjs';
@@ -272,6 +272,39 @@ test('normalizeSuggestion：只接受 service／stack 的 add／update，拿掉�
   assert.throws(() => normalizeSuggestion(null), (e) => e.code === 'aiBadOutput');
 });
 
+test('domain add suggestion：只接受 domain 的 add、網域驗證與 R3 相同、網域排在服務前；upstreamHost 驗證與 R2 相同；提示列出新欄位', () => {
+  const cfg = { services: { api: { port: 1 } }, stacks: {}, proxy: { host: 'dev.example.com', domains: ['old.example.dev'] } };
+  const shell = { host: 'share.example.dev', path: '/', port: 8443, upstreamHost: '::1' };
+  const r = normalizeSuggestion({
+    summary: 's', steps: [],
+    changes: [
+      { target: 'service', action: 'add', key: 'artifactShell', json: JSON.stringify(shell), reason: '' },
+      { target: 'domain', action: 'add', key: 'Share.Example.dev', json: '{}', reason: 'r' },
+      { target: 'domain', action: 'add', key: 'old.example.dev', json: '{}', reason: '' },
+      { target: 'domain', action: 'update', key: 'x.example.dev', json: '{}', reason: '' },
+      { target: 'domain', action: 'delete', key: 'old.example.dev', json: '{}', reason: '' },
+      { target: 'domain', action: 'add', key: '10.0.0.5', json: '{}', reason: '' },
+      { target: 'domain', action: 'add', key: 'dev.example.com', json: '{}', reason: '' },
+      { target: 'service', action: 'update', key: 'api', json: '{"upstreamHost":"example.com"}', reason: '' },
+    ],
+  }, cfg);
+  assert.deepEqual(r.changes.map((c) => [c.target, c.action, c.key]), [['domain', 'add', 'share.example.dev'], ['service', 'add', 'artifactShell']], '網域先於服務');
+  assert.deepEqual(r.changes[1].value, shell);
+  const why = Object.fromEntries(r.rejected.map((x) => [`${x.action} ${x.key}`, x.reason]));
+  assert.equal(why['add old.example.dev'], '網域已存在');
+  assert.equal(why['update x.example.dev'], '只接受 domain 的 add');
+  assert.equal(why['delete old.example.dev'], '只接受 domain 的 add');
+  assert.match(why['add 10.0.0.5'], /10\.0\.0\.5.*不是有效的網域名稱/);
+  assert.match(why['add dev.example.com'], /就是 proxy\.host/);
+  assert.match(why['update api'], /upstreamHost 只能是 127\.0\.0\.1、::1、localhost/);
+  assert.equal(r.rejected.length, 6);
+  // 沒有 proxy 設定時照樣可新增網域
+  assert.deepEqual(normalizeSuggestion({ changes: [{ target: 'domain', action: 'add', key: 'share.example.dev', json: '{}' }] }, {}).changes.map((c) => c.key), ['share.example.dev']);
+  assert.ok(SUGGESTION_SCHEMA.properties.changes.items.properties.target.enum.includes('domain'));
+  const p = buildPrompt({ question: 'q', context: {} });
+  for (const s of ['listen', 'upstreamHost', 'proxy.domains', 'host', '"domain"']) assert.ok(p.includes(s), s);
+});
+
 // ---------- 工作與限流 ----------
 const S_OK = { summary: 'do it', steps: ['one'], changes: [] };
 const fakeDetect = (o = {}) => async () => AI_AGENTS.map((id) => ({ id, cli: `/bin/${id}`, installed: true, version: '1.0.0', supported: true, missing: [], ...(o[id] ?? {}) }));
@@ -367,6 +400,24 @@ test('aisuggest：合併後的設定與對應的既有 API（服務 PUT 為整�
   assert.deepEqual(applyRequest({ target: 'service', action: 'add', key: 'web', value: { port: 3 } }, null), { method: 'POST', url: '/api/services', body: { key: 'web', port: 3 } });
   assert.deepEqual(applyRequest({ target: 'stack', action: 'add', key: 'a b', value: { members: ['x'] } }, null), { method: 'POST', url: '/api/stacks', body: { name: 'a b', members: ['x'] } });
   assert.deepEqual(applyRequest({ target: 'stack', action: 'update', key: 'a b', value: { members: ['x'] } }, { members: [] }).url, '/api/stacks/a%20b');
+});
+
+test('apply order：網域先套用；網域那一步失敗（未套用）時服務不能寫入；網域走 tls apply 並保留其他設定', () => {
+  const changes = [
+    { target: 'domain', action: 'add', key: 'share.example.dev', value: {} },
+    { target: 'service', action: 'add', key: 'artifactShell', value: { host: 'share.example.dev', path: '/', port: 8443, upstreamHost: '::1' } },
+    { target: 'stack', action: 'add', key: 'all', value: { members: ['artifactShell'] } },
+  ];
+  assert.equal(applyBlocker(changes, {}, 0), null, '網域本身不受限');
+  assert.equal(applyBlocker(changes, {}, 1), 'share.example.dev', '網域失敗或還沒套用：服務不能寫入');
+  assert.equal(applyBlocker(changes, {}, 2), 'share.example.dev');
+  assert.equal(applyBlocker(changes, { 0: 'applied' }, 1), null);
+  assert.equal(applyBlocker(changes, { 0: 'skipped' }, 1), null, '使用者略過網域：服務照舊可寫（不隔離）');
+  assert.equal(applyBlocker([changes[1]], {}, 0), null);
+  const tls = { host: 'dev.example.com', domains: ['old.example.dev'], mode: 'letsencrypt', dnsProvider: 'cloudflare', certDir: '~/certs' };
+  assert.deepEqual(applyRequest(changes[0], tls), { method: 'POST', url: '/api/tls/apply', body: { settings: { ...tls, domains: ['old.example.dev', 'share.example.dev'] } } });
+  assert.deepEqual(tls.domains, ['old.example.dev'], '不改呼叫端的設定');
+  assert.deepEqual(mergedValue(changes[0], null), { domain: 'share.example.dev' });
 });
 
 test('aisuggest：差異預覽（鍵排序、只留變動附近）', () => {
@@ -473,7 +524,7 @@ let input = ''; process.stdin.on('data', (d) => { input += d; }); process.stdin.
 `);
   const port = await freePort();
   const cfg = path.join(home, 'services.json');
-  fs.writeFileSync(cfg, JSON.stringify({ services: { api: { cwd: '.', cmd: 'node x.js', port: 5001, path: '/api', env: { DB_PASSWORD: 'hunter2-value', PLAIN: 'plain-value' } } } }));
+  fs.writeFileSync(cfg, JSON.stringify({ proxy: { host: 'dev.example.com', domains: ['zz-extra.example.org'] }, services: { api: { cwd: '.', cmd: 'node x.js', port: 5001, path: '/api', env: { DB_PASSWORD: 'hunter2-value', PLAIN: 'plain-value' } } } }));
   const env = { ...process.env, HOME: home, USERPROFILE: home, DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: cfg, DEVHUB_STATE_DIR: path.join(home, 'state'), DEVHUB_SOURCE_ROOT: src, DEVHUB_NO_UPDATE_CHECK: '1', ORCA_CLI_COMMAND: 'false', CLAUDECODE: '1' };
   delete env.CLAUDE_CONFIG_DIR; delete env.CODEX_HOME;
   const pk = Object.keys(env).find((k) => k.toLowerCase() === 'path') ?? 'PATH';
@@ -505,6 +556,7 @@ let input = ''; process.stdin.on('data', (d) => { input += d; }); process.stdin.
   const call = JSON.parse(fs.readFileSync(log, 'utf8'));
   assert.ok(!call.input.includes('hunter2-value') && !call.input.includes('plain-value'), 'env 值不送');
   assert.match(call.input, /DB_PASSWORD/); assert.match(call.input, /How do I add web\?/);
+  assert.match(call.input, /zz-extra\.example\.org/, 'AI 看得到既有的額外網域');
   assert.equal(call.args[call.args.indexOf('--permission-mode') + 1], 'dontAsk');
   assert.equal(call.claudecode, null, '不帶呼叫端 agent 的 session 變數');
   // 掛給 agent 的唯讀 MCP 連回同一個伺服器：只列唯讀 tool，讀得到設定、寫入被拒

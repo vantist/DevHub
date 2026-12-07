@@ -13,7 +13,7 @@ title: "ドキュメント一覧"
 | [インストールと初回セットアップ](getting-started.md) | 初めてインストールするとき、設定ファイルの場所を知りたいとき、repo リストと worktree のソース |
 | [設定リファレンス](configuration.md) | `services.json` のフィールド、prestart、スタック、依存関係とヘルスチェック、準備完了モデル、envFile とツールのバージョン要件、コンテナの kind、環境変数を調べるとき |
 | [UI の使い方](usage.md) | サービスマトリクス、スタック、worktree の切り替え、ログ、エディター、アクティビティログの使い方を知りたいとき |
-| [HTTPS リバースプロキシ](https-proxy.md) | 各サービスで開発用ドメインと HTTPS を共有したいとき：Let's Encrypt（Cloudflare／DuckDNS）、ローカルの自己署名 CA、独自の証明書、高度なルーティング（サブドメイン、ヘッダー、タイムアウト、HTTP/2）、設定パネル、社内プロキシ |
+| [HTTPS リバースプロキシ](https-proxy.md) | 各サービスで開発用ドメインと HTTPS を共有したいとき：Let's Encrypt（Cloudflare／DuckDNS）、ローカルの自己署名 CA、独自の証明書、高度なルーティング（サブドメイン、その他のドメイン、追加 port、ヘッダー、タイムアウト、HTTP/2）、設定パネル、社内プロキシ |
 | [Podman / Docker コンテナ](containers.md) | データベースなどのコンテナをサービスと一緒に起動したいとき、Containerfile／Dockerfile からビルドしたいとき |
 | [agent での使い方](agents.md) | Claude Code、Codex、Antigravity からサービスを再起動させたいとき：plugin のインストール、サーバーコマンドと自動起動、CLI コマンド、MCP サーバー、終了コード、claim、管理 API token、監査 |
 | [CLI と UI の機能対応](cli-parity.md) | UI のある機能がどの CLI コマンドに対応するか、意図的に除外されているものは何かを調べるとき |

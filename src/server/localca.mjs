@@ -54,9 +54,9 @@ function keyId(publicKey) {
 const pem = (label, der) => `-----BEGIN ${label}-----\n${der.toString('base64').match(/.{1,64}/g).join('\n')}\n-----END ${label}-----\n`;
 const genKey = () => crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
 
-/** SAN 清單：主機、其萬用子網域、localhost 與 loopback（去重）。 */
-export function sanList(host) {
-  return [...new Set([host, `*.${host}`, 'localhost', '*.localhost', '127.0.0.1', '::1'])];
+/** SAN 清單：主機、其萬用子網域、額外網域（proxy.domains）與它們的萬用子網域、localhost 與 loopback（去重）。 */
+export function sanList(host, domains = []) {
+  return [...new Set([host, `*.${host}`, ...domains.flatMap((d) => [d, `*.${d}`]), 'localhost', '*.localhost', '127.0.0.1', '::1'])];
 }
 const generalName = (v) => (net.isIP(v) ? tlv(0x87, Buffer.from(v.includes(':') ? ipv6Bytes(v) : v.split('.').map(Number))) : tlv(0x82, Buffer.from(v, 'ascii')));
 function ipv6Bytes(v) {
@@ -94,7 +94,7 @@ export function createRootCa({ now = new Date(), days = CA_DAYS } = {}) {
 }
 
 /** 用 CA 簽發伺服器憑證（含 SAN）。 @returns {{cert:string, key:string}} PEM */
-export function issueLeaf({ ca, host, now = new Date(), days = LEAF_DAYS }) {
+export function issueLeaf({ ca, host, domains = [], now = new Date(), days = LEAF_DAYS }) {
   const caCert = new X509Certificate(ca.cert), caKey = crypto.createPrivateKey(ca.key);
   const { publicKey, privateKey } = genKey();
   const cert = buildCert({
@@ -104,7 +104,7 @@ export function issueLeaf({ ca, host, now = new Date(), days = LEAF_DAYS }) {
       ext('2.5.29.19', seq(), true),
       ext('2.5.29.15', bitString(Buffer.from([0x80]), 7), true), // digitalSignature
       ext('2.5.29.37', seq(oid('1.3.6.1.5.5.7.3.1'))), // serverAuth
-      ext('2.5.29.17', seq(...sanList(host).map(generalName))),
+      ext('2.5.29.17', seq(...sanList(host, domains).map(generalName))),
       ext('2.5.29.14', octet(ski)),
       ext('2.5.29.35', seq(tlv(0x80, aki))),
     ],
@@ -159,12 +159,18 @@ export function ensureLocalCa(dir, now = new Date()) {
   return { cert, key, created };
 }
 
-/** 伺服器憑證是否由該 CA 簽發且涵蓋該主機（CA 重建或主機更名後需重簽）。 */
-export function leafMatchesCa(leafPem, caCertPem, host) {
+/** 伺服器憑證是否由該 CA 簽發且涵蓋主機與每個額外網域（CA 重建、主機更名或新增網域後需重簽）。 */
+export function leafMatchesCa(leafPem, caCertPem, host, domains = []) {
   try {
     const leaf = new X509Certificate(leafPem);
-    return leaf.verify(new X509Certificate(caCertPem).publicKey) && !!leaf.checkHost(host);
+    return leaf.verify(new X509Certificate(caCertPem).publicKey) && [host, ...domains].every((h) => !!leaf.checkHost(h));
   } catch { return false; }
+}
+
+/** 憑證（PEM）沒涵蓋的主機名稱；自備憑證用來標示哪些額外網域「憑證未涵蓋」。 */
+export function uncoveredHosts(certPem, hosts) {
+  const x = new X509Certificate(certPem);
+  return hosts.filter((h) => !x.checkHost(h));
 }
 
 /** 面板／CLI 顯示用的根 CA 資訊（只含路徑與指紋，不含私鑰）。 */

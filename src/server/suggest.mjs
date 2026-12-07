@@ -105,7 +105,7 @@ function detectDotnet(root, rel, fsx, ctx) {
   const profiles = settings?.profiles && typeof settings.profiles === 'object' ? Object.entries(settings.profiles).filter(([, p]) => p?.commandName === 'Project' && typeof p.applicationUrl === 'string') : [];
   if (!profiles.length) return [];
   const urlsOf = ([, p]) => p.applicationUrl.split(';').map((u) => u.trim()).filter(Boolean);
-  const portOf = (u) => { const m = /^https?:\/\/[^/:]+:(\d+)/i.exec(u); return m ? Number(m[1]) : null; };
+  const portOf = (u) => { const m = /^https?:\/\/(?:\[[^\]]*\]|[^/:]+):(\d+)/i.exec(u); return m ? Number(m[1]) : null; };
   const [name, prof] = profiles.find((p) => urlsOf(p).some((u) => /^http:/i.test(u))) ?? profiles[0];
   const urls = urlsOf([name, prof]), url = urls.find((u) => /^http:/i.test(u)) ?? urls[0], port = portOf(url);
   if (!validPort(port)) return [];
@@ -118,7 +118,9 @@ function detectDotnet(root, rel, fsx, ctx) {
   if (/^https:/i.test(url)) notes.push('只有 https 的 applicationUrl：devhub 以 TCP 探測 port，應用程式若重新導向 http 需另行確認');
   const env = prof.environmentVariables?.ASPNETCORE_ENVIRONMENT ? { ASPNETCORE_ENVIRONMENT: String(prof.environmentVariables.ASPNETCORE_ENVIRONMENT) } : undefined;
   const base = csproj ? csproj.replace(/\.csproj$/i, '') : rel.split('/').pop() || ctx.base;
-  return [{ key: keyOf(base, '', ''), role: '後端', rel, cmd: `dotnet run --launch-profile ${/\s/.test(name) ? JSON.stringify(name) : name}`, port, env, prestart: [], evidence, notes, confidence: 'high', kind: 'dotnet', envFile: [] }];
+  // 只綁 [::1] 的後端，代理預設的 127.0.0.1 連不到
+  const upstreamHost = /^https?:\/\/\[::1\]:/i.test(url) ? '::1' : undefined;
+  return [{ key: keyOf(base, '', ''), role: '後端', rel, cmd: `dotnet run --launch-profile ${/\s/.test(name) ? JSON.stringify(name) : name}`, port, env, upstreamHost, prestart: [], evidence, notes, confidence: 'high', kind: 'dotnet', envFile: [] }];
 }
 
 function detectPython(root, rel, fsx, ctx) {
@@ -185,7 +187,7 @@ function toConfig(c, repo, root) {
   // 未選專案時 validateContainerFields 要求 composeFile 為絕對路徑
   if (c.kind === 'compose-file') return { key: c.key, kind: 'compose', project: c.key.toLowerCase(), composeFile: repo ? c.composeFile : posix(path.resolve(root, c.composeFile)), ...(c.port ? { port: c.port } : {}), ...(repo ? { repo } : {}), label: c.key };
   return {
-    key: c.key, label: c.key, path: routeOf(c.key), port: c.port, stripPrefix: false, ...(c.role ? { role: c.role } : {}), ...(repo ? { repo } : {}),
+    key: c.key, label: c.key, path: routeOf(c.key), port: c.port, ...(c.upstreamHost ? { upstreamHost: c.upstreamHost } : {}), stripPrefix: false, ...(c.role ? { role: c.role } : {}), ...(repo ? { repo } : {}),
     cwd: c.rel, cmd: c.cmd, ...(c.env ? { env: c.env } : {}), ...(c.envFile?.length ? { envFile: c.envFile } : {}), healthcheck: { tcp: true }, ...(c.prestart.length ? { prestart: c.prestart } : {}),
   };
 }

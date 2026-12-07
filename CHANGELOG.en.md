@@ -2,6 +2,16 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.28.0 — 2026-12-07
+
+**Upgrade notes**: this release changes the server core, so updating the plugin **requires restarting the devhub server** (header "Server restart needed" → "Restart devhub server now", or `devhub server restart`) before the new routing fields work; configs without these fields behave exactly as before, and managed services and the config file are not affected.
+
+- **Other domains (`proxy.domains`)**: domains besides the host name can each have their own certificate (picked by SNI) and serve only the services whose `host` is that domain, so different FQDNs don't mix; the admin UI, the `/` redirect and `proxy.rules` stay on the main domain. Let's Encrypt mode requests one certificate per domain (second confirmation, one after another, one failing doesn't affect the others), the local CA adds the domains to the SAN, and your own certificate gets the uncovered domains flagged; removing a domain keeps its certificate files. Set it with "Other domains" in the Settings panel, `devhub tls apply --set 'domains=[...]'` or MCP `devhub_tls apply`; see [HTTPS reverse proxy](docs/en/https-proxy.md). (#65)
+- **Extra HTTPS ports (`listen`)**: when a service sets `listen`, devhub opens another HTTPS listener on `127.0.0.1:<listen>` and the service is served only on that port; services on the same port are split by `path`. Ports open and close as the config changes, with no restart. A port held by another program is the only one marked "Port in use"; free it and run `devhub proxy rebind`. (#65)
+- **Upstream address (`upstreamHost`)**: choose `127.0.0.1` (default), `::1` or `localhost`, so backends bound only to `[::1]` are reachable for HTTP, WebSocket, health checks and the "backend not running" check; any other address is rejected. When `listen` equals `port`, `::1` is required. `devhub service suggest` fills it in when `launchSettings.json` binds `[::1]`. (#65)
+- **Proxy status split into "Certificates" and "Listeners"**: the Proxy popover in the header shows each domain's expiry or error and one status dot per port; `devhub proxy status` and MCP return the same `certs` and `listeners`. "Advanced routing" in the service editor gains "listen port" and "Upstream address", with a hint when `host` isn't in Other domains; a service's "Open" link uses its domain and listen port. (#65)
+- **AI suggestions know the new fields**: AI suggestions can propose `listen` and `upstreamHost` and suggest adding another domain; applying writes the domain first (still with the second confirmation in Let's Encrypt mode) and skips the service if the domain wasn't applied. (#65)
+
 ## 0.27.0 — 2026-12-05
 
 **Upgrade notes**: this release changes the server core, so updating the plugin **requires restarting the devhub server** (header "Server restart needed" → "Restart devhub server now", or `devhub server restart`) before the switcher shows uncommitted changes and the last commit time; until then the new UI works without those two details. Managed services and the config file are not affected.

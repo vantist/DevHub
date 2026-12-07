@@ -20,6 +20,7 @@ Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#
   "repos": { "my-app": "~/code/my-app" },  // optional: the repo list (name → main checkout path); worktrees come from git, and repos are also discovered when agents call devhub
   "proxy": {
     "host": "dev.example.com",         // your dev domain; empty string = proxy disabled
+    "domains": [],                     // optional: other domains (each with its own certificate, serving only services that declare that host), see https-proxy.md
     "cfEnvFile": "~/.config/devhub/cf.env",   // file holding CLOUDFLARE_API_TOKEN
     "certDir": "~/.config/devhub/certs",      // directory for certificates and the ACME account key
     "rules": []                        // special rules, see below
@@ -63,7 +64,9 @@ Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#
 | `port` | The port the service actually listens on (1–65535); it can't repeat another service's |
 | `stopTimeoutSec` | Stop deadline (seconds, default 10, 1–300): after SIGTERM wait for the whole process group to end and the port to be released, then SIGKILL everything on timeout; while stopping you can press "Force stop" to SIGKILL immediately. For Windows behavior see [windows.md](windows.md#limits-of-graceful-stop) |
 | `stripPrefix` | `true`: remove `path` before forwarding (for pure API backends); `false`: keep the prefix (the service itself supports a base path, such as a frontend dev server's `PUBLIC_URL`) |
-| `host` | Optional. A subdomain; `api` expands to `api.<proxy.host>`, and the full name is also accepted. It applies only on that host name, and `path` can be `/` for all paths. The certificate must cover the subdomain, see [https-proxy.md](https-proxy.md#advanced-routing) |
+| `host` | Optional. A subdomain; `api` expands to `api.<proxy.host>`, and the full name is also accepted. It applies only on that host name, and `path` can be `/` for all paths. The certificate must cover the subdomain, see [https-proxy.md](https-proxy.md#advanced-routing); only a domain listed in `proxy.domains` gets its own certificate and isolation from other services |
+| `listen` | Optional, 1024–65535. devhub opens an extra HTTPS listener on `127.0.0.1:<listen>` and the service is served only on that port (not on 443); services with the same `listen` share the listener and are split by `path`, and may use a bare `/` as `path`. It can't be one of devhub's own ports; when it equals `port`, `upstreamHost: "::1"` is required. See [Extra listeners](https-proxy.md#extra-listeners) |
+| `upstreamHost` | Optional. The local address the proxy forwards to: `127.0.0.1` (default), `::1` or `localhost`; anything else is rejected. Set `"::1"` when the backend binds only `[::1]`. See [Upstream address](https-proxy.md#upstream-address) |
 | `rewritePrefix` | Optional. Replaces `path` with this prefix before forwarding (`/a/x` → `/v2/x`); can't be combined with `stripPrefix: true` |
 | `requestHeaders`／`responseHeaders` | Optional. `{ "name": "value" }`, where a `null` value removes the header; a `responseHeaders` value can also be `[{ "from": "…", "to": "…" }]` = substring replacement (for example to change a small part of a CSP). The old `rewriteHeaders` field is merged into `responseHeaders` when read, and only the new field remains after saving in the UI |
 | `changeOrigin` | Optional. `true`: change the upstream `Host` to `127.0.0.1:<port>` (the original Host is kept by default) |
@@ -82,6 +85,7 @@ Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#
 | `healthcheck` | Optional (process and container services). Readiness and continuous health checks; without it only the port is checked (for containers also the image's health), see [Readiness model](#readiness-model) |
 | `kind` | `process` (default), `container`, `compose`, see below |
 | `proxy.host` | The dev domain. Empty disables the proxy; the admin UI still works |
+| `proxy.domains` | Optional, a list of domains. Extra domains besides `proxy.host`, each with its own certificate (picked by SNI), serving only the services whose `host` is that domain; it can't contain `proxy.host` itself, a subdomain of it or duplicates. Absent or `[]` = as before. See [Extra domains](https-proxy.md#extra-domains) |
 | `proxy.cfEnvFile` | File holding `CLOUDFLARE_API_TOKEN`, default `~/.config/devhub/cf.env`; the user enters the token in the management UI's "Settings" (or creates the file themselves), an agent never handles it |
 | `proxy.certDir` | Certificate directory, default `~/.config/devhub/certs` |
 | `proxy.rules` | Declarative special rules, taking precedence over service routes, see below |

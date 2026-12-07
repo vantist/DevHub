@@ -297,7 +297,7 @@ devhub ca path                   # 루트 CA 인증서 경로
 devhub ca trust                  # 각 플랫폼의 신뢰 설치 명령을 출력하기만 하며 권한 상승은 하지 않습니다
 ```
 
-`--set`으로 쓸 수 있는 필드: `host`, `mode`(`letsencrypt`｜`local-ca`｜`custom`), `certFile`과 `keyFile`(custom용), `dnsProvider`, `cfEnvFile`, `duckdnsEnvFile`, `certDir`, `duckdnsSetIp`, `txtResolvers`(JSON). DNS token은 사용자가 관리 UI에서 입력합니다. [DNS 공급자 token(agent용)](#dns-공급자-tokenagent용)을 참고하세요. `--token-stdin`(표준 입력)과 `--token-file`(파일)은 사용자가 자기 터미널에서 실행하기 위한 대안이며 agent가 사용자를 대신해 실행해서는 안 되고, 둘 다 **명령줄 인자를 받지 않으며**(셸 기록과 프로세스 목록에 남기 때문) 출력하지도 않습니다. `--clear-token`은 현재 공급자의 token을 지웁니다. Let's Encrypt 모드에서는 호스트 이름이나 공급자를 바꾸면 인증서를 다시 요청하므로 `--reissue`도 필요하며 없으면 exit 8입니다. `local-ca`와 `custom`은 외부에 요청하지 않으므로 필요 없습니다. `devhub ca trust`의 명령은 사용자가 직접 실행해야 하며(일부는 sudo 필요) agent가 사용자를 대신해 시스템 신뢰를 설치해서는 안 됩니다.
+`--set`으로 쓸 수 있는 필드: `host`, `mode`(`letsencrypt`｜`local-ca`｜`custom`), `certFile`과 `keyFile`(custom용), `dnsProvider`, `cfEnvFile`, `duckdnsEnvFile`, `certDir`, `duckdnsSetIp`, `txtResolvers`(JSON), `domains`(다른 도메인, JSON 배열, [https-proxy.md](https-proxy.md#추가-도메인) 참고). DNS token은 사용자가 관리 UI에서 입력합니다. [DNS 공급자 token(agent용)](#dns-공급자-tokenagent용)을 참고하세요. `--token-stdin`(표준 입력)과 `--token-file`(파일)은 사용자가 자기 터미널에서 실행하기 위한 대안이며 agent가 사용자를 대신해 실행해서는 안 되고, 둘 다 **명령줄 인자를 받지 않으며**(셸 기록과 프로세스 목록에 남기 때문) 출력하지도 않습니다. `--clear-token`은 현재 공급자의 token을 지웁니다. Let's Encrypt 모드에서는 호스트 이름이나 공급자를 바꾸면 인증서를 다시 요청하므로 `--reissue`도 필요하며 없으면 exit 8입니다. `local-ca`와 `custom`은 외부에 요청하지 않으므로 필요 없습니다. `devhub ca trust`의 명령은 사용자가 직접 실행해야 하며(일부는 sudo 필요) agent가 사용자를 대신해 시스템 신뢰를 설치해서는 안 됩니다.
 
 **컨테이너 엔진**
 

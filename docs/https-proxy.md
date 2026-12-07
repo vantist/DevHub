@@ -126,7 +126,7 @@ DuckDNS 與 Cloudflare 的憑證是公開信任的，瀏覽器、Firefox、Node.
 
 ![設定面板：本機 CA](tls-local-ca.png)
 
-- **憑證內容**：ECDSA P-256；伺服器憑證 365 天，涵蓋 `proxy.host`、`*.<host>`、`localhost`、`*.localhost`、`127.0.0.1`、`::1`；到期前 30 天自動重簽並熱更新（與 Let's Encrypt 相同的 12 小時檢查）。根 CA 或主機名稱換掉時，舊的伺服器憑證會被偵測並重簽。
+- **憑證內容**：ECDSA P-256；伺服器憑證 365 天，涵蓋 `proxy.host`、`*.<host>`、`localhost`、`*.localhost`、`127.0.0.1`、`::1`，以及 `proxy.domains` 的每個網域與 `*.<網域>`；到期前 30 天自動重簽並熱更新（與 Let's Encrypt 相同的 12 小時檢查）。根 CA 或主機名稱換掉時，舊的伺服器憑證會被偵測並重簽。
 - **根 CA 私鑰就是信任錨**：誰拿到 `rootCA-key.pem`，就能簽發你機器會信任的任何網站憑證。它只存在 CA 目錄，不會出現在 Log、管理 API、CLI 輸出或 repo；請勿複製到別台機器、不要放進同步資料夾或備份到雲端。devhub 不設 Name Constraints，所以只在自己的開發機安裝信任，不要發給同事。
 - **CA 檔案不完整或過期**：只剩一個檔、憑證與私鑰不成對、根 CA 過期時，devhub 會拒絕啟動代理並說明，不會自動重建（重建會讓已安裝的信任失效）。要重建就先刪掉 `ca/` 內的兩個檔，再重新安裝信任。
 - **切換回 Let's Encrypt**：面板或 `devhub tls apply --yes --set mode=letsencrypt --reissue` 會依原本的設定重新申請（有次數限制，需二次確認）；切到 `local-ca` 不需要，因為不對外申請。
@@ -141,7 +141,7 @@ DuckDNS 與 Cloudflare 的憑證是公開信任的，瀏覽器、Firefox、Node.
 "tls": { "mode": "custom", "certFile": "~/certs/dev.crt", "keyFile": "~/certs/dev.key" }
 ```
 
-- 兩個檔都要是 PEM；私鑰必須未加密。啟動與每 12 小時檢查時會重讀：私鑰與憑證成對、尚未過期、涵蓋 `proxy.host`（SAN），任一不符就在 Proxy 列顯示原因。**devhub 不續期**：換了檔案後，12 小時內自動熱更新，或按手動續期立即重讀。
+- 兩個檔都要是 PEM；私鑰必須未加密。啟動與每 12 小時檢查時會重讀：私鑰與憑證成對、尚未過期、涵蓋 `proxy.host`（SAN），任一不符就在 Proxy 列顯示原因；沒涵蓋某個[額外網域](#額外網域)時只有該網域標示「憑證未涵蓋」。**devhub 不續期**：換了檔案後，12 小時內自動熱更新，或按手動續期立即重讀。
 - 路徑只接受家目錄底下。設定面板的「測試連線」會做同樣的檢查。
 - 憑證的信任由簽發它的 CA 決定；若是自簽 CA，一樣要在機器上安裝信任（`devhub ca trust` 只處理 devhub 自己產生的根 CA）。
 
@@ -158,7 +158,7 @@ DuckDNS 與 Cloudflare 的憑證是公開信任的，瀏覽器、Firefox、Node.
 
 ![編輯服務的進階路由欄位](route-options.png)
 
-- **子網域（`host`）**：`"host": "docs"` 展開成 `docs.<proxy.host>`，也可寫完整名稱。與路徑前綴並存：`path: "/"` 代表該主機名稱底下全部路徑，也可只寫 `/docs` 這類前綴。有 `host` 的服務只在該主機名稱上生效且優先；沒寫 `host` 的服務對所有主機名稱生效（同過去）。同一個 `path` 可在不同 `host` 重複使用。
+- **子網域（`host`）**：`"host": "docs"` 展開成 `docs.<proxy.host>`，也可寫完整名稱。與路徑前綴並存：`path: "/"` 代表該主機名稱底下全部路徑，也可只寫 `/docs` 這類前綴。有 `host` 的服務只在該主機名稱上生效且優先；沒寫 `host` 的服務對所有主機名稱生效（同過去），[額外網域](#額外網域)除外。同一個 `path` 可在不同 `host` 重複使用。要讓不相關的網域有自己的憑證並與其他服務隔離，見[額外網域](#額外網域)；依 port 分流見[額外 listener](#額外-listener)；後端只綁 `[::1]` 見[上游位址](#上游位址)。
   - **憑證要涵蓋子網域**：`local-ca` 已含 `*.<proxy.host>`，不用做任何事；`custom` 需自備含萬用字元（`*.<host>`）或各子網域的憑證；**`letsencrypt` 模式 devhub 只申請 `proxy.host` 單一名稱，不含萬用字元，子網域會憑證錯誤**，請改用 `local-ca`。不內建申請萬用字元憑證，因為 DuckDNS 一個網域只能有一筆 TXT 紀錄，同時驗證 `host` 與 `*.host` 會失敗，Cloudflare 以外的行為也無法保證。
   - 子網域要解析到 `127.0.0.1`：`*.localhost` 瀏覽器一律解析到本機；自訂網域需 DNS 萬用字元或逐一寫 `/etc/hosts`。
 - **路徑**：`stripPrefix: true` 轉送前去掉 `path`；`rewritePrefix: "/v2"` 把 `path` 換成 `/v2`（`/shop/x` → `/v2/x`），兩者擇一。
@@ -174,7 +174,7 @@ DuckDNS 與 Cloudflare 的憑證是公開信任的，瀏覽器、Firefox、Node.
 - **後端沒啟動**：瀏覽器看到說明頁，列出服務名稱、devhub 看到的狀態（未啟動／啟動中／建置中／停止中）與「開啟 devhub 啟動服務」按鈕；其他用戶端（API、curl）仍是原本的純文字 502，逾時是 504。
 - **一鍵啟動並回來**：按下按鈕會開啟管理介面並直接詢問「要用這個 worktree 啟動 <服務> 嗎？」（預設目前選的 worktree，可改選）；確認後立即啟動，並回到原本的網址（路徑與查詢字串都保留）。取消詢問、改在服務列手動啟動也一樣：服務一啟動就自動回到原頁面，按「不要返回」可取消。`server.adminViaProxy` 關閉時按鈕改開本機的 `http://127.0.0.1:4999`。
 - **自動偵測**：GET 請求遇到連不上的後端時，說明頁會自己偵測服務狀態並顯示進度，服務一可連線就自動轉過去；啟動失敗顯示原因與「看 Log」連結並停止偵測（詳細原因只回給本機瀏覽器）。偵測請求帶 `X-Devhub-Probe: 1`，由代理自己回答、不轉給後端；間隔 1 秒起逐步拉長到 10 秒，分頁在背景時 30 秒一次，15 分鐘後停止。逾時（504）與非 GET 的錯誤頁不偵測。
-- **安全性**：確認與啟動都在管理介面完成，說明頁不呼叫管理 API，管理 API 的 Host／Origin／Sec-Fetch-Site 檢查、`server.adminViaProxy` 與 token 都不變；說明頁的 CSP 只允許那段內嵌偵測腳本（以雜湊鎖定）連回同源。回到原頁的網址只接受 https 的代理網域、它的子網域與服務宣告的 `host`。
+- **安全性**：確認與啟動都在管理介面完成，說明頁不呼叫管理 API，管理 API 的 Host／Origin／Sec-Fetch-Site 檢查、`server.adminViaProxy` 與 token 都不變；說明頁的 CSP 只允許那段內嵌偵測腳本（以雜湊鎖定）連回同源。回到原頁的網址只接受 https 的代理網域、它的子網域、服務宣告的 `host`、[額外網域](#額外網域)與[額外 listener](#額外-listener) 的 port。
 - **說明頁語言與樣式**：以瀏覽器的 `Accept-Language` 顯示繁中、英、日、韓（任何中文歸繁中，都不認得用英文）；樣式與管理介面一致，頁面自含、不載入外部資源（後端沒回應頁只有內嵌的偵測腳本）。
 
 ![後端沒啟動時的說明頁](proxy-error.png)
@@ -185,9 +185,74 @@ DuckDNS 與 Cloudflare 的憑證是公開信任的，瀏覽器、Firefox、Node.
 
 **取捨**：參考 Caddy、Traefik、portless、nginx 的本機開發用法，只收「設定一兩行就夠、對本機開發有明確價值」的子集（子網域、改寫、標頭、逾時、HTTP/2、錯誤頁）。**不做**：同一路由多個上游／負載平衡（要輪詢不同 worktree 時直接用不同路徑或子網域各指一個服務）、HTTP/3、壓縮、快取、後端 TLS、正規表示式改寫與重試。
 
+### 額外網域
+
+`proxy.domains` 列出 `proxy.host` 以外的網域，每個網域各自持有憑證（依 SNI 選擇）。用來在本機重現正式環境「每個 FQDN 各自隔離」的形態，例如成品分享外殼與成品內容放在不同網域，不必另外跑一份反向代理。
+
+```json
+"proxy": { "host": "dev.example.com", "domains": ["share.example.dev"] },
+"services": { "artifactShell": { "host": "share.example.dev", "path": "/", "port": 5100 } }
+```
+
+- **只服務明確宣告的服務**：額外網域上只比對 `host` 等於該網域的服務，沒寫 `host` 的服務不會出現在這裡（主網域照舊對它們開放）。管理介面 `/devhub/`、`/` 轉址到管理介面與 `proxy.rules` 只在主網域生效；額外網域上沒有服務比對到時回 404 說明頁，只列出該網域的服務。
+- **驗證**：不能是 `proxy.host` 本身或它的子網域（例如 `api.<proxy.host>`，這類請直接寫在服務的 `host`），不能重複，也不接受 IP 位址；DuckDNS 模式下每個網域都要是 `<name>.duckdns.org`。錯誤訊息會指出是哪一筆。
+- **憑證**：
+
+  | `tls.mode` | 做法 |
+  |---|---|
+  | `letsencrypt` | 每個網域各申請一張，存在 `certDir/<網域>/`（主網域的位置不變）。新增時只申請新加入的網域、依序進行，需要二次確認（CLI 另加 `--reissue`）；續期逐一檢查。一個網域失敗（例如 DNS token 沒有該 zone 的權限）不影響主網域與其他網域，設定照樣寫入，Proxy 狀態標示失敗原因，之後可單獨重試（手動續期） |
+  | `local-ca` | 重簽伺服器憑證，SAN 加入每個網域與 `*.<網域>`，熱更新，不需確認 |
+  | `custom` | 沿用自備的那一張；沒涵蓋的網域在 Proxy 狀態顯示「憑證未涵蓋」，其他網域照常 |
+
+- **移除**：從清單移除後不再提供該網域的憑證與路由；`certDir` 裡的憑證檔保留，之後加回來會沿用。
+- **DNS**：每個網域都要解析到 `127.0.0.1`。DuckDNS 開著「自動把 A 紀錄設為 127.0.0.1」時，申請憑證會一併設定；Cloudflare 請自己新增 A 紀錄（DNS only），或寫進 hosts 檔。
+- **設定方式**：設定面板主機名稱下方的「其他網域」（有值時自動展開，逐筆新增、移除）；CLI 用 `devhub tls apply --yes --set 'domains=["share.example.dev"]'`（`[]` 清空），MCP 用 `devhub_tls apply`，三者使用同一套驗證。
+- **向下相容**：服務的 `host` 寫了不在 `proxy.domains` 裡的完整網域時照舊運作（沿用主憑證、不隔離），服務編輯器會提示「加到其他網域才會有自己的憑證和隔離」。沒有 `proxy.domains` 或值為 `[]` 時，行為與過去完全相同。
+
+### 額外 listener
+
+服務設了 `listen`，devhub 就在 `127.0.0.1:<listen>` 另開一個 HTTPS listener，這個服務只在該 port 生效、不在主 listener（443）上。用來重現「同一個網域、不同 port 分流」，例如 `https://dev.example.com:8444`。
+
+```json
+"services": {
+  "artifactShell":   { "path": "/", "port": 5100, "listen": 8444 },
+  "artifactContent": { "path": "/", "port": 5200, "listen": 8445 }
+}
+```
+
+- 同一個 `listen` 的服務共用一個 listener，依 `path` 分流；設了 `listen` 的服務可用單獨的 `/` 當 `path`。路徑只在同一個 `listen`、`host` 與 `path` 時才算衝突。
+- 一律綁 `127.0.0.1`（所有平台），把 `[::1]` 的同號 port 留給後端。
+- 值須在 1024–65535，且不能是 devhub 自己的 port（管理 port 4999、`DEVHUB_HTTPS_PORT`、`DEVHUB_HTTP_PORT`）。
+- **程式依 Host 的 port 判斷模式**（瀏覽器開 `:8444`、程式自己也聽 8444）：`listen` 與 `port` 寫同一個號碼，後端綁 `[::1]`，並設 `upstreamHost: "::1"`；devhub 占著 `127.0.0.1:8444`，沒設 `::1` 會轉回自己，存檔時就被拒絕。後端收到的 `Host` 是 `dev.example.com:8444`。
+
+  ```json
+  "services": { "artifactShell": { "path": "/", "port": 8444, "listen": 8444, "upstreamHost": "::1" } }
+  ```
+
+- 設定變更即時生效、不必重啟：新的 port 開啟，最後一個用到某個 port 的服務刪除後就關閉。
+- 某個 port 被其他程式占用時，只有它標示「port 被占用」，主 listener 與其他 listener 照常；釋放後 `devhub proxy rebind`（或 Proxy popover 的「重新綁定」）重綁所有 listener。
+- 額外 listener 不提供 80 轉址；管理介面、`/` 轉址與 `proxy.rules` 都不在這裡生效。
+- 介面在服務編輯器「進階路由」的 `host` 同列（「listen port」），CLI 為 `devhub service update <服務> --set listen=8444`。
+
+### 上游位址
+
+`upstreamHost` 決定代理轉送到哪個本機位址：`127.0.0.1`（預設）、`::1` 或 `localhost`，其他值一律拒絕，避免代理變成對外跳板。HTTP、WebSocket 與「後端沒啟動」的偵測都用這個位址。後端只綁 `[::1]` 時（例如 ASP.NET Core 的 `applicationUrl` 是 `http://[::1]:5100`），轉送到預設的 `127.0.0.1` 會看到「後端沒啟動」，改設 `"::1"`；`devhub service suggest` 讀到這類 `launchSettings.json` 會自動預填。
+
+```json
+"services": { "api": { "path": "/api", "port": 5100, "upstreamHost": "::1" } }
+```
+
+介面在服務編輯器「進階路由」的「上游位址」下拉選單；CLI 為 `devhub service update api --set upstreamHost=::1`。`proxy.rules` 仍固定轉到 `127.0.0.1`。
+
+### 代理狀態
+
+頁首 Proxy popover 分兩段：「憑證」每個網域一列（到期日或錯誤原因），「監聽」每個 port 一個狀態點（`443/80` 主 listener 與每個 `listen`；被占用或錯誤時附原因）。`devhub proxy status` 與 MCP `devhub_proxy status` 回傳同樣的 `certs` 與 `listeners`。
+
+![Proxy popover 的憑證與監聽狀態](proxy-status.png)
+
 ## 設定面板
 
-頁首右側的「設定」圖示按鈕開啟面板，不用手改 `services.json` 就能調整憑證模式（Let's Encrypt／本機 CA／自備憑證）、`proxy.host`、`tls.dnsProvider`、各供應商的 env 檔路徑、token、`tls.txtResolvers`、`tls.duckdnsSetIp` 與憑證目錄。TXT 解析器、「自動把 A 紀錄設為 127.0.0.1」（預設開啟）與憑證目錄屬進階選項，收在可展開的區塊。
+頁首右側的「設定」圖示按鈕開啟面板，不用手改 `services.json` 就能調整憑證模式（Let's Encrypt／本機 CA／自備憑證）、`proxy.host`、其他網域（`proxy.domains`，見[額外網域](#額外網域)）、`tls.dnsProvider`、各供應商的 env 檔路徑、token、`tls.txtResolvers`、`tls.duckdnsSetIp` 與憑證目錄。TXT 解析器、「自動把 A 紀錄設為 127.0.0.1」（預設開啟）與憑證目錄屬進階選項，收在可展開的區塊。
 
 ![設定面板](tls-panel.png)
 
@@ -242,7 +307,8 @@ HTTPS_PROXY=http://proxy.corp.example:8080 NO_PROXY=.corp.example node devhub.mj
 ## 限制
 
 - Let's Encrypt 模式支援的 DNS 供應商：Cloudflare、DuckDNS（DNS-01）。其他供應商需自行在 `src/server/dnsproviders.mjs` 新增（只要實作 `setTxt`、`removeTxt`）；沒有這兩家的網域時改用 `local-ca` 或 `custom`。
-- 本機 CA 只簽發給 `proxy.host`（單一主機名稱加萬用子網域），不支援多個不相關的網域；信任要自己安裝，devhub 不自動提權；沒有撤銷（CRL／OCSP）與根 CA 輪替功能，換根 CA 就是刪檔重建。
-- 自備憑證不續期，也不支援加密的私鑰。
+- 本機 CA 簽一張伺服器憑證，涵蓋 `proxy.host`、`proxy.domains` 與各自的萬用子網域；信任要自己安裝，devhub 不自動提權；沒有撤銷（CRL／OCSP）與根 CA 輪替功能，換根 CA 就是刪檔重建。
+- 自備憑證不續期，也不支援加密的私鑰；只有一組憑證檔，要涵蓋所有額外網域。
+- 額外 listener 沒有 80 轉址；不同額外網域不能用不同的 DNS 供應商或 token；`proxy.rules` 只在主 listener 與 `proxy.host` 上生效。
 - 瀏覽器端支援 HTTP/2（ALPN），後端一律 HTTP/1.1；沒有 HTTP/3、壓縮、快取；HTTP/2 的 WebSocket（extended CONNECT）不支援，瀏覽器會改走 HTTP/1.1。
 - 沒有多上游與負載平衡；Let's Encrypt 模式不申請萬用字元憑證，子網域路由需 `local-ca` 或自備萬用字元憑證。

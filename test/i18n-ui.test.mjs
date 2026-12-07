@@ -153,3 +153,24 @@ test('設定面板套用：主機變更（newUrl）與 token、本機 CA 走同�
   assert.match(apply, /if \(touched \|\| r\.newUrl \|\| tl\.f\.mode === 'local-ca'\)/);
   for (const need of ["call('GET', '/api/tls')", 'tl.tok = {}', 'tl.clear = {}', 'tl.ok =', 'render.force = true; load()']) assert.ok(apply.includes(need), need);
 });
+
+test('Proxy popover：憑證與監聽錯誤依 code 用語系文字，不顯示寫死的中文', () => {
+  const html = read('src/ui/index.html');
+  const start = html.indexOf('function proxyPop(p) {');
+  const src = html.slice(start, html.indexOf('\n}\n', start) + 2);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&${c.charCodeAt(0)};`);
+  const proxyPop = new Function('t', 'esc', `${src}; return proxyPop;`)(t, esc);
+  const p = { enabled: true, host: 'dev.example.com', httpsPort: 443, https: { listening: true }, http: { listening: true }, phase: 'ready',
+    certs: [{ host: 'share.example.dev', error: '憑證未涵蓋', code: 'uncovered' }, { host: 'artifacts.example.dev', error: '尚未申請憑證（執行續期會再申請）', code: 'notIssued' }],
+    listeners: [{ port: 8443, state: 'in-use', code: 'inUse', holders: ['caddy(pid 42)'], error: '8443 已被占用：caddy(pid 42)（是否有其他反向代理，例如 Caddy、nginx，還在執行？）' }] };
+  const prev = getLang();
+  try {
+    for (const { code } of LANGS) {
+      setLang(code);
+      const out = proxyPop(p);
+      assert.ok(out.includes(t('proxy.cert.uncovered')) && out.includes(t('proxy.cert.notIssued')) && out.includes(t('proxy.inUse')), code);
+      assert.match(out, /caddy\(pid 42\)/);
+      if (code !== 'zh-TW') assert.doesNotMatch(out, /憑證未涵蓋|尚未申請|已被占用/, `${code} 不可出現寫死的中文`);
+    }
+  } finally { setLang(prev); }
+});
