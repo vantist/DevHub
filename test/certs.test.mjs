@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import tls from 'node:tls';
+import { fileURLToPath } from 'node:url';
 import { needsRenewal, parseEnvFile, loadCloudflareToken, cloudflareDns, ensureCert, issueWithAcme, certDir, ensurePrivateDir, sniCallback, ensureDomainCerts } from '../src/server/certs.mjs';
 import { createRootCa, issueLeaf } from '../src/server/localca.mjs';
 import { applyTlsChange, currentSettings, resolveRuntime } from '../src/server/tlspanel.mjs';
@@ -195,7 +196,7 @@ test('status shape', async (t) => {
   const { spawn } = await import('node:child_process');
   const net = await import('node:net');
   const http = await import('node:http');
-  const ROOT = path.dirname(path.dirname(new URL(import.meta.url).pathname));
+  const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
   const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
   const dir = fs.realpathSync(tmp());
   const [api, hs, hp, busy, ok] = [await freePort(), await freePort(), await freePort(), await freePort(), await freePort()];
