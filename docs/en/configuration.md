@@ -61,7 +61,7 @@ Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#
 | `containerEngine` | Optional, `podman` (default) or `docker`, see [containers.md](containers.md) |
 | `services.<key>` | The key is the service identifier and must be unique. Only a service with `path` and `port` becomes a proxy route |
 | `path` | Optional for process and container services. Path prefix, which must start with `/`. Matches both `/x` and `/x/*`, case-insensitively. `/devhub` can't be used (reserved for the admin UI) |
-| `port` | The port the service actually listens on (1–65535); it can't repeat another service's |
+| `port` | The target port (1–65535). Forward-only routes can share an upstream port. Other services must use distinct ports |
 | `stopTimeoutSec` | Stop deadline (seconds, default 10, 1–300): after SIGTERM wait for the whole process group to end and the port to be released, then SIGKILL everything on timeout; while stopping you can press "Force stop" to SIGKILL immediately. For Windows behavior see [windows.md](windows.md#limits-of-graceful-stop) |
 | `stripPrefix` | `true`: remove `path` before forwarding (for pure API backends); `false`: keep the prefix (the service itself supports a base path, such as a frontend dev server's `PUBLIC_URL`). When the prefix is stripped, a browser opening `path` without the trailing slash is redirected (302) to add it; see [HTTPS reverse proxy](https-proxy.md) |
 | `host` | Optional. A subdomain; `api` expands to `api.<proxy.host>`, and the full name is also accepted. It applies only on that host name, and `path` can be `/` for all paths. The certificate must cover the subdomain, see [https-proxy.md](https-proxy.md#advanced-routing); only a domain listed in `proxy.domains` gets its own certificate and isolation from other services |
@@ -83,7 +83,7 @@ Contents: [Format](#format)・[Field reference](#field-reference)・[prestart](#
 | `worktreeInit` | Optional. Top level: project name → `{ copy, deps, run }` (project level); inside a service: `{ copy, deps, run }` (service level, process services only). The first time a service starts in a new worktree, copies git-ignored config files and handles dependencies such as `node_modules`; the two levels are merged, see [worktree initialization](#worktree-initialization) |
 | `dependsOn` | Optional. Services this one depends on, whose condition must be met before startup, see [Dependencies and health checks](#dependencies-and-health-checks) |
 | `healthcheck` | Optional (process and container services). Readiness and continuous health checks; without it only the port is checked (for containers also the image's health), see [Readiness model](#readiness-model) |
-| `kind` | `process` (default), `container`, `compose`, `route`, see below |
+| `kind` | `process` (default), `container`, `compose`, or `route`. See [forward-only routes](https-proxy.md#forward-only-routes) |
 | `proxy.host` | The dev domain. Empty disables the proxy; the admin UI still works |
 | `proxy.domains` | Optional, a list of domains. Extra domains besides `proxy.host`, each with its own certificate (picked by SNI), serving only the services whose `host` is that domain; it can't contain `proxy.host` itself, a subdomain of it or duplicates. Absent or `[]` = as before. See [Extra domains](https-proxy.md#extra-domains) |
 | `proxy.cfEnvFile` | File holding `CLOUDFLARE_API_TOKEN`, default `~/.config/devhub/cf.env`; the user enters the token in the management UI's "Settings" (or creates the file themselves), an agent never handles it |

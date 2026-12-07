@@ -236,6 +236,7 @@ devhub stack update <名稱> --members a,b    devhub stack rename <舊名> <新�
 devhub service list|show <服務> [--reveal]           # show：狀態與完整設定；env 值預設遮蔽成 ***，--reveal 顯示原值
 devhub service add --set key=foo --set path=/foo --set port=3000 --set cwd=. --set cmd="npm run dev"
 devhub service update <服務> --set env.PORT=3000      # 只給 --set：以目前設定為底合併；給 --file／stdin 的 JSON：整份取代
+devhub service update <服務> --unset path --unset env.PORT
 devhub service delete <服務> --yes
 devhub service select <服務> --worktree <路徑>        # 只改選擇，不啟停
 devhub service suggest [--here] [--json]             # 唯讀：掃描尚未加入 devhub 的專案，推敲候選服務（見下節）
@@ -491,7 +492,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 | `devhub_project` | `list`、`start`、`restart`、`stop` | `project …` | `name` 為專案或 repo |
 | `devhub_repo` | `list`、`add`、`remove` | `repo …` | `add` 的 `path`（預設 cwd）、`name`；`list` 的 `current` 為 null 或 `saved: false` 時先問使用者要不要加入 |
 | `devhub_stack` | `list`、`show`、`create`、`update`、`rename`、`delete`、`start`、`restart`、`stop` | `stack …` | `members`、`fromRunning`、`json`；`delete` 需 `confirm` |
-| `devhub_service` | `list`、`show`、`add`、`update`、`delete`、`select`、`suggest`、`restart-at`、`containers`、`import-container` | `service …` | `set`、`json`；`restart-at` 用 `service`、`op`（`list`／`add`／`remove`／`set`／`clear`）、`times`（可多個 HH:MM）；`show` 一律遮蔽；`delete` 需 `confirm` |
+| `devhub_service` | `list`、`show`、`add`、`update`、`delete`、`select`、`suggest`、`restart-at`、`containers`、`import-container` | `service …` | `set`、`unset`、`json`；`restart-at` 用 `service`、`op`（`list`／`add`／`remove`／`set`／`clear`）、`times`（可多個 HH:MM）；`show` 一律遮蔽；`delete` 需 `confirm` |
 | `devhub_proxy` | `status`、`rebind`、`renew`、`logs` | `proxy …` | `renew` 需 `confirm` |
 | `devhub_tls` | `show`、`test`、`apply` | `tls …` | 不處理 DNS token（使用者在介面輸入；`show` 與錯誤訊息附輸入位置）；`apply` 需 `confirm` |
 | `devhub_ca` | `path`、`trust` | `ca …` | 唯讀，只印指令 |

@@ -236,6 +236,7 @@ When a stack or project wants a different worktree and conflicts with a running 
 devhub service list|show <service> [--reveal]        # show: state and full config; env values are masked as *** by default, --reveal shows the original
 devhub service add --set key=foo --set path=/foo --set port=3000 --set cwd=. --set cmd="npm run dev"
 devhub service update <service> --set env.PORT=3000   # with --set only: merges onto the current config; with --file／JSON on stdin: replaces the whole config
+devhub service update <service> --unset path --unset env.PORT
 devhub service delete <service> --yes
 devhub service select <service> --worktree <path>     # changes only the selection, no start／stop
 devhub service suggest [--here] [--json]             # read-only: scan a project not in devhub yet and suggest services (see below)
@@ -491,7 +492,7 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:name] [--service <key>] [--since 
 | `devhub_project` | `list`, `start`, `restart`, `stop` | `project …` | `name` is a project or repo |
 | `devhub_repo` | `list`, `add`, `remove` | `repo …` | `add` takes `path` (default cwd) and `name`; when `list` returns `current` null or `saved: false`, ask the user whether to add it first |
 | `devhub_stack` | `list`, `show`, `create`, `update`, `rename`, `delete`, `start`, `restart`, `stop` | `stack …` | `members`, `fromRunning`, `json`; `delete` needs `confirm` |
-| `devhub_service` | `list`, `show`, `add`, `update`, `delete`, `select`, `suggest`, `restart-at`, `containers`, `import-container` | `service …` | `set`, `json`; `restart-at` takes `service`, `op` (`list`／`add`／`remove`／`set`／`clear`) and `times` (one or more HH:MM); `show` is always masked; `delete` needs `confirm` |
+| `devhub_service` | `list`, `show`, `add`, `update`, `delete`, `select`, `suggest`, `restart-at`, `containers`, `import-container` | `service …` | `set`, `unset`, `json`; `restart-at` takes `service`, `op` (`list`／`add`／`remove`／`set`／`clear`) and `times` (one or more HH:MM); `show` is always masked; `delete` needs `confirm` |
 | `devhub_proxy` | `status`, `rebind`, `renew`, `logs` | `proxy …` | `renew` needs `confirm` |
 | `devhub_tls` | `show`, `test`, `apply` | `tls …` | no DNS-token handling (the user enters it in the UI; `show` and error messages say where); `apply` needs `confirm` |
 | `devhub_ca` | `path`, `trust` | `ca …` | read-only, prints commands only |

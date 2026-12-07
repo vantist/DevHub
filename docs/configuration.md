@@ -61,7 +61,7 @@ title: "設定檔參考"
 | `containerEngine` | 選用，`podman`（預設）或 `docker`，見 [containers.md](containers.md) |
 | `services.<key>` | key 是服務識別名，唯一。有 `path` 與 `port` 才會成為代理路由 |
 | `path` | 程序與容器服務可省略。路徑前綴必須以 `/` 開頭。同時比對 `/x` 與 `/x/*`，不分大小寫。不可使用 `/devhub`（保留給管理介面） |
-| `port` | 服務實際監聽的 port（1–65535），不可與其他服務重複 |
+| `port` | 服務實際監聽的 port（1–65535）。只轉送的路由可共用上游 port，其餘服務不可占用同一個 port |
 | `stopTimeoutSec` | 停止期限（秒，預設 10，可設 1–300）：SIGTERM 後等整個程序群組結束且 port 釋放，逾時一併 SIGKILL；停止中可按「強制停止」立即 SIGKILL。Windows 的行為見 [windows.md](windows.md#優雅停止的限制) |
 | `stripPrefix` | `true`：轉送前剝掉 `path`（純 API 後端用）；`false`：保留前綴（服務本身支援 base path，例如前端 dev server 的 `PUBLIC_URL`）。剝前綴時瀏覽器開沒有結尾斜線的 `path` 會自動 302 補斜線，見 [HTTPS 反向代理](https-proxy.md) |
 | `host` | 選填。子網域，`api` 展開成 `api.<proxy.host>`，也可寫完整名稱；只在該主機名稱生效，`path` 可用 `/` 代表全部路徑。憑證要涵蓋子網域，見 [https-proxy.md](https-proxy.md#進階路由)；寫 `proxy.domains` 裡的網域才有自己的憑證並與其他服務隔離 |
@@ -83,7 +83,7 @@ title: "設定檔參考"
 | `worktreeInit` | 選填。頂層：專案名稱 → `{ copy, deps, run }`（專案層）；服務內：`{ copy, deps, run }`（服務層，僅程序服務）。新 worktree 第一次啟動服務時複製被 git 忽略的設定檔、處理 `node_modules` 等相依性、執行 `run` 指令，兩層會合併，見 [worktree 初始化](#worktree-初始化) |
 | `dependsOn` | 選填。依賴的服務，啟動前必須達到條件，見[依賴與健康檢查](#依賴與健康檢查) |
 | `healthcheck` | 選填（程序與容器服務）。就緒與持續健康檢查；不設就只看 port（容器另看映像的 health），見[就緒模型](#就緒模型) |
-| `kind` | `process`（預設）、`container`、`compose`、`route`，見下 |
+| `kind` | `process`（預設）、`container`、`compose`、`route`。見[只轉送的路由](https-proxy.md#只轉送的路由) |
 | `proxy.host` | 開發網域。留空則不啟用代理，管理介面仍可用 |
 | `proxy.domains` | 選填，網域清單。`proxy.host` 以外的額外網域，各自持有憑證（依 SNI 選擇），只服務 `host` 等於該網域的服務；不能是 `proxy.host` 本身、它的子網域或重複的值。沒寫或 `[]`＝與過去相同。見[額外網域](https-proxy.md#額外網域) |
 | `proxy.cfEnvFile` | 放 `CLOUDFLARE_API_TOKEN` 的檔案，預設 `~/.config/devhub/cf.env`；token 由使用者在管理介面「設定」輸入（或自己建立檔案），agent 不經手 |
