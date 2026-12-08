@@ -296,7 +296,7 @@ test('worktrees --refresh：略過快取重新取得', async () => {
 });
 
 test('claim --override：不加 override 不能解除他人的；加了需要 --yes，解除後寫稽核（含被解除的持有者）', async () => {
-  assert.equal((await cj(['claim', 'api', '--worktree', wt.main], as('alice', 'sess-A'))).code, 0);
+  assert.equal((await cj(['claim', '--reason', 'r', 'api', '--worktree', wt.main], as('alice', 'sess-A'))).code, 0);
   const plain = await cj(['release', 'api'], as('bob', 'sess-B'));
   assert.notEqual(plain.code, 0);
   assert.equal((await cj(['claims'])).json.claims.length, 1);
@@ -311,7 +311,7 @@ test('claim --override：不加 override 不能解除他人的；加了需要 --
   assert.equal(e.target, 'api');
   assert.equal(e.params.heldBy, 'agent:alice');
   // 沒有 override 旗標的 API 呼叫（agent）不能解除他人的
-  assert.equal((await cj(['claim', 'web', '--worktree', wt.main], as('alice', 'sess-A'))).code, 0);
+  assert.equal((await cj(['claim', '--reason', 'r', 'web', '--worktree', wt.main], as('alice', 'sess-A'))).code, 0);
   const direct = await raw('POST', '/api/claims/web/release', {}, { 'X-Devhub-Actor': 'agent:bob', 'X-Devhub-Session': 'sess-B' });
   assert.notEqual(direct.status, 200);
   assert.equal((await cj(['release', 'web'], as('alice', 'sess-A'))).code, 0);

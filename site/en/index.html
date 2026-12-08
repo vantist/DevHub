@@ -68,10 +68,10 @@
     <div class="feat">
     <article class="card full">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5"/></svg></span><span>MCP, CLI, skill, claims and audit for agents</span></h3>
-      <p>An agent works through MCP, CLI or a skill: restart all the services of a worktree or just one (specify it by service name, port or proxy path), start and stop stacks, read status and logs, and switch which worktree a service uses (it asks you first when that affects running services). A claim says why (for example "testing the login flow of PR #60"), so you and any agent it blocks can see what it is doing.</p>
-      <pre><code>devhub restart --here --json
+      <p>An agent works through MCP, CLI or a skill: restart all the services of a worktree or just one (specify it by service name, port or proxy path), start and stop stacks, read status and logs, and switch which worktree a service uses (it asks you first when that affects running services). A claim must say why (for example "testing the login flow of PR #60") and the service row shows the time left, so you and any agent it blocks can see what it is doing and when it expires.</p>
+      <pre><code>devhub restart --here --reason "testing PR #60" --json
 devhub restart 5411
-devhub restart /webApi --here
+devhub restart /webApi --here --reason "testing PR #60"
 devhub logs demoapi --tail 100</code></pre>
       <div class="tablewrap"><table class="exits" style="min-width:0">
         <thead><tr><th scope="col">exit code</th><th scope="col">Meaning</th></tr></thead>
@@ -222,9 +222,9 @@ node devhub.mjs</code></pre></div>
       <p>Connecting through a corporate proxy needs Node 22.21 (or 24.5) or later. The Orca CLI is optional: worktrees always come from git, and devhub discovers the repo an agent calls it from.</p>
       <p class="go"><a href="/docs/en/getting-started/#install-and-start">Docs: Installation and first-time setup</a></p></div></li>
     <li class="qs"><h3>Let an agent restart services</h3><div class="qb">
-      <div class="code"><pre><code>devhub restart --here --json
+      <div class="code"><pre><code>devhub restart --here --reason "testing PR #60" --json
 devhub restart 5411
-devhub restart /webApi --here</code></pre></div>
+devhub restart /webApi --here --reason "testing PR #60"</code></pre></div>
       <p class="go"><a href="/docs/en/agents/">Docs: CLI commands</a></p></div></li>
     <li class="qs"><h3>HTTPS (optional)</h3><div class="qb">
       <ol><li>No domain? Use free DuckDNS (<code>name.duckdns.org</code>). Have one? Use Cloudflare and point its A record to <code>127.0.0.1</code></li><li>Get that provider’s token</li><li>Enter the domain and token in “Settings” in the header</li><li>Once the certificate is issued, open <code>https://domain/path</code></li></ol>

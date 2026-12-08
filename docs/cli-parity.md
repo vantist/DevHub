@@ -62,7 +62,7 @@ title: "CLI 與介面功能對照"
 | Proxy Log（持續追蹤） | 頁首 Proxy →「Log」 | `GET /api/proxy/logs` | `devhub proxy logs --follow` | 排除：MCP 無法串流；改用 `devhub_proxy logs` 的 `since` 參數輪詢 | 已對齊 |
 | 稽核紀錄查詢與篩選 | 頁首「活動紀錄」 | `GET /api/audit` | `devhub audit` | `devhub_observe audit` | 已對齊 |
 | 保留（claim）服務 | （只有 agent 能保留） | `POST /api/claims` | `devhub claim <服務>` | `devhub_claim claim` | 已對齊 |
-| 保留原因 | 服務列🔒下一行、被擋下時的確認對話框 | `POST /api/claims` 的 `reason`（選填） | `devhub claim <服務> --reason <文字>` | `devhub_claim claim` 的 `reason`（必填） | 已對齊 |
+| 保留原因 | 服務列🔒下一行、被擋下時的確認對話框 | `POST /api/claims` 的 `reason`（必填） | `devhub claim <服務> --reason <文字>` | `devhub_claim claim` 的 `reason`（必填） | 已對齊 |
 | 延長保留 | （只有 agent） | `POST /api/claims/:key/renew` | `devhub claim renew <服務>` | `devhub_claim renew` | 已對齊 |
 | 解除自己的保留 | 服務列🔒 | `POST /api/claims/:key/release` | `devhub release <服務>` | `devhub_claim release` | 已對齊 |
 | 列出保留 | 服務列🔒 | `GET /api/claims` | `devhub claims` | `devhub_claim list` | 已對齊 |

@@ -124,7 +124,7 @@ npm link
 devhub status
 devhub worktrees
 cd C:\Users\me\code\my-app\src      # 프로젝트 안의 아무 하위 디렉터리
-devhub restart --here
+devhub restart --here --reason "PR #60 확인"
 ```
 
 각각 cmd에서 한 번, PowerShell에서 한 번 실행합니다. 대소문자가 다른 경로로도 `--here`를 한 번 시도하세요(예: `cd c:\users\ME\code\MY-APP`).

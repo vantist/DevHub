@@ -60,7 +60,7 @@ export function coreDiffers(a, b) {
 
 // ---------- 管理 API 協定版本 ----------
 /** 管理 API 協定版本：只加欄位、加 API 不必升；移除或改變既有 API 的語意才升（同時要升 coreVersion）。 */
-export const API_VERSION = 1;
+export const API_VERSION = 2;
 /** 伺服器仍接受的最舊 CLI 協定版本。目前所有舊版 CLI（0.3.x、0.4.0）都相容，所以是 0。 */
 export const MIN_CLI_API = 0;
 

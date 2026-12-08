@@ -66,7 +66,9 @@ header.top.logging{box-shadow:inset 4px 0 var(--accent),0 1px 0 var(--line)}
 .pop{position:absolute;top:calc(100% + 8px);left:0;z-index:60;min-width:260px;max-width:min(360px,calc(100vw - 32px));padding:12px 14px;background:var(--surface);border-radius:var(--radius-md);box-shadow:var(--shadow-3),inset 0 0 0 1px var(--line);font-size:13px;line-height:1.5;outline:none}
 .pop{max-height:calc(100dvh - 72px);overflow:auto}.pop[hidden]{display:none}.pop.r{left:auto;right:0}
 .pop h3{margin:0 0 8px;font-size:13px}.pop h4{margin:0 0 4px;font-size:12px;color:var(--ink-3);font-weight:500}
-.pop dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0 0 10px}.pop dt{color:var(--ink-3)}.pop dd{margin:0;overflow-wrap:anywhere}
+.pop dl{display:grid;grid-template-columns:fit-content(60%) minmax(0,1fr);gap:4px 12px;margin:0 0 10px}.pop dt{color:var(--ink-3);overflow-wrap:anywhere}.pop dt.h{grid-column:1/-1;margin-top:6px;font-size:12px;font-weight:500}.pop dd{margin:0;overflow-wrap:break-word}.pop dd a{overflow-wrap:anywhere}.pop .date{white-space:nowrap;font-variant-numeric:tabular-nums}
+/* .pop 以膠囊為定位基準，shrink-to-fit 只剩 min-width；Proxy／憑證的網址與網域要依內容撐寬 */
+#popProxy,#popCert{width:max-content;max-width:min(560px,calc(100vw - 32px))}
 .pop .steps{margin:0 0 10px;padding-left:18px}.pop .steps li{margin:0 0 4px}.pop code{overflow-wrap:anywhere}
 .pop .nt{margin:0 0 10px;color:var(--ink-3)}
 .pop .chg{margin:0 0 10px}.pop .chg h4{margin:0 0 4px;font-size:12px;color:var(--ink-3);font-weight:500}.pop .chgs{max-height:260px;overflow:auto;margin:0 -6px 6px;padding:0 6px}
@@ -83,7 +85,7 @@ header.top.logging{box-shadow:inset 4px 0 var(--accent),0 1px 0 var(--line)}
   header.top{gap:6px}
   .brand span{display:none}
   .pill .pl{display:none}.pill{padding:0 10px}
-  .pa{position:static}.pop,.pop.r{left:16px;right:16px;max-width:none}
+  .pa{position:static}.pop,.pop.r{left:16px;right:16px;max-width:none}#popProxy,#popCert{width:auto;max-width:none}#popProxy .u{grid-column:1/-1}
 }
 
 /* 表格：高密度列（約 36px），動作欄用內層 flex，背景才不會在動作欄斷開 */
@@ -221,7 +223,7 @@ button.wtb[aria-expanded=true]{box-shadow:inset 0 0 0 1px var(--accent)}button.w
 <div class="modal" id="tls"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="tlTitle"><h3 id="tlTitle" data-i18n="tls.title"></h3><div id="tlBody"></div></div></div>
 
 <script type="module">
-import { stackStatus, startButton, jobSummary, groupButtons, wtOptionList, shouldToggleRow, conflictOptions, wtPickItems, stackSections } from './ui/stackstate.mjs';
+import { stackStatus, startButton, jobSummary, groupButtons, wtOptionList, shouldToggleRow, conflictOptions, wtPickItems, stackSections, claimLines } from './ui/stackstate.mjs';
 import { tickElapsed, formatSeconds, formatElapsed } from './ui/uptime.mjs';
 import { agentName, placeLabel, serviceUrl, listenInput, canOpen, parseLaunch, safeBack } from './ui/svcinfo.mjs';
 import { proxyPill, certPill, machinePill, worktreeIssue, worktreePill, gonePill, goneServices, updatePill, updateNote, popReduce, canRestartServer, serverRestarted, releaseUrl, changelogUrl, changeHtml } from './ui/headerstate.mjs';
@@ -261,7 +263,7 @@ const nextAtText = (ms) => { const d = new Date(ms), n = new Date(), days = Math
 let claimAsk = null;
 function confirmClaim(claims) {
   const nameOf = (k) => S?.services.find((x) => x.key === k)?.label || k;
-  $('#cdMsg').innerHTML = claims.map((c) => `${t('claim.heldBy', { actor: `<b>${esc(actorLabel(c.actor))}</b>`, time: hhmm(c.expiresAt), service: esc(nameOf(c.service)) })}<br><span class="na">${esc(claimReason(c))}</span>`).join('<br>') + `<br>${t('claim.proceedAsk')}`;
+  $('#cdMsg').innerHTML = claims.map((c) => `${t('claim.heldBy', { actor: `<b>${esc(actorLabel(c.actor))}</b>`, time: hhmm(c.expiresAt), service: esc(nameOf(c.service)) })}<br><span class="na">${claimInfo(c, S.services.find((s) => s.key === c.service)?.repo).slice(1).map(esc).join('<br>')}</span>`).join('<br>') + `<br>${t('claim.proceedAsk')}`;
   $('#claimDlg').classList.add('open');
   return new Promise((res) => { claimAsk = res; });
 }
@@ -402,16 +404,16 @@ function proxyPop(p) {
   const port = (l, name, n) => `<dt>${name} ${n}</dt><dd><span class="dot ${l.listening ? 'running' : l.error ? 'bad' : 'stopped'}"></span>${l.listening ? t('proxy.listening') : l.error ? esc(l.error) : t('proxy.notListening')}</dd>`;
   const url = p.https.listening ? `https://${p.host}${p.httpsPort === 443 ? '' : ':' + p.httpsPort}/devhub/` : '';
   // 憑證：每個網域一列（到期日或錯誤）；監聽：主 listener（443/80）與每個額外 listener 一個狀態點
-  const certs = p.certs?.length ? `<h4>${t('proxy.certs')}</h4><dl>${p.certs.map((c) => `<dt>${esc(c.host)}</dt><dd>${c.error ? `<span class="dot bad"></span>${c.code ? t(`proxy.cert.${c.code}`) : esc(c.error)}` : c.expiresAt ? esc(c.expiresAt.slice(0, 10)) : '—'}</dd>`).join('')}</dl>` : '';
+  const certs = p.certs?.length ? `<dt class="h">${t('proxy.certs')}</dt>${p.certs.map((c) => `<dt>${esc(c.host)}</dt><dd>${c.error ? `<span class="dot bad"></span>${c.code ? t(`proxy.cert.${c.code}`) : esc(c.error)}` : c.expiresAt ? `<span class="date">${esc(c.expiresAt.slice(0, 10))}</span>` : '—'}</dd>`).join('')}` : '';
   const lstate = (l) => (l.state === 'listening' ? t('proxy.listening') : l.state === 'in-use' ? t('proxy.inUse') : l.error ? esc(l.error) : t('proxy.notListening'));
-  const listeners = p.listeners?.length ? `<h4>${t('proxy.listeners')}</h4><dl>${p.listeners.map((l) => `<dt>${esc(String(l.port))}</dt><dd><span class="dot ${l.state === 'listening' ? 'running' : 'bad'}"></span>${lstate(l)}${l.holders?.length ? ` <span class="src">${esc(l.holders.join(', '))}</span>` : ''}</dd>`).join('')}</dl>` : `<dl>${port(p.https, 'HTTPS', p.httpsPort)}${port(p.http, 'HTTP', p.httpPort)}</dl>`;
-  return `<h3>Proxy${p.phase === 'starting' ? t('proxy.startingParen') : ''}</h3>${url ? `<dl><dt>${t('proxy.url')}</dt><dd><a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a></dd></dl>` : ''}${certs}${listeners}
+  const listeners = p.listeners?.length ? `<dt class="h">${t('proxy.listeners')}</dt>${p.listeners.map((l) => `<dt>${esc(String(l.port))}</dt><dd><span class="dot ${l.state === 'listening' ? 'running' : 'bad'}"></span>${lstate(l)}${l.holders?.length ? ` <span class="src">${esc(l.holders.join(', '))}</span>` : ''}</dd>`).join('')}` : `${port(p.https, 'HTTPS', p.httpsPort)}${port(p.http, 'HTTP', p.httpPort)}`;
+  return `<h3>Proxy${p.phase === 'starting' ? t('proxy.startingParen') : ''}</h3><dl>${url ? `<dt class="u">${t('proxy.url')}</dt><dd class="u"><a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a></dd>` : ''}${certs}${listeners}</dl>
     <div class="acts"><button data-pxlog>Log</button>${p.phase === 'error' || p.listeners?.some((l) => l.state !== 'listening') ? `<button data-px="rebind">${t('proxy.rebind')}</button>` : ''}</div>`;
 }
 function certPop(p) {
   if (!p.enabled || (!p.cert && !p.certError)) return '';
   const c = p.cert;
-  return `<h3>${t('cert.title')}</h3><dl>${c ? `<dt>${t('cert.expires')}</dt><dd>${esc(c.notAfter.slice(0, 10))}${t('cert.daysLeft', { n: c.daysLeft })}</dd>` : ''}${p.acmeEnv === 'staging' ? `<dt>${t('cert.env')}</dt><dd><span class="stale" style="margin:0">${t('cert.staging')}</span></dd>` : ''}</dl>
+  return `<h3>${t('cert.title')}</h3><dl>${c ? `<dt>${t('cert.expires')}</dt><dd><span class="date">${esc(c.notAfter.slice(0, 10))}</span>${t('cert.daysLeft', { n: c.daysLeft })}</dd>` : ''}${p.acmeEnv === 'staging' ? `<dt>${t('cert.env')}</dt><dd><span class="stale" style="margin:0">${t('cert.staging')}</span></dd>` : ''}</dl>
     ${p.certError ? `<div class="err" style="margin:0 0 10px">${esc(p.certError)}</div>` : ''}
     <div class="acts"><button data-px="renew" ${p.renewing ? 'disabled' : ''}>${p.renewing ? t('cert.renewing') : ui.renewArmed ? t('cert.confirmRenew') : t('cert.renew')}</button></div>`;
 }
@@ -592,6 +594,10 @@ function saveCollapsed() { try { localStorage.setItem('devhub.collapsed', JSON.s
 
 /** 保留原因（舊版 client 沒帶就顯示未提供）。 */
 const claimReason = (c) => (c.reason ? t('claim.reason', { reason: c.reason }) : t('claim.noReason'));
+/** 保留的完整說明（見 claimLines）；repo 用來把 worktree 路徑換成分支名。 */
+const claimInfo = (c, repo) => { const b = wtLabel(repo, c.worktree); return claimLines(c, { actor: actorLabel(c.actor), worktree: b === c.worktree || c.origin === c.worktree ? b : `${b} (${c.worktree})`, time: hhmm }); };
+/** 保留還剩多久；data-until 由計時器每秒更新。 */
+const claimLeft = (expiresAt) => t('claim.left', { t: `<span data-until="${expiresAt}">${formatElapsed(expiresAt - Date.now())}</span>` });
 /** 「是誰」的完整說明（hover 顯示）：actor、所在 worktree 完整路徑、session；舊資料沒有的欄位略過。 */
 const whoTip = (x, ...more) => [actorLabel(x.actor), x.origin && t('who.where', { wt: x.origin }), x.session && t('who.session', { session: x.session }), ...more].filter(Boolean).join('\n');
 /** actor 加上所在 worktree 的簡稱（分支名）；舊版 CLI 沒帶 origin 就只有 actor。 */
@@ -602,9 +608,10 @@ function opLines(s) {
   const o = isAgentActor(s.lastOp?.actor) ? s.lastOp : null, same = o && s.claim?.actor === o.actor && (s.claim.session === o.session || !o.session);
   const when = o && `<button data-a="auditsvc" title="${esc(`${whoTip(o)}\n${t('op.auditTip')}`)}">${agoHtml(o.at)}</button>`;
   const c = s.claim;
-  const lock = c ? `<button class="lk ${ui.unclaim[s.key] ? 'sure' : ''}" data-a="unclaim" title="${esc(whoTip(c, claimReason(c), t('who.since', { at: hhmm(c.createdAt) }), t('claim.unclaimTip', { actor: actorLabel(c.actor), wt: wtLabel(s.repo, c.worktree) })))}">${ui.unclaim[s.key] ? t('claim.unclaimConfirm') : `${ICON.lock}${esc(whoText(c, c.worktree))} · <span data-until="${c.expiresAt}">${formatElapsed(c.expiresAt - Date.now())}</span>`}</button>` : '';
-  // 保留原因：一行截斷，hover 看全文；沒提供原因只放在鎖頭的 hover 說明，列上不多佔一行
-  const why = c?.reason ? `<div class="op cr" title="${esc(c.reason)}">${esc(c.reason)}</div>` : '';
+  const tip = c ? esc(claimInfo(c, s.repo).join('\n')) : '';
+  const lock = c ? `<button class="lk ${ui.unclaim[s.key] ? 'sure' : ''}" data-a="unclaim" title="${tip}">${ui.unclaim[s.key] ? t('claim.unclaimConfirm') : `${ICON.lock}${esc(whoText(c, c.worktree))} · ${claimLeft(c.expiresAt)}`}</button>` : '';
+  // 保留原因：一行截斷，hover 看完整說明；沒提供原因只放在鎖頭的 hover 說明，列上不多佔一行
+  const why = c?.reason ? `<div class="op cr" title="${tip}">${esc(c.reason)}</div>` : '';
   if (same) return `${occ}<div class="op">${lock} · ${when}</div>${why}`; // 保留者就是最近操作者：合成一行
   return occ + (lock ? `<div class="op">${lock}</div>${why}` : '') + (o ? `<div class="op"><button data-a="auditsvc" title="${esc(`${whoTip(o)}\n${t('op.auditTip')}`)}">${esc(whoText(o))} · ${agoHtml(o.at)}</button></div>` : '');
 }
@@ -707,8 +714,8 @@ function renderStacks() {
     const mis = new Map(ss.mismatched.map((x) => [x.key, x.current]));
     // 狀態 chip：佔用（外部程序）與 agent 保留直接標在 chip 上；與卡片選擇不同的 worktree 加框
     const chip = (m) => {
-      const tip = [mis.has(m.key) && t('stack.chipDiff', { cur: wtLabel(m.repo, mis.get(m.key)), want: wtLabel(m.repo, wantOf(m)) }), m.claim && whoTip(m.claim, claimReason(m.claim))].filter(Boolean).join('\n');
-      return `<span class="chip${mis.has(m.key) ? ' diff' : ''}"${tip ? ` title="${esc(tip)}"` : ''}><span class="dot ${m.status}"></span>${m.claim ? `<span class="lkc">${ICON.lock}</span>` : ''}${esc(m.label)}${m.status === 'occupied' ? ` · ${t('status.occupied')}` : ''}</span>`;
+      const tip = [mis.has(m.key) && t('stack.chipDiff', { cur: wtLabel(m.repo, mis.get(m.key)), want: wtLabel(m.repo, wantOf(m)) }), m.claim && claimInfo(m.claim, m.repo).join('\n')].filter(Boolean).join('\n');
+      return `<span class="chip${mis.has(m.key) ? ' diff' : ''}"${tip ? ` title="${esc(tip)}"` : ''}><span class="dot ${m.status}"></span>${m.claim ? `<span class="lkc">${ICON.lock}</span>` : ''}${esc(m.label)}${m.status === 'occupied' ? ` · ${t('status.occupied')}` : ''}${m.claim ? ` <span class="lkc">· ${claimLeft(m.claim.expiresAt)}</span>` : ''}</span>`;
     };
     // 依專案分段：標題列是專案名稱＋分支（點了切換），下面是該專案服務的狀態；不需 worktree 的成員放最後
     const sections = stackSections(members).map((sec) => {
@@ -881,7 +888,9 @@ function wpkClaims(repo) {
   for (const s of S.services) {
     const c = s.claim; if (s.repo !== repo || !c?.worktree) continue;
     const k = `${c.worktree}\n${c.actor}\n${c.reason || ''}`;
-    if (out.has(k)) out.get(k).labels.push(s.label); else out.set(k, { worktree: c.worktree, actor: c.actor, reason: c.reason, labels: [s.label] });
+    const tip = [s.label, ...claimInfo(c, repo)].join('\n');
+    const g = out.get(k) || out.set(k, { worktree: c.worktree, actor: c.actor, reason: c.reason, expiresAt: 0, tips: [] }).get(k);
+    g.tips.push(tip); g.expiresAt = Math.max(g.expiresAt, c.expiresAt); // 同一組要全部到期，worktree 才空出來
   }
   return [...out.values()];
 }
@@ -891,7 +900,7 @@ function renderWtPick() {
   wpk.active = Math.min(Math.max(wpk.active, 0), wpk.items.length - 1);
   $('#wpkList').innerHTML = wpk.items.length ? wpk.items.map((x, i) => `<li role="option" id="wpk-${i}" data-i="${i}" aria-selected="${x.current}"${x.missing ? ' aria-disabled="true"' : ''} class="${i === wpk.active ? 'act' : ''}">
     <span class="ck" aria-hidden="true">${x.current ? '✓' : ''}</span>
-    <span><span class="bn">${esc(x.branch)}</span>${x.isMain ? `<span class="mn">${t('wpk.main')}</span>` : ''}<span class="sub">${esc(x.path)}${x.dirty ? ` · <span class="dt">${t('wpk.dirty')}</span>` : ''}</span>${x.claims.map((c) => `<span class="cl" title="${esc(c.labels.join(t('sep')))}">${ICON.lock}${esc([actorLabel(c.actor), c.reason].filter(Boolean).join(' · '))}</span>`).join('')}</span>
+    <span><span class="bn">${esc(x.branch)}</span>${x.isMain ? `<span class="mn">${t('wpk.main')}</span>` : ''}<span class="sub">${esc(x.path)}${x.dirty ? ` · <span class="dt">${t('wpk.dirty')}</span>` : ''}</span>${x.claims.map((c) => `<span class="cl" title="${esc(c.tips.join('\n\n'))}">${ICON.lock}${esc(actorLabel(c.actor))} · ${claimLeft(c.expiresAt)}${c.reason ? ` · ${esc(c.reason)}` : ''}</span>`).join('')}</span>
     <span class="tm"${x.lastCommitAt ? ` title="${esc(t('wpk.lastCommit', { at: new Date(x.lastCommitAt).toLocaleString(locale()) }))}"` : ''}>${x.current ? t('wpk.inUse') : x.lastCommitAt ? esc(relTime(x.lastCommitAt)) : ''}</span></li>`).join('') : `<li class="na" role="presentation">${t('wpk.empty')}</li>`;
   const q2 = $('#wpkQ');
   if (wpk.items.length) q2.setAttribute('aria-activedescendant', `wpk-${wpk.active}`); else q2.removeAttribute('aria-activedescendant');

@@ -209,8 +209,8 @@ ln -s <devhub 目錄>/skills/devhub ~/.agents/skills/devhub     # Codex 等
 **服務操作**
 
 ```sh
-devhub restart --here            # 在 worktree 目錄內：重啟該 repo 全部服務（後端先），等 port 就緒
-devhub restart api --here        # 只重啟指定服務（--worktree <路徑> 可指定其他 worktree）
+devhub restart --here --reason "測 PR #60 的登入流程"            # 在 worktree 目錄內：重啟該 repo 全部服務（後端先），等 port 就緒
+devhub restart api --here --reason "測 PR #60 的登入流程"        # 只重啟指定服務（--worktree <路徑> 可指定其他 worktree）
 devhub restart 5411              # 服務也可用 port（5411 或 :5411）、代理路徑（/demoapi）、顯示名稱（"Demo API"）指定
 devhub start|stop <服務...>      # --takeover 接管被外部程序占用的 port
 devhub stop <服務> --force       # 強制結束「正在停止中」的服務（等同介面的強制停止）
@@ -331,8 +331,8 @@ devhub mcp                      # stdio MCP server（見下方「MCP server」�
 所有指令支援 `--json`（成功與失敗都輸出單一 JSON）：
 
 ```sh
-$ devhub restart --here --json
-{"project":"acme-shop","ok":true,"state":"done","steps":[{"service":"shopApi","action":"restart","status":"up"},{"service":"shopWeb","action":"restart","status":"up"}],"claim":{"session":"s-5ec06e534b","expiresAt":1795679055152,"services":["shopApi","shopWeb"]}}
+$ devhub restart --here --reason "測 PR #60 的登入流程" --json
+{"project":"acme-shop","ok":true,"state":"done","steps":[{"service":"shopApi","action":"restart","status":"up"},{"service":"shopWeb","action":"restart","status":"up"}],"claim":{"session":"s-5ec06e534b","expiresAt":1795679055152,"services":["shopApi","shopWeb"],"reason":"測 PR #60 的登入流程"}}
 $ devhub status shopApi --json
 {"ok":true,"services":[{"key":"shopApi","status":"running","port":5601,"external":false,"pid":75466,"uptimeSec":42,"worktreeBranch":"main","lastOp":{"actor":"agent:claude","op":"restart","at":1795677255152}, ...}]}
 ```
@@ -365,7 +365,7 @@ devhub 管理擁有者本機的伺服器，每個服務只有一份執行個體�
 
 ```sh
 devhub status                  # worktree 欄：目前是哪個 worktree（或主 checkout）在執行
-devhub restart --here          # 把服務切到目前 worktree 重啟並保留；測完：
+devhub restart --here --reason "測 PR #60 的登入流程"          # 把服務切到目前 worktree 重啟並保留；測完：
 devhub release --here          # 讓別人能切回去
 ```
 
@@ -380,7 +380,7 @@ devhub release --here          # 讓別人能切回去
 devhub service suggest --here [--json]    # 唯讀；devhub 沒在執行也能用（少了 repo 與衝突標示）
 # 使用者確認並決定要不要修改之後：
 echo '<候選的 config JSON>' | devhub service add
-devhub restart --here                      # 驗證
+devhub restart --here --reason "測 PR #60 的登入流程"                      # 驗證
 ```
 
 - 每個候選有 `config`（可直接 `service add` 的 JSON：key、label、repo、cwd、cmd、port、path、healthcheck、envFile、prestart…）、`evidence`（推敲依據）、`confidence`（`high`／`medium`／`low`）與 `notes`（key、port 衝突已改名、需再確認之處）。agent 要把每個欄位的值與依據給使用者看；**未經使用者確認不得新增服務**。
@@ -415,14 +415,14 @@ MCP（`devhub_service`，`op` 與 `times` 只適用於 `restart-at`）：
 
 多個 agent 各在自己的 worktree 工作時，用 claim 避免互相切走同一服務：`devhub restart --here` 預設先保留該 repo 的服務（`--no-claim` 關閉），保留到 TTL（預設 30 分鐘，`--ttl` 可指定，上限 4 小時）或 `devhub release`；持有者可 `devhub claim renew` 延長。被保留的服務，其他 session 不能停止、重啟或切換 worktree（回傳 409，CLI exit 5，說明持有者與到期時間）；同 worktree 的 start 不受影響。session 預設由 actor 與 worktree 推導，可用 `--session` 或 `DEVHUB_SESSION` 指定。資料存在設定檔旁的 `claims.json`，到期自動失效。
 
-**保留原因**：`--reason "<一句話>"`（MCP `reason`）寫明在做什麼、哪個 PR／分支，例如 `--reason "測 PR #60 的登入流程"`；`claim`、`claim renew`（更新原因）與 `start`／`restart --here` 的自動保留都可帶。其他 session 被擋下時的訊息（`api 被 agent:claude-code 保留至 14:30（原因：測 PR #60 的登入流程）`）、`claims`、`status`（JSON 的 `claim.reason`）、唯讀 MCP 與管理介面都會顯示。MCP 的 `devhub_claim claim` 與 `here` 的 `devhub_ops start`／`restart` 必填；CLI 與 API 為了相容舊版 client 仍接受沒帶原因（顯示「未提供原因」）。原因最多 200 字，伺服器會移除控制字元、空白收成一格，超過截斷；同 session 重新保留沒帶原因時沿用原本的。
+**保留原因（必填）**：`--reason "<一句話>"`（MCP `reason`、API `reason`）寫明在做什麼、哪個 PR／分支，例如 `--reason "測 PR #60 的登入流程"`。`claim` 與 `start`／`restart --here` 的自動保留沒帶或只有空白時拒絕（CLI exit 2、API 400，`--no-claim` 不保留就不必帶）；`claim renew` 可省略（沿用原本的），帶了就更新。其他 session 被擋下時的訊息（`api 被 agent:claude-code 保留至 14:30（原因：測 PR #60 的登入流程）`）、`claims`、`status`（JSON 的 `claim.reason`）、唯讀 MCP 與管理介面都會顯示。原因最多 200 字，伺服器會移除控制字元、空白收成一格，超過截斷。升級前就存在、沒有原因的保留照常載入，顯示「未提供原因」。
 
 **等待保留**：加 `--wait-claim <時間>`（格式同 `--ttl`：`90`、`30m`、`2h`；上限 30 分鐘）時，被他人保留不會立刻 exit 5，而是等到持有者 release 或保留到期，取得後繼續原本的動作；逾時仍回 exit 5，訊息寫明等了多久與目前持有者。適用 `claim`、`start`／`stop`／`restart`（含 `--here` 的自動保留）、`project`、`stack`；不加時行為不變。例：`devhub restart api --here --wait-claim 5m`。
 - 不是排隊：CLI 每隔數秒（含抖動，並在持有者到期時立刻）重送請求，由伺服器原子判斷誰取得；同時有多個等待者時誰先拿到不保證（要先來先得需另做 FIFO 佇列）。不需要重啟 devhub 伺服器。
 - 等待期間不持有任何保留，Ctrl+C 直接結束即可；不要自己寫重試迴圈、也不要搶。非 JSON 模式在 stderr 顯示持有者與到期時間；`--json` 只在結束輸出單一 JSON，並多一個 `waitedMs`（失敗時也有）。
 - 這個選項叫 `--wait-claim`，因為 `--wait`／`--no-wait` 已是「等服務就緒」。MCP 對應參數 `waitClaim`，上限 5 分鐘（MCP client 常有呼叫逾時，建議 ≤ 120 秒且小於 client 的逾時；client 取消呼叫（`notifications/cancelled`）或斷線時，等待立即中止，不執行原動作、不留下保留）。
 
-人工解除他人的保留：介面服務列的🔒點兩次，CLI 用 `devhub release <服務> --override --yes`（寫入稽核，標出被解除的持有者）。介面的人工操作不受限，但會先在頁面內確認「此服務被 agent：X 保留至 hh:mm，仍要操作？」，確認後該保留失效並寫入稽核。服務列顯示鎖頭圖示與到期倒數，點擊兩次可手動解除。
+人工解除他人的保留：介面服務列的🔒點兩次，CLI 用 `devhub release <服務> --override --yes`（寫入稽核，標出被解除的持有者）。介面的人工操作不受限，但會先在頁面內確認「此服務被 agent：X 保留至 hh:mm，仍要操作？」，確認後該保留失效並寫入稽核。服務列顯示鎖頭圖示與到期倒數，點擊兩次可手動解除。保留只因到期或解除而結束，和 agent session 是否還在無關。服務列、組合卡片的服務 chip、worktree 切換選單寫剩餘時間；滑過鎖頭、組合卡片的服務 chip、worktree 切換選單的保留，看到同一份完整說明（持有者、session、分支、原因、保留與到期時刻、解除方式）。
 
 ## DNS 供應商 token（給 agent）
 

@@ -209,8 +209,8 @@ ln -s <devhub ディレクトリ>/skills/devhub ~/.agents/skills/devhub     # Co
 **サービスの操作**
 
 ```sh
-devhub restart --here            # worktree ディレクトリの中で：その repo のすべてのサービスを（バックエンドを先に）再起動し、port の準備完了を待ちます
-devhub restart api --here        # 指定したサービスだけを再起動します（--worktree <パス> で別の worktree を指定）
+devhub restart --here --reason "PR #60 の動作確認"            # worktree ディレクトリの中で：その repo のすべてのサービスを（バックエンドを先に）再起動し、port の準備完了を待ちます
+devhub restart api --here --reason "PR #60 の動作確認"        # 指定したサービスだけを再起動します（--worktree <パス> で別の worktree を指定）
 devhub restart 5411              # サービスは port（5411 または :5411）、プロキシパス（/demoapi）、表示名（"Demo API"）でも指定できます
 devhub start|stop <サービス...>  # --takeover は外部プロセスが使っている port を引き継ぎます
 devhub stop <サービス> --force   # 「停止中」のサービスを強制終了します（UI の強制停止と同じ）
@@ -330,8 +330,8 @@ devhub mcp                      # stdio MCP サーバー（下の「MCP サー�
 すべてのコマンドが `--json` に対応しています（成功でも失敗でも単一の JSON オブジェクト）。
 
 ```sh
-$ devhub restart --here --json
-{"project":"acme-shop","ok":true,"state":"done","steps":[{"service":"shopApi","action":"restart","status":"up"},{"service":"shopWeb","action":"restart","status":"up"}],"claim":{"session":"s-5ec06e534b","expiresAt":1795679055152,"services":["shopApi","shopWeb"]}}
+$ devhub restart --here --reason "PR #60 の動作確認" --json
+{"project":"acme-shop","ok":true,"state":"done","steps":[{"service":"shopApi","action":"restart","status":"up"},{"service":"shopWeb","action":"restart","status":"up"}],"claim":{"session":"s-5ec06e534b","expiresAt":1795679055152,"services":["shopApi","shopWeb"],"reason":"PR #60 の動作確認"}}
 $ devhub status shopApi --json
 {"ok":true,"services":[{"key":"shopApi","status":"running","port":5601,"external":false,"pid":75466,"uptimeSec":42,"worktreeBranch":"main","lastOp":{"actor":"agent:claude","op":"restart","at":1795677255152}, ...}]}
 ```
@@ -364,7 +364,7 @@ devhub はオーナーのローカルのサーバーを管理し、サービス�
 
 ```sh
 devhub status                  # worktree 列：いまどの worktree（またはメイン checkout）で動いているか
-devhub restart --here          # サービスをこの worktree に切り替えて再起動し、claim します。終わったら：
+devhub restart --here --reason "PR #60 の動作確認"          # サービスをこの worktree に切り替えて再起動し、claim します。終わったら：
 devhub release --here          # ほかの人が戻せるようにします
 ```
 
@@ -379,7 +379,7 @@ devhub release --here          # ほかの人が戻せるようにします
 devhub service suggest --here [--json]    # 読み取り専用。devhub が動いていなくても使えます（その場合は repo と競合の表示がありません）
 # ユーザーが確認して変更を決めたあと：
 echo '<候補の config JSON>' | devhub service add
-devhub restart --here                      # 検証
+devhub restart --here --reason "PR #60 の動作確認"                      # 検証
 ```
 
 - 各候補には `config`（そのまま `service add` に渡せる JSON：key、label、repo、cwd、cmd、port、path、healthcheck、envFile、prestart…）、`evidence`、`confidence`（`high`／`medium`／`low`）、`notes`（名前を変えた key や port の競合、再確認すべき点）があります。agent は各フィールドの値を根拠とともにユーザーに見せます。**ユーザーの確認なしにサービスを追加してはいけません**。
@@ -414,14 +414,14 @@ MCP（`devhub_service`。`op` と `times` は `restart-at` にだけ適用され
 
 複数の agent がそれぞれ自分の worktree で作業するとき、claim によって、互いに同じサービスを切り替えてしまうのを防ぎます。`devhub restart --here` は既定で、まずその repo のサービスを claim し（`--no-claim` でオフ）、TTL（既定は 30 分。`--ttl` で指定、上限は 4 時間）か `devhub release` まで保持します。保持者は `devhub claim renew` で延長できます。claim されたサービスは、ほかのセッションが停止、再起動、worktree の切り替えをできません（409 が返り、CLI は exit 5 で、保持者と期限が示されます）。同じ worktree での start は影響を受けません。セッションは既定で実行者と worktree から導かれ、`--session` か `DEVHUB_SESSION` で指定できます。データは設定ファイルの隣の `claims.json` に保存され、自動で失効します。
 
-**claim の理由**：`--reason "<一文>"`（MCP では `reason`）で、何をしているか、どの PR／ブランチかを書きます。例：`--reason "PR #60 のログインフローを検証"`。`claim`、`claim renew`（理由を更新）、`start`／`restart --here` の自動 claim で使えます。ブロックされた session へのメッセージ（`api 被 agent:claude-code 保留至 14:30（原因：PR #60 のログインフローを検証）`）、`claims`、`status`（JSON の `claim.reason`）、読み取り専用 MCP、管理画面に表示されます。MCP の `devhub_claim claim` と、`here` を付けた `devhub_ops start`／`restart` では必須です。CLI と API は古い client との互換のため理由なしでも受け付けます（「理由の記載なし」と表示）。理由は最大 200 文字で、サーバーが制御文字を取り除き、空白をまとめ、超えた分を切り詰めます。同じ session が理由なしで claim し直すと、元の理由を引き継ぎます。
+**claim の理由（必須）**：`--reason "<一文>"`（MCP と API は `reason`）で、何をしているか、どの PR／ブランチかを書きます。例：`--reason "PR #60 のログイン確認"`。`claim` と `start`／`restart --here` の自動 claim は、理由がないか空白だけだと拒否されます（CLI は exit 2、API は 400。`--no-claim` なら claim しないので不要）。`claim renew` では省略でき（今の理由のまま）、指定すれば置き換えます。ブロックされた他のセッションへのメッセージ、`claims`、`status`（JSON の `claim.reason`）、読み取り専用 MCP、管理画面に表示されます。最大 200 文字で、サーバーが制御文字を除き、空白をまとめ、超過分を切り詰めます。アップグレード前からある理由なしの claim はそのまま読み込まれ、「理由の記載なし」と表示されます。
 
 **claim を待つ**：`--wait-claim <時間>`（`--ttl` と同じ形式：`90`、`30m`、`2h`。上限は 30 分）を付けると、他者の claim にブロックされても、すぐには exit 5 になりません。CLI は保持者が解放するか claim が期限切れになるまで待ち、取得したら元の操作を続けます。タイムアウトしたときは、どれだけ待ったかと現在の保持者を示して、やはり exit 5 になります。`claim`、`start`／`stop`／`restart`（`--here` の自動 claim を含む）、`project`、`stack` で使えます。付けなければ何も変わりません。例：`devhub restart api --here --wait-claim 5m`。
 - キューではありません。CLI は数秒ごとに（ゆらぎを加え、保持者の claim が期限切れになった瞬間にも）リクエストを再送し、誰が取得するかはサーバーがアトミックに決めます。待っている人が複数いるとき、誰が勝つかは保証されません（先着順にするには FIFO のキューが必要です）。devhub サーバーの再起動は不要です。
 - 待っている間は何も保持していないので、Ctrl+C でそのまま終了できます。自分で再試行のループを書かないでください。claim を奪わないでください。JSON でないモードでは stderr に保持者と期限が表示されます。`--json` は最後に単一の JSON を出力し、`waitedMs` が加わります（失敗時も）。
 - このオプションが `--wait-claim` なのは、`--wait`／`--no-wait` がすでに「サービスの準備完了を待つ」という意味だからです。MCP のパラメーターは `waitClaim` で、上限は 5 分です（MCP クライアントには呼び出しのタイムアウトがあることが多いので、120 秒以下で、クライアントのタイムアウトより小さくしてください。クライアントが呼び出しをキャンセル（`notifications/cancelled`）したり切断したりすると、待機はすぐに止まり、元の操作は実行されず、claim も残りません）。
 
-他者の claim を手動で解放するには、UI ではサービス行の 🔒 を 2 回クリックし、CLI では `devhub release <サービス> --override --yes` を使います（監査ログに書き込まれ、解放された保持者が記録されます）。UI での人の操作は制限されませんが、まずページ内で「このサービスは agent：X により hh:mm まで claim されています。それでも操作しますか？」と確認され、確認すると claim は無効になって監査ログに書き込まれます。サービス行には鍵のアイコンと期限までのカウントダウンが表示され、2 回クリックすると手動で解放できます。
+他者の claim を手動で解放するには、UI ではサービス行の 🔒 を 2 回クリックし、CLI では `devhub release <サービス> --override --yes` を使います（監査ログに書き込まれ、解放された保持者が記録されます）。UI での人の操作は制限されませんが、まずページ内で「このサービスは agent：X により hh:mm まで claim されています。それでも操作しますか？」と確認され、確認すると claim は無効になって監査ログに書き込まれます。サービス行には鍵のアイコンと期限までのカウントダウンが表示され、2 回クリックすると手動で解放できます。claim は期限切れか解除でのみ終わり、agent のセッションが生きているかは関係ありません。サービス行、スタックカードのサービスチップ、worktree 切り替えメニューには残り時間が出ます。鍵、スタックカードのサービスチップ、worktree 切り替えメニューの claim にマウスを重ねると、同じ詳細（保持者、セッション、ブランチ、理由、予約と期限の時刻、解除方法）が表示されます。
 
 ## DNS プロバイダー token（agent 向け）
 

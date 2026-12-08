@@ -209,8 +209,8 @@ ln -s <devhub 디렉터리>/skills/devhub ~/.agents/skills/devhub     # Codex �
 **서비스 작업**
 
 ```sh
-devhub restart --here            # worktree 디렉터리 안에서: 그 repo의 모든 서비스를(백엔드 먼저) 재시작하고 port가 준비될 때까지 기다립니다
-devhub restart api --here        # 지정한 서비스만 재시작합니다(--worktree <경로>로 다른 worktree 지정)
+devhub restart --here --reason "PR #60 확인"            # worktree 디렉터리 안에서: 그 repo의 모든 서비스를(백엔드 먼저) 재시작하고 port가 준비될 때까지 기다립니다
+devhub restart api --here --reason "PR #60 확인"        # 지정한 서비스만 재시작합니다(--worktree <경로>로 다른 worktree 지정)
 devhub restart 5411              # 서비스는 port(5411 또는 :5411), 프록시 경로(/demoapi), 표시 이름("Demo API")으로도 지정할 수 있습니다
 devhub start|stop <서비스...>    # --takeover는 외부 프로세스가 점유한 port를 인수합니다
 devhub stop <서비스> --force     # "중지 중"인 서비스를 강제로 종료합니다(UI의 강제 중지와 같음)
@@ -330,8 +330,8 @@ devhub mcp                      # stdio MCP 서버(아래 "MCP 서버" 참고. �
 모든 명령이 `--json`을 지원합니다(성공이든 실패든 JSON 객체 하나).
 
 ```sh
-$ devhub restart --here --json
-{"project":"acme-shop","ok":true,"state":"done","steps":[{"service":"shopApi","action":"restart","status":"up"},{"service":"shopWeb","action":"restart","status":"up"}],"claim":{"session":"s-5ec06e534b","expiresAt":1795679055152,"services":["shopApi","shopWeb"]}}
+$ devhub restart --here --reason "PR #60 확인" --json
+{"project":"acme-shop","ok":true,"state":"done","steps":[{"service":"shopApi","action":"restart","status":"up"},{"service":"shopWeb","action":"restart","status":"up"}],"claim":{"session":"s-5ec06e534b","expiresAt":1795679055152,"services":["shopApi","shopWeb"],"reason":"PR #60 확인"}}
 $ devhub status shopApi --json
 {"ok":true,"services":[{"key":"shopApi","status":"running","port":5601,"external":false,"pid":75466,"uptimeSec":42,"worktreeBranch":"main","lastOp":{"actor":"agent:claude","op":"restart","at":1795677255152}, ...}]}
 ```
@@ -364,7 +364,7 @@ devhub는 소유자의 로컬 서버를 관리하며 서비스마다 인스턴�
 
 ```sh
 devhub status                  # worktree 열: 지금 어느 worktree(또는 메인 checkout)에서 실행 중인지
-devhub restart --here          # 서비스를 이 worktree로 전환해 재시작하고 claim합니다. 끝나면:
+devhub restart --here --reason "PR #60 확인"          # 서비스를 이 worktree로 전환해 재시작하고 claim합니다. 끝나면:
 devhub release --here          # 다른 사람이 되돌릴 수 있게 합니다
 ```
 
@@ -379,7 +379,7 @@ devhub release --here          # 다른 사람이 되돌릴 수 있게 합니다
 devhub service suggest --here [--json]    # 읽기 전용. devhub가 실행 중이 아니어도 동작합니다(그 경우 repo와 충돌 표시는 없음)
 # 사용자가 확인하고 변경 사항을 정한 뒤:
 echo '<후보의 config JSON>' | devhub service add
-devhub restart --here                      # 검증
+devhub restart --here --reason "PR #60 확인"                      # 검증
 ```
 
 - 각 후보에는 `config`(그대로 `service add`에 넣을 수 있는 JSON: key, label, repo, cwd, cmd, port, path, healthcheck, envFile, prestart…), `evidence`, `confidence`(`high`／`medium`／`low`), `notes`(이름을 바꾼 key나 port 충돌, 다시 확인할 사항)가 있습니다. agent는 각 필드 값을 근거와 함께 사용자에게 보여 줍니다. **사용자의 확인 없이 서비스를 추가해서는 안 됩니다**.
@@ -414,14 +414,14 @@ MCP(`devhub_service`. `op`와 `times`는 `restart-at`에만 적용됩니다):
 
 여러 agent가 각자 자기 worktree에서 작업할 때 claim은 서로 같은 서비스를 다른 곳으로 전환해 버리는 것을 막습니다. `devhub restart --here`는 기본적으로 먼저 그 repo의 서비스를 claim하며(`--no-claim`으로 끔) TTL(기본 30분. `--ttl`로 지정, 상한 4시간) 또는 `devhub release`까지 유지합니다. 보유자는 `devhub claim renew`로 연장할 수 있습니다. claim된 서비스는 다른 세션이 중지, 재시작, worktree 전환을 할 수 없습니다(409가 반환되고 CLI는 exit 5이며 보유자와 만료 시각이 표시됩니다). 같은 worktree의 start는 영향을 받지 않습니다. 세션은 기본적으로 실행 주체와 worktree에서 도출되며 `--session`이나 `DEVHUB_SESSION`으로 지정할 수 있습니다. 데이터는 설정 파일 옆의 `claims.json`에 저장되며 자동으로 만료됩니다.
 
-**claim 이유**: `--reason "<한 문장>"`(MCP는 `reason`)으로 무엇을 하는지, 어느 PR/브랜치인지 적습니다. 예: `--reason "PR #60 로그인 흐름 테스트"`. `claim`, `claim renew`(이유 갱신), `start`/`restart --here`의 자동 claim에서 쓸 수 있습니다. 막힌 session이 받는 메시지(`api 被 agent:claude-code 保留至 14:30（原因：PR #60 로그인 흐름 테스트）`), `claims`, `status`(JSON의 `claim.reason`), 읽기 전용 MCP, 관리 화면에 표시됩니다. MCP의 `devhub_claim claim`과 `here`를 붙인 `devhub_ops start`/`restart`에서는 필수입니다. CLI와 API는 이전 client와의 호환을 위해 이유 없이도 받습니다("이유 없음"으로 표시). 이유는 최대 200자이며, 서버가 제어 문자를 없애고 공백을 하나로 합치고 넘치는 부분을 자릅니다. 같은 session이 이유 없이 다시 claim하면 기존 이유를 유지합니다.
+**claim 이유(필수)**: `--reason "<한 문장>"`(MCP와 API는 `reason`)에 무엇을 하는지, 어느 PR／브랜치인지 적습니다. 예: `--reason "PR #60 로그인 확인"`. `claim`과 `start`／`restart --here`의 자동 claim은 이유가 없거나 공백뿐이면 거부됩니다(CLI exit 2, API 400. `--no-claim`이면 claim하지 않으므로 필요 없음). `claim renew`는 생략할 수 있고(기존 이유 유지) 지정하면 바꿉니다. 막힌 다른 세션이 받는 메시지, `claims`, `status`(JSON의 `claim.reason`), 읽기 전용 MCP, 관리 화면에 표시됩니다. 최대 200자이며 서버가 제어 문자를 없애고 공백을 합치고 초과분을 자릅니다. 업그레이드 전부터 있던 이유 없는 claim은 그대로 불러오며 "이유 없음"으로 표시됩니다.
 
 **claim 기다리기**: `--wait-claim <시간>`(`--ttl`과 같은 형식: `90`, `30m`, `2h`. 상한 30분)을 붙이면 다른 사람의 claim에 막혀도 곧바로 exit 5가 되지 않습니다. CLI는 보유자가 해제하거나 claim이 만료될 때까지 기다린 뒤 이를 얻어 원래 작업을 이어 갑니다. 시간 초과 시에는 얼마나 기다렸는지와 현재 보유자를 알리며 여전히 exit 5입니다. `claim`, `start`／`stop`／`restart`(`--here`의 자동 claim 포함), `project`, `stack`에서 쓸 수 있습니다. 붙이지 않으면 아무것도 달라지지 않습니다. 예: `devhub restart api --here --wait-claim 5m`.
 - 대기열이 아닙니다. CLI는 몇 초마다(지터를 더하고 보유자의 claim이 만료되는 순간에도) 요청을 다시 보내며 누가 얻을지는 서버가 원자적으로 결정합니다. 기다리는 사람이 여러 명일 때 누가 이길지는 보장되지 않습니다(선착순으로 하려면 FIFO 대기열이 필요합니다). devhub 서버 재시작은 필요 없습니다.
 - 기다리는 동안에는 아무것도 보유하지 않으므로 Ctrl+C로 그냥 끝내면 됩니다. 직접 재시도 루프를 만들지 마세요. claim을 빼앗지도 마세요. JSON이 아닌 모드에서는 stderr에 보유자와 만료 시각이 표시됩니다. `--json`은 마지막에 JSON 하나를 출력하며 `waitedMs`가 추가됩니다(실패 시에도).
 - 이 옵션이 `--wait-claim`인 것은 `--wait`／`--no-wait`가 이미 "서비스가 준비될 때까지 기다림"을 뜻하기 때문입니다. MCP 매개변수는 `waitClaim`이며 상한은 5분입니다(MCP 클라이언트에는 호출 타임아웃이 있는 경우가 많으므로 120초 이하이면서 클라이언트의 타임아웃보다 작게 하세요. 클라이언트가 호출을 취소(`notifications/cancelled`)하거나 연결이 끊기면 대기가 즉시 중단되며 원래 작업은 실행되지 않고 claim도 남지 않습니다).
 
-다른 사람의 claim을 수동으로 해제하려면 UI에서 서비스 행의 🔒를 두 번 클릭하고, CLI에서는 `devhub release <서비스> --override --yes`를 씁니다(감사 로그에 기록되며 해제된 보유자가 표시됩니다). UI에서의 사람의 조작은 제한되지 않지만 먼저 페이지 안에서 "이 서비스는 agent: X가 hh:mm까지 claim했습니다. 그래도 조작하시겠습니까?"라고 확인하며, 확인하면 그 claim이 무효가 되고 감사 로그에 기록됩니다. 서비스 행에는 자물쇠 아이콘과 만료까지의 카운트다운이 표시되며 두 번 클릭하면 수동으로 해제할 수 있습니다.
+다른 사람의 claim을 수동으로 해제하려면 UI에서 서비스 행의 🔒를 두 번 클릭하고, CLI에서는 `devhub release <서비스> --override --yes`를 씁니다(감사 로그에 기록되며 해제된 보유자가 표시됩니다). UI에서의 사람의 조작은 제한되지 않지만 먼저 페이지 안에서 "이 서비스는 agent: X가 hh:mm까지 claim했습니다. 그래도 조작하시겠습니까?"라고 확인하며, 확인하면 그 claim이 무효가 되고 감사 로그에 기록됩니다. 서비스 행에는 자물쇠 아이콘과 만료까지의 카운트다운이 표시되며 두 번 클릭하면 수동으로 해제할 수 있습니다. claim은 만료되거나 해제될 때만 끝나며 agent 세션이 살아 있는지와 무관합니다. 서비스 행, 스택 카드의 서비스 칩, worktree 전환 메뉴에는 남은 시간이 표시됩니다. 자물쇠, 스택 카드의 서비스 칩, worktree 전환 메뉴의 claim에 마우스를 올리면 같은 상세 정보(보유자, 세션, 브랜치, 이유, 예약·만료 시각, 해제 방법)가 보입니다.
 
 ## DNS 공급자 token(agent용)
 

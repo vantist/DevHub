@@ -8,7 +8,7 @@ import { assertMode } from './platform-helpers.mjs';
 
 const file = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-claims-')), 'claims.json');
 const mk = (f = file(), t = { now: 1_000_000 }) => ({ f, t, c: createClaims({ file: f, now: () => t.now }) });
-const base = { service: 'api', worktree: '/w', actor: 'agent:a', session: 's1' };
+const base = { service: 'api', worktree: '/w', actor: 'agent:a', session: 's1', reason: 'r' };
 
 test('claim：建立、同 session 改寫、他人持有時 409 並帶持有者', () => {
   const { c } = mk();
@@ -67,12 +67,10 @@ test('origin（保留者所在 worktree）：有帶就記錄並對外顯示；�
   assert.equal('origin' in publicClaim(old.get('web')), false);
 });
 
-test('reason：記錄並對外顯示；同 session 重新保留沒帶時沿用、有帶時取代；renew 可更新；被擋下的訊息帶原因', () => {
+test('reason：記錄並對外顯示；同 session 重新保留時改寫；renew 可更新；被擋下的訊息帶原因', () => {
   const { c } = mk();
   c.claim({ ...base, reason: '測 PR #60 的登入流程', ttlMs: 60_000 });
   assert.equal(publicClaim(c.get('api')).reason, '測 PR #60 的登入流程');
-  c.claim({ ...base, ttlMs: 60_000 });
-  assert.equal(c.get('api').reason, '測 PR #60 的登入流程');
   c.claim({ ...base, reason: 'feature/login', ttlMs: 60_000 });
   assert.equal(c.get('api').reason, 'feature/login');
   c.renew({ service: 'api', session: 's1', reason: '改測登出' });
@@ -82,15 +80,17 @@ test('reason：記錄並對外顯示；同 session 重新保留沒帶時沿用�
   assert.throws(() => c.claim({ ...base, session: 's2', actor: 'agent:b' }), (e) => e.status === 409 && /原因：改測登出/.test(e.message) && e.claims[0].reason === '改測登出');
 });
 
-test('reason：沒帶（舊版 client）照樣接受並標示未提供；舊資料沒有 reason 照樣讀得到', () => {
+test('reason 必填：沒帶或清理後為空 400 且不寫入；舊資料沒有 reason 照樣讀得到、可延長與解除', () => {
   const { f, c } = mk();
-  c.claim({ ...base, ttlMs: 60_000 });
-  assert.equal('reason' in publicClaim(c.get('api')), false);
-  assert.match(describeClaim(c.get('api')), /（未提供原因）$/);
+  for (const reason of [undefined, null, '', '  \n ']) assert.throws(() => c.claim({ ...base, reason }), (e) => e instanceof ClaimError && e.status === 400 && /reason/.test(e.message));
+  assert.deepEqual(c.list(), []);
   fs.writeFileSync(f, JSON.stringify({ web: { service: 'web', worktree: '/w', actor: 'agent', session: 's9', createdAt: 1, expiresAt: 9_999_999 } }));
   const old = createClaims({ file: f, now: () => 1_000_000 });
   assert.equal(old.get('web').reason, undefined);
   assert.equal('reason' in publicClaim(old.get('web')), false);
+  assert.match(describeClaim(old.get('web')), /（未提供原因）$/);
+  old.renew({ service: 'web', session: 's9' });
+  assert.ok(old.release({ service: 'web', session: 's9' }));
 });
 
 test('reason 清理：去控制字元與雙向控制字元、收空白、截斷；非字串 400；空白視為未提供', () => {

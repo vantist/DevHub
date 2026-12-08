@@ -124,7 +124,7 @@ npm link
 devhub status
 devhub worktrees
 cd C:\Users\me\code\my-app\src      # any subdirectory inside the project
-devhub restart --here
+devhub restart --here --reason "testing PR #60"
 ```
 
 Run each once in cmd and once in PowerShell; also try `--here` once with a path in a different case (for example `cd c:\users\ME\code\MY-APP`).

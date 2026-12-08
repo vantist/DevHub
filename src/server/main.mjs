@@ -20,7 +20,7 @@ import { readinessOf, createHealthTracker, normalizeHealthcheck, probeOnce, orde
 import { checkAdminRequest, parseActor, parseOrigin, ADMIN_SECURITY_HEADERS } from './security.mjs';
 import { configPath, ensureConfig, redactConfig, expandHome } from '../shared/config.mjs';
 import { createAudit, describeOp } from './audit.mjs';
-import { createClaims, ClaimError, publicClaim, describeClaim, cleanReason, CLAIM_DEFAULT_TTL_MS } from './claims.mjs';
+import { createClaims, ClaimError, publicClaim, describeClaim, requireReason, CLAIM_DEFAULT_TTL_MS } from './claims.mjs';
 import { buildTable, createProxy, createFront, httpsRedirectLocation, cleanIp, onMain } from './proxy.mjs';
 import { certDir, ensureCert, ensureDomainCerts, sniCallback, issueWithAcme, ensurePrivateDir, DIRECTORY } from './certs.mjs';
 import { createDnsProvider, validateTls } from './dnsproviders.mjs';
@@ -1981,8 +1981,8 @@ async function apiRoutes(req, res, url, op) {
     if (!/^(agent|mcp)(:|$)/.test(op.actor)) throw new HttpError(400, '只有 agent 能保留服務（介面請直接操作）');
     if (!op.session) throw new HttpError(400, '保留需要 X-Devhub-Session（CLI 會自動帶）');
     if (typeof body.worktree !== 'string') throw new HttpError(400, 'worktree 必須是路徑');
-    let reason; // 選填（舊版 client 不帶）；先驗證，被他人保留時也不會吞掉格式錯誤
-    try { reason = cleanReason(body.reason); } catch (e) { throw claimHttp(e); }
+    let reason; // 必填；先驗證，被他人保留時也不會吞掉格式錯誤
+    try { reason = requireReason(body.reason); } catch (e) { throw claimHttp(e); }
     const cfg = loadConfig();
     for (const k of services) { knownService(k); await resolveWorktree(cfg.services[k].repo, body.worktree); }
     sweepClaims();

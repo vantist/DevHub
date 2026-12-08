@@ -61,7 +61,7 @@ UI와 관리 API의 모든 기능은 `devhub` CLI로 조작할 수 있으므로 
 | 프록시 로그(follow) | 헤더의 Proxy → "로그" | `GET /api/proxy/logs` | `devhub proxy logs --follow` | 제외: MCP는 스트리밍할 수 없습니다. `since` 매개변수와 함께 `devhub_proxy logs`를 폴링하세요 | 대응됨 |
 | 감사 로그 조회와 필터링 | 헤더의 "활동 기록" | `GET /api/audit` | `devhub audit` | `devhub_observe audit` | 대응됨 |
 | 서비스 claim | (claim은 agent만 가능) | `POST /api/claims` | `devhub claim <service>` | `devhub_claim claim` | 대응됨 |
-| claim 이유 | 서비스 행 🔒 다음 줄, 막혔을 때의 확인 대화상자 | `POST /api/claims`의 `reason`(선택) | `devhub claim <service> --reason <텍스트>` | `devhub_claim claim`의 `reason`(필수) | 대응됨 |
+| claim 이유 | 서비스 행 🔒 다음 줄, 막혔을 때의 확인 대화상자 | `POST /api/claims`의 `reason`(필수) | `devhub claim <service> --reason <텍스트>` | `devhub_claim claim`의 `reason`(필수) | 대응됨 |
 | claim 연장 | (agent만) | `POST /api/claims/:key/renew` | `devhub claim renew <service>` | `devhub_claim renew` | 대응됨 |
 | 내 claim 해제 | 서비스 행의 🔒 | `POST /api/claims/:key/release` | `devhub release <service>` | `devhub_claim release` | 대응됨 |
 | claim 목록 | 서비스 행의 🔒 | `GET /api/claims` | `devhub claims` | `devhub_claim list` | 대응됨 |

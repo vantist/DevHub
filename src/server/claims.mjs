@@ -10,7 +10,7 @@ export const CLAIM_REASON_MAX = 200;
 
 /**
  * 清理保留原因：去控制字元與雙向文字控制字元（避免終端機跳脫序列與顯示順序被竄改）、空白收成一格、截斷到上限。
- * 沒給或清理後是空字串回傳 undefined（舊版 client 不帶，視為未提供）；不是字串丟 400。顯示端仍要自行跳脫 HTML。
+ * 沒給或清理後是空字串回傳 undefined；不是字串丟 400。顯示端仍要自行跳脫 HTML。
  */
 export function cleanReason(v) {
   if (v === undefined || v === null) return undefined;
@@ -19,6 +19,13 @@ export function cleanReason(v) {
   if (!s) return undefined;
   const cps = [...s];
   return cps.length > CLAIM_REASON_MAX ? `${cps.slice(0, CLAIM_REASON_MAX - 1).join('')}…` : s;
+}
+
+/** 建立保留一定要有原因；清理後為空丟 400。已存檔的舊保留沒有原因仍可載入、顯示與解除。 */
+export function requireReason(v) {
+  const s = cleanReason(v);
+  if (!s) throw new ClaimError('保留需要 reason（原因）：一句話說明在做什麼、哪個 PR／分支（CLI：--reason "<文字>"；MCP：reason）', 400);
+  return s;
 }
 
 export class ClaimError extends Error {
@@ -58,14 +65,13 @@ export function createClaims({ file, now = Date.now }) {
     },
     /**
      * 建立或（同 session）改寫保留；他人持有且未到期 → 409。origin 是保留者所在的 worktree（只供顯示，舊版 CLI 不帶）。
-     * reason 是保留原因（舊版 client 不帶）；同 session 重新保留沒帶原因時沿用原本的。
+     * reason 必填（保留原因），同 session 重新保留時改寫。
      */
     claim({ service, worktree, actor, session, origin, reason, ttlMs = CLAIM_DEFAULT_TTL_MS }) {
       if (!session) throw new ClaimError('保留需要 session', 400);
-      const ms = ttl(ttlMs), why = cleanReason(reason), cur = live(data[service]) ? data[service] : null;
+      const ms = ttl(ttlMs), why = requireReason(reason), cur = live(data[service]) ? data[service] : null;
       if (cur && cur.session !== session) throw new ClaimError(`${describeClaim(cur)}，無法保留`, 409, [cur]);
-      const keep = why ?? cur?.reason;
-      data[service] = { service, worktree, actor, session, ...(origin ? { origin } : {}), ...(keep ? { reason: keep } : {}), createdAt: cur?.createdAt ?? now(), expiresAt: now() + ms };
+      data[service] = { service, worktree, actor, session, ...(origin ? { origin } : {}), reason: why, createdAt: cur?.createdAt ?? now(), expiresAt: now() + ms };
       save();
       return data[service];
     },

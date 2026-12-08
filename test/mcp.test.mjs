@@ -23,9 +23,9 @@ const FAKE = path.join(ROOT, 'test/testdata/fakesvc.mjs');
 
 // ---------- 純函式 ----------
 test('buildArgv：選項在前、位置參數與服務名稱在 `--` 之後（不會被當成旗標）；舊名與分組名產生相同參數', () => {
-  const want = ['restart', '--json', '--here', '--no-wait', '--timeout=30', '--', 'api', '--takeover'];
-  assert.deepEqual(buildArgv('devhub_restart', { services: ['api', '--takeover'], here: true, wait: false, timeout: 30 }), want);
-  assert.deepEqual(buildArgv('devhub_ops', { action: 'restart', services: ['api', '--takeover'], here: true, wait: false, timeout: 30, reason: 'PR #1' }), ['restart', '--json', '--here', '--no-wait', '--timeout=30', '--reason=PR #1', '--', 'api', '--takeover']);
+  const want = ['restart', '--json', '--here', '--no-wait', '--timeout=30', '--reason=PR #1', '--', 'api', '--takeover'];
+  assert.deepEqual(buildArgv('devhub_restart', { services: ['api', '--takeover'], here: true, wait: false, timeout: 30, reason: 'PR #1' }), want);
+  assert.deepEqual(buildArgv('devhub_ops', { action: 'restart', services: ['api', '--takeover'], here: true, wait: false, timeout: 30, reason: 'PR #1' }), want);
   assert.deepEqual(buildArgv('devhub_ops', { action: 'restart', services: ['api'], switch: true, confirm: true }), ['restart', '--json', '--switch', '--', 'api']);
   assert.deepEqual(buildArgv('devhub_status', {}), ['status', '--json']);
   assert.deepEqual(buildArgv('devhub_observe', { action: 'logs', service: '--follow', tail: 2, since: '2026-01-01T00:00:00Z' }), ['logs', '--json', '--tail=2', '--since=2026-01-01T00:00:00Z', '--', '--follow']);
@@ -36,7 +36,9 @@ test('buildArgv：選項在前、位置參數與服務名稱在 `--` 之後（�
   assert.throws(() => buildArgv('devhub_observe', { action: 'status', waitClaim: '1m' }), /未知參數/);
   assert.deepEqual(buildArgv('devhub_claim', { services: ['api'], renew: true, ttl: '5m' }), ['claim', 'renew', '--json', '--ttl=5m', '--', 'api']);
   assert.deepEqual(buildArgv('devhub_claim', { action: 'claim', services: ['api'], here: true, reason: '--測 PR #60' }), ['claim', '--json', '--here', '--reason=--測 PR #60', '--', 'api']);
-  // reason：claim 與 here 的 start／restart 必填；renew 可選；舊名 alias 不接受（維持舊行為）
+  // reason：claim 與 here 的 start／restart 必填（含舊名 alias）；renew 可選
+  assert.throws(() => buildArgv('devhub_restart', { here: true }), /缺少必要參數：reason/);
+  assert.deepEqual(buildArgv('devhub_start', { here: true, reason: 'r' }), ['start', '--json', '--here', '--reason=r']);
   assert.throws(() => buildArgv('devhub_claim', { services: ['api'], here: true }), /缺少必要參數：reason/);
   assert.throws(() => buildArgv('devhub_claim', { action: 'claim', services: ['api'], reason: '  ' }), /缺少必要參數：reason/);
   assert.throws(() => buildArgv('devhub_ops', { action: 'restart', services: ['api'], here: true }), /缺少必要參數：reason/);
@@ -44,7 +46,6 @@ test('buildArgv：選項在前、位置參數與服務名稱在 `--` 之後（�
   assert.deepEqual(buildArgv('devhub_ops', { action: 'restart', services: ['api'], worktree: '/w' }), ['restart', '--json', '--worktree=/w', '--', 'api']); // 沒有 here 不會自動保留
   assert.deepEqual(buildArgv('devhub_claim', { action: 'renew', services: ['api'], reason: 'x' }), ['claim', 'renew', '--json', '--reason=x', '--', 'api']);
   assert.throws(() => buildArgv('devhub_ops', { action: 'stop', services: ['api'], reason: 'x' }), /不適用/);
-  assert.throws(() => buildArgv('devhub_restart', { services: ['api'], reason: 'x' }), /未知參數：reason/);
   assert.deepEqual(buildArgv('devhub_stop', { services: ['api'], force: true }), ['stop', '--json', '--force', '--', 'api']);
   assert.deepEqual(buildArgv('devhub_stack', { action: 'create', name: 's1', members: ['a', '@b'] }), ['stack', 'create', '--json', '--members=a,@b', '--', 's1']);
   assert.deepEqual(buildArgv('devhub_stack', { action: 'rename', name: 'a', newName: 'b' }), ['stack', 'rename', '--json', '--', 'a', 'b']);
@@ -65,7 +66,7 @@ test('buildArgv：未知參數、型別錯誤、缺必要、不適用的參數�
   bad('devhub_restart', { timeout: 0 }, /timeout/);
   bad('devhub_restart', { timeout: 1.5 }, /timeout/);
   bad('devhub_restart', { here: 'yes' }, /here/);
-  bad('devhub_restart', { here: true, worktree: '/x' }, /不能同時/);
+  bad('devhub_restart', { here: true, worktree: '/x', reason: 'r' }, /不能同時/);
   bad('devhub_logs', {}, /缺少必要參數：service/);
   bad('devhub_logs', { service: 'api', tail: 0 }, /tail/);
   bad('devhub_claim', { renew: true }, /renew 需要 services/);
@@ -272,7 +273,7 @@ test('devhub_status：全部、指定服務；結果與 CLI status --json 一致
 });
 
 test('devhub_restart here：cwd 決定 worktree、等到就緒、自動 claim、actor 是 mcp:<client>', async () => {
-  const r = await call('devhub_restart', { here: true, services: ['api'] });
+  const r = await call('devhub_restart', { here: true, services: ['api'], reason: 'r' });
   assert.equal(r.isError, false, JSON.stringify(r.structuredContent));
   assert.equal(r.structuredContent.results[0].status, 'running');
   assert.equal(r.structuredContent.claim.services[0], 'api');
@@ -313,7 +314,7 @@ test('devhub_logs：tail 行數與文字內容', async () => {
 });
 
 test('waitClaim 等待中 client 取消：之後持有者 release 也不會取得保留或執行 restart', async () => {
-  assert.equal((await cliJson(['claim', 'web', '--worktree', wt.main])).code, 0);
+  assert.equal((await cliJson(['claim', '--reason', 'r', 'web', '--worktree', wt.main])).code, 0);
   const pidBefore = (await state()).services.find((s) => s.key === 'web').pid;
   const ac = new AbortController();
   const p = client.callTool({ name: 'devhub_ops', arguments: { action: 'restart', services: ['web'], worktree: wt.main, waitClaim: '30' } }, undefined, { signal: ac.signal });

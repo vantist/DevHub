@@ -416,6 +416,7 @@ async function claimTargets(ctx, names, st, tgt) {
 }
 
 async function claimServices(ctx, names, st, tgt) {
+  if (!ctx.opts.reason?.trim()) throw usage(`保留需要 --reason "<一句話：在做什麼、哪個 PR／分支>"，例如 --reason "測 PR #60 的登入流程"${ctx.opts.here ? '（不想保留可加 --no-claim）' : ''}`);
   const ttlSec = ctx.opts.ttl === undefined ? undefined : parseTtl(ctx.opts.ttl), claims = [];
   for (const [worktree, services] of await claimTargets(ctx, names, st, tgt)) claims.push(...(await ctx.client.request('POST', '/api/claims', { services, worktree, ttlSec, reason: ctx.opts.reason })).claims);
   return claims;
@@ -488,7 +489,7 @@ async function cmdOp(ctx, op, names) {
 /** 自動保留的結果附在輸出上：保留在操作結束後仍有效，直到 TTL 或 release。 */
 function withClaim(r, claimed) {
   if (!claimed) return r;
-  return { ...r, json: { ...r.json, claim: { session: claimed[0].session, expiresAt: Math.min(...claimed.map((c) => c.expiresAt)), services: claimed.map((c) => c.service), ...(claimed[0].reason ? { reason: claimed[0].reason } : {}) } }, text: `${r.text}\n${claimText(claimed)}` };
+  return { ...r, json: { ...r.json, claim: { session: claimed[0].session, expiresAt: Math.min(...claimed.map((c) => c.expiresAt)), services: claimed.map((c) => c.service), reason: claimed[0].reason } }, text: `${r.text}\n${claimText(claimed)}` };
 }
 
 // ----- 唯讀 -----
