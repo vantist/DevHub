@@ -199,7 +199,7 @@ test('runStart：gate 在 start 之前執行；gate 失敗則該服務不啟動�
 });
 
 // ---------- 整合：真實 devhub ----------
-let tmp, devhub, port, P, flag, env, WT;
+let tmp, devhub, port, P, flag, release, env, WT;
 const req = (method, p, body) => new Promise((resolve, reject) => {
   const data = body ? JSON.stringify(body) : '';
   const r = http.request({ hostname: '127.0.0.1', port, path: p, method, headers: { 'X-Devhub': '1', 'X-Devhub-Actor': 'agent:test', 'X-Devhub-Session': 's1', 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } }, (res) => { let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => resolve({ status: res.statusCode, json: b ? JSON.parse(b) : null })); });
@@ -215,16 +215,16 @@ before(async () => {
   port = await freePort();
   P = { db: await freePort(), web: await freePort(), api: await freePort(), cyc: await freePort(), p1: await freePort(), p2: await freePort(), down: await freePort() };
   flag = path.join(tmp, 'db-status');
+  release = path.join(tmp, 'release');
   const wt = (WT = path.join(tmp, 'repo')); fs.mkdirSync(wt);
   const mk = (p, extra = {}) => ({ path: `/${extra.key || 's'}${p}`, port: p, repo: 'repo', cwd: '.', ...extra });
   fs.writeFileSync(path.join(tmp, 'services.json'), JSON.stringify({
-    stackTimeoutSec: 6,
     services: {
       db: { ...mk(P.db, { key: 'db' }), cmd: `node ${FAKE} http ${P.db} ${flag}`, healthcheck: { http: '/health', intervalSec: 1, retries: 1, startPeriodSec: 3 } },
       web: { ...mk(P.web, { key: 'web' }), cmd: `node ${FAKE} slow ${P.web} 0`, dependsOn: { db: { condition: 'service_healthy' } } },
       api: { ...mk(P.api, { key: 'api' }), cmd: `node ${FAKE} slow ${P.api} 0`, dependsOn: ['db'] },
-      p1: { ...mk(P.p1, { key: 'p1' }), cmd: `node ${FAKE} late ${P.p1} 2` },
-      p2: { ...mk(P.p2, { key: 'p2' }), cmd: `node ${FAKE} late ${P.p2} 2` },
+      p1: { ...mk(P.p1, { key: 'p1' }), cmd: `node ${FAKE} late ${P.p1} ${release}` },
+      p2: { ...mk(P.p2, { key: 'p2' }), cmd: `node ${FAKE} late ${P.p2} ${release}` },
       down: { ...mk(P.down, { key: 'down' }), cmd: `node ${FAKE} slow ${P.down} 0`, dependsOn: ['web'] },
       a: { ...mk(P.cyc, { key: 'a' }), cmd: 'true', dependsOn: ['b'] },
       b: { path: '/b', port: P.cyc + 1, repo: 'repo', cwd: '.', cmd: 'true', dependsOn: ['a'] },
@@ -246,6 +246,15 @@ after(async () => {
   } catch { /* 沒有狀態檔 */ }
   devhub?.kill('SIGKILL');
 });
+
+// 組合的等待期限只給「要驗證逾時」的測試縮短。其他測試用預設值：否則測試本身的步驟（高負載下 /api/state 很慢）
+// 會和 gate 的期限賽跑，依賴還沒被改成健康組合就先逾時失敗。
+const shortStackTimeout = (t) => {
+  const file = path.join(tmp, 'services.json');
+  const set = (stackTimeoutSec) => fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), stackTimeoutSec }));
+  set(6);
+  t.after(() => set(undefined));
+};
 
 const stopAll = async () => { for (const k of ['down', 'web', 'api', 'db', 'p1', 'p2']) await req('POST', `/api/services/${k}/stop`, {}); };
 
@@ -287,18 +296,21 @@ test('整合：組合啟動依依賴排序並自動帶入依賴；依賴 healthy
   fs.writeFileSync(flag, '503');
   assert.equal((await req('POST', '/api/stacks/Web/start', { worktree: WT })).status, 202);
   await until(async () => (await svc('db')).status === 'running'); // db 沒在組合成員內，仍被帶入
-  await sleep(1500);
+  const webStep = async () => (await state()).jobs.Web.steps.find((s) => s.key === 'web').status;
+  await until(async () => (await webStep()) === 'waiting'); // web 的 gate 開始等 db
+  await sleep(1500); // 讓 gate 多輪詢幾次
   assert.equal((await svc('web')).status, 'stopped'); // db 還不健康
-  assert.equal((await state()).jobs.Web.steps.find((s) => s.key === 'web').status, 'waiting');
+  assert.equal(await webStep(), 'waiting');
   fs.writeFileSync(flag, '200');
   const job = await jobOf('Web');
-  assert.equal(job.state, 'done');
+  assert.equal(job.state, 'done', job.error);
   assert.deepEqual(job.steps.map((s) => s.key), ['db', 'web']);
   assert.equal((await svc('web')).status, 'running');
   await stopAll();
 });
 
-test('整合：依賴始終不健康 → 逾時後組合失敗，錯誤指名依賴與原因，下游沒有啟動', async () => {
+test('整合：依賴始終不健康 → 逾時後組合失敗，錯誤指名依賴與原因，下游沒有啟動', async (t) => {
+  shortStackTimeout(t);
   fs.writeFileSync(flag, '503');
   await req('POST', '/api/stacks/Both/start', { worktree: WT });
   const job = await jobOf('Both');
@@ -309,17 +321,18 @@ test('整合：依賴始終不健康 → 逾時後組合失敗，錯誤指名依
   await stopAll();
 });
 
-test('整合：無依賴的成員平行啟動（同時 waiting）；總時間接近單一成員而非相加', async () => {
-  const t0 = Date.now();
+test('整合：無依賴的成員平行啟動（前一個還沒就緒，下一個就已啟動）', async () => {
   assert.equal((await req('POST', '/api/stacks/Par/start', { worktree: WT })).status, 202);
-  await until(async () => { const j = (await state()).jobs.Par; return j && j.steps.every((s) => s.status === 'waiting'); }, 5000);
+  // 放行前兩者都無法就緒，所以同時 waiting 只可能是平行啟動（逐一啟動時第二個會停在 pending）
+  await until(async () => (await state()).jobs.Par?.steps.every((s) => s.status === 'waiting'));
+  fs.writeFileSync(release, '');
   const job = await jobOf('Par');
-  assert.equal(job.state, 'done');
-  assert.ok(Date.now() - t0 < 3900, `平行啟動應約 2 秒，實際 ${Date.now() - t0}ms（逐一會 ≥ 4 秒）`);
+  assert.equal(job.state, 'done', job.error);
   await stopAll();
 });
 
-test('整合：失敗只擋下游 → 下游 step 為 blocked 並附原因，job.error 列出失敗與被擋下的服務', async () => {
+test('整合：失敗只擋下游 → 下游 step 為 blocked 並附原因，job.error 列出失敗與被擋下的服務', async (t) => {
+  shortStackTimeout(t);
   fs.writeFileSync(flag, '503');
   await req('POST', '/api/stacks/Chain/start', { worktree: WT });
   const job = await jobOf('Chain');

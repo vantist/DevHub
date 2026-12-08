@@ -3,13 +3,14 @@
 import net from 'node:net';
 import http from 'node:http';
 import fs from 'node:fs';
-// mode=late：啟動後等 delay 秒才開始 listen（模擬啟動慢的服務），SIGTERM 立即退出。
+// mode=late：delay 參數所指的檔案出現後才開始 listen（由測試控制何時就緒），SIGTERM 立即退出。
 const [, , mode, port, delay = '5'] = process.argv;
-if (mode === 'late') await new Promise((r) => setTimeout(r, Number(delay) * 1000));
+if (mode === 'late') while (!fs.existsSync(delay)) await new Promise((r) => setTimeout(r, 100));
+let code = 200;
 const srv = mode === 'http'
   ? http.createServer((req, res) => {
-    let code = 200;
-    try { code = Number(fs.readFileSync(delay, 'utf8').trim()); } catch { /* 沒有檔案＝健康 */ }
+    // 讀到改寫中的空檔案時沿用上次的狀態碼：writeHead(0) 會丟例外讓假服務整個結束。
+    try { code = Number(fs.readFileSync(delay, 'utf8').trim()) || code; } catch { code = 200; /* 沒有檔案＝健康 */ }
     res.statusCode = req.url === '/health' ? code : 404;
     res.end('x');
   }).listen(Number(port), '127.0.0.1')
