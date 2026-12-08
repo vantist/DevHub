@@ -54,7 +54,7 @@ export function projectHint(state, cwd, { findWorktree, suggest }) {
     if (own.length) {
       const branchOf = (p) => Object.values(state.worktrees).flat().find((w) => w.path === p)?.branch || String(p).split(/[\\/]/).pop();
       const where = (s) => (s.runningWorktree ? `running in ${branchOf(s.runningWorktree)}${s.runningWorktree === hit.path ? ' (this worktree)' : ''}` : 'stopped');
-      return ` This project's dev servers are managed by devhub (${own.map((s) => `${s.key}${s.port ? ` :${s.port}` : ''} ${where(s)}`).join('; ')}). To test, run devhub restart --here; do not start your own server or pick another port.`;
+      return ` This project's dev servers are managed by devhub (${own.map((s) => `${s.key}${s.port ? ` :${s.port}` : ''} ${where(s)}`).join('; ')}). To test, run devhub restart --here --reason "<what you test, which PR or branch>"; do not start your own server or pick another port.`;
     }
     if ((state.services || []).some((s) => s.repo === hit.repo)) return ''; // 只有容器服務：不判斷 Web
     return suggest(hit.path).candidates.length ? ' This project is not in devhub yet. When you need to start a server to verify or to initialize, first run devhub service suggest --here, show the user the prefilled config and ask whether to add it; run devhub service add only after they confirm.' : '';

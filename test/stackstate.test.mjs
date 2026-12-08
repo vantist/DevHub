@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupButtons, wtOptionList, conflictOptions } from '../src/ui/stackstate.mjs';
+import { groupButtons, wtOptionList, conflictOptions, claimLines } from '../src/ui/stackstate.mjs';
 
 const m = (key, status, configured = true) => ({ key, status, configured });
 
@@ -72,4 +72,14 @@ test('stackSections：依 repo 分段（第一次出現的順序），不需 wor
   const s = stackSections([{ key: 'pg' }, { key: 'b1', repo: 'B', project: 'Bee' }, { key: 'a', repo: 'A', project: 'Ay' }, { key: 'b2', repo: 'B', project: 'Bee' }]);
   assert.deepEqual(s.map((x) => [x.repo, x.project, x.members.map((m) => m.key)]), [['B', 'Bee', ['b1', 'b2']], ['A', 'Ay', ['a']], [null, '', ['pg']]]);
   assert.deepEqual(stackSections([{ key: 'a', repo: 'A' }]).map((x) => x.project), ['A']);
+});
+
+test('claimLines：持有者、session、原因、保留與到期時刻、分支、解除方式；舊資料沒有原因顯示未提供', () => {
+  const time = (ms) => `T${ms}`;
+  const c = { actor: 'agent', session: 's-1', reason: 'PR 1', createdAt: 1, expiresAt: 2 };
+  assert.deepEqual(claimLines(c, { actor: 'agent', worktree: 'feat (/w/feat)', time }), [
+    'agent', 'Session：s-1', '保留的分支：feat (/w/feat)', '原因：PR 1', '保留於 T1', '到期 T2（到時自動解除）', '解除：服務列的鎖頭點兩次，或持有者執行 devhub release',
+  ]);
+  const old = claimLines({ actor: 'agent', createdAt: 1, expiresAt: 2 }, { actor: 'agent', worktree: 'main', time });
+  assert.ok(old.includes('未提供原因') && old.includes('到期 T2（到時自動解除）'));
 });

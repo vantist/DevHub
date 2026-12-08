@@ -275,7 +275,7 @@ test('服務啟動後立刻結束：exit 1，JSON 含錯誤與 Log 尾端', asyn
 });
 
 test('--here 的服務必須屬於 cwd 所在 repo；不在任何 worktree 內 exit 1', async () => {
-  const a = await cj(['start', 'other', '--here'], { cwd: wt.main });
+  const a = await cj(['start', '--reason', 'r', 'other', '--here'], { cwd: wt.main });
   assert.equal(a.code, 1);
   assert.match(a.json.error, /屬於 repo repoB/);
   const b = await cj(['restart', '--here', '--no-claim'], { cwd: os.tmpdir() });
@@ -359,7 +359,7 @@ test('defaultSession／parseTtl', () => {
 const A = { extraEnv: { DEVHUB_SESSION: 'sess-A', DEVHUB_ACTOR: 'alice' } }, B = { extraEnv: { DEVHUB_SESSION: 'sess-B', DEVHUB_ACTOR: 'bob' } };
 
 test('claim：持有者之外的 session 不能停止／重啟／切換 worktree（exit 5），同 worktree 的 start 與持有者本人不受影響', async () => {
-  const c = await cj(['claim', 'api', 'web', '--worktree', wt.feat, '--ttl', '5m'], A);
+  const c = await cj(['claim', '--reason', 'r', 'api', 'web', '--worktree', wt.feat, '--ttl', '5m'], A);
   assert.equal(c.code, 0, c.stdout);
   assert.equal(c.json.claims.length, 2);
   assert.equal(c.json.session, 'sess-A');
@@ -381,12 +381,12 @@ test('claim：持有者之外的 session 不能停止／重啟／切換 worktree
   assert.equal((await cj(['stop', 'api'], B)).code, 5);
   const grp = await cj(['restart', '--here', '--no-claim'], { ...B, cwd: wt.main });
   assert.equal(grp.code, 5);
-  assert.equal((await cj(['restart', '--here'], { ...B, cwd: wt.feat })).code, 5); // 自動 claim 也被擋，且不會搶走
-  assert.equal((await cj(['claim', 'api', '--worktree', wt.feat], B)).code, 5);
+  assert.equal((await cj(['restart', '--reason', 'r', '--here'], { ...B, cwd: wt.feat })).code, 5); // 自動 claim 也被擋，且不會搶走
+  assert.equal((await cj(['claim', '--reason', 'r', 'api', '--worktree', wt.feat], B)).code, 5);
   assert.equal((await cj(['stack', 'stop', 'S'], B)).code, 5);
   assert.equal((await svc('api')).pid, pid);
 
-  const own = await cj(['restart', 'api', '--here'], { ...A, cwd: wt.feat });
+  const own = await cj(['restart', '--reason', 'r', 'api', '--here'], { ...A, cwd: wt.feat });
   assert.equal(own.code, 0, own.stdout);
   assert.notEqual((await svc('api')).pid, pid);
   assert.equal(own.json.claim.services[0], 'api');
@@ -400,15 +400,15 @@ test('claim：持有者之外的 session 不能停止／重啟／切換 worktree
 });
 
 test('claim 到期自動失效；ttl 上限 4 小時', async () => {
-  assert.equal((await cj(['claim', 'api', '--worktree', wt.main, '--ttl', '1s'], A)).code, 0);
+  assert.equal((await cj(['claim', '--reason', 'r', 'api', '--worktree', wt.main, '--ttl', '1s'], A)).code, 0);
   assert.equal((await cj(['stop', 'api'], B)).code === 5 || (await svc('api')).status === 'stopped', true); // 1 秒內可能已過期，兩種結果都合理，重點是下面
   await waitFor(async () => (await cj(['claims'], A)).json.claims.length === 0, { what: '1 秒保留到期' }); // 以條件等待取代固定 sleep：高負載下不會太早檢查
   assert.equal((await cj(['start', 'api', '--worktree', wt.main], B)).code, 0);
   assert.equal((await cj(['stop', 'api'], B)).code, 0);
-  assert.equal((await cj(['claim', 'api', '--worktree', wt.main, '--ttl', '5h'], A)).code, 1);
+  assert.equal((await cj(['claim', '--reason', 'r', 'api', '--worktree', wt.main, '--ttl', '5h'], A)).code, 1);
 });
 
-test('claim --reason：claims、status、被擋下的訊息（文字與 JSON）都帶原因；沒帶照樣可保留並標示未提供', async () => {
+test('claim --reason：claims、status、被擋下的訊息（文字與 JSON）都帶原因；沒帶原因一律拒絕', async () => {
   const c = await cj(['claim', 'api', '--worktree', wt.feat, '--reason', '測 PR #60 的登入流程'], A);
   assert.equal(c.code, 0, c.stdout);
   assert.equal(c.json.claims[0].reason, '測 PR #60 的登入流程');
@@ -427,12 +427,17 @@ test('claim --reason：claims、status、被擋下的訊息（文字與 JSON）�
   assert.match(txt.stderr, /原因：測 PR #60 的登入流程/);
   assert.equal((await cj(['claim', 'renew', 'api', '--reason', '改測登出'], A)).json.claims[0].reason, '改測登出');
   await cj(['release', 'api'], A);
-  const none = await cj(['claim', 'api', '--worktree', wt.main], A); // 舊版 client 的樣子：沒帶 reason
-  assert.equal(none.code, 0);
-  assert.equal('reason' in none.json.claims[0], false);
-  assert.equal((await cj(['status', 'api'], B)).json.services[0].claim.reason, null);
-  assert.match((await cj(['stop', 'api'], B)).json.error, /未提供原因/);
-  await cj(['release', 'api'], A);
+  // 沒帶或空白原因：CLI exit 2、API 400，什麼都不保留、不重啟
+  for (const extra of [[], ['--reason', '  ']]) {
+    const none = await cj(['claim', 'api', '--worktree', wt.main, ...extra], A);
+    assert.equal(none.code, 2);
+    assert.match(none.json.error, /--reason/);
+  }
+  const here = await cj(['restart', 'api', '--here'], { ...A, cwd: wt.main });
+  assert.equal(here.code, 2);
+  assert.match(here.json.error, /--no-claim/);
+  for (const reason of [undefined, '', ' \u001b ']) assert.match((await rawAs('agent:x', 'sess-X', 'POST', '/api/claims', { services: ['api'], worktree: wt.main, reason })).error, /保留需要 reason/);
+  assert.equal((await svc('api')).claim, null);
 });
 
 test('restart --here --reason：自動保留帶原因；API 拒絕非文字的 reason、清理控制字元並截斷', async () => {
@@ -461,12 +466,12 @@ test('--wait-claim：參數格式與上限', async () => {
   assert.equal(parseWaitClaim('30m'), 1_800_000);
   assert.throws(() => parseWaitClaim('31m'), /上限/);
   assert.throws(() => parseWaitClaim('abc'), /--wait-claim/);
-  assert.equal((await cj(['claim', 'api', '--worktree', wt.main, '--wait-claim', '2h'], A)).code, 2);
+  assert.equal((await cj(['claim', '--reason', 'r', 'api', '--worktree', wt.main, '--wait-claim', '2h'], A)).code, 2);
 });
 
 test('--wait-claim：持有者 release 後被喚醒並取得（含 waitedMs）；逾時仍 exit 5 並說明等了多久與持有者', async () => {
-  assert.equal((await cj(['claim', 'api', '--worktree', wt.main], A)).code, 0);
-  const waiter = cj(['claim', 'api', '--worktree', wt.main, '--wait-claim', '20s'], Bw);
+  assert.equal((await cj(['claim', '--reason', 'r', 'api', '--worktree', wt.main], A)).code, 0);
+  const waiter = cj(['claim', '--reason', 'r', 'api', '--worktree', wt.main, '--wait-claim', '20s'], Bw);
   await sleep(400);
   assert.equal(await holder('api'), 'agent:alice'); // 等待期間沒有搶走
   await cj(['release', 'api'], A);
@@ -475,7 +480,7 @@ test('--wait-claim：持有者 release 後被喚醒並取得（含 waitedMs）�
   assert.equal(r.json.claims[0].session, 'sess-B');
   assert.ok(r.json.waitedMs >= 300, `waitedMs=${r.json.waitedMs}`);
   assert.equal(r.stderr, ''); // --json 不輸出等待訊息
-  const t = await cj(['claim', 'api', '--worktree', wt.main, '--wait-claim', '1s'], { extraEnv: { ...A.extraEnv, DEVHUB_CLAIM_POLL_MS: '100' } });
+  const t = await cj(['claim', '--reason', 'r', 'api', '--worktree', wt.main, '--wait-claim', '1s'], { extraEnv: { ...A.extraEnv, DEVHUB_CLAIM_POLL_MS: '100' } });
   assert.equal(t.code, 5);
   assert.match(t.json.error, /等了 1 秒仍被保留.*agent:bob/);
   assert.equal(t.json.claims[0].actor, 'agent:bob');
@@ -484,19 +489,19 @@ test('--wait-claim：持有者 release 後被喚醒並取得（含 waitedMs）�
 });
 
 test('--wait-claim：非 JSON 模式在 stderr 顯示持有者與等待訊息；不加時立即 exit 5', async () => {
-  assert.equal((await cj(['claim', 'api', '--worktree', wt.main], A)).code, 0);
-  const t = await cli(['claim', 'api', '--worktree', wt.main, '--wait-claim', '1s'], Bw);
+  assert.equal((await cj(['claim', '--reason', 'r', 'api', '--worktree', wt.main], A)).code, 0);
+  const t = await cli(['claim', '--reason', 'r', 'api', '--worktree', wt.main, '--wait-claim', '1s'], Bw);
   assert.equal(t.code, 5);
-  assert.match(t.stderr, /api 被 agent:alice 保留至 \d\d:\d\d（未提供原因）；等待中/);
+  assert.match(t.stderr, /api 被 agent:alice 保留至 \d\d:\d\d（原因：r）；等待中/);
   const t0 = Date.now();
-  assert.equal((await cj(['claim', 'api', '--worktree', wt.main], B)).code, 5);
+  assert.equal((await cj(['claim', '--reason', 'r', 'api', '--worktree', wt.main], B)).code, 5);
   assert.ok(Date.now() - t0 < 900);
   await cj(['release', 'api'], A);
 });
 
 test('--wait-claim：保留到期時取得；restart --here 的自動保留也會等', async () => {
-  assert.equal((await cj(['claim', 'api', '--worktree', wt.feat, '--ttl', '2s'], A)).code, 0);
-  const r = await cj(['restart', 'api', '--here', '--wait-claim', '20s'], { ...Bw, cwd: wt.feat });
+  assert.equal((await cj(['claim', '--reason', 'r', 'api', '--worktree', wt.feat, '--ttl', '2s'], A)).code, 0);
+  const r = await cj(['restart', '--reason', 'r', 'api', '--here', '--wait-claim', '20s'], { ...Bw, cwd: wt.feat });
   assert.equal(r.code, 0, r.stdout);
   assert.equal(r.json.claim.services[0], 'api');
   assert.ok(r.json.waitedMs >= 500);
@@ -506,9 +511,9 @@ test('--wait-claim：保留到期時取得；restart --here 的自動保留也�
 });
 
 test('--wait-claim：兩個等待者只有一個取得', async () => {
-  assert.equal((await cj(['claim', 'web', '--worktree', wt.main], A)).code, 0);
-  const wb = cj(['claim', 'web', '--worktree', wt.main, '--wait-claim', '4s'], Bw);
-  const wc = cj(['claim', 'web', '--worktree', wt.main, '--wait-claim', '4s'], C);
+  assert.equal((await cj(['claim', '--reason', 'r', 'web', '--worktree', wt.main], A)).code, 0);
+  const wb = cj(['claim', '--reason', 'r', 'web', '--worktree', wt.main, '--wait-claim', '4s'], Bw);
+  const wc = cj(['claim', '--reason', 'r', 'web', '--worktree', wt.main, '--wait-claim', '4s'], C);
   await sleep(300);
   await cj(['release', 'web'], A);
   const rs = await Promise.all([wb, wc]);
@@ -520,8 +525,8 @@ test('--wait-claim：兩個等待者只有一個取得', async () => {
 });
 
 test('--wait-claim：等待中被 SIGINT 中斷，不留下保留、也不動到持有者的', async () => {
-  assert.equal((await cj(['claim', 'api', '--worktree', wt.main], A)).code, 0);
-  const c = spawn(process.execPath, [BIN, 'claim', 'api', '--worktree', wt.main, '--wait-claim', '20s'], { cwd: tmp, env: { ...env, ...Bw.extraEnv } });
+  assert.equal((await cj(['claim', '--reason', 'r', 'api', '--worktree', wt.main], A)).code, 0);
+  const c = spawn(process.execPath, [BIN, 'claim', '--reason', 'r', 'api', '--worktree', wt.main, '--wait-claim', '20s'], { cwd: tmp, env: { ...env, ...Bw.extraEnv } });
   const closed = new Promise((r) => c.on('close', (code, sig) => r({ code, sig })));
   await sleep(500);
   c.kill('SIGINT');
@@ -533,7 +538,7 @@ test('--wait-claim：等待中被 SIGINT 中斷，不留下保留、也不動到
 });
 
 test('人工（介面）操作：被保留時先 409，帶 overrideClaim 才執行，該保留失效並寫稽核；agent 不能用 overrideClaim', async () => {
-  assert.equal((await cj(['claim', 'api', '--worktree', wt.main], A)).code, 0);
+  assert.equal((await cj(['claim', '--reason', 'r', 'api', '--worktree', wt.main], A)).code, 0);
   const blocked = await raw('POST', '/api/services/api/restart', { worktree: wt.main });
   assert.equal(blocked.claimBlocked, true);
   assert.equal(blocked.claims[0].actor, 'agent:alice');
@@ -547,13 +552,13 @@ test('人工（介面）操作：被保留時先 409，帶 overrideClaim 才執�
   assert.equal((await svc('api')).claim, null);
   await raw('POST', '/api/services/api/stop', {});
   // 人工解除他人的保留
-  assert.equal((await cj(['claim', 'web', '--worktree', wt.main], A)).code, 0);
+  assert.equal((await cj(['claim', '--reason', 'r', 'web', '--worktree', wt.main], A)).code, 0);
   assert.equal((await raw('POST', '/api/claims/web/release', {})).released, true);
   assert.equal((await cj(['claims'], A)).json.claims.length, 0);
 });
 
 test('restart --here 預設自動 claim（結果附 claim 資訊，操作後仍保留）；--no-claim 不保留；claims.json 為 600', async () => {
-  const r = await cj(['restart', '--here'], { ...A, cwd: wt.main });
+  const r = await cj(['restart', '--reason', 'r', '--here'], { ...A, cwd: wt.main });
   assert.equal(r.code, 0, r.stdout);
   assert.deepEqual(r.json.claim.services.sort(), ['api', 'web']);
   assert.ok(r.json.claim.expiresAt > Date.now() + 25 * 60_000); // 預設 30 分鐘
@@ -644,7 +649,7 @@ test('CLI：以 port、:port、路徑指定服務；與 --here 合併；找不�
   assert.deepEqual((await cj(['status', `:${ports[1]}`])).json.services.map((x) => x.key), ['web']);
   assert.deepEqual((await cj(['status', '/WEB'])).json.services.map((x) => x.key), ['web']);
 
-  const r = await cj(['restart', String(ports[0]), '--here'], { cwd: wt.feat });
+  const r = await cj(['restart', String(ports[0]), '--here', '--reason', 'r'], { cwd: wt.feat });
   assert.equal(r.code, 0, r.stdout);
   assert.equal(r.json.results[0].service, 'api');
   assert.equal((await svc('api')).runningWorktree, wt.feat);
@@ -727,10 +732,10 @@ test('service add via stdin, env reference validation and service update with op
   assert.equal(masked.expandedEnv.API_TOKEN, '***');
   const worktree = { cwd: wt.main };
   const readWorker = async () => (await fetch(`http://127.0.0.1:${port}`)).json();
-  assert.equal((await cj(['start', 'worker', '--here'], worktree)).code, 0);
+  assert.equal((await cj(['start', '--reason', 'r', 'worker', '--here'], worktree)).code, 0);
   assert.deepEqual(await readWorker(), { BASE: 'https://share.example.dev/Aico', LITERAL: '$HOME' });
   assert.equal((await cj(['service', 'update', 'shareRoute', '--set', 'host=content.example.dev'])).code, 0);
-  assert.equal((await cj(['restart', 'worker', '--here'], worktree)).code, 0);
+  assert.equal((await cj(['restart', '--reason', 'r', 'worker', '--here'], worktree)).code, 0);
   assert.equal((await readWorker()).BASE, 'https://content.example.dev/Aico');
   assert.equal((await cj(['stop', 'worker'], worktree)).code, 0);
   assert.ok((await svc('worker')).key);

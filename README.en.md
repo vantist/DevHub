@@ -15,7 +15,7 @@ Home page: <https://devhub.vantist.dev/en/> (Traditional Chinese: <https://devhu
 ## What it solves
 
 - After an agent changes code, it restarts the service and switches to the right worktree itself; you don't switch windows or type commands.
-- Claim a service with a reason so other agents can't switch it away and can see what it is for; every operation leaves an audit log.
+- Claim a service with a required reason so other agents can't switch it away until it expires, and can see what it is for and when it ends; every operation leaves an audit log.
 - All services share one development domain through the built-in HTTPS reverse proxy; the web UI shows what the agent did and lets you operate things yourself.
 
 ## Installation

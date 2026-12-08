@@ -124,7 +124,7 @@ npm link
 devhub status
 devhub worktrees
 cd C:\Users\me\code\my-app\src      # 專案內任一子目錄
-devhub restart --here
+devhub restart --here --reason "測 PR #60 的登入流程"
 ```
 
 分別在 cmd 與 PowerShell 各跑一次；`--here` 另用不同大小寫的路徑試一次（例如 `cd c:\users\ME\code\MY-APP`）。

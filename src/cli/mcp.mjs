@@ -38,7 +38,7 @@ const P = {
   force: bool('Force-end a service stuck in "stopping"'),
   restart: bool('Restart the service after the build'),
   waitClaim: str('How long to wait when another session holds the claim, e.g. 30, 90, 2m (max 5 minutes; keep it at or under 120 seconds). Acquires and continues when the holder releases or expires; still exit 5 on timeout. Omit to not wait'),
-  reason: str('Why you claim: one short sentence on what you are doing and which PR or branch, e.g. "testing the login flow of PR #60". Shown to the owner and to agents your claim blocks. Max 200 characters'),
+  reason: str('Required whenever you claim (claim, or start/restart with here): the call is rejected without it. One short sentence on what you are doing and which PR or branch, e.g. "testing the login flow of PR #60". Shown to the owner and to agents your claim blocks. Max 200 characters'),
   ttl: str('Claim lifetime, e.g. 90, 30m, 2h (default 30 minutes, max 4 hours)'),
   renew: bool('Extend your existing claim (needs services); same as action=renew'),
   override: bool('Drop another session\'s claim (needs confirm; only when the user says so)'),
@@ -230,13 +230,13 @@ export const READ_ONLY_TOOLS = TOOLS.filter((t) => READ_ONLY[t.name]).map((t) =>
 
 const toolsOf = (readOnly) => (readOnly ? READ_ONLY_TOOLS : TOOLS);
 
-/** 舊版 tool 名稱（向下相容，不列在 tools/list）：等同分組 tool 的某個 action，只接受當年的參數（加 confirm 讓需同意的情況可用）。 */
+/** 舊版 tool 名稱（向下相容，不列在 tools/list）：等同分組 tool 的某個 action，只接受當年的參數（加 confirm 讓需同意的情況可用、reason 供自動保留）。 */
 export const ALIASES = [
   ['devhub_status', 'devhub_observe', 'status', ['service', 'cwd']],
   ['devhub_env', 'devhub_observe', 'env', ['service', 'here', 'worktree', 'cwd']],
   ['devhub_logs', 'devhub_observe', 'logs', ['service', 'tail', 'since', 'cwd']],
-  ['devhub_restart', 'devhub_ops', 'restart', ['services', 'here', 'worktree', 'cwd', 'wait', 'timeout', 'switch', 'keepExisting', 'takeover', 'rebuild', 'confirm']],
-  ['devhub_start', 'devhub_ops', 'start', ['services', 'here', 'worktree', 'cwd', 'wait', 'timeout', 'switch', 'keepExisting', 'takeover', 'rebuild', 'confirm']],
+  ['devhub_restart', 'devhub_ops', 'restart', ['services', 'here', 'worktree', 'cwd', 'wait', 'timeout', 'switch', 'keepExisting', 'takeover', 'rebuild', 'confirm', 'reason']],
+  ['devhub_start', 'devhub_ops', 'start', ['services', 'here', 'worktree', 'cwd', 'wait', 'timeout', 'switch', 'keepExisting', 'takeover', 'rebuild', 'confirm', 'reason']],
   ['devhub_stop', 'devhub_ops', 'stop', ['services', 'here', 'worktree', 'cwd', 'takeover', 'force']],
   ['devhub_release', 'devhub_claim', 'release', ['services', 'here', 'worktree', 'cwd']],
   ['devhub_claims', 'devhub_claim', 'list', ['cwd']],
@@ -312,8 +312,8 @@ export function buildCall(name, args = {}, { readOnly = false } = {}) {
   if (!spec) throw new ArgError(readOnly ? `唯讀模式不提供 ${tool.name} ${action}（可用：${Object.keys(tool.actions).join('、')}）` : `未知的 action：${action}`);
   for (const k of Object.keys(args)) if (k !== 'action' && k !== 'cwd' && !spec.params.includes(k) && !(k === 'renew' && action === 'renew')) throw new ArgError(`參數 ${k} 不適用於 action ${action}（適用：${spec.params.join('、') || '無'}）`);
   for (const k of spec.required ?? []) if (args[k] === undefined) throw new ArgError(`缺少必要參數：${k}`);
-  // 保留原因：agent 一律要寫（舊名 alias 不接受 reason，維持舊行為）；伺服器端仍接受沒帶原因的舊版 client
-  if (!r.only && spec.needsReason?.(args) && !args.reason?.trim()) throw new ArgError('缺少必要參數：reason（保留原因：一句話說明在做什麼、哪個 PR／分支，例如 "testing the login flow of PR #60"）');
+  // 保留原因必填（含舊名 alias）：伺服器也會拒絕，這裡先擋下，訊息指向 MCP 參數
+  if (spec.needsReason?.(args) && !args.reason?.trim()) throw new ArgError('缺少必要參數：reason（保留原因：一句話說明在做什麼、哪個 PR／分支，例如 "testing the login flow of PR #60"）');
   if (args.waitClaim !== undefined) {
     let sec;
     try { sec = parseDuration(args.waitClaim, 'wait-claim'); } catch (e) { throw new ArgError(e.message.replace('--wait-claim', '參數 waitClaim')); }

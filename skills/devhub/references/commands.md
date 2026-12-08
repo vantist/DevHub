@@ -13,7 +13,7 @@
 | service config | `devhub service list\|show\|add\|update\|delete\|select\|suggest\|restart-at\|containers\|import-container` (`suggest`: [onboarding.md](onboarding.md); see [services-and-stacks.md](services-and-stacks.md)) |
 | worktree init | `devhub worktree-init suggest\|set\|show\|apply` (see [worktree-init.md](worktree-init.md)) |
 | observe | `devhub status`, `devhub logs <service> [--tail N] [--follow]`, `devhub worktrees [--refresh]`, `devhub audit`, `devhub env <service>` (snapshot of cwd, environment variables, tool versions; secrets masked) |
-| claims | `devhub claim`, `devhub claim renew`, `devhub release`, `devhub claims` |
+| claims | `devhub claim --reason "<why>"` (also required by `start`/`restart --here`), `devhub claim renew`, `devhub release`, `devhub claims` |
 | proxy and certificates | `devhub proxy status\|rebind\|renew\|logs`, `devhub tls show\|test\|apply`, `devhub ca path\|trust` (see [proxy-and-certs.md](proxy-and-certs.md)) |
 | container engine | `devhub machine status\|start\|stop` |
 | devhub itself | `devhub server ...` (see [server.md](server.md)), `devhub config path\|export`, `devhub mcp` (stdio MCP server, registered by the plugin; see [mcp.md](mcp.md)), `devhub plugin check\|list\|autoupdate [on\|off]`, `devhub plugin update <claude\|codex\|antigravity\|clone ...>\|--all --yes` (needs the owner's consent; see SKILL.md), `devhub ai status\|enable\|disable\|revoke\|ask` (off by default; see [ai.md](ai.md)) |
@@ -29,7 +29,7 @@
 - proxy path: `/demoapi`
 - display name: `"Demo API"`
 
-Combine with `--here`: `devhub restart 3000 --here`. Not found or ambiguous gives exit 1 with candidates; retry with the key. A port that belongs to no configured service is only reported; leave the process holding it alone.
+Combine with `--here`: `devhub restart 3000 --here --reason "…"`. Not found or ambiguous gives exit 1 with candidates; retry with the key. A port that belongs to no configured service is only reported; leave the process holding it alone.
 
 ## Behaviors worth knowing
 

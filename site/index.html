@@ -68,10 +68,10 @@
     <div class="feat">
     <article class="card full">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5"/></svg></span><span>給 agent 用的 MCP、CLI、skill、claim 與稽核</span></h3>
-      <p>agent 以 MCP、CLI 或 skill 操作：重啟整個 worktree 的服務或單一服務（用服務名稱、port 或代理路徑指定），啟停組合，查狀態與 Log，也能切換服務使用的 worktree（會影響執行中的服務時要先徵得你同意）。保留服務時會寫明原因（例如「測 PR #60 的登入流程」），你和被擋下的 agent 都看得到它在做什麼。</p>
-      <pre><code>devhub restart --here --json
+      <p>agent 以 MCP、CLI 或 skill 操作：重啟整個 worktree 的服務或單一服務（用服務名稱、port 或代理路徑指定），啟停組合，查狀態與 Log，也能切換服務使用的 worktree（會影響執行中的服務時要先徵得你同意）。保留服務一定要寫原因（例如「測 PR #60 的登入流程」），服務列顯示剩餘時間，你和被擋下的 agent 都看得到它在做什麼、何時到期。</p>
+      <pre><code>devhub restart --here --reason "測 PR #60 的登入流程" --json
 devhub restart 5411
-devhub restart /webApi --here
+devhub restart /webApi --here --reason "測 PR #60 的登入流程"
 devhub logs demoapi --tail 100</code></pre>
       <div class="tablewrap"><table class="exits" style="min-width:0">
         <thead><tr><th scope="col">exit code</th><th scope="col">意思</th></tr></thead>
@@ -222,9 +222,9 @@ node devhub.mjs</code></pre></div>
       <p>經公司 proxy 連線需 Node 22.21（或 24.5）以上；Orca CLI 選用：worktree 一律以 git 取得，agent 呼叫時自動探索所在的 repo。</p>
       <p class="go"><a href="/docs/getting-started/#安裝與啟動">文件：安裝與首次設定</a></p></div></li>
     <li class="qs"><h3>讓 agent 重啟服務</h3><div class="qb">
-      <div class="code"><pre><code>devhub restart --here --json
+      <div class="code"><pre><code>devhub restart --here --reason "測 PR #60 的登入流程" --json
 devhub restart 5411
-devhub restart /webApi --here</code></pre></div>
+devhub restart /webApi --here --reason "測 PR #60 的登入流程"</code></pre></div>
       <p class="go"><a href="/docs/agents/">文件：CLI 指令</a></p></div></li>
     <li class="qs"><h3>HTTPS（選用）</h3><div class="qb">
       <ol><li>沒有網域用免費的 DuckDNS（<code>名稱.duckdns.org</code>）；有網域就用 Cloudflare，A 記錄指到 <code>127.0.0.1</code></li><li>取得該供應商的 token</li><li>在頁首「設定」填入網域與 token</li><li>憑證申請完成後，開啟 <code>https://網域/路徑</code></li></ol>

@@ -5,7 +5,7 @@
 1. Read `logTail` from the failed call, or `devhub logs <service> --tail 200`.
 2. `devhub env <service> --here` shows the real cwd, environment variables, envFile, tool-version checks and readiness probe. Missing tool version or envFile: report it to the user. devhub does not install tools.
 3. `dependsOn` not ready: the call exits 1 and names the dependency. Start that service first (stacks and projects order this automatically).
-4. Prestart build outdated: `devhub restart <service> --here --rebuild`.
+4. Prestart build outdated: `devhub restart <service> --here --rebuild --reason "…"`.
 
 ## Readiness
 
@@ -28,7 +28,7 @@
 
 ## Claims
 
-`devhub claims` lists holders, expiry and reasons (default 30 minutes, max 4 hours; `--ttl 2h`). Every claim you make (`claim`, `restart --here`, `start --here`) takes `--reason "<one sentence>"`: what you are doing and which PR or branch, at most 200 characters, no secrets. A blocked session sees it, so mention what lets them judge how long you need. Extend your own with `devhub claim renew` (add `--reason` to change it). Free yours with `devhub release --here`. Another session's claim: wait with `--wait-claim`, otherwise report. `--override` is only for when the user says so.
+`devhub claims` lists holders, expiry and reasons (default 30 minutes, max 4 hours; `--ttl 2h`). Every claim you make (`claim`, `restart --here`, `start --here`) requires `--reason "<one sentence>"` (rejected without it): what you are doing and which PR or branch, at most 200 characters, no secrets. A blocked session sees it, so mention what lets them judge how long you need. Extend your own with `devhub claim renew` (add `--reason` to change it). Free yours with `devhub release --here`. Another session's claim: wait with `--wait-claim`, otherwise report. `--override` is only for when the user says so.
 
 ## Audit
 

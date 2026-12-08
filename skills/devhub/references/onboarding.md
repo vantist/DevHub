@@ -28,4 +28,4 @@ Package managers come from the lockfile: it sets the `prestart` install step (`w
 - Show every field per candidate, with its evidence. Mark `low` confidence and each note.
 - Honor changes the user asks for (key, port, `cmd`, which candidates to keep) before `service add`; keep `cmd` and `port` consistent.
 - `.env` files are only listed as `envFile`, never read beyond PORT. Secrets stay out of the config; new worktrees receive ignored config files through [worktree-init.md](worktree-init.md).
-- Verify with `devhub restart --here`; failures: [troubleshooting.md](troubleshooting.md).
+- Verify with `devhub restart --here --reason "…"`; failures: [troubleshooting.md](troubleshooting.md).

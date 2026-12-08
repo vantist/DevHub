@@ -61,7 +61,7 @@ For command usage see [Using devhub with agents](agents.md) or `devhub <command>
 | Proxy log (follow) | Header Proxy → "Log" | `GET /api/proxy/logs` | `devhub proxy logs --follow` | Excluded: MCP cannot stream; poll `devhub_proxy logs` with the `since` parameter | Aligned |
 | Query and filter the audit log | Header "Activity log" | `GET /api/audit` | `devhub audit` | `devhub_observe audit` | Aligned |
 | Claim a service | (only agents can claim) | `POST /api/claims` | `devhub claim <service>` | `devhub_claim claim` | Aligned |
-| Claim reason | next line under the service row's 🔒, the confirm dialog when blocked | `reason` on `POST /api/claims` (optional) | `devhub claim <service> --reason <text>` | `reason` on `devhub_claim claim` (required) | Aligned |
+| Claim reason | next line under the service row's 🔒, the confirm dialog when blocked | `reason` on `POST /api/claims` (required) | `devhub claim <service> --reason <text>` | `reason` on `devhub_claim claim` (required) | Aligned |
 | Extend a claim | (agents only) | `POST /api/claims/:key/renew` | `devhub claim renew <service>` | `devhub_claim renew` | Aligned |
 | Release your own claim | 🔒 on the service row | `POST /api/claims/:key/release` | `devhub release <service>` | `devhub_claim release` | Aligned |
 | List claims | 🔒 on the service row | `GET /api/claims` | `devhub claims` | `devhub_claim list` | Aligned |

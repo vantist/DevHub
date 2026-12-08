@@ -153,3 +153,21 @@ export function stackSections(members) {
   }
   return rest.length ? [...out, { repo: null, project: '', members: rest }] : out;
 }
+
+/**
+ * 保留（claim）的完整說明。介面每個顯示保留的地方（服務列、組合 chip、worktree 切換器、覆寫確認）都用這一份，內容才會一致。
+ * 保留只會到期或被解除（和 agent session 是否還在無關），所以寫到期時刻；舊資料沒有的欄位略過。
+ * @param {{actor:string, origin?:string, session?:string, reason?:string, createdAt:number, expiresAt:number}} c
+ * @param {{actor:string, worktree:string, time:(ms:number)=>string}} o actor 與被保留 worktree 的顯示文字、時刻格式
+ * @returns {string[]} 一行一項
+ */
+export const claimLines = (c, { actor, worktree, time }) => [
+  actor,
+  c.origin && t('who.where', { wt: c.origin }),
+  c.session && t('who.session', { session: c.session }),
+  t('claim.worktree', { wt: worktree }),
+  c.reason ? t('claim.reason', { reason: c.reason }) : t('claim.noReason'),
+  t('who.since', { at: time(c.createdAt) }),
+  t('claim.expiresAt', { at: time(c.expiresAt) }),
+  t('claim.howRelease'),
+].filter(Boolean);

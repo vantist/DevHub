@@ -5,7 +5,7 @@ description: Use when you need to start, restart or stop the local dev servers o
 
 # devhub
 
-devhub manages the owner's local dev servers: one running instance per service. To verify a change, switch the service to your worktree with `devhub restart --here`; a second server or another port is never the way. Release when done.
+devhub manages the owner's local dev servers: one running instance per service. To verify a change, switch the service to your worktree with `devhub restart --here --reason "<what you test>"`; a second server or another port is never the way. Release when done.
 
 ## Pick one interface
 
@@ -16,7 +16,7 @@ devhub manages the owner's local dev servers: one running instance per service. 
   3. Neither (manual clone): global `devhub`
   - `node` or `devhub` not found (common on Windows with only the Claude app installed; `claude` may be missing too): use the absolute form from the session-start hint (`CLI: "<node.exe>" "<plugin dir>\bin\devhub.mjs"`), or the MCP tools. Never assume `node`, `devhub` or `claude` is on PATH, and do not install Node for it.
 
-Below, `devhub` means whichever CLI form you use. MCP maps one-to-one: `devhub restart --here` is `devhub_ops {action: "restart", here: true}`. In Codex and Antigravity the MCP server's cwd is the plugin directory, so pass `cwd: "<worktree path>"` whenever you use `here`.
+Below, `devhub` means whichever CLI form you use. MCP maps one-to-one: `devhub restart --here --reason "…"` is `devhub_ops {action: "restart", here: true, reason: "…"}`. In Codex and Antigravity the MCP server's cwd is the plugin directory, so pass `cwd: "<worktree path>"` whenever you use `here`.
 
 ## First use in a repo
 
@@ -25,9 +25,9 @@ Once per repo, before your first `restart --here`: `devhub repo list --json` (MC
 ## Test your change
 
 1. Restart your worktree's services: `devhub restart --here --reason "<what you test, which PR or branch>" --json` (run from the worktree or a subdirectory; MCP: `reason`, required with `here`).
-   Done when exit code is 0, JSON `ok` is `true` and every step has `status: "up"`. This call also claims the services, so other agents cannot switch them away. The reason tells the owner and blocked agents what you are doing, e.g. `--reason "testing the login flow of PR #60"`; always pass one.
+   Done when exit code is 0, JSON `ok` is `true` and every step has `status: "up"`. This call also claims the services, so other agents cannot switch them away. The reason tells the owner and blocked agents what you are doing, e.g. `--reason "testing the login flow of PR #60"`; a claim without a reason is rejected.
    - A service already running from another worktree or the main checkout is expected: `devhub status` names it in `worktreeBranch`. `--here` moves it to your directory. Do not start a second server or pick another port.
-   - One service only: `devhub restart <service> --here`. Add `--rebuild` when its prestart build depends on files you changed.
+   - One service only: `devhub restart <service> --here --reason "…"`. Add `--rebuild` when its prestart build depends on files you changed.
    - Exit 1 with "目前目錄不屬於任何已知的 worktree": the directory is not in a git repo; retry with `--worktree <path>`.
 2. Read the address: `devhub status --json`. Use the reported `port`; `ready: true` means the service answers.
 3. On failure, read `logTail` in the output (last 50 lines of each failed service), fix, and rerun step 1. More lines: `devhub logs <service> --tail 200`.
@@ -45,7 +45,7 @@ The session-start hint says so for a web project with no registered service. Run
 1. Detect: `devhub service suggest --here --json` (MCP `devhub_service {action: "suggest", here: true}`). Read-only.
 2. Show the user each candidate with every field value and its evidence, as the output lists them.
 3. Ask whether to add it and what to change. No answer, no add.
-4. After the user confirms: `devhub service add` with the agreed config, then `devhub restart --here` to verify.
+4. After the user confirms: `devhub service add` with the agreed config, then `devhub restart --here --reason "…"` to verify.
 
 ## Exit codes
 

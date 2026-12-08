@@ -2,6 +2,14 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.30.0 — 2026-12-08
+
+This release **requires restarting the devhub server** with `devhub server restart` after updating; reopen agent sessions too.
+
+- **Behavior change: claims require a reason.** `claim` and the automatic claim of `start`/`restart --here` are rejected without `--reason` (MCP `reason`); add it to your own scripts, or pass `--no-claim`. Existing claims without a reason still show. (#71)
+- **Claim expiry is visible.** Service rows, the service chips on stack cards and the worktree switcher show the time left; service rows, stack cards, the worktree switcher and the override dialog show the same full details (holder, reason, expiry time, how to release). (#71)
+- **Fixed the Proxy and certificate popover layout**: the URL no longer breaks mid-word and expiry dates stay on one line. (#71)
+
 ## 0.29.0 — 2026-12-07
 
 This release **requires restarting the devhub server** with `devhub server restart` after updating.

@@ -209,8 +209,8 @@ By category; each command has `devhub <command> --help`. For the full correspond
 **Service operations**
 
 ```sh
-devhub restart --here            # inside a worktree directory: restart all services of that repo (backends first) and wait for ports to be ready
-devhub restart api --here        # restart only the given service (--worktree <path> picks another worktree)
+devhub restart --here --reason "testing PR #60"            # inside a worktree directory: restart all services of that repo (backends first) and wait for ports to be ready
+devhub restart api --here --reason "testing PR #60"        # restart only the given service (--worktree <path> picks another worktree)
 devhub restart 5411              # a service can also be given by port (5411 or :5411), proxy path (/demoapi) or display name ("Demo API")
 devhub start|stop <service...>   # --takeover takes over a port held by an external process
 devhub stop <service> --force    # force-end a service that is "stopping" (same as the UI's force stop)
@@ -331,8 +331,8 @@ Without the user's explicit consent, don't run the following; the CLI always ref
 All commands support `--json` (a single JSON object for both success and failure):
 
 ```sh
-$ devhub restart --here --json
-{"project":"acme-shop","ok":true,"state":"done","steps":[{"service":"shopApi","action":"restart","status":"up"},{"service":"shopWeb","action":"restart","status":"up"}],"claim":{"session":"s-5ec06e534b","expiresAt":1795679055152,"services":["shopApi","shopWeb"]}}
+$ devhub restart --here --reason "testing PR #60" --json
+{"project":"acme-shop","ok":true,"state":"done","steps":[{"service":"shopApi","action":"restart","status":"up"},{"service":"shopWeb","action":"restart","status":"up"}],"claim":{"session":"s-5ec06e534b","expiresAt":1795679055152,"services":["shopApi","shopWeb"],"reason":"testing PR #60"}}
 $ devhub status shopApi --json
 {"ok":true,"services":[{"key":"shopApi","status":"running","port":5601,"external":false,"pid":75466,"uptimeSec":42,"worktreeBranch":"main","lastOp":{"actor":"agent:claude","op":"restart","at":1795677255152}, ...}]}
 ```
@@ -365,7 +365,7 @@ devhub manages the owner's local servers, one instance per service. To verify a 
 
 ```sh
 devhub status                  # worktree column: which worktree (or the main checkout) runs it now
-devhub restart --here          # switch the service to this worktree, restart and claim it; when done:
+devhub restart --here --reason "testing PR #60"          # switch the service to this worktree, restart and claim it; when done:
 devhub release --here          # so others can switch it back
 ```
 
@@ -380,7 +380,7 @@ When a project has no service yet, the agent does not decide the config itself: 
 devhub service suggest --here [--json]    # read-only; works without a running devhub (no repo or conflict marks then)
 # after the user confirmed and decided on changes:
 echo '<candidate config JSON>' | devhub service add
-devhub restart --here                      # verify
+devhub restart --here --reason "testing PR #60"                      # verify
 ```
 
 - Each candidate has `config` (JSON ready for `service add`: key, label, repo, cwd, cmd, port, path, healthcheck, envFile, prestart…), `evidence`, `confidence` (`high`/`medium`/`low`) and `notes` (key or port conflicts that were renamed, things to double-check). The agent shows the user every field value with its evidence; **it must not add a service without the user's confirmation**.
@@ -415,14 +415,14 @@ MCP (`devhub_service`; `op` and `times` apply only to `restart-at`):
 
 When several agents each work in their own worktree, a claim prevents them from switching the same service away from each other: `devhub restart --here` first claims that repo's services by default (`--no-claim` turns it off), held until the TTL (default 30 minutes, set with `--ttl`, up to 4 hours) or `devhub release`; the holder can extend it with `devhub claim renew`. For a claimed service, other sessions can't stop, restart or switch its worktree (a 409 is returned, CLI exit 5, naming the holder and expiry); a start on the same worktree is unaffected. The session is derived from the actor and worktree by default, and can be set with `--session` or `DEVHUB_SESSION`. The data is stored in `claims.json` next to the config file and expires automatically.
 
-**Claim reason**: `--reason "<one sentence>"` (MCP `reason`) says what you are doing and which PR or branch, e.g. `--reason "testing the login flow of PR #60"`. It works on `claim`, `claim renew` (replaces the reason) and the automatic claim of `start`/`restart --here`. Sessions that get blocked see it in the message (`api 被 agent:claude-code 保留至 14:30（原因：testing the login flow of PR #60）`), and so do `claims`, `status` (`claim.reason` in JSON), the read-only MCP and the admin UI. MCP requires it on `devhub_claim claim` and on `devhub_ops start`/`restart` with `here`; the CLI and API still accept a claim without one so older clients keep working (shown as "No reason given"). A reason is at most 200 characters; the server removes control characters, collapses whitespace and truncates the rest. Claiming again from the same session without a reason keeps the earlier one.
+**Claim reason (required)**: `--reason "<one sentence>"` (MCP `reason`, API `reason`) says what you are doing and which PR or branch, e.g. `--reason "testing the login flow of PR #60"`. `claim` and the automatic claim of `start`／`restart --here` are rejected when it is missing or blank (CLI exit 2, API 400; with `--no-claim` nothing is claimed, so no reason is needed). `claim renew` may omit it (the current one stays) or replace it. It shows in the message another session gets when blocked (`api 被 agent:claude-code 保留至 14:30（原因：testing the login flow of PR #60）`, i.e. claimed by whom, until when, and why), in `claims`, `status` (`claim.reason` in JSON), the read-only MCP and the admin UI. Up to 200 characters; the server strips control characters, collapses whitespace and truncates. Claims stored before the upgrade without a reason still load and show "No reason given".
 
 **Waiting for a claim**: with `--wait-claim <duration>` (same format as `--ttl`: `90`, `30m`, `2h`; max 30 minutes), being blocked by someone else's claim doesn't exit 5 immediately. The CLI waits until the holder releases or the claim expires, then acquires it and carries on with the original action; on timeout it still exits 5, saying how long it waited and who holds it now. Works with `claim`, `start`／`stop`／`restart` (including the automatic claim of `--here`), `project` and `stack`; without it nothing changes. Example: `devhub restart api --here --wait-claim 5m`.
 - It is not a queue: every few seconds (with jitter, and right when the holder's claim expires) the CLI re-sends the request and the server decides atomically who gets it; with several waiters, who wins is not guaranteed (first-come-first-served would need a FIFO queue). No devhub server restart is needed.
 - Nothing is held while waiting, so Ctrl+C simply ends it; don't write your own retry loop, and don't grab the claim. In non-JSON mode stderr shows the holder and expiry; `--json` prints a single JSON at the end with an extra `waitedMs` (also on failure).
 - The option is `--wait-claim` because `--wait`／`--no-wait` already mean "wait until the service is ready". The MCP parameter is `waitClaim`, capped at 5 minutes (MCP clients often have a call timeout: keep it ≤ 120 seconds and below the client's timeout; when the client cancels the call (`notifications/cancelled`) or disconnects, the wait stops at once: the original action is not run and no claim is left behind).
 
-To manually release someone else's claim: click the 🔒 on the service row in the UI twice, and in the CLI use `devhub release <service> --override --yes` (written to the audit log, marking the holder that was released). Manual actions in the UI aren't restricted but first ask for confirmation in the page, "This service is claimed by agent: X until hh:mm; operate anyway?", and after you confirm the claim becomes invalid and is written to the audit log. The service row shows a lock icon with an expiry countdown, and clicking twice releases it manually.
+To manually release someone else's claim: click the 🔒 on the service row in the UI twice, and in the CLI use `devhub release <service> --override --yes` (written to the audit log, marking the holder that was released). Manual actions in the UI aren't restricted but first ask for confirmation in the page, "This service is claimed by agent: X until hh:mm; operate anyway?", and after you confirm the claim becomes invalid and is written to the audit log. The service row shows a lock icon with an expiry countdown, and clicking twice releases it manually. A claim ends only by expiring or being released, whether or not the agent session is still alive. Service rows, the service chips on stack cards and the worktree switcher show the time left; hovering the lock, a service chip on a stack card or the claim in the worktree switcher shows the same full details (holder, session, branch, reason, claimed and expiry times, how to release).
 
 ## DNS provider tokens (for agents)
 

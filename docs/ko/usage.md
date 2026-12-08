@@ -22,7 +22,7 @@ title: "UI 사용 안내"
 
   ![다음 재시작](../images/en/restart-at-row.png)
 - **서비스 사이트 열기**: 서비스가 실행 중(「사용 중」 포함)이면 작업 열에 「열기」가 있어 서비스를 새 탭에서 엽니다. 프록시 경로가 있고 프록시가 수신 중이면 프록시 URL(HTTPS 우선), 아니면 `http://localhost:<port>/`를 엽니다.
-- **누가 사용 중인지**: 상태 아래에 누가 이 서비스를 다뤘는지 표시합니다. agent의 작업과 claim은 「Claude Code · feature/checkout · 3m 전」처럼 어떤 agent인지(CLI는 환경에서 Claude Code, Codex, Antigravity를 자동으로 알아내고, MCP는 client 이름을 씁니다)와 어느 worktree에서 왔는지(브랜치 이름으로 표시)를 보여 줍니다. 「사용 중」인 서비스에는 port를 점유한 프로세스 줄이 추가됩니다: pid, 프로세스 이름, 작업 디렉터리가 속한 worktree. agent가 claim하면 다음 줄에 그 이유(예: 「PR #60 로그인 흐름 테스트」)를 표시하며, 길면 잘립니다. 마우스를 올리면 전체 내용을 볼 수 있습니다. 이유 없는 claim은 줄을 늘리지 않고, 자물쇠에 마우스를 올리면 「이유 없음」이 표시됩니다. 마우스를 올리면 worktree 전체 경로, session, claim 이유, claim 시각을 모두 볼 수 있습니다(Windows에서는 외부 프로세스의 작업 디렉터리를 조회할 수 없어 pid와 이름만 표시합니다). 이전 CLI가 남긴 기록에는 이 정보가 없어 지금처럼 actor만 표시합니다.
+- **누가 사용 중인지**: 상태 아래에 누가 이 서비스를 다뤘는지 표시합니다. agent의 작업과 claim은 「Claude Code · feature/checkout · 3m 전」처럼 어떤 agent인지(CLI는 환경에서 Claude Code, Codex, Antigravity를 자동으로 알아내고, MCP는 client 이름을 씁니다)와 어느 worktree에서 왔는지(브랜치 이름으로 표시)를 보여 줍니다. 「사용 중」인 서비스에는 port를 점유한 프로세스 줄이 추가됩니다: pid, 프로세스 이름, 작업 디렉터리가 속한 worktree. agent가 claim하면 다음 줄에 그 이유(예: 「PR #60 로그인 흐름 테스트」)를 표시하며, 길면 잘립니다. 마우스를 올리면 전체 내용을 볼 수 있습니다. 이유 없는 claim은 줄을 늘리지 않고, 자물쇠에 마우스를 올리면 「이유 없음」이 표시됩니다. claim은 자물쇠 뒤에 남은 시간(「1h32m 남음」)을 표시합니다. 마우스를 올리면 보유자, worktree 전체 경로, session, 브랜치, claim 이유, 예약·만료 시각, 해제 방법을 모두 볼 수 있습니다(Windows에서는 외부 프로세스의 작업 디렉터리를 조회할 수 없어 pid와 이름만 표시합니다). 이전 CLI가 남긴 기록에는 이 정보가 없어 지금처럼 actor만 표시합니다.
 
   ![서비스 행에 누가 사용 중인지와 「열기」 버튼 표시](../images/en/service-who.png)
 

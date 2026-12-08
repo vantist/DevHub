@@ -124,7 +124,7 @@ npm link
 devhub status
 devhub worktrees
 cd C:\Users\me\code\my-app\src      # プロジェクト内の任意のサブディレクトリ
-devhub restart --here
+devhub restart --here --reason "PR #60 の動作確認"
 ```
 
 それぞれを cmd で 1 回、PowerShell で 1 回実行します。大文字小文字の違うパスでも `--here` を 1 回試してください（たとえば `cd c:\users\ME\code\MY-APP`）。

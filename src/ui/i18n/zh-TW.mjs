@@ -89,7 +89,8 @@ export default {
   'claim.proceed': '仍要操作', 'claim.blockedTitle': '操作被保留擋下', 'claim.heldItem': '{actor} 保留了 {service}', 'claim.backToPage': '，回到頁面確認',
   'claim.heldBy': '此服務被 {actor} 保留至 {time}：{service}', 'claim.proceedAsk': '仍要操作？（操作後該保留失效）',
   'claim.reason': '原因：{reason}', 'claim.noReason': '未提供原因',
-  'claim.released': '已解除保留', 'claim.unclaimConfirm': '再按一次解除保留', 'claim.unclaimTip': '{actor} 保留 {wt}；點擊解除',
+  'claim.left': '剩 {t}', 'claim.worktree': '保留的分支：{wt}', 'claim.expiresAt': '到期 {at}（到時自動解除）', 'claim.howRelease': '解除：服務列的鎖頭點兩次，或持有者執行 devhub release',
+  'claim.released': '已解除保留', 'claim.unclaimConfirm': '再按一次解除保留',
   // 狀態與作業
   'status.running': '執行中', 'status.starting': '啟動中', 'status.building': '建置中', 'status.occupied': '佔用', 'status.stopping': '停止中', 'status.stopped': '停止', 'status.partial': '部分執行',
   'op.auditTip': '看這個服務的活動紀錄', 'op.byActor': '由 {actor} {op} {name}', 'job.byActor': '由 {actor} ', 'job.restartSuffix': '（重啟）',
