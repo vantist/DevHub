@@ -422,7 +422,7 @@ MCP（`devhub_service`，`op` 與 `times` 只適用於 `restart-at`）：
 - 等待期間不持有任何保留，Ctrl+C 直接結束即可；不要自己寫重試迴圈、也不要搶。非 JSON 模式在 stderr 顯示持有者與到期時間；`--json` 只在結束輸出單一 JSON，並多一個 `waitedMs`（失敗時也有）。
 - 這個選項叫 `--wait-claim`，因為 `--wait`／`--no-wait` 已是「等服務就緒」。MCP 對應參數 `waitClaim`，上限 5 分鐘（MCP client 常有呼叫逾時，建議 ≤ 120 秒且小於 client 的逾時；client 取消呼叫（`notifications/cancelled`）或斷線時，等待立即中止，不執行原動作、不留下保留）。
 
-人工解除他人的保留：介面服務列的🔒點兩次，CLI 用 `devhub release <服務> --override --yes`（寫入稽核，標出被解除的持有者）。介面的人工操作不受限，但會先在頁面內確認「此服務被 agent：X 保留至 hh:mm，仍要操作？」，確認後該保留失效並寫入稽核。服務列顯示鎖頭圖示與到期倒數，點擊兩次可手動解除。保留只因到期或解除而結束，和 agent session 是否還在無關。服務列、組合卡片的服務 chip、worktree 切換選單寫剩餘時間；滑過鎖頭、組合卡片的服務 chip、worktree 切換選單的保留，看到同一份完整說明（持有者、session、分支、原因、保留與到期時刻、解除方式）。
+人工解除他人的保留：介面服務列或組合卡片服務 chip 的🔒點兩次，CLI 用 `devhub release <服務> --override --yes`（寫入稽核，標出被解除的持有者）。介面的人工操作不受限，但會先在頁面內確認「此服務被 agent：X 保留至 hh:mm，仍要操作？」，確認後該保留失效並寫入稽核。服務列與組合卡片的服務 chip 顯示鎖頭圖示與到期倒數，點擊兩次可手動解除（兩處共用同一個解除 API 與兩段式確認）。保留只因到期或解除而結束，和 agent session 是否還在無關。服務列、組合卡片的服務 chip、worktree 切換選單寫剩餘時間；滑過鎖頭、組合卡片的服務 chip、worktree 切換選單的保留，看到同一份完整說明（持有者、session、分支、原因、保留與到期時刻、解除方式）。
 
 ## DNS 供應商 token（給 agent）
 

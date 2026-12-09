@@ -63,10 +63,10 @@ UI と管理 API のすべての機能は `devhub` CLI から操作できるの�
 | サービスを claim する | （claim できるのは agent だけ） | `POST /api/claims` | `devhub claim <service>` | `devhub_claim claim` | 対応済み |
 | claim の理由 | サービス行の🔒の次の行、ブロック時の確認ダイアログ | `POST /api/claims` の `reason`（必須） | `devhub claim <service> --reason <テキスト>` | `devhub_claim claim` の `reason`（必須） | 対応済み |
 | claim を延長 | （agent のみ） | `POST /api/claims/:key/renew` | `devhub claim renew <service>` | `devhub_claim renew` | 対応済み |
-| 自分の claim を解放 | サービス行の 🔒 | `POST /api/claims/:key/release` | `devhub release <service>` | `devhub_claim release` | 対応済み |
+| 自分の claim を解放 | サービス行またはスタックカードのサービスチップの 🔒 | `POST /api/claims/:key/release` | `devhub release <service>` | `devhub_claim release` | 対応済み |
 | claim の一覧 | サービス行の 🔒 | `GET /api/claims` | `devhub claims` | `devhub_claim list` | 対応済み |
 | 他者の claim を待つ | （agent のみ。UI には「このサービスは claim されています」と表示） | `POST /api/claims` (the CLI re-sends by polling; no server change) | `devhub claim <service> --wait-claim 5m` | `devhub_claim claim` (`waitClaim`, max 5 minutes) | 対応済み |
-| 他者の claim を手動で解放 | サービス行の 🔒 の「解放」 | `POST /api/claims/:key/release` | `devhub release <service> --override --yes` | `devhub_claim release` (`override`, needs confirm) | 対応済み |
+| 他者の claim を手動で解放 | サービス行またはスタックカードのサービスチップの 🔒（2 回クリック） | `POST /api/claims/:key/release` | `devhub release <service> --override --yes` | `devhub_claim release` (`override`, needs confirm) | 対応済み |
 | 設定パネルのパスを選ぶ（env ファイル、独自の証明書ファイル、証明書ディレクトリ） | 設定パネルの env ファイル、証明書ファイル、鍵ファイル、証明書ディレクトリの各フィールドの横の「選択…」 | `POST /api/tls/pick-file` | — | — | 対象外：devhub サーバーが動いているコンピューターでネイティブのファイルダイアログを開くもので、そのコンピューターの前にいる人にしか意味がありません。agent と CLI は `devhub tls apply --set cfEnvFile=…`（または `duckdnsEnvFile=…`）を使い、`devhub tls show` が現在のパスを表示します |
 | プロジェクト内のパスを選ぶ（フォルダーまたはファイル） | サービスエディター（作業ディレクトリ、envFile、copy、prestart ステップ、compose ファイル、ビルドコンテキスト）と worktree 初期化ページ（copy、deps ディレクトリ）の各フィールドの横の「選択…」 | `POST /api/pick-path` | — | — | 対象外：devhub サーバーが動いているコンピューターでネイティブのダイアログを開くもので、そのコンピューターの前にいる人にしか意味がありません。プロジェクトで選択中の worktree（またはメイン checkout）のルートから始まり、プロジェクトの外は拒否し、結果を各フィールドが期待する相対パスに変換します。agent と CLI は `devhub service update --set cwd=…`、`devhub worktree-init set` などでパスを直接書きます |
 | token ファイル、証明書ファイル、証明書ディレクトリをファイルマネージャーで表示 | 設定パネルの token ラベル、独自の証明書ファイル、証明書ディレクトリのパスリンク | `POST /api/tls/reveal` | — | — | 対象外：ユーザーのデスクトップで Finder／エクスプローラーを開くのは UI からだけ役に立ちます。agent は `devhub tls show` からパスを取得できます |

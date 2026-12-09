@@ -62,7 +62,7 @@ On a stack card, "Start" starts the members in parallel along the dependency gra
 
 ![Stack conflict panel](../images/en/stack-conflict.png)
 
-The card is split by project: each section's title is the project name and its branch (clicking it opens the same [switcher](#worktree); the choice applies to this card only and takes effect when you press "Start" or "Restart"), followed by the state of that project's services: ones held by an outside process are marked "In use", and ones claimed by an agent have a lock (hover to see who and why). Members that need no worktree, such as containers, go in the last section. To run one member from a different worktree, expand "Per-row overrides".
+The card is split by project: each section's title is the project name and its branch (clicking it opens the same [switcher](#worktree); the choice applies to this card only and takes effect when you press "Start" or "Restart"), followed by the state of that project's services: ones held by an outside process are marked "In use", and ones claimed by an agent show a lock with the time left (hover to see who and why; click it twice to release the claim). Members that need no worktree, such as containers, go in the last section. To run one member from a different worktree, expand "Per-row overrides".
 
 Stopping, and the stop phase of a restart, run in parallel in reverse dependency order (downstream first), and members that still belong to other running stacks are kept. "Create from running services" saves the currently running services as a stack. Stack members can include other stacks; for the fields see [configuration.md](configuration.md#stacks).
 

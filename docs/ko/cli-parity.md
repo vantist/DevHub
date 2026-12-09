@@ -63,10 +63,10 @@ UI와 관리 API의 모든 기능은 `devhub` CLI로 조작할 수 있으므로 
 | 서비스 claim | (claim은 agent만 가능) | `POST /api/claims` | `devhub claim <service>` | `devhub_claim claim` | 대응됨 |
 | claim 이유 | 서비스 행 🔒 다음 줄, 막혔을 때의 확인 대화상자 | `POST /api/claims`의 `reason`(필수) | `devhub claim <service> --reason <텍스트>` | `devhub_claim claim`의 `reason`(필수) | 대응됨 |
 | claim 연장 | (agent만) | `POST /api/claims/:key/renew` | `devhub claim renew <service>` | `devhub_claim renew` | 대응됨 |
-| 내 claim 해제 | 서비스 행의 🔒 | `POST /api/claims/:key/release` | `devhub release <service>` | `devhub_claim release` | 대응됨 |
+| 내 claim 해제 | 서비스 행 또는 스택 카드 서비스 칩의 🔒 | `POST /api/claims/:key/release` | `devhub release <service>` | `devhub_claim release` | 대응됨 |
 | claim 목록 | 서비스 행의 🔒 | `GET /api/claims` | `devhub claims` | `devhub_claim list` | 대응됨 |
 | 다른 사람의 claim 기다리기 | (agent만. UI에는 "이 서비스는 claim되어 있음"이 표시됨) | `POST /api/claims` (the CLI re-sends by polling; no server change) | `devhub claim <service> --wait-claim 5m` | `devhub_claim claim` (`waitClaim`, max 5 minutes) | 대응됨 |
-| 다른 사람의 claim 수동 해제 | 서비스 행 🔒의 "해제" | `POST /api/claims/:key/release` | `devhub release <service> --override --yes` | `devhub_claim release` (`override`, needs confirm) | 대응됨 |
+| 다른 사람의 claim 수동 해제 | 서비스 행 또는 스택 카드 서비스 칩의 🔒(두 번 클릭) | `POST /api/claims/:key/release` | `devhub release <service> --override --yes` | `devhub_claim release` (`override`, needs confirm) | 대응됨 |
 | 설정 패널의 경로 선택(env 파일, 직접 준비한 인증서 파일, 인증서 디렉터리) | 설정 패널의 env 파일, 인증서 파일, 키 파일, 인증서 디렉터리 필드 옆 "선택…" | `POST /api/tls/pick-file` | — | — | 제외: devhub 서버가 실행 중인 컴퓨터에서 네이티브 파일 대화상자를 여는 것이므로 그 컴퓨터 앞에 앉은 사람에게만 의미가 있습니다. agent와 CLI는 `devhub tls apply --set cfEnvFile=…`(또는 `duckdnsEnvFile=…`)을 쓰고 `devhub tls show`가 현재 경로를 출력합니다 |
 | 프로젝트 안의 경로 선택(폴더 또는 파일) | 서비스 편집기(작업 디렉터리, envFile, copy, prestart 단계, compose 파일, 빌드 컨텍스트)와 worktree 초기화 페이지(copy, deps 디렉터리)의 필드 옆 "선택…" | `POST /api/pick-path` | — | — | 제외: devhub 서버가 실행 중인 컴퓨터에서 네이티브 대화상자를 여는 것이므로 그 컴퓨터 앞에 앉은 사람에게만 의미가 있습니다. 프로젝트에서 선택된 worktree(또는 메인 checkout)의 루트에서 시작하고 프로젝트 밖은 거부하며 결과를 각 필드가 기대하는 상대 경로로 변환합니다. agent와 CLI는 `devhub service update --set cwd=…`, `devhub worktree-init set` 등으로 경로를 직접 씁니다 |
 | token 파일, 인증서 파일, 인증서 디렉터리를 파일 관리자에서 보기 | 설정 패널의 token 레이블, 직접 준비한 인증서 파일, 인증서 디렉터리의 경로 링크 | `POST /api/tls/reveal` | — | — | 제외: 사용자의 데스크톱에서 Finder／탐색기를 여는 것은 UI에서만 유용합니다. agent는 `devhub tls show`에서 경로를 얻을 수 있습니다 |

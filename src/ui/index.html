@@ -163,7 +163,7 @@ button.wtb{display:inline-block;min-height:22px;max-width:100%;padding:1px 6px;t
 button.wtb .bn{font-family:var(--font-mono);overflow-wrap:anywhere}button.wtb .mn,button.wtb .cv{margin-left:6px;color:var(--ink-3);white-space:nowrap}
 button.wtb[aria-expanded=true]{box-shadow:inset 0 0 0 1px var(--accent)}button.wtb.wm{color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn)}
 .pj{padding:6px 0;border-top:1px solid var(--line)}.pj .chips{margin:4px 0 0}.pjh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:13px}.pjh b{font-weight:600}
-.chip .lkc{color:var(--warn)}.chip .lkc .ic{width:12px;height:12px;margin-right:3px}
+.chip .lkc{color:var(--warn)}.chip .lkc .ic{width:12px;height:12px;margin-right:3px}.chip button.lkc{border:0;background:none;box-shadow:none;padding:0;min-height:0;font:inherit;cursor:pointer}.chip button.lkc:hover:not(:disabled){color:var(--accent);box-shadow:none}.chip button.lkc.sure{color:var(--danger);font-weight:600}
 .wpk{position:fixed;z-index:65;width:min(440px,calc(100vw - 32px));display:flex;flex-direction:column;padding:8px;background:var(--surface);border-radius:var(--radius-md);box-shadow:var(--shadow-3),inset 0 0 0 1px var(--line)}.wpk[hidden]{display:none}
 .wpk input{font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg);color:var(--ink)}
 .wpk ul{list-style:none;margin:6px 0 0;padding:0;overflow:auto;overscroll-behavior:contain}
@@ -223,7 +223,7 @@ button.wtb[aria-expanded=true]{box-shadow:inset 0 0 0 1px var(--accent)}button.w
 <div class="modal" id="tls"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="tlTitle"><h3 id="tlTitle" data-i18n="tls.title"></h3><div id="tlBody"></div></div></div>
 
 <script type="module">
-import { stackStatus, startButton, jobSummary, groupButtons, wtOptionList, shouldToggleRow, conflictOptions, wtPickItems, stackSections, claimLines } from './ui/stackstate.mjs';
+import { stackStatus, startButton, jobSummary, groupButtons, wtOptionList, shouldToggleRow, conflictOptions, wtPickItems, stackSections, claimLines, confirmTwice } from './ui/stackstate.mjs';
 import { tickElapsed, formatSeconds, formatElapsed } from './ui/uptime.mjs';
 import { agentName, placeLabel, serviceUrl, listenInput, canOpen, parseLaunch, safeBack } from './ui/svcinfo.mjs';
 import { proxyPill, certPill, machinePill, worktreeIssue, worktreePill, gonePill, goneServices, updatePill, updateNote, popReduce, canRestartServer, serverRestarted, releaseUrl, changelogUrl, changeHtml } from './ui/headerstate.mjs';
@@ -652,6 +652,11 @@ const claimLeft = (expiresAt) => t('claim.left', { t: `<span data-until="${expir
 const whoTip = (x, ...more) => [actorLabel(x.actor), x.origin && t('who.where', { wt: x.origin }), x.session && t('who.session', { session: x.session }), ...more].filter(Boolean).join('\n');
 /** actor 加上所在 worktree 的簡稱（分支名）；舊版 CLI 沒帶 origin 就只有 actor。 */
 const whoText = (x, fallbackWt) => [actorLabel(x.actor), placeLabel(x.origin || fallbackWt, S.worktrees)].filter(Boolean).join(' · ');
+/** 解除保留（服務列與組合卡片 chip 共用）：第一次按只進入確認，第二次才呼叫 release API。 */
+function unclaim(key) {
+  if (!confirmTwice(ui.unclaim, key)) { render.force = true; return render(); }
+  return guard(async () => { await call('POST', `/api/claims/${encodeURIComponent(key)}/release`, {}); toast(t('claim.released'), true); render.force = true; })();
+}
 /** 狀態欄下方：外部佔用者（pid、程序、目錄）、agent 的保留（鎖頭圖示＋倒數，點擊兩段式解除）與最近一次 agent 操作（點擊看該服務的活動紀錄）。 */
 function opLines(s) {
   const occ = s.status === 'occupied' && s.occupant ? `<div class="op" title="${esc([t('occ.tip', { pid: s.occupant.pid, name: s.occupant.name || '?' }), s.occupant.cwd && t('occ.cwd', { cwd: s.occupant.cwd })].filter(Boolean).join('\n'))}">${esc([t('occ.line', { pid: s.occupant.pid, name: (s.occupant.name || '?').split(/[\\/]/).pop() }), s.occupant.cwd && placeLabel(s.occupant.cwd, S.worktrees)].filter(Boolean).join(' · '))}</div>` : '';
@@ -765,7 +770,9 @@ function renderStacks() {
     // 狀態 chip：佔用（外部程序）與 agent 保留直接標在 chip 上；與卡片選擇不同的 worktree 加框
     const chip = (m) => {
       const tip = [mis.has(m.key) && t('stack.chipDiff', { cur: wtLabel(m.repo, mis.get(m.key)), want: wtLabel(m.repo, wantOf(m)) }), m.claim && claimInfo(m.claim, m.repo).join('\n')].filter(Boolean).join('\n');
-      return `<span class="chip${mis.has(m.key) ? ' diff' : ''}"${tip ? ` title="${esc(tip)}"` : ''}><span class="dot ${m.status}"></span>${m.claim ? `<span class="lkc">${ICON.lock}</span>` : ''}${esc(m.label)}${m.status === 'occupied' ? ` · ${t('status.occupied')}` : ''}${m.claim ? ` <span class="lkc">· ${claimLeft(m.claim.expiresAt)}</span>` : ''}</span>`;
+      const sure = ui.unclaim[m.key];
+      const lock = m.claim ? ` <button class="lkc${sure ? ' sure' : ''}" data-unclaim="${esc(m.key)}">${sure ? t('claim.unclaimConfirm') : `${ICON.lock}${claimLeft(m.claim.expiresAt)}`}</button>` : '';
+      return `<span class="chip${mis.has(m.key) ? ' diff' : ''}"${tip ? ` title="${esc(tip)}"` : ''}><span class="dot ${m.status}"></span>${esc(m.label)}${m.status === 'occupied' ? ` · ${t('status.occupied')}` : ''}${lock}</span>`;
     };
     // 依專案分段：標題列是專案名稱＋分支（點了切換），下面是該專案服務的狀態；不需 worktree 的成員放最後
     const sections = stackSections(members).map((sec) => {
@@ -913,11 +920,7 @@ $('#rows').addEventListener('click', (e) => {
   if (a === 'wmgo' || a === 'wmstop') return guard(async () => { await call('POST', `/api/services/${encodeURIComponent(key)}/${a === 'wmstop' ? 'stop' : 'restart'}`, a === 'wmstop' ? {} : { worktree: tr.querySelector('[data-wmsel]')?.value }); delete ui.wm[key]; render.force = true; })();
   if (a === 'log') return openLog(`/api/logs/${encodeURIComponent(key)}`, key, key);
   if (a === 'auditsvc') return openAudit(key);
-  if (a === 'unclaim') {
-    if (!ui.unclaim[key]) { ui.unclaim[key] = true; render.force = true; return render(); }
-    delete ui.unclaim[key];
-    return guard(async () => { await call('POST', `/api/claims/${encodeURIComponent(key)}/release`, {}); toast(t('claim.released'), true); render.force = true; })();
-  }
+  if (a === 'unclaim') return unclaim(key);
   const sv0 = S.services.find((x) => x.key === key);
   if (S.machine && !S.machine.running && S.machine.managed && sv0 && isCtr(sv0) && ['start', 'restart'].includes(a)) toast(t('mc.startingFirst'), true);
   guard(() => call('POST', `/api/services/${encodeURIComponent(key)}/${a}`, { worktree: sv0 ? selectedWt(sv0) : undefined }))();
@@ -1025,6 +1028,7 @@ $('#stacks').addEventListener('change', (e) => {
   if (e.target.dataset.ov) ui.overrides[e.target.dataset.ov] = e.target.value;
 });
 $('#stacks').addEventListener('click', (e) => {
+  const u = e.target.closest('button[data-unclaim]'); if (u) return unclaim(u.dataset.unclaim);
   const w = e.target.closest('button[data-wtp]'); if (w) return openWtPick(w);
   const b = e.target.closest('button[data-sa]'); if (!b) return;
   const card = b.closest('.stack'), name = card.dataset.s, a = b.dataset.sa;

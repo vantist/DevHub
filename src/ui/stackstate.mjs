@@ -155,6 +155,19 @@ export function stackSections(members) {
 }
 
 /**
+ * 兩段式確認的共用步驟：第一次只標記待確認，第二次才放行並清掉標記。
+ * 服務列與組合 chip 的「解除保留」共用，兩處的確認狀態（以服務 key 為單位）因此同步。
+ * @param {Record<string, boolean>} pending 待確認標記
+ * @param {string} key 服務 key
+ * @returns {boolean} true＝已確認可執行；false＝剛標記，等使用者再按一次
+ */
+export const confirmTwice = (pending, key) => {
+  if (!pending[key]) { pending[key] = true; return false; }
+  delete pending[key];
+  return true;
+};
+
+/**
  * 保留（claim）的完整說明。介面每個顯示保留的地方（服務列、組合 chip、worktree 切換器、覆寫確認）都用這一份，內容才會一致。
  * 保留只會到期或被解除（和 agent session 是否還在無關），所以寫到期時刻；舊資料沒有的欄位略過。
  * @param {{actor:string, origin?:string, session?:string, reason?:string, createdAt:number, expiresAt:number}} c
