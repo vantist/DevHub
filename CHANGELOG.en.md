@@ -2,6 +2,13 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.31.0 — 2026-12-09
+
+This release **requires restarting the devhub server** with `devhub server restart` after updating.
+
+- **The open UI follows outside changes.** Changes made through the CLI, MCP, direct API calls or by editing the config file update the page within about 3 seconds, including open editors and settings panels (unsaved input is kept), with no reload. (#73)
+- **You can see who changed what.** A notice names the item and the source; your own actions in the UI aren't announced. (#73)
+
 ## 0.30.0 — 2026-12-08
 
 This release **requires restarting the devhub server** with `devhub server restart` after updating; reopen agent sessions too.

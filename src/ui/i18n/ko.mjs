@@ -300,6 +300,8 @@ export default {
   'gone.stop': "중지",
   'gone.note': "다음 서비스는 실행 중이지만 속한 worktree가 삭제되었습니다:",
   'gone.noteHint': "서비스 행이나 프로젝트 행의 \"전환 후 재시작…\"을 쓰거나 중지하세요. 실행 전에 확인하며, agent가 점유한 서비스는 덮어쓰기 확인이 필요합니다.",
+  'chg.file': '설정 파일', 'chg.many': '외부 변경 {n}건', 'chg.stale': 'UI 밖에서 방금 변경되었습니다. 저장하면 그 변경을 덮어씁니다.', 'chg.reload': '다시 불러오기',
+  'act.select': 'worktree 전환', 'act.repo.add': 'repo 추가', 'act.repo.remove': 'repo 제거', 'act.worktreeinit.set': 'worktree 초기화 수정', 'act.worktreeinit.apply': 'worktree 초기화 적용', 'act.machine.start': 'podman machine 시작', 'act.machine.stop': 'podman machine 중지', 'act.config.update': '설정 수정',
   'act.reasonGone': "(원래 worktree 삭제됨)",
   "ai.title": "AI 제안",
   "ai.enable": "AI 제안 사용",

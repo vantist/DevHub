@@ -20,6 +20,7 @@ import { readinessOf, createHealthTracker, normalizeHealthcheck, probeOnce, orde
 import { checkAdminRequest, parseActor, parseOrigin, ADMIN_SECURITY_HEADERS } from './security.mjs';
 import { configPath, ensureConfig, redactConfig, expandHome } from '../shared/config.mjs';
 import { createAudit, describeOp } from './audit.mjs';
+import { createChanges, describeChange, sourceOf, changedKeys } from './changes.mjs';
 import { createClaims, ClaimError, publicClaim, describeClaim, requireReason, CLAIM_DEFAULT_TTL_MS } from './claims.mjs';
 import { buildTable, createProxy, createFront, httpsRedirectLocation, cleanIp, onMain } from './proxy.mjs';
 import { certDir, ensureCert, ensureDomainCerts, sniCallback, issueWithAcme, ensurePrivateDir, DIRECTORY } from './certs.mjs';
@@ -83,6 +84,7 @@ function migrateOnDisk(kind, file, label) {
   }
 }
 migrateOnDisk('config', SERVICES_FILE, '設定檔');
+const CHANGES = createChanges({ file: SERVICES_FILE, boot: String(STARTED_AT) }); // 給介面的變更事件（見 changes.mjs）；在設定檔遷移之後建立，遷移不算變更
 // 代理設定（主機名稱、env 檔路徑、憑證目錄、DNS 供應商）來自使用者設定；沒有 proxy.host 就不啟用代理。
 // RT 可由介面的設定面板在執行期替換（見 applyTlsSettings）；token 只在申請憑證時讀取。
 let RT = resolveRuntime(loadConfig(), process.env);
@@ -135,7 +137,7 @@ const pidAlive = plat.pidAlive;
 /** 讀設定檔（磁碟上的舊格式在記憶體內轉成目前格式；比自己新的格式丟 SchemaTooNewError，HTTP 409）。 */
 function readRawConfig() { return migrate('config', JSON.parse(fs.readFileSync(SERVICES_FILE, 'utf8')), SERVICES_FILE).data; }
 /** 寫設定檔：蓋上目前 schemaVersion；磁碟上是舊格式先備份、是較新格式則拒絕。 */
-const writeConfig = (raw) => writeVersioned('config', SERVICES_FILE, raw);
+const writeConfig = (raw) => { CHANGES.checkFile(); writeVersioned('config', SERVICES_FILE, raw); CHANGES.rebase(); };
 function loadConfig() {
   const cfg = readRawConfig();
   return { stackTimeoutSec: 120, services: {}, stacks: {}, ...cfg };
@@ -1837,8 +1839,14 @@ async function api(req, res, url) {
   try { route = url.pathname.split('/').map(decodeURIComponent).slice(2, 5); } catch { throw new HttpError(400, '路徑編碼無效'); }
   const session = String(req.headers['x-devhub-session'] ?? '').trim();
   const op = { req, actor: parseActor(req.headers['x-devhub-actor']), session: /^[\w.:@-]{1,64}$/.test(session) ? session : null, origin: parseOrigin(req.headers['x-devhub-origin']), t0: Date.now(), deferred: false, services: null, worktree: null };
+  const client = String(req.headers['x-devhub-client'] ?? '');
   op.finish = (ok, error) => {
     if (req.method !== 'GET') { LISTENERS.invalidate(); SNAP.invalidate(); } // 操作完成立即重算快照（組合啟動的 finish 在流程結束時才呼叫）
+    const change = ok && describeChange(req.method, route, req.parsedBody || {}); // 在 SNAP.invalidate 之後：看到事件的讀取一定拿得到新資料
+    if (change) {
+      const tab = /^[\w-]{1,40}$/.test(client) ? client : undefined;
+      CHANGES.emit({ ...change, target: op.target ?? change.target, fields: op.changed, source: sourceOf(op.actor, tab), actor: op.actor, client: tab });
+    }
     try {
       const d = describeOp(req.method, route, req.parsedBody || {});
       if (!d) return;
@@ -1908,7 +1916,7 @@ async function apiRoutes(req, res, url, op) {
   // devhub 本身：CLI 的 server 指令靠它辨識執行中的實例（pid、root、version）與讀寫 autoStart
   if (req.method === 'GET' && a === 'server' && !b) return json({ devhub: true, pid: process.pid, root: ROOT, sourceRoot: process.env.DEVHUB_SOURCE_ROOT || ROOT, runtimeRoot: ROOT, version: VERSION, coreVersion: RELEASE.coreVersion, coreHash: RELEASE.coreHash, assetVersion: ASSETS.current().version, apiVersion: API_VERSION, minCliApi: MIN_CLI_API, configSchema: CONFIG_SCHEMA, stateSchema: STATE_SCHEMA, startedAt: STARTED_AT, autoStart: autoStartOf(loadConfig()), requireToken: requireTokenOf(loadConfig()), adminViaProxy: adminViaProxyOf(loadConfig()), restart: restartingServer ? { state: 'restarting' } : restartFailure ? { state: 'failed', ...restartFailure } : null });
   if (req.method === 'GET' && a === 'repos' && !b) return json(await repoList(op.origin));
-  if (post && a === 'repos' && !b) return json(await addRepo(await readJson(req)), 201);
+  if (post && a === 'repos' && !b) { const r = await addRepo(await readJson(req)); op.target = r.name; return json(r, 201); } // CLI 只給路徑，名稱以結果為準
   if (req.method === 'DELETE' && a === 'repos' && b && !c) return json(await removeRepo(b));
   if (req.method === 'GET' && a === 'update' && !b) return json(UPDATES.status(url.searchParams.get('lang') === 'en' ? 'en' : 'zh'));
   if (post && a === 'update' && b === 'check') return json(await UPDATES.check(url.searchParams.get('lang') === 'en' ? 'en' : 'zh'));
@@ -2006,6 +2014,8 @@ async function apiRoutes(req, res, url, op) {
     } catch (e) { throw claimHttp(e); }
   }
   if (req.method === 'GET' && a === 'state') {
+    if (CHANGES.checkFile()) { LISTENERS.invalidate(); SNAP.invalidate(); } // 直接改設定檔：這次回應就帶新資料
+    const changes = CHANGES.snapshot(); // 先取清單再等快照：清單裡的事件，快照一定已反映
     const st = await fullState(url.searchParams.get('refresh') === '1');
     const reveal = url.searchParams.get('reveal') === '1';
     const cfg = url.searchParams.get('expandEnv') === '1' ? loadConfig() : null;
@@ -2020,7 +2030,7 @@ async function apiRoutes(req, res, url, op) {
         return { ...s, conf, envExpansionError: reveal ? e.message : '環境變數的服務網址無法展開' };
       }
     });
-    return json({ ...st, ...(reveal ? {} : { assets: ASSETS.current().hash }), services });
+    return json({ ...st, ...(reveal ? {} : { assets: ASSETS.current().hash, changes }), services });
   }
   if (req.method === 'GET' && a === 'logs' && b && c === 'text') { // CLI：純文字取尾端／自某時間起，不串流
     knownService(b);
@@ -2075,7 +2085,7 @@ async function apiRoutes(req, res, url, op) {
 
   if (req.method === 'GET' && a === 'services' && b && c === 'env') return json(await envSnapshot(knownKey(b), url.searchParams.get('worktree') || undefined));
   if (post && a === 'services' && !b) return json(await saveService(null, await readJson(req), true, res), 201);
-  if (req.method === 'PUT' && a === 'services' && b && !c) return json(await saveService(knownKey(b), await readJson(req), false, res));
+  if (req.method === 'PUT' && a === 'services' && b && !c) { const was = readRawConfig().services[knownKey(b)], r = await saveService(b, await readJson(req), false, res); op.changed = changedKeys(was, r.conf); return json(r); }
   if (req.method === 'DELETE' && a === 'services' && b && !c) return json(await removeService(b));
   if (req.method === 'PUT' && a === 'services' && b && c === 'restart-at') { const body = await readJson(req); return json(await editServiceRestartAt(knownKey(b), body.mode, body.times)); }
   if (post && a === 'services' && b && c === 'rebuild') { const body = await readJson(req); const key = knownService(b); if (body.restart) enforceClaims(op, [{ key, action: 'restart' }]);

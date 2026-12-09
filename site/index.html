@@ -68,7 +68,7 @@
     <div class="feat">
     <article class="card full">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5"/></svg></span><span>給 agent 用的 MCP、CLI、skill、claim 與稽核</span></h3>
-      <p>agent 以 MCP、CLI 或 skill 操作：重啟整個 worktree 的服務或單一服務（用服務名稱、port 或代理路徑指定），啟停組合，查狀態與 Log，也能切換服務使用的 worktree（會影響執行中的服務時要先徵得你同意）。保留服務一定要寫原因（例如「測 PR #60 的登入流程」），服務列顯示剩餘時間，你和被擋下的 agent 都看得到它在做什麼、何時到期。</p>
+      <p>agent 以 MCP、CLI 或 skill 操作：重啟整個 worktree 的服務或單一服務（用服務名稱、port 或代理路徑指定），啟停組合，查狀態與 Log，也能切換服務使用的 worktree（會影響執行中的服務時要先徵得你同意）。保留服務一定要寫原因（例如「測 PR #60 的登入流程」），服務列顯示剩餘時間，你和被擋下的 agent 都看得到它在做什麼、何時到期。agent 改了服務路徑、組合或代理設定，開著的管理介面會立即更新，並通知改了什麼、是誰改的。</p>
       <pre><code>devhub restart --here --reason "測 PR #60 的登入流程" --json
 devhub restart 5411
 devhub restart /webApi --here --reason "測 PR #60 的登入流程"
