@@ -25,7 +25,7 @@
 | 圓角 | `--radius-xs/sm/md/lg/pill`（大面積大、小元件小） |
 | 動態 | `--dur-instant/fast/base/slow` `--ease-out` `--ease-spring` `--ease-inout` `--press-scale` |
 
-主題：預設跟隨系統；`<html data-theme="light|dark">` 可強制。
+主題：預設跟隨系統；`<html data-theme="light|dark">` 可強制。管理介面頁首有「外觀」選單（系統／淺色／深色，記在 `localStorage` 的 `devhub.theme`，`<head>` 先套用避免閃爍），邏輯見 `src/ui/theme.mjs`。
 
 ## 對比度（已驗證）
 

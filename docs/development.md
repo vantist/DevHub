@@ -184,6 +184,7 @@ devhub server token off          # 關閉並刪除 token 檔
 - **字串**：全部在 `src/ui/i18n/<code>.mjs`（`export default` 的扁平物件，`{name}` 是參數，`xxx.one` 是英文單數形）；程式用 `t('key', { 參數 })`（`src/ui/i18n.mjs`），靜態 HTML 用 `data-i18n="key"`、`data-i18n-attr="屬性:key,…"`。`src/ui/stackstate.mjs`、`src/ui/headerstate.mjs`、`src/ui/notify.mjs` 也走 `t()`，測試預設語言是 `zh-TW`，斷言維持中文。
 - **新增或修改字串**：先改 `zh-TW.mjs`，再補另外三個語系；日文、韓文用自然的介面用語，不逐字直譯；術語依 `src/ui/i18n/GLOSSARY.md` 固定。數字用 `Intl`（`num()`、`Intl.DateTimeFormat`），不要手拼；port、版本號這類識別值不要經過格式化。
 - **語言選擇**：預設依 `navigator.languages`（中文都歸 `zh-TW`，都不認得用 `en`），選擇記在 `localStorage` 的 `devhub.lang`；切換時整塊重畫並設定 `<html lang>`。
+- **外觀（系統／淺色／深色）**：邏輯在 `src/ui/theme.mjs`（選項、讀寫 `localStorage` 的 `devhub.theme`、套用到 `<html data-theme>`），按鈕與選單在頁首。「系統」不設 `data-theme`，由 `tokens.css` 的 `prefers-color-scheme` 決定，所以作業系統切換時即時跟上；選淺色或深色才寫入 `data-theme`（`tokens.css` 已有兩組同名 token）。`index.html` 的 `<head>` 在樣式表之前有一小段行內程式讀同一個鍵，避免載入時閃一下錯的主題，改鍵或規則時兩處一起改（`test/theme.test.mjs` 檢查）。新增元件只用語意 token，不寫死顏色；Log 停靠固定是深色終端機材質，在 `#drawer` 內覆寫語意色。
 - **伺服器訊息**：`HttpError` 的 `message` 維持繁體中文（CLI、MCP、API 與 agent 都讀它）；常見的使用者可見錯誤額外帶 `{ code, params }`（`HttpError(status, message, { code: 'svcNotFound', params: { key } })`），介面用 `err.<code>` 翻譯，沒有對應 key 就顯示原訊息。新增有 `code` 的錯誤時，四個語系都要補 `err.<code>`，`zh-TW` 的文字要與 `message` 同文。
 - **檢查**：`test/i18n-ui.test.mjs` 要求四個語系的 key 與 `{參數}` 一致、程式用到的 key 都存在、介面程式碼（註解除外）沒有寫死的中文（例外見該檔 `ALLOW`）、`HttpError` 的 `code` 都有翻譯。
 - **介面截圖兩套**：只準備兩套，不為日文、韓文另拍。

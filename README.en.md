@@ -94,6 +94,7 @@ By default the server can only be started manually; to start it automatically wh
 | CLI and plugin for agents | CLI, MCP, skill, audit log, env values masked by default, an optional admin API token ([details](https://devhub.vantist.dev/docs/en/agents/)) |
 | AI suggestions (off by default) | Open the chat panel from the ✦ in the corner or next to a service and ask follow-ups; Claude Code, Codex or Antigravity on your machine proposes changes (it can only read devhub state through read-only tools), shown as a diff and written only when you press "Apply". Needs your consent to turn on ([details](https://devhub.vantist.dev/docs/en/usage/#ai-suggestions)) |
 | Four-language UI | 繁體中文, English, 日本語, 한국어, switched live from the header ([details](https://devhub.vantist.dev/docs/en/usage/#header)) |
+| Light／dark appearance | System, Light or Dark; the default follows the OS, switched live from the header and remembered per browser ([details](https://devhub.vantist.dev/docs/en/usage/#header)) |
 
 <details>
 <summary>Forward-only route editor</summary>

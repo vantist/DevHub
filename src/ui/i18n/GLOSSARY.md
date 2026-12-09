@@ -6,6 +6,7 @@ Fixed translations used in `zh-TW.mjs`, `en.mjs`, `ja.mjs` and `ko.mjs`. Add new
 | zh-TW | en | ja | ko |
 |---|---|---|---|
 | 服務 | service | サービス | 서비스 |
+| 外觀（系統／淺色／深色） | appearance (System／Light／Dark) | 外観（システム／ライト／ダーク） | 화면 모드（시스템／라이트／다크） |
 | 組合 | stack | スタック | 스택 |
 | 專案 | project | プロジェクト | 프로젝트 |
 | 程序 | process | プロセス | 프로세스 |

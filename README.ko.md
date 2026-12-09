@@ -94,6 +94,7 @@ https://github.com/vantist/DevHub/blob/main/docs/ko/agents.md#agent-plugin으로
 | 에이전트용 CLI와 plugin | CLI, MCP, skill, 감사 기록, env 값은 기본적으로 가림, 선택형 관리 API token([자세히](https://devhub.vantist.dev/docs/ko/agents/)) |
 | AI 제안(기본값 꺼짐) | 오른쪽 아래나 서비스 옆의 ✦로 대화 패널을 열고 이어서 질문할 수 있습니다. 로컬의 Claude Code, Codex, Antigravity가 변경을 제안합니다. diff를 확인하고 "적용"을 눌러야만 저장합니다. 켜려면 동의가 필요합니다([자세히](https://devhub.vantist.dev/docs/ko/usage/#ai-제안)) |
 | 4개 언어 UI | 繁體中文, English, 日本語, 한국어. 헤더에서 바로 전환합니다([자세히](https://devhub.vantist.dev/docs/ko/usage/#헤더)) |
+| 라이트／다크 화면 모드 | 시스템, 라이트, 다크 중에서 선택. 기본값은 OS를 따르며 헤더에서 바로 전환하고 선택은 브라우저별로 저장됩니다([자세히](https://devhub.vantist.dev/docs/ko/usage/#헤더)) |
 
 <details>
 <summary>전달 전용 라우트 편집기</summary>

@@ -94,6 +94,7 @@ agy plugin install https://github.com/vantist/DevHub
 | 給 agent 的 CLI 與 plugin | CLI、MCP、skill、稽核紀錄、env 值預設遮蔽、選用的管理 API token（[說明](https://devhub.vantist.dev/docs/agents/)） |
 | AI 建議（預設關閉） | 右下角 ✦ 或服務旁的 ✦ 開對話面板，可追問；由本機的 Claude Code、Codex 或 Antigravity 提出建議（agent 只能用 devhub 唯讀工具查狀態），差異預覽後你按「套用」才寫入；需要你同意授權才啟用（[說明](https://devhub.vantist.dev/docs/usage/#ai-建議)） |
 | 四語系介面 | 繁體中文、English、日本語、한국어，頁首即時切換（[說明](https://devhub.vantist.dev/docs/usage/#頁首)） |
+| 淺色／深色外觀 | 系統、淺色、深色三選一，預設跟隨作業系統，頁首即時切換，選擇記在瀏覽器（[說明](https://devhub.vantist.dev/docs/usage/#頁首)） |
 
 <details>
 <summary>只轉送的路由編輯器</summary>

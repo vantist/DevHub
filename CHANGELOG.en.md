@@ -2,6 +2,12 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.34.0 — 2026-12-09
+
+This release **requires restarting the devhub server** with `devhub server restart` after updating.
+
+- **Appearance menu: System, Light, Dark.** The header gets an appearance button with System (the default: it follows the operating system's light／dark setting and the page switches as soon as the system does), Light and Dark. The choice is kept in this browser and the wrong theme never flashes on reload; if you never pick one, nothing looks different from before. The notification center, dialogs, forms, scrollbars and the Log panel stay readable in both. (#77)
+
 ## 0.33.0 — 2026-12-09
 
 This release **requires restarting the devhub server** with `devhub server restart` after updating.
