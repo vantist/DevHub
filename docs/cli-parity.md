@@ -22,6 +22,7 @@ title: "CLI 與介面功能對照"
 | 重新建置（prestart；容器為重建映像） | 服務列「重新建置」 | `POST /api/services/:key/rebuild` | `devhub rebuild <服務>` | `devhub_ops rebuild` | 已對齊 |
 | 改選 worktree（不啟停） | 服務列、專案列與組合卡片的 worktree 切換選單 | `POST /api/services/:key/select` | `devhub service select <服務> --worktree <路徑>` | `devhub_service select` | 已對齊 |
 | 偵測尚未加入 devhub 的專案並推敲候選服務（唯讀，不寫入） | （尚無介面） | — | `devhub service suggest [--here]` | `devhub_service suggest` | CLI 專屬：直接掃描目前專案目錄的設定檔（只讀、不經管理 API）；若 devhub 在執行才多讀 `/api/state` 取 repo 與既有服務做衝突標示，沒在執行也能用 |
+| 輸出可貼進專案 AGENTS.md／CLAUDE.md 的短說明（唯讀，不寫檔案） | （無介面） | — | `devhub agents-hint [--here]` | 排除：純文字給使用者貼上，只有 CLI | CLI 專屬：本機產生文字，`--here` 且 devhub 在執行時才讀 `/api/state` 取該專案的服務 key，沒在執行也能用 |
 | 定時重啟時間（新增、移除、整份取代、清空；查看用 `service list`／`status` 或 `service restart-at <服務>`） | 服務編輯器「定時重啟」 | `PUT /api/services/:key/restart-at` | `devhub service restart-at <服務> [list\|add\|remove\|set\|clear] [HH:MM ...]` | `devhub_service restart-at` | 已對齊 |
 | 服務清單 | 服務矩陣 | `GET /api/state` | `devhub service list` | `devhub_service list` | 已對齊 |
 | 查看服務完整設定 | 服務編輯器 | `GET /api/state` | `devhub service show <服務>` | `devhub_service show`（一律遮蔽，沒有 `--reveal`） | 已對齊 |

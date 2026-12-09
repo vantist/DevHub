@@ -2,6 +2,16 @@
 
 正本は繁体字中国語版（[`CHANGELOG.md`](CHANGELOG.md)）で、このファイルはその日本語訳です。各バージョンの見出しにはリリース日が付き、各項目の末尾には対応するコミットへのリンクがあります。
 
+## 0.35.0 — 2026-12-09
+
+**devhub サーバーの再起動は不要です**（CLI、MCP、SessionStart のヒント、skill、ドキュメントのみの変更）。開いている agent セッションは、新しい skill と MCP の説明を読み込むため開き直してください。
+
+- **agent が devhub を思い出しやすくなりました**: skill のトリガー語に、agent が自分で動くときの場面（`npm run dev`、`dotnet run`、`runserver`、「アプリを実行」「ブラウザーでテスト」「localhost:<port>」「port already in use／EADDRINUSE」「バックエンドを再起動」「サーバーのログを見る」）を追加しました。MCP サーバーは `initialize` で `instructions` を返すので、SessionStart フックのない環境（Codex）でも「いつ devhub を使うか」が分かります。`devhub_ops` の最初の一文も「自分で dev server を起動する代わり」になりました。 (#78)
+- **port の衝突でプロセスを kill したり port を変えたりしなくなりました**: skill とトラブルシューティングに、まず `devhub status` でどのサービスのどの worktree が使っているかを確認してから `restart --here` と明記し、`--takeover`（外部プロセスを kill します）は「先にユーザーに確認」の一覧に加えました。サーバーの出力は常に `devhub logs` を使い、ファイルを tail しません。 (#78)
+- **`devhub status` がテスト用アドレス `url` を返します**: サービスに proxy パスがあり proxy が待ち受けているときは HTTPS プロキシのアドレスなので、agent がそれでテストすれば CORS と Cookie の挙動が実際と一致します。なければ `http://localhost:<port>/` です。テキスト出力には URL 列が増えました。 (#78)
+- **フロントエンドとバックエンドをまとめて確認するには `restart --here` かスタック**を使い、依存順は自動で処理されます。devhub がインストール済みで未起動のとき、SessionStart のヒントは、devhub がローカルの開発サーバーを管理していること、必要なら先に起動してよいかユーザーに尋ねること、devhub や自分のサーバーを勝手に起動しないことを agent に伝えます。 (#78)
+- **`devhub agents-hint [--here]` を追加しました**: 読み取り専用で、プロジェクトの `AGENTS.md`／`CLAUDE.md` に貼れる短い説明（このプロジェクトのサーバーは devhub が管理していること、使い方）を出力します。`--here` で devhub が起動中なら、そのプロジェクトのサービスキーも載せます。ファイルは書き込まず、agent はユーザーが同意したときだけプロジェクトのファイルに書きます。 (#78)
+
 ## 0.34.0 — 2026-12-09
 
 更新後は `devhub server restart` で **devhub サーバーの再起動が必要**です。

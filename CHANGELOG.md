@@ -2,6 +2,16 @@
 
 每版標題帶發布日期；每一條最後附上對應的 commit 連結。
 
+## 0.35.0 — 2026-12-09
+
+**不需要重啟 devhub 伺服器**（只改 CLI、MCP、SessionStart 提示、skill 與文件）；開著的 agent session 請重開，才會載入新的 skill 與 MCP 說明。
+
+- **agent 更容易想到用 devhub**：skill 的觸發詞涵蓋 agent 自己動手的情境（`npm run dev`、`dotnet run`、`runserver`、「執行應用程式」「在瀏覽器測試」「localhost:<port>」「port 被占用／EADDRINUSE」「重啟後端」「看伺服器 Log」）。MCP server 在 `initialize` 回傳 `instructions`，沒有 SessionStart hook 的環境（Codex）也看得到「何時用 devhub」；`devhub_ops` 的第一句改為「取代自己啟動 dev server」。 (#78)
+- **遇到 port 衝突不再殺程序或換 port**：skill 與疑難排解寫明先 `devhub status` 看是哪個服務、哪個 worktree 占著，再 `restart --here`；`--takeover`（會殺掉外部程序）列入「先問使用者」。伺服器輸出一律用 `devhub logs`，不自己 tail 檔案。 (#78)
+- **`devhub status` 回報測試網址 `url`**：服務有 proxy 路徑且 proxy 在監聽時是 HTTPS 代理網址，agent 用它測試，CORS 與 Cookie 行為才與實際一致；沒有就是 `http://localhost:<port>/`。文字輸出多一欄 URL。 (#78)
+- **前後端一起驗證用 `restart --here` 或組合**，相依順序自動處理；SessionStart 在 devhub 已安裝但沒在執行時，告訴 agent devhub 管理本機的開發伺服器、需要時先問使用者要不要啟動，不自行啟動 devhub 或自己的伺服器。 (#78)
+- **新增 `devhub agents-hint [--here]`**：唯讀，印出可貼進專案 `AGENTS.md`／`CLAUDE.md` 的短說明（本專案的伺服器由 devhub 管理、怎麼用）；`--here` 且 devhub 在執行時列出該專案的服務 key。不寫任何檔案，agent 只在使用者同意時才寫入專案檔案。 (#78)
+
 ## 0.34.0 — 2026-12-09
 
 **需要重啟 devhub 伺服器**，更新後執行 `devhub server restart`。

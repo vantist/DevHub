@@ -13,10 +13,22 @@
 
 ## Port problems
 
-- Port held by an external process: `external: true` in `status`. Stopping or taking over needs `--takeover`, which kills the holder; use it only when you know the holder is stale, otherwise report it.
-- Port belongs to no configured service: report only.
+`EADDRINUSE` or "address already in use" when starting a server: do not kill the holder and do not pick another port. `devhub status` first, then:
+
+| status shows | do |
+|---|---|
+| the service runs from another worktree (`worktreeBranch`) | `devhub restart <service> --here --reason "…"` moves it to yours. Claimed by someone else (exit 5) or used by a stack (exit 3): report |
+| the service is running from your worktree | it is already up; use its `url` |
+| `external: true`: an outside process occupies the service's port | report the process to the user. `--takeover` kills it: only after the user agreed |
+| no service owns the port | report only |
+
 - System processes are never touched.
 - A service stuck in "stopping": `devhub stop <service> --force`.
+
+## Server output
+
+`devhub logs <service> --tail 200`, or `logTail` of a failed call. Never tail the log file or run the server in a second terminal: devhub's own output and the log can differ.
+
 
 ## Worktree resolution
 

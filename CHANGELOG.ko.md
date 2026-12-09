@@ -2,6 +2,16 @@
 
 원본은 번체 중국어판([`CHANGELOG.md`](CHANGELOG.md))이며, 이 파일은 그 한국어 번역입니다. 각 버전 제목에는 릴리스 날짜가 붙고, 각 항목 끝에는 해당 커밋 링크가 있습니다.
 
+## 0.35.0 — 2026-12-09
+
+**devhub 서버를 재시작할 필요가 없습니다**(CLI, MCP, SessionStart 안내, skill, 문서만 변경). 열려 있는 agent 세션은 새 skill과 MCP 설명을 불러오도록 다시 여세요.
+
+- **agent가 devhub를 더 잘 떠올립니다**: skill의 트리거 단어에 agent가 직접 움직이는 상황(`npm run dev`, `dotnet run`, `runserver`, "앱 실행", "브라우저에서 테스트", "localhost:<port>", "port already in use／EADDRINUSE", "백엔드 재시작", "서버 로그 확인")을 넣었습니다. MCP 서버가 `initialize`에서 `instructions`를 돌려주므로 SessionStart 훅이 없는 환경(Codex)에서도 "언제 devhub를 쓰는가"를 볼 수 있습니다. `devhub_ops`의 첫 문장도 "직접 dev server를 띄우는 것을 대체"로 바뀌었습니다. (#78)
+- **port가 충돌해도 프로세스를 죽이거나 port를 바꾸지 않습니다**: skill과 문제 해결에 먼저 `devhub status`로 어느 서비스의 어느 worktree가 쓰고 있는지 확인한 뒤 `restart --here`를 하라고 적었고, `--takeover`(외부 프로세스를 죽입니다)는 "먼저 사용자에게 묻기" 목록에 넣었습니다. 서버 출력은 항상 `devhub logs`로 보며 파일을 tail하지 않습니다. (#78)
+- **`devhub status`가 테스트 주소 `url`을 알려줍니다**: 서비스에 proxy 경로가 있고 proxy가 수신 중이면 HTTPS 프록시 주소이므로, agent가 그 주소로 테스트하면 CORS와 쿠키 동작이 실제와 같습니다. 없으면 `http://localhost:<port>/`입니다. 텍스트 출력에는 URL 열이 늘었습니다. (#78)
+- **프런트엔드와 백엔드를 함께 검증할 때는 `restart --here` 또는 스택**을 쓰며 의존 순서는 자동으로 처리됩니다. devhub가 설치되어 있지만 실행 중이 아니면 SessionStart 안내가, devhub가 로컬 개발 서버를 관리한다는 것과 필요할 때 먼저 시작해도 되는지 사용자에게 묻는다는 것, devhub나 자체 서버를 임의로 시작하지 않는다는 것을 agent에게 알려 줍니다. (#78)
+- **`devhub agents-hint [--here]`를 추가했습니다**: 읽기 전용이며 프로젝트의 `AGENTS.md`／`CLAUDE.md`에 붙여 넣을 짧은 설명(이 프로젝트의 서버는 devhub가 관리하며 사용법은 이렇다)을 출력합니다. `--here`이고 devhub가 실행 중이면 그 프로젝트의 서비스 key도 적습니다. 파일은 쓰지 않으며 agent는 사용자가 동의할 때만 프로젝트 파일에 씁니다. (#78)
+
 ## 0.34.0 — 2026-12-09
 
 업데이트 후 `devhub server restart`로 **devhub 서버를 재시작해야 합니다**.

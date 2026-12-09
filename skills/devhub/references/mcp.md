@@ -23,6 +23,8 @@ Each tool covers one category; the `action` argument picks the operation. Parame
 | `devhub_plugin` | check, list, update, autoupdate |
 | `devhub_ai` | status, enable, disable, revoke, ask (see [ai.md](ai.md)) |
 
+`devhub agents-hint` is CLI only (plain text for a human to paste).
+
 Old names (`devhub_status`, `devhub_restart`, `devhub_start`, `devhub_stop`, `devhub_release`, `devhub_claims`, `devhub_env`, `devhub_logs`) still work.
 
 ## Rules

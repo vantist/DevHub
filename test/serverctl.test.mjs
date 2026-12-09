@@ -379,7 +379,7 @@ test('hook：devhub 執行中只提示；root 不同時附 restart 提示', asyn
 test('hook：autoStart 關閉時只提示（說明 /devhub:start、devhub server start 與如何開自動啟動），不啟動', async () => {
   const spy = spawnSpy();
   const out = await sessionHint({ load: async () => hookDeps({ st: { running: false, occupied: false }, auto: false }), spawnFn: spy.fn });
-  for (const k of ['is not running', '/devhub:start', 'devhub server start', 'devhub server autostart on', 'do not start it on your own']) assert.ok(out.includes(k), k);
+  for (const k of ['installed but not running', 'manages this machine', 'ask the user whether to start devhub', '/devhub:start', 'devhub server start', 'devhub server autostart on', 'Do not start devhub or your own dev server', 'do not pick another port']) assert.ok(out.includes(k), k);
   assert.equal(spy.calls.length, 0);
 });
 
@@ -415,7 +415,7 @@ test('hook：以真實 node 執行，devhub 未執行且 autoStart 關閉時輸�
     let out = ''; c.stdout.on('data', (b) => { out += b; }); c.on('close', (code) => resolve({ code, out }));
   });
   assert.equal(r.code, 0);
-  assert.match(r.out, /devhub is not running.*\/devhub:start/s);
+  assert.match(r.out, /devhub is installed but not running.*\/devhub:start/s);
 });
 
 // ---------- 真實起停（暫存設定與替代 port） ----------

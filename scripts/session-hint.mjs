@@ -54,7 +54,7 @@ export function projectHint(state, cwd, { findWorktree, suggest }) {
     if (own.length) {
       const branchOf = (p) => Object.values(state.worktrees).flat().find((w) => w.path === p)?.branch || String(p).split(/[\\/]/).pop();
       const where = (s) => (s.runningWorktree ? `running in ${branchOf(s.runningWorktree)}${s.runningWorktree === hit.path ? ' (this worktree)' : ''}` : 'stopped');
-      return ` This project's dev servers are managed by devhub (${own.map((s) => `${s.key}${s.port ? ` :${s.port}` : ''} ${where(s)}`).join('; ')}). To test, run devhub restart --here --reason "<what you test, which PR or branch>"; do not start your own server or pick another port.`;
+      return ` This project's dev servers are managed by devhub (${own.map((s) => `${s.key}${s.port ? ` :${s.port}` : ''} ${where(s)}`).join('; ')}). To test, run devhub restart --here --reason "<what you test, which PR or branch>"; do not start your own server or pick another port. Port in use: devhub status first. Server output: devhub logs <service>.`;
     }
     if ((state.services || []).some((s) => s.repo === hit.repo)) return ''; // 只有容器服務：不判斷 Web
     return suggest(hit.path).candidates.length ? ' This project is not in devhub yet. When you need to start a server to verify or to initialize, first run devhub service suggest --here, show the user the prefilled config and ask whether to add it; run devhub service add only after they confirm.' : '';
@@ -82,10 +82,10 @@ export async function sessionHint({ env = process.env, root = ROOT, load = loadD
       const gone = goneServices ? await goneServices(port, env) : goneFromState(state);
       let project = '';
       try { project = projectHint(state, cwd, await projectDeps()); } catch { /* 專案提示失敗不影響 hook */ }
-      return `devhub is running. Use the devhub skill to run and test services. No devhub/node on PATH (e.g. only the Claude app installed)? CLI: ${cliForm(root)} <command>, or the MCP tools.${upd ? `（${upd}）` : ''}${goneHint(gone)}${project}`;
+      return `devhub is running. Use the devhub skill (not your own npm run dev / dotnet run) to run, test and read logs of local dev servers. No devhub/node on PATH (e.g. only the Claude app installed)? CLI: ${cliForm(root)} <command>, or the MCP tools.${upd ? `（${upd}）` : ''}${goneHint(gone)}${project}`;
     }
     if (!d.readAutoStart(paths.config)) {
-      return 'devhub is not running. If you need it, ask the user to run /devhub:start or `devhub server start` (or run it for them after they agree, with the MCP tool devhub_server start or ' + cliForm(root) + ' server start when devhub is not on PATH); do not start it on your own. To start it automatically at session start: `devhub server autostart on`.';
+      return 'devhub is installed but not running. It manages this machine\'s local dev servers: when you need to run or test a server, ask the user whether to start devhub (/devhub:start or `devhub server start`; run it for them only after they agree, with the MCP tool devhub_server start or ' + cliForm(root) + ' server start when devhub is not on PATH), then use the devhub skill. Do not start devhub or your own dev server on your own, and do not pick another port. To start it automatically at session start: `devhub server autostart on`.';
     }
     const child = spawnFn(process.execPath, [path.join(root, 'bin', 'devhub.mjs'), 'server', 'start', '--json'], { detached: true, stdio: 'ignore', windowsHide: true, env: sanitizeEnv(env, { passthrough: SERVER_OWN }) });
     child.on?.('error', () => {}); // 啟動失敗交給 server.log，不影響 session
