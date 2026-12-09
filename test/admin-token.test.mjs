@@ -95,20 +95,37 @@ const raw = (port, method, p, { headers = {}, body } = {}) => new Promise((resol
   r.on('error', reject); r.end(data);
 });
 
-function start(dir, cfg, extraEnv = {}) {
+function start(dir, cfg, extraEnv = {}, stdio = 'ignore') {
   fs.writeFileSync(path.join(dir, 'services.json'), JSON.stringify(cfg));
   const env = { ...process.env, HOME: dir, DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(dir, 'services.json'), DEVHUB_STATE_DIR: path.join(dir, 'state'), DEVHUB_TOKEN_FILE: path.join(dir, 'admin.token'), ORCA_CLI_COMMAND: 'false', ...extraEnv };
-  const child = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
+  const child = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: ['ignore', stdio, 'ignore'] });
   return { child, env };
+}
+/**
+ * 啟動 devhub 並等到「自己」開始監聽。freePort 放掉 port 到 devhub 真正 listen 之間（啟動要約 1 秒）可能被其他測試檔的程序占走：
+ * 那時 devhub 會因 EADDRINUSE 結束，請求卻被占用者回應（例如 200），斷言就會誤判。這裡以 devhub 自己印出的監聽訊息為準，
+ * 提早結束就換 port 重試。
+ */
+async function startUp(dir, cfg, extraEnv = {}) {
+  for (let attempt = 1; ; attempt++) {
+    const port = await freePort();
+    const { child, env } = start(dir, cfg, { ...extraEnv, DEVHUB_PORT: String(port) }, 'pipe');
+    let out = '', exited = false;
+    child.stdout.on('data', (d) => { out += d; });
+    child.once('exit', () => { exited = true; });
+    const up = await waitFor(() => (out.includes(`http://127.0.0.1:${port}`) ? 'up' : exited ? 'exit' : undefined), { interval: 20, what: `devhub 監聽 port ${port}` });
+    if (up === 'up') return { child, env, port };
+    if (attempt >= 5) throw new Error(`devhub 連續 ${attempt} 次啟動後立刻結束（port 被占用？）：${out}`);
+  }
 }
 const cli = (env, args) => new Promise((resolve) => { const c = spawn(process.execPath, [BIN, ...args], { env }); let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; }); c.on('close', (code) => resolve({ code, out, err, json: (() => { try { return JSON.parse(out); } catch { return null; } })() })); });
 
 test('requireToken：沒帶 token 一律 401 並說明怎麼取得；標頭、?token= 換 cookie 都能通過；regenerate 讓舊的失效；off 恢復開放', async (t) => {
-  const dir = tmpDir(), port = await freePort();
-  const { child, env } = start(dir, { server: { requireToken: true }, services: {} }, { DEVHUB_PORT: String(port) });
-  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const dir = tmpDir();
+  const { child, env, port } = await startUp(dir, { server: { requireToken: true }, services: {} });
+  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }); // 剛 kill 的程序可能還在寫 state
   const cenv = { ...env, DEVHUB_URL: `http://127.0.0.1:${port}` };
-  await waitFor(() => raw(port, 'GET', '/api/server'), { what: 'devhub 啟動' });
+  await raw(port, 'GET', '/api/server'); // token 檔在第一個請求時才產生
   const token = readToken(path.join(dir, 'admin.token'));
   assert.match(token, /^[0-9a-f]{64}$/, '啟用時自動產生 token 檔');
 
@@ -177,10 +194,9 @@ test('requireToken：沒帶 token 一律 401 並說明怎麼取得；標頭、?t
 });
 
 test('預設（沒設 requireToken）：不要求 token，行為與過去相同；即使帶了錯的 token 標頭也不影響', async (t) => {
-  const dir = tmpDir(), port = await freePort();
-  const { child } = start(dir, { services: {} }, { DEVHUB_PORT: String(port) });
-  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
-  await waitFor(() => raw(port, 'GET', '/api/server'), { what: 'devhub 啟動' });
+  const dir = tmpDir();
+  const { child, port } = await startUp(dir, { services: {} });
+  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }); // 剛 kill 的程序可能還在寫 state
   assert.equal((await raw(port, 'GET', '/api/state')).status, 200);
   assert.equal((await raw(port, 'GET', '/api/state', { headers: { 'x-devhub-token': 'bad' } })).status, 200);
   assert.equal(fs.existsSync(path.join(dir, 'admin.token')), false, '沒啟用就不產生 token 檔');
@@ -188,23 +204,23 @@ test('預設（沒設 requireToken）：不要求 token，行為與過去相同�
 });
 
 test('設定檔壞掉但 token 檔還在：仍要求 token（不因為設定壞掉而放行）', async (t) => {
-  const dir = tmpDir(), port = await freePort();
-  const { child } = start(dir, { server: { requireToken: true }, services: {} }, { DEVHUB_PORT: String(port) });
-  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
-  await waitFor(() => raw(port, 'GET', '/api/server'), { what: 'devhub 啟動' });
+  const dir = tmpDir();
+  const { child, port } = await startUp(dir, { server: { requireToken: true }, services: {} });
+  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }); // 剛 kill 的程序可能還在寫 state
+  assert.equal((await raw(port, 'GET', '/api/server')).status, 200, '自己的伺服器（沒有 token 也回最小資訊）');
   fs.writeFileSync(path.join(dir, 'services.json'), '{ broken');
   assert.equal((await raw(port, 'GET', '/api/state')).status, 401);
 });
 
 // ---------- 整合：state 的 env 遮蔽 ----------
 test('state 預設遮蔽 env／environment／build.args；reveal=1 與 service show --reveal 才有原值；存回 *** 被拒；--set 更新不會洗掉原值', async (t) => {
-  const dir = tmpDir(), port = await freePort();
+  const dir = tmpDir();
   const cfg = { services: {
     api: { path: '/api', port: await freePort(), cwd: '.', cmd: 'true', env: { API_TOKEN: 'sekret', DB: 'postgres://app:pw@h/d', PORT: '3000' } },
     db: { kind: 'container', container: 'db1', image: 'pg', environment: { POSTGRES_PASSWORD: 'dbpw', MODE: 'dev' } },
   } };
-  const { child, env } = start(dir, cfg, { DEVHUB_PORT: String(port) });
-  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const { child, env, port } = await startUp(dir, cfg);
+  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }); // 剛 kill 的程序可能還在寫 state
   const cenv = { ...env, DEVHUB_URL: `http://127.0.0.1:${port}`, DEVHUB_CONTAINER_ENGINE: 'docker' };
   await waitFor(() => raw(port, 'GET', '/api/state'), { what: 'devhub 啟動' });
   const conf = (j, k) => j.services.find((s) => s.key === k).conf;
@@ -247,7 +263,7 @@ const httpsGet = (url, opts) => new Promise((resolve, reject) => https.get(url, 
 test('adminViaProxy：預設可由代理網域開管理介面；設 false 回 404（127.0.0.1 不受影響）；經代理的 token cookie 為 Secure 且限 /devhub', async (t) => {
   const dir = tmpDir(), [api, hs, hp] = [await freePort(), await freePort(), await freePort()];
   const { child } = start(dir, { proxy: { host: 'dev.localhost', certDir: path.join(dir, 'certs') }, tls: { mode: 'local-ca' }, services: {} }, { DEVHUB_PROXY: 'on', DEVHUB_PORT: String(api), DEVHUB_HTTPS_PORT: String(hs), DEVHUB_HTTP_PORT: String(hp), DEVHUB_CA_DIR: path.join(dir, 'ca'), DEVHUB_CERT_ROOT: path.join(dir, 'certs') });
-  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }); // 剛 kill 的程序可能還在寫 state
   const ca = await waitFor(async () => { const r = (await raw(api, 'GET', '/api/ca')).json; return r?.exists && r; }, { what: '本機 CA' });
   const rootPem = fs.readFileSync(ca.file, 'utf8');
   const viaProxy = (p, headers = {}) => httpsGet(`https://127.0.0.1:${hs}${p}`, { ca: rootPem, servername: 'dev.localhost', headers: { host: 'dev.localhost', 'X-Devhub': '1', ...headers } });
