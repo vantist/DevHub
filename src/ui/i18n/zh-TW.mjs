@@ -34,6 +34,7 @@ export default {
   'note.uiUpdated': '伺服器已換上新版介面，不需重啟；重新整理本頁即可套用。',
   'ui.updated': '介面已更新，重新整理本頁即可套用（不需重啟）',
   'toast.detail': '明細',
+  'hdr.notices': "通知", 'nc.title': "通知", 'nc.markRead': "全部已讀", 'nc.clear': "清除", 'nc.empty': "沒有通知", 'nc.more': "還有 {n} 則", 'nc.bell': "通知，{n} 則未讀", 'nc.today': "今天", 'nc.yesterday': "昨天", 'nc.error': "錯誤", 'src.file': "檔案", 'src.ui': "介面",
   'cfg.orcaMissing': '找不到 {cmd} 指令，請確認已安裝並在 PATH 中，或設定環境變數 <code>ORCA_CLI_COMMAND</code>',
   'cfg.first': '首次啟動：已從 services.example.json 建立設定檔 {file}，請依你的環境編輯（服務、專案、proxy.host 等）。',
   // Proxy／憑證／容器引擎／版本
@@ -312,7 +313,7 @@ export default {
   'gone.stop': "停止",
   'gone.note': "下列服務正在執行，但所在的 worktree 已被刪除：",
   'gone.noteHint': "到服務列或專案列按「切換並重啟…」或停止它；操作前會確認，被 agent 保留的服務需要先確認覆寫。",
-  'chg.file': '設定檔', 'chg.many': '{n} 項外部變更', 'chg.stale': '這裡剛被介面外的操作改過，儲存會覆蓋那次變更。', 'chg.reload': '重新載入',
+  'chg.stale': '這裡剛被介面外的操作改過，儲存會覆蓋那次變更。', 'chg.reload': '重新載入',
   'act.select': '切換 worktree', 'act.repo.add': '加入 repo', 'act.repo.remove': '移除 repo', 'act.worktreeinit.set': '修改 worktree 初始化', 'act.worktreeinit.apply': '套用 worktree 初始化', 'act.machine.start': '啟動 podman machine', 'act.machine.stop': '停止 podman machine', 'act.config.update': '修改設定',
   'act.reasonGone': "（原 worktree 已刪除）",
   "ai.title": "AI 建議",

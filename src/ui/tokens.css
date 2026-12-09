@@ -25,6 +25,11 @@
   --code-ink: #e6e9f0;
   --code-mute: #8f98ab;
   --focus: var(--accent);
+  /* 通知來源（CLI／MCP／API／設定檔）；介面自己的操作用 --ink-3 */
+  --src-cli: #3347d6;
+  --src-mcp: #7a3fc4;
+  --src-api: #0b7285;
+  --src-file: #8f5200;
 
   /* ── 材質 ── */
   --glass: color-mix(in srgb, var(--bg) 72%, transparent);
@@ -111,6 +116,10 @@
     --ok: #54d89a;
     --warn: #f2b45a;
     --danger: #ff8a82;
+    --src-cli: #9aa8ff;
+    --src-mcp: #caa6ff;
+    --src-api: #5fd3e0;
+    --src-file: #f2b45a;
     --code-bg: #0a0c10;
     --edge-top: inset 0 1px 0 rgb(255 255 255 / .06);
     --shadow-1: 0 1px 2px rgb(0 0 0 / .4);
@@ -133,6 +142,10 @@
   --ok: #54d89a;
   --warn: #f2b45a;
   --danger: #ff8a82;
+  --src-cli: #9aa8ff;
+  --src-mcp: #caa6ff;
+  --src-api: #5fd3e0;
+  --src-file: #f2b45a;
   --code-bg: #0a0c10;
   --edge-top: inset 0 1px 0 rgb(255 255 255 / .06);
   --shadow-1: 0 1px 2px rgb(0 0 0 / .4);

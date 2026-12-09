@@ -155,7 +155,52 @@ button.aib{min-height:24px;padding:0 6px;color:var(--accent)}button.aib.hot{colo
 /* 標題與按鈕列固定：內容多時只有中間捲動（sticky 貼著 .dlg 的捲動邊緣，負 margin 蓋住 .dlg 的內距） */
 .dlg>h3:first-child{position:sticky;top:-16px;z-index:2;margin:-16px -16px 10px;padding:16px 16px 8px;background:var(--surface)}
 .dlg .foot{position:sticky;bottom:-16px;z-index:2;margin:12px -16px -16px;padding:10px 16px 16px;background:var(--surface);box-shadow:0 -1px 0 var(--line)}.note{color:var(--warn);font-size:13px;margin:6px 0}.dlg label.l{display:block;color:var(--ink-3);font-size:12px;margin:10px 0 4px}
-.toast{position:fixed;right:16px;top:16px;background:var(--danger);color:var(--surface);padding:8px 36px 8px 14px;border-radius:var(--radius-md);max-width:min(520px,calc(100vw - 32px));display:none;z-index:130;white-space:pre-wrap;word-break:break-word;font-size:13px;box-shadow:var(--shadow-3)}.toast.ok{background:var(--ok)}.toast details{margin-top:4px}.toast summary{cursor:pointer;color:inherit}.toast .ln{margin-top:2px}.toast .ln.skipped{opacity:.85}.toast .x{position:absolute;right:8px;top:4px;border:0;background:none;box-shadow:none;color:inherit;cursor:pointer;padding:0 4px}
+/* 提示佇列：header 下方右上，最多 3 則；超過的收成「還有 N 則」。通知中心：右側欄推開頁面，手機改底部面板 */
+:root{--hdr-h:52px;--nc-w:340px}
+[data-src=cli]{--sc:var(--src-cli)}[data-src=mcp]{--sc:var(--src-mcp)}[data-src=api]{--sc:var(--src-api)}[data-src=file]{--sc:var(--src-file)}[data-src=ui]{--sc:var(--ink-3)}
+.srcc{display:inline-block;padding:0 7px;border-radius:var(--radius-pill);font:600 11px/18px var(--font-mono);color:var(--sc);background:color-mix(in srgb,var(--sc) 14%,transparent)}
+.ib .bd{position:absolute;top:3px;right:2px;min-width:16px;height:16px;padding:0 4px;border-radius:var(--radius-pill);background:var(--accent);color:var(--accent-ink);font:600 10.5px/16px var(--font-sans);text-align:center;box-shadow:0 0 0 2px var(--bg)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.toasts{position:fixed;top:calc(var(--hdr-h) + 8px);right:16px;z-index:130;width:min(380px,calc(100vw - 32px));display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.toasts>*{pointer-events:auto}
+.tq{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:start;padding:10px 8px 12px 14px;background:var(--surface);border-radius:var(--radius-md);box-shadow:var(--shadow-3),inset 0 0 0 1px var(--line);overflow:hidden;font-size:13px}
+.tq.err{box-shadow:var(--shadow-3),inset 0 0 0 1px var(--danger)}
+.tqm{white-space:pre-wrap;overflow-wrap:anywhere}
+.tqs{grid-column:1;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:12px;color:var(--ink-3)}
+.tqx{width:24px;height:24px;min-height:0;padding:0;display:inline-grid;place-items:center;background:transparent;box-shadow:none;color:var(--ink-3);border-radius:var(--radius-xs)}
+.tqx:hover:not(:disabled){background:var(--surface-2);color:var(--ink);box-shadow:none}
+.tq .tqx{grid-column:2;grid-row:1}
+.tqx svg{width:12px;height:12px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round}
+.tq details{grid-column:1/-1;margin-top:4px}.tq summary{cursor:pointer;color:var(--ink-2)}.tq .ln{margin-top:2px;overflow-wrap:anywhere}.tq .ln.skipped{opacity:.85}
+.tqp{position:absolute;left:0;bottom:0;width:100%;height:3px;background:var(--sc);opacity:.7;transform-origin:left;animation:tqshrink var(--d) linear var(--e) forwards}
+.tq.err .tqp{display:none}.tq:hover .tqp,.tq:focus-within .tqp{animation-play-state:paused}
+@keyframes tqshrink{to{transform:scaleX(0)}}
+.tqmore{align-self:flex-end;min-height:28px;padding:0 12px;border-radius:var(--radius-pill);background:var(--surface);color:var(--accent);font-size:12px;font-weight:600;box-shadow:var(--shadow-2),inset 0 0 0 1px var(--line-strong)}
+.nc{position:fixed;top:var(--hdr-h);right:0;bottom:0;width:var(--nc-w);z-index:45;display:flex;flex-direction:column;background:var(--surface);box-shadow:inset 1px 0 0 var(--line)}
+.nc[hidden]{display:none}
+body.nc-open{padding-right:calc(16px + var(--nc-w))}
+body.nc-open header.top{margin-right:calc(-16px - var(--nc-w))}
+body.nc-open .toasts{right:calc(16px + var(--nc-w) + 12px)}
+body.nc-open #drawer{right:var(--nc-w)}
+.nch{display:flex;align-items:center;gap:4px;padding:8px 8px 8px 16px;min-height:48px;box-shadow:0 1px 0 var(--line)}
+.nch h2{flex:1;margin:0;font-size:13px;color:var(--ink);letter-spacing:0}.nch h2:focus{outline:none}
+.nch .lk{background:none;box-shadow:none;color:var(--accent);padding:0 6px;min-height:24px}.nch .lk:hover:not(:disabled){background:var(--accent-soft);box-shadow:none}
+.ncb{flex:1;overflow:auto;overscroll-behavior:contain;padding:4px 14px 14px 16px}
+.ncb h3{margin:14px 0 2px 22px;font-size:11.5px;font-weight:600;color:var(--ink-3);letter-spacing:.03em}
+.ncb ol{margin:0;padding:0;list-style:none}
+.nci{position:relative;padding:6px 0 8px 22px}
+.nci::before{content:"";position:absolute;left:5px;top:0;bottom:0;width:1.5px;background:var(--line)}
+.nci::after{content:"";position:absolute;left:0;top:11px;width:11px;height:11px;border-radius:50%;background:var(--surface);border:2.5px solid var(--sc);box-sizing:border-box}
+.nci.unread::after{background:var(--sc)}
+.nci.err::after{border-radius:2px;border-color:var(--danger);background:var(--danger)}
+.ncm{white-space:pre-wrap;overflow-wrap:anywhere}
+.nca{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;margin-top:2px;font-size:12px;color:var(--ink-3)}
+.nci details{margin-top:2px;font-size:12px}.nci summary{cursor:pointer;color:var(--ink-3)}.nci .ln{overflow-wrap:anywhere}
+.ncb .empty{padding:28px 0;text-align:center;color:var(--ink-3)}
+@media(max-width:640px){
+  body.nc-open{padding-right:16px}body.nc-open header.top{margin-right:-16px}body.nc-open .toasts{right:16px}body.nc-open #drawer{right:0}
+  .nc{top:auto;left:0;width:auto;height:60dvh;z-index:55;border-radius:var(--radius-lg) var(--radius-lg) 0 0;box-shadow:var(--shadow-3),inset 0 1px 0 var(--line);padding-bottom:env(safe-area-inset-bottom)}
+}
 /* worktree 切換：表格名稱下方與組合卡片標題列的分支按鈕（分支全名可換行，不截斷），點下開共用的選單 */
 td.n{white-space:normal;min-width:16em}
 .wtl{display:flex;flex-wrap:wrap;align-items:center;gap:2px 0;margin-top:2px;font-weight:400}
@@ -186,6 +231,7 @@ button.wtb[aria-expanded=true]{box-shadow:inset 0 0 0 1px var(--accent)}button.w
     <button class="ib" data-audit data-i18n-attr="aria-label:hdr.audit,data-tip:hdr.audit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg></button>
     <button class="ib" data-px="settings" id="pxSettings" data-i18n-attr="aria-label:hdr.settings,data-tip:hdr.settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
     <button class="ib" id="wtiOpen" data-i18n-attr="aria-label:wti.title,data-tip:wti.title"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11c0 4-6 3-11.3 6"/></svg></button>
+    <button class="ib" id="ncBtn" aria-expanded="false" aria-controls="nc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 1 1 12 0v6l1.5 2h-15zM10 21h4"/></svg><span class="bd" id="ncBadge" hidden></span></button>
     <span class="pa"><button class="ib" id="pillMore" data-pop="More" aria-expanded="false" aria-haspopup="dialog" aria-controls="popMore" data-i18n-attr="aria-label:hdr.more,data-tip:hdr.more"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button><div class="pop r" id="popMore" role="dialog" data-i18n-attr="aria-label:hdr.more" tabindex="-1" hidden><div class="acts"><button id="refresh" data-i18n="more.refresh"></button><button id="reposOpen" data-i18n="repo.title"></button><button id="chkUpdate" data-i18n="more.checkUpdate" hidden></button></div><div class="ntf" id="ntf"></div></div></span>
   </div>
 </header>
@@ -208,7 +254,8 @@ button.wtb[aria-expanded=true]{box-shadow:inset 0 0 0 1px var(--accent)}button.w
 <div class="modal" id="sedit"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="seTitle"><h3 id="seTitle"></h3><div id="seBody"></div></div></div>
 <div class="modal" id="claimDlg"><div class="dlg" role="alertdialog" aria-modal="true"><div id="cdMsg"></div><div class="foot"><button id="cdNo" data-i18n="btn.cancel"></button><button class="p d" id="cdYes" data-i18n="claim.proceed"></button></div></div></div>
 <div class="wpk" id="wtPick" role="dialog" hidden><input id="wpkQ" type="search" role="combobox" aria-expanded="true" aria-controls="wpkList" aria-autocomplete="list" autocomplete="off" spellcheck="false" data-i18n-attr="placeholder:wpk.search,aria-label:wpk.search"><ul id="wpkList" role="listbox"></ul></div>
-<div class="toast" id="toast"><button class="x" data-i18n-attr="aria-label:btn.close" onclick="this.parentNode.style.display='none'">✕</button><span id="toastMsg"></span><details id="toastDetail" hidden><summary data-i18n="toast.detail"></summary><div id="toastLines"></div></details></div>
+<div class="toasts" id="toasts" aria-live="polite" aria-relevant="additions"></div>
+<aside class="nc" id="nc" aria-labelledby="ncTitle" hidden><div class="nch"><h2 id="ncTitle" tabindex="-1" data-i18n="nc.title"></h2><button class="lk" id="ncRead" data-i18n="nc.markRead"></button><button class="lk" id="ncClear" data-i18n="nc.clear"></button><button class="tqx" id="ncClose" style="width:28px;height:28px;border-radius:var(--radius-sm)" data-i18n-attr="aria-label:btn.close"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg></button></div><div class="ncb" id="ncBody"></div></aside>
 <div class="modal" id="sconfirm"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="scTitle"><h3 id="scTitle" data-i18n="srv.confirmTitle"></h3><div class="note" data-i18n="srv.confirmNote"></div><div class="foot"><button data-scc="cancel" data-i18n="btn.cancel"></button><button class="d" data-scc="ok" data-i18n="srv.confirmOk"></button></div></div></div>
 <div class="modal" id="pconfirm"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="pcTitle"><h3 id="pcTitle" data-i18n="plg.confirmTitle"></h3><div id="pcBody"></div><div class="foot"><button data-pcc="cancel" data-i18n="btn.cancel"></button><button class="p" data-pcc="ok" data-i18n="plg.confirmOk"></button></div></div></div>
 <div class="modal" id="pprog"><div class="dlg wide plp" role="alertdialog" aria-modal="true" aria-labelledby="ppTitle"><h3 id="ppTitle" data-i18n="plg.progTitle"></h3><div id="ppBody"></div><div class="foot" id="ppFoot" hidden><button data-ppc="close" data-i18n="btn.close"></button></div></div></div>
@@ -229,6 +276,7 @@ import { agentName, placeLabel, serviceUrl, listenInput, canOpen, parseLaunch, s
 import { proxyPill, certPill, machinePill, worktreeIssue, worktreePill, gonePill, goneServices, updatePill, updateNote, popReduce, canRestartServer, serverRestarted, releaseUrl, changelogUrl, changeHtml } from './ui/headerstate.mjs';
 import { parsePrefs, notifySupport, notifyTestMessage, createNotifier, diffState, KINDS } from './ui/notify.mjs';
 import { takeChanges, planChanges } from './ui/changes.mjs';
+import { createQueue, readStored, writeStored, dayGroups, sourceOfActor, DURATION, STORAGE_KEY } from './ui/toastq.mjs';
 import { clampLogHeight, defaultLogHeight, dockScrollDelta, isAtBottom } from './ui/logdock.mjs';
 import { t, num, setLang, getLang, detectLang, isLang, has, LANGS, locale } from './ui/i18n.mjs';
 import { applyRequest, applyBlocker, mergedValue, stableJson, diffLines, compactDiff, parseChat, historyOf, clampPos, serviceFailed, pickAgent, enterAction, CHAT_KEEP } from './ui/aisuggest.mjs';
@@ -270,14 +318,89 @@ function confirmClaim(claims) {
   return new Promise((res) => { claimAsk = res; });
 }
 const answerClaim = (v) => { $('#claimDlg').classList.remove('open'); claimAsk?.(v); claimAsk = null; };
-const toastLines = (lines) => (lines || []).map((l) => `<div class="ln ${l.kind}">${esc(l.label)}${t('colon')}${esc(l.text)}</div>`).join('');
-// 成功：數秒後自動消失；失敗：保留到使用者關閉
-function toast(msg, ok = false, lines = null) {
-  const box = $('#toast'); $('#toastMsg').textContent = msg; box.className = 'toast' + (ok ? ' ok' : ''); box.style.display = 'block';
-  $('#toastDetail').hidden = !lines; $('#toastDetail').open = false;
-  $('#toastLines').innerHTML = toastLines(lines);
-  clearTimeout(toast.t); if (ok) toast.t = setTimeout(() => (box.style.display = 'none'), lines ? 15000 : 4000);
+// ---------- 提示與通知中心 ----------
+// 所有提示都走同一個佇列（ui/toastq.mjs）：新的不蓋舊的，最多同時顯示 3 則；成功數秒後消失、錯誤留到關閉；每則都記進通知中心（歷史只存在這個瀏覽器）。
+const ncStore = (() => { try { return localStorage; } catch { return null; } })(); // 瀏覽器可能禁用儲存空間；歷史只是不跨頁面保留
+const nc = createQueue({ history: readStored(ncStore), onChange: () => renderNc(), onSave: (h) => writeStored(ncStore, h) });
+/**
+ * 顯示一則提示。
+ * @param {string} msg @param {boolean} ok 成功（數秒後消失）；false＝錯誤（留到關閉）
+ * @param {{kind:string,label:string,text:string}[]|null} lines 明細（收在提示裡）
+ * @param {{src?:string, by?:string, ms?:number}} [o] 來源（cli／mcp／api／file／ui，預設 ui）、操作者名稱、停留毫秒
+ */
+function toast(msg, ok = false, lines = null, o = {}) {
+  nc.push({ msg, level: ok ? 'ok' : 'error', lines: lines ?? undefined, src: o.src, by: o.by, ms: o.ms ?? (lines ? DURATION.detail : DURATION.ok) });
 }
+const toastLines = (lines) => (lines || []).map((l) => `<div class="ln ${esc(l.kind)}">${esc(l.label)}${t('colon')}${esc(l.text)}</div>`).join('');
+const srcName = (src) => (src === 'file' ? t('src.file') : src === 'ui' ? t('src.ui') : src.toUpperCase());
+const itemMeta = (i) => `<span class="srcc">${esc(srcName(i.src))}</span>${i.by ? `<span>${esc(i.by)}</span>` : ''}<time datetime="${new Date(i.at).toISOString()}">${hhmm(i.at)}</time>`;
+const itemLines = (i) => (i.lines ? `<details><summary>${t('toast.detail')}</summary>${toastLines(i.lines)}</details>` : '');
+const X_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
+function toastNode({ item, toast: tq }) {
+  const el = document.createElement('div'), err = item.level === 'error';
+  el.className = `tq${err ? ' err' : ''}`; el.dataset.id = item.id; el.dataset.src = item.src; el.setAttribute('role', err ? 'alert' : 'status');
+  if (tq.ms != null) el.style.cssText = `--d:${tq.ms}ms;--e:-${tq.ms - tq.left}ms`; // 重新顯示時進度條接著剩餘時間走
+  el.innerHTML = `<div class="tqm">${err ? `<span class="sr">${t('nc.error')}${t('colon')}</span>` : ''}${esc(item.msg)}</div><button class="tqx" data-tq="x" aria-label="${t('btn.close')}">${X_ICON}</button><div class="tqs">${itemMeta(item)}</div>${itemLines(item)}${tq.ms != null ? '<i class="tqp"></i>' : ''}`;
+  return el;
+}
+let toastTimer = 0;
+/** 依佇列更新畫面；已在畫面上的提示保留原節點，進度條才不會重新開始。 */
+function renderToasts() {
+  const box = $('#toasts'), vis = nc.visible(), by = new Map([...box.querySelectorAll('.tq')].map((n) => [n.dataset.id, n]));
+  const want = vis.map((v) => by.get(v.item.id) ?? toastNode(v));
+  for (const n of by.values()) if (!want.includes(n)) n.remove();
+  const more = nc.overflow();
+  let btn = box.querySelector('.tqmore');
+  if (more && !btn) { btn = document.createElement('button'); btn.className = 'tqmore'; btn.dataset.tq = 'more'; }
+  if (more) { btn.textContent = t('nc.more', { n: more }); want.push(btn); } else btn?.remove();
+  want.forEach((n, i) => { if (box.children[i] !== n) box.insertBefore(n, box.children[i] ?? null); });
+  clearTimeout(toastTimer);
+  const d = nc.nextDeadline(); if (d != null) toastTimer = setTimeout(() => nc.expire(), Math.max(0, d - Date.now()) + 20);
+}
+let ncHtml = '';
+/** 通知中心：鈴鐺的未讀數、側欄的時間軸、提示。 */
+function renderNc() {
+  renderToasts();
+  const n = nc.unread(), badge = $('#ncBadge'), btn = $('#ncBtn');
+  badge.hidden = !n; badge.textContent = n > 99 ? '99+' : n;
+  btn.setAttribute('aria-label', n ? t('nc.bell', { n }) : t('hdr.notices')); btn.dataset.tip = t('hdr.notices');
+  btn.setAttribute('aria-expanded', nc.isOpen());
+  if (!nc.isOpen()) return;
+  const items = nc.history(), dayLabel = (g) => (g.key === 'today' ? t('nc.today') : g.key === 'yesterday' ? t('nc.yesterday') : new Intl.DateTimeFormat(locale(), { month: 'short', day: 'numeric' }).format(g.items[0].at));
+  const html = items.length ? dayGroups(items).map((g) => `<h3>${esc(dayLabel(g))}</h3><ol>${g.items.map((i) => `<li class="nci${i.level === 'error' ? ' err' : ''}${i.read ? '' : ' unread'}" data-src="${i.src}"><div class="ncm">${i.level === 'error' ? `<span class="sr">${t('nc.error')}${t('colon')}</span>` : ''}${esc(i.msg)}</div><div class="nca">${itemMeta(i)}</div>${itemLines(i)}</li>`).join('')}</ol>`).join('') : `<div class="empty">${t('nc.empty')}</div>`;
+  if (html !== ncHtml) { const b = $('#ncBody'), top = b.scrollTop; ncHtml = html; b.innerHTML = html; b.scrollTop = top; }
+  $('#ncRead').disabled = !n; $('#ncClear').disabled = !items.length;
+}
+/** 開關通知中心；開啟時提示全部收進時間軸，鍵盤焦點移到標題，關閉時焦點回鈴鐺。 */
+function setNc(open) {
+  const side = $('#nc'), inside = side.contains(document.activeElement);
+  side.hidden = !open; document.body.classList.toggle('nc-open', open); ncHtml = '';
+  nc.setOpen(open);
+  if (open) { nc.dismissAll(); $('#ncTitle').focus(); } else if (inside) $('#ncBtn').focus();
+}
+$('#ncBtn').onclick = () => setNc(!nc.isOpen());
+$('#ncClose').onclick = () => setNc(false);
+$('#ncRead').onclick = () => nc.markAllRead();
+$('#ncClear').onclick = () => nc.clear();
+$('#toasts').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tq]'); if (!b) return;
+  if (b.dataset.tq === 'more') return setNc(true);
+  nc.dismiss(b.closest('.tq').dataset.id);
+});
+// 滑鼠移入或鍵盤焦點在提示上時停住倒數；兩者都離開才繼續
+const hold = (e, on) => {
+  const el = e.target.closest?.('.tq'); if (!el) return;
+  if (on) nc.pause(el.dataset.id);
+  else if (!el.matches(':hover, :focus-within') && !el.querySelector('details[open]')) nc.resume(el.dataset.id);
+};
+$('#toasts').addEventListener('pointerenter', (e) => hold(e, true), true);
+$('#toasts').addEventListener('pointerleave', (e) => hold(e, false), true);
+$('#toasts').addEventListener('focusin', (e) => hold(e, true));
+$('#toasts').addEventListener('focusout', (e) => hold(e, false));
+addEventListener('storage', (e) => { if (e.key === STORAGE_KEY && e.storageArea === ncStore) nc.adopt(readStored(ncStore)); }); // 別的分頁寫了歷史
+document.addEventListener('visibilitychange', () => nc.expire()); // 分頁在背景時計時器會被延後，回來時補清
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && nc.isOpen() && ($('#nc').contains(document.activeElement) || document.activeElement === $('#ncBtn'))) { e.stopPropagation(); setNc(false); } }, true);
+new ResizeObserver(() => document.documentElement.style.setProperty('--hdr-h', `${document.querySelector('header.top').offsetHeight}px`)).observe(document.querySelector('header.top'));
 // 啟動／重啟完成時彈一則摘要（明細收在 toast 內）；已顯示過的 job（含頁面載入時已結束者）不重複
 const seenJobs = new Map();
 function announceJobs() {
@@ -288,7 +411,7 @@ function announceJobs() {
     seenJobs.set(name, job.id);
     if (first) continue;
     const r = jobSummary(name.replace(/^專案：/, '') + (job.restart ? t('job.restartSuffix') : ''), job.steps, { jobState: job.state, error: job.error, labelOf: (k) => by[k]?.label || k, wtLabel: (p) => Object.values(S.worktrees).flat().find((w) => w.path === p)?.branch || p.split(/[\\/]/).pop() });
-    toast((isAgentActor(job.actor) ? t('job.byActor', { actor: actorLabel(job.actor) }) : '') + (job.error && !r.counts.failed ? `${r.text}${t('colon')}${job.error}` : r.text), r.ok, r.lines);
+    toast((isAgentActor(job.actor) ? t('job.byActor', { actor: actorLabel(job.actor) }) : '') + (job.error && !r.counts.failed ? `${r.text}${t('colon')}${job.error}` : r.text), r.ok, r.lines, { src: sourceOfActor(job.actor) });
   }
 }
 // agent 對單一服務的操作：頁面載入後新出現的才通知（組合／專案流程已由上面的 job 摘要通知）
@@ -298,12 +421,11 @@ function announceOps() {
   for (const s of S.services) {
     const o = s.lastOp; if (!o || seenOps.get(s.key) === o.at) continue;
     seenOps.set(s.key, o.at);
-    if (!first && !o.job && isAgentActor(o.actor)) toast(t('op.byActor', { actor: actorLabel(o.actor), op: actText(o.op), name: s.label }), true);
+    if (!first && !o.job && isAgentActor(o.actor)) toast(t('op.byActor', { actor: actorLabel(o.actor), op: actText(o.op), name: s.label }), true, null, { src: sourceOfActor(o.actor) });
   }
 }
 // 介面以外的變更（CLI、MCP、直接打 API、直接改設定檔）：重抓開著的畫面並通知；其他分頁的操作只重抓
 let seenChanges = null;
-const changeSource = (e) => (e.source === 'file' ? t('chg.file') : e.source === 'api' ? 'API' : agentName(e.actor) ? `${agentName(e.actor)}${e.source === 'cli' ? ' (CLI)' : ''}` : e.source.toUpperCase());
 const changeText = (e) => `${actText(e.action)}${e.target ? ` ${e.target}` : ''}${e.fields?.length ? ` (${e.fields.join(', ')})` : ''}`;
 function announceChanges() {
   const r = takeChanges(seenChanges, S.changes); seenChanges = r.seen;
@@ -312,19 +434,8 @@ function announceChanges() {
   const ae = document.activeElement; // 焦點停在核取方塊、下拉上也要重畫；正在選衝突處理方式或打字打到一半才不打斷
   if (!(ae?.tagName === 'INPUT' && (ae.type === 'radio' || (ae.type === 'text' && ae.value)))) render.force = true;
   refreshPanels(panels);
-  if (notify.length === 1) addNotice(`${changeSource(notify[0])}${t('colon')}${changeText(notify[0])}`);
-  else if (notify.length) addNotice(t('chg.many', { n: notify.length }), notify.map((e) => ({ kind: '', label: changeSource(e), text: changeText(e) })));
-}
-/** 外部變更通知。提示框已有訊息（啟停摘要、錯誤）時接在後面，不蓋掉。 */
-function addNotice(msg, lines = null) {
-  const box = $('#toast');
-  if (box.style.display !== 'block') toast(msg, true, lines);
-  else {
-    $('#toastMsg').textContent += `\n${msg}`;
-    if (lines) { $('#toastDetail').hidden = false; $('#toastLines').innerHTML += toastLines(lines); }
-  }
-  if (!box.classList.contains('ok')) return; // 錯誤訊息維持到使用者關閉
-  clearTimeout(toast.t); toast.t = setTimeout(() => (box.style.display = 'none'), lines ? 15000 : 8000); // 不是自己觸發的：停久一點
+  // 每筆各自一則提示（來源標在提示上）；太多時由佇列收成「還有 N 則」，全部都在通知中心
+  for (const e of notify) toast(changeText(e), true, null, { src: e.source, by: agentName(e.actor), ms: DURATION.notice });
 }
 /** 開著的面板跟著更新；有還沒儲存的編輯就保留輸入，改成提示（要不要丟掉由使用者決定）。 */
 function refreshPanels(p) {
@@ -2286,6 +2397,7 @@ function applyLang(code) {
   $('#lang').value = getLang(); $('#lang').setAttribute('aria-label', t('lang.label'));
   for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
   for (const el of document.querySelectorAll('[data-i18n-attr]')) for (const p of el.dataset.i18nAttr.split(',')) { const [a, k] = p.split(':'); el.setAttribute(a, t(k)); }
+  ncHtml = ''; $('#toasts').replaceChildren(); renderNc(); // 提示與通知中心的文字依語言重畫
   if (!S) return;
   for (const k of Object.keys(popHtml)) delete popHtml[k];
   ntfHtml = ''; render.force = true; render(); renderUpdate(); loadUpdate(); // 更新內容的語言由伺服器決定，切換後重取

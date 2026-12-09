@@ -11,7 +11,7 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const base = (k) => k.replace(/\.one$/, '');
 const keysOf = (d) => [...new Set(Object.keys(d).map(base))].sort();
 const params = (s) => [...new Set([...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort();
-const UI_FILES = ['src/ui/index.html', 'src/ui/stackstate.mjs', 'src/ui/headerstate.mjs', 'src/ui/notify.mjs', 'src/ui/svcinfo.mjs'];
+const UI_FILES = ['src/ui/index.html', 'src/ui/stackstate.mjs', 'src/ui/headerstate.mjs', 'src/ui/notify.mjs', 'src/ui/toastq.mjs', 'src/ui/svcinfo.mjs'];
 
 test('四個語系檔的 key 集合一致（缺 key 或多 key 都失敗）', () => {
   assert.deepEqual(LANGS.map((l) => l.code), ['zh-TW', 'en', 'ja', 'ko']);

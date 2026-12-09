@@ -68,7 +68,7 @@
     <div class="feat">
     <article class="card full">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13v1.5M15 13v1.5"/></svg></span><span>エージェント向けの MCP、CLI、skill、予約、監査</span></h3>
-      <p>エージェントは MCP、CLI、skill で作業します。ある worktree の全サービスまたは 1 つだけを再起動（サービス名、port、プロキシのパスで指定）、スタックの起動と停止、状態とログの確認、サービスが使う worktree の切り替え（動作中のサービスに影響するときは、先にあなたに確認します）。サービスの予約には理由（例：「PR #60 のログインフローを検証」）が必須で、サービス行に残り時間が出るので、あなたもブロックされたエージェントも、何をしていていつ切れるかがわかります。エージェントがサービスのパス、スタック、プロキシ設定を変えると、開いている管理 UI がすぐ更新され、何を誰が変えたかを通知します。</p>
+      <p>エージェントは MCP、CLI、skill で作業します。ある worktree の全サービスまたは 1 つだけを再起動（サービス名、port、プロキシのパスで指定）、スタックの起動と停止、状態とログの確認、サービスが使う worktree の切り替え（動作中のサービスに影響するときは、先にあなたに確認します）。サービスの予約には理由（例：「PR #60 のログインフローを検証」）が必須で、サービス行に残り時間が出るので、あなたもブロックされたエージェントも、何をしていていつ切れるかがわかります。エージェントがサービスのパス、スタック、プロキシ設定を変えると、開いている管理 UI がすぐ更新され、何を誰が変えたかを通知します。通知はすべて右上に重なって表示され、ヘッダーのベルの通知センターにも残るので、あとから見返せます。</p>
       <pre><code>devhub restart --here --reason "PR #60 の動作確認" --json
 devhub restart 5411
 devhub restart /webApi --here --reason "PR #60 の動作確認"
