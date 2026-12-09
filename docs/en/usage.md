@@ -10,7 +10,7 @@ title: "Using the UI"
 
 > The admin UI is available in Traditional Chinese, English, Japanese and Korean (see the language menu in the header). Button and label names in this page use the English UI.
 
-Contents: [Service matrix](#service-matrix)・[Stop deadline and force stop](#stop-deadline-and-force-stop)・[worktree](#worktree)・[Stacks](#stacks)・[Managing stacks and services](#managing-stacks-and-services)・[prestart and rebuild](#prestart-and-rebuild)・[Logs](#logs)・[Header](#header)・[AI suggestions](#ai-suggestions)・[Activity log](#activity-log)・[Changes made outside the UI](#changes-made-outside-the-ui)・[Refreshing after an update](#refreshing-after-an-update)
+Contents: [Service matrix](#service-matrix)・[Stop deadline and force stop](#stop-deadline-and-force-stop)・[worktree](#worktree)・[Stacks](#stacks)・[Managing stacks and services](#managing-stacks-and-services)・[prestart and rebuild](#prestart-and-rebuild)・[Logs](#logs)・[Header](#header)・[AI suggestions](#ai-suggestions)・[Activity log](#activity-log)・[Changes made outside the UI](#changes-made-outside-the-ui)・[Notification center](#notification-center)・[Refreshing after an update](#refreshing-after-an-update)
 
 ## Service matrix
 
@@ -144,6 +144,7 @@ The header is always a single row: the brand on the left, status pills in the mi
 | Podman／Docker pill | Machine state and start／stop (affected containers are listed before stopping); hidden when there are no container services |
 | Language menu | 繁體中文, English, 日本語, 한국어, each shown in its own name; switching takes effect immediately without a reload. The default follows the browser language (any Chinese maps to Traditional Chinese, anything unrecognized falls back to English), and the choice is kept in the browser (`devhub.lang` in `localStorage`). Error messages from the server are still Traditional Chinese; common errors are translated by language and the rest are shown as they are (see [development.md](development.md#admin-ui-i18n)) |
 | Activity log, worktree initialization, Settings | Icon buttons on the right (with a tooltip and `aria-label`); for worktree initialization see [worktree](#worktree); for the Settings panel see [https-proxy.md](https-proxy.md#settings-panel) |
+| Notification bell | Unread-count badge; click to open the [notification center](#notification-center) on the right, click again or press `Esc` to close it |
 | "More" menu | Browser notifications (next section); check for updates; refresh worktrees (the list already refreshes automatically every 30 seconds, so this is just a manual immediate refresh) |
 
 A pill's state is always "shape plus text": a dot = normal, a diamond = attention, a square = error, a hollow circle = not enabled. After opening a popover you can close it with `Esc` (focus returns to the pill) or by clicking outside, and it has `aria-expanded`. For design rules and tokens see [development.md](development.md#design-system).
@@ -196,9 +197,19 @@ The header's "Activity log" opens a panel (using the same dock layout as the log
 
 When an agent changes something through the CLI, MCP or the admin API, an open page needs no reload: it updates within about 3 seconds and a notice in the top right says what changed, which item, and where it came from (for example "Claude Code (CLI): Service edited api (path)"). Editing `services.json` by hand, or commands that write the config file directly such as `devhub server autostart`, show "Config file" as the source. Starts and stops by agents keep their existing notices and aren't repeated.
 
-- Several changes at once are merged into one notice; open "Details" to see each one.
+- Several changes at once each get their own toast; beyond 3 they collapse into "N more", and all of them are in the [notification center](#notification-center).
 - An open service editor, stack editor or proxy settings panel updates too. If you have unsaved input it is kept and a hint appears instead; press "Reload" to switch to the latest settings.
-- Your own actions on the page aren't announced; actions from another tab only update the view.
+- Your own actions on the page only show their result (source "UI"); actions from another tab only update the view.
+
+## Notification center
+
+All notices live in one place: the bell in the header shows the unread count, and opening it expands a timeline on the right, newest first, with time, what happened, the target and the source (CLI, MCP, API, File, UI). Errors are marked with a red square and unread items have a filled node. "Mark all read" clears the badge and "Clear" deletes the whole history. On a narrow screen it becomes a bottom sheet; press Esc to close it.
+
+![The notification center on the right, newest first; toasts stack in the top right with the rest collapsed into "N more"](../images/en/notification-center.png)
+
+- Toasts stack in the top right, at most 3 at a time; the rest collapse into "N more", which opens the center. Each toast counts down on its own (a few seconds for success, about 8 seconds for outside changes, 15 seconds when it has details) and pauses while the pointer or keyboard focus is on it. Errors never disappear on their own; close them with ✕.
+- Starts, stops, restarts, saved settings, errors and changes made outside the UI all go through the same queue and are all recorded in the center.
+- The history keeps at most 100 entries and lives only in this browser's localStorage, not in the config file, so another browser or cleared site data starts empty; if the browser blocks storage it still works, but is cleared on reload.
 
 ## Refreshing after an update
 

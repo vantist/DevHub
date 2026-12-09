@@ -2,6 +2,13 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.33.0 — 2026-12-09
+
+This release **requires restarting the devhub server** with `devhub server restart` after updating.
+
+- **Notification center.** The header gets a bell with an unread count; opening it shows a timeline on the right with every notification's content, target and source (CLI, MCP, API, File, UI), and lets you mark all read or clear. The history keeps up to 100 entries and lives only in this browser. (#76)
+- **Toasts no longer replace each other.** Up to 3 stack in the top right and the rest collapse into "N more"; each counts down on its own, pauses while the pointer or focus is on it, and can be closed individually, and errors stay until you close them. Starts, stops, saves, errors and outside changes all go through the same queue. (#76)
+
 ## 0.32.0 — 2026-12-09
 
 This release **requires restarting the devhub server** with `devhub server restart` after updating.
