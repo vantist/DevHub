@@ -1,6 +1,6 @@
 {
   "name": "@vantist/devhub",
-  "version": "0.33.0",
+  "version": "0.34.0",
   "description": "One-command installer for the devhub agent plugin (Claude Code, Codex, Antigravity)",
   "license": "MIT",
   "type": "module",

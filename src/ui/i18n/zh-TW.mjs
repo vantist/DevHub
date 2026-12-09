@@ -18,6 +18,7 @@ export default {
   'wpk.main': '主 checkout', 'wpk.btn': '{name} 的 worktree：{branch}，按下切換', 'wpk.dialog': '切換 {name} 的 worktree', 'wpk.search': '搜尋分支或資料夾', 'wpk.dirty': '有未提交變更', 'wpk.inUse': '使用中', 'wpk.empty': '沒有符合的 worktree', 'wpk.lastCommit': '最後 commit：{at}', 'wpk.noWt': '不需 worktree',
   // 頁首與主頁
   'hdr.audit': '活動紀錄', 'hdr.settings': '設定', 'hdr.more': '更多',
+  'theme.label': '外觀', 'theme.system': '系統', 'theme.light': '淺色', 'theme.dark': '深色',
   'pop.cert': '憑證', 'pop.machine': '容器引擎', 'pop.update': '版本更新',
   'more.refresh': '重新整理 worktree', 'more.checkUpdate': '檢查新版',
   'sec.stacks': '組合', 'sec.services': '服務', 'svc.new': '新增服務',
