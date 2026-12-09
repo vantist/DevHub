@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { formatElapsed } from '../ui/uptime.mjs';
+import { serviceUrl } from '../ui/svcinfo.mjs';
 import { tokenHeader, tokenFile, readToken, ensureToken, generateToken } from '../shared/admintoken.mjs';
 import { plat } from '../shared/platform.mjs';
 import { hashSource } from '../shared/runtime.mjs';
@@ -498,7 +499,7 @@ const lastOpText = (l) => (l ? `${l.actor.replace(':', '：')} ${l.op} · ${form
 
 function statusRow(st, s) {
   return {
-    key: s.key, kind: s.kind || 'process', label: s.label, project: s.project, repo: s.repo, path: s.path ?? null, port: s.port ?? null, status: s.status,
+    key: s.key, kind: s.kind || 'process', label: s.label, project: s.project, repo: s.repo, path: s.path ?? null, port: s.port ?? null, url: serviceUrl(s, st.proxy) || null, status: s.status, // url：瀏覽器測試用網址（有 proxy 路徑且 proxy 在監聽→HTTPS 代理網址，否則 http://localhost:<port>/）
     ...(isCtr(s) ? { members: s.members ?? null } : {}), // 容器／compose：成員數
     ...(isCtr(s) || s.conf?.healthcheck ? { health: s.health ?? null, ...(s.healthError ? { healthError: s.healthError } : {}) } : {}), // 健康狀態：starting／healthy／unhealthy（沒設 healthcheck 的程序服務不輸出）
     ...(s.conf?.dependsOn ? { dependsOn: parseDependsOn(s.conf.dependsOn) } : {}),
@@ -524,7 +525,7 @@ async function cmdStatus(ctx, [arg]) {
     else if (stk) { stack = { name, members: stk.members, active: stk.active, ...(stk.error ? { error: stk.error } : {}) }; rows = rows.filter((r) => stk.members.includes(r.key)); }
     else throw new CliError(`找不到服務或組合：${name}`);
   }
-  const text = table(rows, [['服務', (r) => r.key], ['類型', (r) => r.kind], ['狀態', (r) => (r.external ? 'occupied（外部）' : r.members ? `${r.status} ${r.members.running}/${r.members.total}` : r.status)], ['port', (r) => r.port ?? '-'], ['worktree', (r) => r.worktreeBranch || '-'], ['pid', (r) => r.pid ?? '-'], ['執行時間', (r) => (r.uptimeSec == null ? '-' : formatElapsed(r.uptimeSec * 1000))], ['最近操作', (r) => lastOpText(r.lastOp)]]);
+  const text = table(rows, [['服務', (r) => r.key], ['類型', (r) => r.kind], ['狀態', (r) => (r.external ? 'occupied（外部）' : r.members ? `${r.status} ${r.members.running}/${r.members.total}` : r.status)], ['port', (r) => r.port ?? '-'], ['URL', (r) => r.url || '-'], ['worktree', (r) => r.worktreeBranch || '-'], ['pid', (r) => r.pid ?? '-'], ['執行時間', (r) => (r.uptimeSec == null ? '-' : formatElapsed(r.uptimeSec * 1000))], ['最近操作', (r) => lastOpText(r.lastOp)]]);
   const gone = rows.filter((r) => r.worktreeMissing), held = rows.filter((r) => r.claim);
   const heldText = held.length ? `\n保留中：\n${held.map((r) => `  ${describeHeld({ ...r.claim, service: r.key })}${r.claim.session === ctx.session ? '（我）' : ''}`).join('\n')}` : '';
   const goneText = gone.length ? `\n⚠ ${gone.map((r) => `${r.key}（${r.worktree}）`).join('、')} 正在執行，但所在的 worktree 已被刪除。先問使用者，再用 devhub restart <服務> --worktree <主 checkout 或其他 worktree> 切換重啟，或 devhub stop <服務> 停止；不要自行決定切換。` : '';
@@ -665,6 +666,23 @@ async function cmdServiceSuggest(ctx) {
   const body = r.candidates.length ? r.candidates.map(suggestText) : ['沒有找到可推敲的 Web 服務（掃描 package.json、launchSettings.json、manage.py、uvicorn／Flask、compose、Procfile）'];
   const tail = r.candidates.length ? ['', '只是建議，尚未寫入任何設定：把預填值與依據給使用者看、問要不要加入與要不要修改，使用者確認後才執行 service add，再 devhub restart --here 驗證。'] : [];
   return { ok: true, json: { ok: true, ...r, registered }, text: [...head, '', ...body.flatMap((b) => [b, '']).slice(0, -1), ...tail].join('\n') };
+}
+
+/**
+ * 唯讀：輸出一段可貼進專案 AGENTS.md／CLAUDE.md 的短說明（英文，給 agent 讀）。不寫任何檔案；要不要貼、貼在哪由使用者決定。
+ * --here 且 devhub 在執行、目前專案有服務時列出服務 key；其餘情況輸出通用版（不列 port：port 是擁有者本機的設定，貼進共用檔案很快過期）。
+ */
+async function cmdAgentsHint(ctx) {
+  let keys = [];
+  if (ctx.opts.here) {
+    try {
+      const st = await getState(ctx), hit = findWorktree(st.worktrees, ctx.cwd);
+      keys = hit?.repo ? st.services.filter((s) => s.repo === hit.repo && !isCtr(s)).map((s) => s.key) : [];
+    } catch { /* devhub 沒在執行：輸出通用版 */ }
+  }
+  const text = ['## Local dev servers', '',
+    `Dev servers${keys.length ? ` for this project (${keys.map((k) => `\`${k}\``).join(', ')})` : ''} are managed by devhub. To run or test the app, use the devhub skill or run \`devhub restart --here --reason "<what you test>"\`; do not start your own dev server or pick another port. \`devhub status\` shows the test URL and who holds a port, \`devhub logs <service>\` shows server output.`].join('\n');
+  return { ok: true, json: { ok: true, text, services: keys }, text };
 }
 
 async function cmdService(ctx, [sub, key, ...more]) {
@@ -1120,7 +1138,7 @@ async function cmdAi(ctx, [sub, ...rest]) {
 }
 
 const COMMANDS = {
-  ai: cmdAi,
+  ai: cmdAi, 'agents-hint': cmdAgentsHint,
   status: cmdStatus, env: cmdEnv, claim: cmdClaim, release: cmdRelease, claims: cmdClaims, logs: cmdLogs, rebuild: cmdRebuild, stack: cmdStack, service: cmdService, worktrees: cmdWorktrees, repo: cmdRepo, proxy: cmdProxy, audit: cmdAudit, server: cmdServer, plugin: cmdPlugin, project: cmdProject, 'worktree-init': cmdWorktreeInit, tls: cmdTls, ca: cmdCa, machine: cmdMachine, config: cmdConfig,
   start: (c, a) => cmdOp(c, 'start', a), stop: (c, a) => cmdOp(c, 'stop', a), restart: (c, a) => cmdOp(c, 'restart', a),
 };

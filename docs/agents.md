@@ -162,7 +162,7 @@ devhub server autostart off
 | `true` | devhub 未執行時，在背景執行 `devhub server start`（detached，最多等 8 秒確認可用，hook 的 timeout 為 12 秒），輸出一行結果；已在執行就只提示 |
 
 - hook 任何失敗（載入、偵測、讀設定、啟動）都只輸出提示，結束碼 0，不會讓 session 出錯。
-- Claude Code 與 Antigravity 有 SessionStart hook（同一支腳本，Antigravity 以 `--agy` 輸出 JSON）。Codex 的 plugin 格式不載入 hook，**只能手動啟動**（`devhub server start`）；skill 仍會要求 agent 在 devhub 沒在執行時先詢問使用者，不要自行啟動（autoStart 已開啟的 Claude Code、Antigravity session 除外）。
+- Claude Code 與 Antigravity 有 SessionStart hook（同一支腳本，Antigravity 以 `--agy` 輸出 JSON）。Codex 的 plugin 格式不載入 hook，**只能手動啟動**（`devhub server start`）；skill 仍會要求 agent 在 devhub 沒在執行時先詢問使用者，不要自行啟動（autoStart 已開啟的 Claude Code、Antigravity session 除外）。沒有 hook 時，agent 仍會從 [MCP server 的 `instructions`](#mcp-server) 與 tool 描述得知 devhub。
 - 多個 agent 同時開 session 也只會跑一份（單一實例）。plugin 更新後，核心相同時介面已即時換新、不需重啟；核心有變更時執行中的仍是舊版複本，`devhub server status` 與 SessionStart 提示會告知，執行 `devhub server restart` 換新。
 
 ### 環境變數清理
@@ -268,7 +268,7 @@ devhub service update web --set 'worktreeInit={"run":["cp \"$DEVHUB_MAIN_CHECKOU
 **觀察**
 
 ```sh
-devhub status [服務|組合]        # 狀態、port、worktree、pid、執行時間、是否外部佔用、所在 worktree 是否已刪除（worktreeMissing）
+devhub status [服務|組合]        # 狀態、port、url（測試網址）、worktree、pid、執行時間、是否外部佔用、所在 worktree 是否已刪除（worktreeMissing）
 devhub logs api --tail 100       # 預設 --tail 50；另有 --since <ISO>、--follow
 devhub worktrees [--repo <名稱>] [--refresh] [--details]   # --refresh 略過快取立即重新取得；--details（需 --repo）加上未提交變更與最後 commit 時間
 devhub audit                     # 見下方「稽核」
@@ -314,6 +314,7 @@ devhub machine stop --yes        # 停掉 machine 內所有容器；先列出受
 devhub server start|stop|restart|status|autostart [on|off]   # 見上節
 devhub server token [on|off|regenerate|url]     # 管理 API 的選用 token，見下方「管理 API token」
 devhub server proxy-admin [on|off]              # 代理網域的 /devhub/ 入口（預設 on）
+devhub agents-hint [--here]      # 唯讀：印出可貼進專案 AGENTS.md／CLAUDE.md 的短說明（這些伺服器由 devhub 管理、怎麼用）；不寫任何檔案
 devhub config path               # 設定檔位置
 devhub config export             # 目前設定；名稱含 token／secret／password／key／credential／auth 的值遮成 ***
 devhub ai status|enable|disable|revoke|ask   # AI 建議（預設關閉），見下方「AI 建議」
@@ -370,6 +371,12 @@ devhub release --here          # 讓別人能切回去
 ```
 
 - 邊界：服務被其他 session 保留（exit 5）或正被組合用在另一個 worktree（exit 3）時，agent 停下回報，不搶、不自行加 `--force-switch`；exit 5 可用 `--wait-claim` 等。
+- port 被占用（`EADDRINUSE`）：agent 先跑 `devhub status` 看是哪個服務、哪個 worktree 占著，再 `restart --here`；不殺占用的程序、不換 port。`--takeover`（會殺掉外部程序）要使用者同意才用。
+- 伺服器輸出用 `devhub logs <服務>`（或失敗呼叫的 `logTail`），不自己 tail Log 檔、也不另開終端機跑。
+- 瀏覽器測試用 `devhub status --json` 的 `url`：服務有 proxy 路徑時是 HTTPS 代理網址，CORS 與 Cookie 行為才與實際一致；沒有就是 `http://localhost:<port>/`。
+- 前後端一起驗證：`devhub restart --here` 依相依順序處理該 repo 的全部服務；跨 repo 用組合（`devhub stack restart <名稱> --here`），不逐一啟動。
+- devhub 已安裝但沒在執行：SessionStart 提示告訴 agent devhub 管理本機的開發伺服器，需要伺服器時先問使用者要不要啟動 devhub，不要自行啟動 devhub 或自己的伺服器（exit 4 同一規則）。
+- 專案本身也可以帶這段說明：`devhub agents-hint [--here]` 印出給 `AGENTS.md`／`CLAUDE.md` 的短說明（`--here` 且 devhub 在執行時會列出該專案的服務 key）。agent 在新增專案後提議，使用者同意才寫進檔案。
 - session 開始時，devhub 在執行且目前專案有服務，SessionStart 提示會列出服務 key、port 與目前執行在哪個 worktree，並提醒測試前用 `devhub restart --here`。devhub 沒在執行或查不到時不加這段。判斷只靠一次 `/api/state`（已含在 hook 原本的查詢內）。
 
 ## 加入尚未加入 devhub 的專案（給 agent）
@@ -504,7 +511,8 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 
 - 參數寫在各 tool 的 `inputSchema`，tool 說明逐一列出每個 action 的參數與必填；不適用於該 action 的參數會被拒絕。服務寫法與 CLI 相同（key、port、代理路徑、顯示名稱）；`here` 以 MCP server 的 cwd（或參數 `cwd`）找所屬 worktree。Claude Code 啟動 stdio server 時 cwd 是專案目錄；其他 client 若不是，請傳 `cwd`。
 - **需要使用者同意的操作**（刪除服務與組合、`proxy renew`、`tls apply`、`machine stop`、`release` 的 `override`、`switch`、`server restart`）：CLI 的 `--yes` 在 MCP 改為必填 `confirm: true`。沒給時不呼叫 CLI，回 `isError`（`needsConfirm: true`、`exitCode: 8`）；**先向使用者說明並取得明確同意再傳**，不要自行補上。
-- **刻意不提供**：寫入 token（`tls apply` 的 token 由使用者在介面輸入、不經 agent；`server token` 維持 CLI 專屬，避免進對話紀錄）、`logs --follow`（MCP 不能串流，改用 `since` 輪詢）、`service show --reveal`（MCP 一律遮蔽）。理由見 [cli-parity.md](cli-parity.md#排除與刻意的差異)。
+- **Server instructions 與描述**：`initialize` 回傳 `instructions`，一段精簡的「何時用 devhub」（取代自己啟動 dev server、port 被占用、Log、測試網址），沒有 SessionStart hook 的環境（Codex）也能發現 devhub；`devhub_ops`、`devhub_observe` 的第一句同樣說明。唯讀版本只講觀察。
+- **刻意不提供**：`devhub agents-hint`（純文字，給使用者貼上，只有 CLI）、寫入 token（`tls apply` 的 token 由使用者在介面輸入、不經 agent；`server token` 維持 CLI 專屬，避免進對話紀錄）、`logs --follow`（MCP 不能串流，改用 `since` 輪詢）、`service show --reveal`（MCP 一律遮蔽）。理由見 [cli-parity.md](cli-parity.md#排除與刻意的差異)。
 - **唯讀模式**：`devhub mcp --read-only` 只列出、只接受讀取用的 tool 與 action（`devhub_observe` 的 `status`／`logs`／`worktrees`、`devhub_service` 的 `list`／`show`／`suggest`、`devhub_stack` 的 `list`／`show`，以及 `devhub_project`／`devhub_repo`／`devhub_claim` 的 `list`、`devhub_proxy`／`devhub_server` 的 `status`、`devhub_tls`／`devhub_worktree_init` 的 `show`）；其他 action、舊版 tool 名稱與 `devhub_ai` 不出現在 tools/list 與 schema，呼叫一律拒絕。`devhub_observe env`、`devhub_config export`、`devhub_observe audit` 不提供（會帶出非秘密的 env 值或操作參數）；`logs` 的內容先遮蔽常見的秘密寫法。CLI 內部另帶 `DEVHUB_READ_ONLY=1`，只送 GET。AI 建議掛給 agent 的就是這個模式；一般的 `devhub mcp` 不受影響。
 - 標註：`devhub_observe`、`devhub_ca`、`devhub_config` 標 `readOnlyHint`；含停止、刪除、覆寫等操作的 tool 標 `destructiveHint`。
 - 結果：`structuredContent` 是 CLI 的 `--json` 輸出加 `exitCode`；CLI 非 0 時 `isError` 為 `true`，內容仍含 `error`、`conflicts`、`claims`（exit 5 時不要搶，回報使用者）、`logTail`。參數不合法同樣回 `isError`，不是協定錯誤。

@@ -2,6 +2,16 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.35.0 — 2026-12-09
+
+**No devhub server restart needed** (only the CLI, MCP, SessionStart hint, skill and docs changed); reopen running agent sessions so they load the new skill and MCP text.
+
+- **Agents think of devhub more often**: the skill's trigger words cover what an agent does on its own (`npm run dev`, `dotnet run`, `runserver`, "run the app", "test in the browser", "localhost:<port>", "port already in use／EADDRINUSE", "restart the backend", "check server logs"). The MCP server returns `instructions` in `initialize`, so environments without the SessionStart hook (Codex) still see "when to use devhub"; the first sentence of `devhub_ops` now says it replaces starting a dev server yourself. (#78)
+- **A port conflict no longer ends in killing a process or picking another port**: the skill and troubleshooting say to run `devhub status` first to see which service and worktree hold the port, then `restart --here`; `--takeover` (which kills an outside process) joins the "ask the user first" list. Server output always comes from `devhub logs`, never from tailing a file. (#78)
+- **`devhub status` reports the test address `url`**: the HTTPS proxy address when the service has a proxy route and the proxy is listening, so CORS and cookies behave as in real use when the agent tests with it; otherwise `http://localhost:<port>/`. The text output gains a URL column. (#78)
+- **Frontend and backend are verified together with `restart --here` or a stack**, dependency order handled for you; when devhub is installed but not running, the SessionStart hint tells the agent that devhub manages the local dev servers and to ask the user whether to start it when needed, not to start devhub or its own server. (#78)
+- **New `devhub agents-hint [--here]`**: read-only; prints a short note to paste into a project's `AGENTS.md`／`CLAUDE.md` (these servers are managed by devhub, how to use it); with `--here` and a running devhub it names the project's service keys. It writes no file, and an agent writes a project file only when the user agrees. (#78)
+
 ## 0.34.0 — 2026-12-09
 
 This release **requires restarting the devhub server** with `devhub server restart` after updating.

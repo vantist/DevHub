@@ -252,6 +252,7 @@ after(async () => {
 
 test('initialize／tools/list：server 資訊與 16 個分組 tool', async () => {
   assert.equal(client.getServerVersion().name, 'devhub');
+  assert.match(client.getInstructions(), /instead of starting a server yourself.*devhub_ops restart/s, 'initialize 的 instructions 經官方 SDK client 取得');
   const { tools } = await client.listTools();
   assert.equal(tools.length, 16);
   assert.ok(tools.every((t) => t.name.startsWith('devhub_') && t.description && t.inputSchema.type === 'object'));

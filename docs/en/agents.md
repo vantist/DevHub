@@ -162,7 +162,7 @@ It is the top-level field `"server": { "autoStart": true }` in `~/.config/devhub
 | `true` | When devhub isn't running, runs `devhub server start` in the background (detached, waiting up to 8 seconds to confirm it is usable; the hook's timeout is 12 seconds) and prints a line with the result; if it is already running it only hints |
 
 - Any failure in the hook (loading, detection, reading the config, starting) only prints a hint and exits 0, so it never breaks a session.
-- Claude Code and Antigravity have a SessionStart hook (the same script; Antigravity gets JSON via `--agy`). Codex's plugin format doesn't load hooks, so there **it can only be started manually** (`devhub server start`); the skill still tells the agent to ask the user first when devhub isn't running and not to start it on its own (except in a Claude Code or Antigravity session where autostart is on).
+- Claude Code and Antigravity have a SessionStart hook (the same script; Antigravity gets JSON via `--agy`). Codex's plugin format doesn't load hooks, so there **it can only be started manually** (`devhub server start`); the skill still tells the agent to ask the user first when devhub isn't running and not to start it on its own (except in a Claude Code or Antigravity session where autostart is on). Without a hook an agent still learns about devhub from the [MCP server's `instructions`](#mcp-server) and tool descriptions.
 - Even when several agents open sessions at once, only one server runs (single instance). After a plugin update the running one is still the old copy: `devhub server status` and the SessionStart hint tell you the source has been updated, and `devhub server restart` switches to the new one.
 
 ### Environment cleanup
@@ -268,7 +268,7 @@ It runs automatically only the first time a service starts in a new worktree (se
 **Observing**
 
 ```sh
-devhub status [service|stack]    # state, port, worktree, pid, uptime, whether externally held, whether its worktree was deleted (worktreeMissing)
+devhub status [service|stack]    # state, port, url (where to test), worktree, pid, uptime, whether externally held, whether its worktree was deleted (worktreeMissing)
 devhub logs api --tail 100       # default --tail 50; also --since <ISO>, --follow
 devhub worktrees [--repo <name>] [--refresh] [--details]   # --refresh skips the cache and refetches immediately; --details (needs --repo) adds uncommitted changes and the last commit time
 devhub audit                     # see "Audit" below
@@ -314,6 +314,7 @@ devhub machine stop --yes        # stops every container in the machine; the aff
 devhub server start|stop|restart|status|autostart [on|off]   # see the previous section
 devhub server token [on|off|regenerate|url]     # optional token for the management API, see "Admin API token" below
 devhub server proxy-admin [on|off]              # the /devhub/ entry on the proxy domain (default on)
+devhub agents-hint [--here]      # read-only: prints a short note to paste into a project's AGENTS.md／CLAUDE.md (these servers are managed by devhub, how to run them); writes no file
 devhub config path               # config file location
 devhub config export             # current config; values whose names contain token／secret／password／key／credential／auth are masked as ***
 devhub ai status|enable|disable|revoke|ask   # AI suggestions (off by default), see "AI suggestions" below
@@ -370,6 +371,12 @@ devhub release --here          # so others can switch it back
 ```
 
 - Boundaries: a service claimed by another session (exit 5) or used by a stack on another worktree (exit 3) makes the agent stop and report; it does not take over or add `--force-switch` itself. Exit 5 can be waited out with `--wait-claim`.
+- Port in use (`EADDRINUSE`): the agent runs `devhub status` first to see which service and worktree own the port, then `restart --here`; it does not kill the holder or pick another port. `--takeover` (kills an outside process) only after the user agreed.
+- Server output comes from `devhub logs <service>` (or `logTail` of a failed call), not from tailing a log file or running the server in another terminal.
+- Test in the browser at the `url` of `devhub status --json`: the HTTPS proxy address when the service has a proxy route, so CORS and cookies match real use; `http://localhost:<port>/` when it has none.
+- Frontend and backend together: `devhub restart --here` covers every service of the repo in dependency order; across repos use a stack (`devhub stack restart <name> --here`). The agent does not start them one by one.
+- devhub installed but not running: the SessionStart hint tells the agent that devhub manages the local dev servers and to ask the user whether to start it when it needs a server, not to start devhub or its own server (exit 4 follows the same rule).
+- A project can carry the same message: `devhub agents-hint [--here]` prints a short note for `AGENTS.md`／`CLAUDE.md` (with `--here` and a running devhub it names the project's service keys). The agent offers it after adding a project and writes it into a file only when the user agrees.
 - At session start, when devhub is running and the current project has services, the SessionStart hint lists each service key, port and the worktree it runs from, and reminds the agent to run `devhub restart --here` before testing. Nothing is added when devhub is not running or cannot be queried. The check costs a single `/api/state` call (the one the hook already made).
 
 ## Adding a project that is not in devhub (for agents)
@@ -504,7 +511,8 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:name] [--service <key>] [--since 
 
 - Parameters are in each tool's `inputSchema`, and the tool description lists the parameters and required ones of every action; a parameter that doesn't apply to the action is rejected. Services are written as in the CLI (key, port, proxy path, display name); `here` finds the worktree from the MCP server's cwd (or the `cwd` parameter). When Claude Code starts a stdio server its cwd is the project directory; if another client doesn't, pass `cwd`.
 - **Operations that need the user's consent** (deleting services and stacks, `proxy renew`, `tls apply`, `machine stop`, `override` on `release`, `switch`, `server restart`): the CLI's `--yes` becomes a required `confirm: true` in MCP. Without it the CLI isn't called and the result is `isError` (`needsConfirm: true`, `exitCode: 8`); **explain to the user and get explicit consent before passing it**, never add it yourself.
-- **Deliberately not provided**: writing tokens (the token of `tls apply` is entered by the user in the UI and never goes through an agent; `server token` stays CLI-only to keep it out of the conversation record), `logs --follow` (MCP can't stream; poll with `since`), `service show --reveal` (MCP always masks). Reasons in [cli-parity.md](cli-parity.md#exclusions-and-deliberate-differences).
+- **Server instructions and descriptions**: `initialize` returns `instructions`, a short "when to use devhub" (instead of starting a dev server yourself, port in use, logs, test URL), so agents without the SessionStart hook (Codex) still find devhub; the first sentence of `devhub_ops` and `devhub_observe` says the same. The read-only variant mentions only observation.
+- **Deliberately not provided**: `devhub agents-hint` (plain text for the user to paste; CLI only), writing tokens (the token of `tls apply` is entered by the user in the UI and never goes through an agent; `server token` stays CLI-only to keep it out of the conversation record), `logs --follow` (MCP can't stream; poll with `since`), `service show --reveal` (MCP always masks). Reasons in [cli-parity.md](cli-parity.md#exclusions-and-deliberate-differences).
 - **Read-only mode**: `devhub mcp --read-only` lists and accepts only reading tools and actions (`devhub_observe` `status`/`logs`/`worktrees`, `devhub_service` `list`/`show`/`suggest`, `devhub_stack` `list`/`show`, `list` of `devhub_project`/`devhub_repo`/`devhub_claim`, `status` of `devhub_proxy`/`devhub_server`, `show` of `devhub_tls`/`devhub_worktree_init`). Every other action, the old tool names and `devhub_ai` are absent from tools/list and the schema, and calls to them are refused. `devhub_observe env`, `devhub_config export` and `devhub_observe audit` are left out because they reveal non-secret env values or operation parameters; `logs` output is masked for common secret patterns first. Internally the CLI also gets `DEVHUB_READ_ONLY=1` and sends only GET. AI suggestions give agents this mode; plain `devhub mcp` is unchanged.
 - Annotations: `devhub_observe`, `devhub_ca` and `devhub_config` carry `readOnlyHint`; tools that contain stop, delete, override and similar operations carry `destructiveHint`.
 - Results: `structuredContent` is the CLI's `--json` output plus `exitCode`; when the CLI exits non-zero, `isError` is `true`, and the content still contains `error`, `conflicts`, `claims` (on exit 5 don't grab it, report to the user) and `logTail`. Invalid parameters also return `isError` rather than a protocol error.

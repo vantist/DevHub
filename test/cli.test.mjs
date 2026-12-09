@@ -156,13 +156,32 @@ test('status --json：格式與欄位；未知名稱 exit 1', async () => {
   assert.equal(api.port, ports[0]);
   assert.equal(api.external, false);
   assert.equal(api.pid, null);
-  assert.deepEqual(Object.keys(api).sort(), ['busy', 'claim', 'external', 'key', 'kind', 'label', 'lastOp', 'path', 'pid', 'port', 'project', 'protectedBy', 'ready', 'repo', 'selectedWorktree', 'startedAt', 'status', 'uptimeSec', 'worktree', 'worktreeBranch'].sort());
+  assert.equal(api.url, `http://localhost:${ports[0]}/`, 'proxy 關閉時 url 是 localhost 網址');
+  assert.deepEqual(Object.keys(api).sort(), ['busy', 'claim', 'external', 'key', 'kind', 'label', 'lastOp', 'path', 'pid', 'port', 'project', 'protectedBy', 'ready', 'repo', 'selectedWorktree', 'startedAt', 'status', 'uptimeSec', 'url', 'worktree', 'worktreeBranch'].sort());
   const stack = await cj(['status', 'S']);
   assert.deepEqual(stack.json.services.map((s) => s.key), ['api', 'web']);
   assert.equal(stack.json.stack.name, 'S');
   const bad = await cli(['status', 'zzz']);
   assert.equal(bad.code, 1);
   assert.match(bad.stderr, /找不到服務或組合：zzz/);
+});
+
+test('agents-hint：唯讀；--here 列出該專案的服務 key，沒有 --here、不在專案內或 devhub 沒在執行時輸出通用版（都不寫檔案、exit 0）', async () => {
+  const listing = () => fs.readdirSync(wt.feat).sort(), before = listing();
+  const here = await cj(['agents-hint', '--here'], { cwd: path.join(wt.feat, 'src/deep') });
+  assert.equal(here.code, 0);
+  assert.deepEqual(here.json.services, ['api', 'web']);
+  assert.match(here.json.text, /for this project \(`api`, `web`\) are managed by devhub/);
+  assert.match(here.json.text, /devhub restart --here --reason/); assert.match(here.json.text, /do not start your own dev server or pick another port/);
+  assert.match(here.json.text, /devhub status.*test URL/s); assert.match(here.json.text, /devhub logs <service>/);
+  assert.doesNotMatch(here.json.text, /\d{4}/, '不寫 port：貼進共用檔案很快過期');
+  const plain = await cli(['agents-hint']);
+  assert.equal(plain.code, 0); assert.match(plain.stdout, /^## Local dev servers\n\nDev servers are managed by devhub\./); assert.doesNotMatch(plain.stdout, /`api`/);
+  const elsewhere = await cj(['agents-hint', '--here'], { cwd: os.tmpdir() });
+  assert.deepEqual(elsewhere.json.services, []);
+  const down = await cj(['agents-hint', '--here'], { cwd: wt.feat, extraEnv: { DEVHUB_URL: `http://127.0.0.1:${await freePort()}` } });
+  assert.equal(down.code, 0); assert.deepEqual(down.json.services, []);
+  assert.deepEqual(listing(), before, '不寫任何檔案');
 });
 
 test('restart --here（cwd 在 worktree 子目錄）：重啟該 repo 全部服務、後端先、等到 port 監聽；記錄 actor', async () => {

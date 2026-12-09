@@ -14,6 +14,14 @@ export const CALL_LIMIT_MS = 40 * 60_000;
 export const MCP_WAIT_CLAIM_MAX_SEC = 5 * 60;
 const JSON_INPUT_LIMIT = 256 * 1024;
 
+/**
+ * initialize 回傳的 server instructions：沒有載入 hook 與 skill 的環境（例如 Codex 新格式）也能知道何時該用 devhub。
+ * 寫給 agent 讀：英文、精簡；細節留在 skill。唯讀模式沒有 devhub_ops，只講觀察。
+ */
+export const instructionsOf = (readOnly) => (readOnly
+  ? 'devhub manages this machine\'s local dev servers (this connection is read-only). To see which service owns a port, in which worktree it runs, its test URL and its log output, use devhub_observe status and logs. Never kill the process holding a port or pick another port.'
+  : 'devhub manages this machine\'s local dev servers, one running instance per service. Use it instead of starting a server yourself (npm run dev, dotnet run, python manage.py runserver…) whenever you need to run the app, test in a browser or at localhost:<port>, restart a backend, read server logs, or you hit "port already in use" (EADDRINUSE). To run your worktree\'s services: devhub_ops restart with here:true and reason (it moves a service running elsewhere to your directory; no second server, no other port). Which service and worktree own a port, the test URL (url) and readiness: devhub_observe status. Server output: devhub_observe logs. Several services together: devhub_project or devhub_stack start. Never kill the process holding a port or pick another port; report it. Release your claim when done (devhub_claim release). Details: the devhub skill, if installed.');
+
 const str = (description) => ({ type: 'string', description });
 const bool = (description) => ({ type: 'boolean', description });
 const int = (description) => ({ type: 'integer', minimum: 1, description });
@@ -33,7 +41,7 @@ const P = {
   timeout: int('Seconds to wait (default 120)'),
   switch: bool('Switch the stack from the worktree it currently uses (needs confirm)'),
   keepExisting: bool('Keep the stack on its current worktree; switch nothing'),
-  takeover: bool('Take over a port held by an external process (kills the holder)'),
+  takeover: bool('Take over a port held by an external process (kills the holder; only after the user agreed)'),
   rebuild: bool('Run the prestart build first'),
   force: bool('Force-end a service stuck in "stopping"'),
   restart: bool('Restart the service after the build'),
@@ -99,16 +107,16 @@ const launch = (cmd, doc) => A(doc, ['name', ...LAUNCH, 'confirm'], { cmd, pos: 
 
 /** Grouped tools. destructive: some action stops, deletes or overwrites something; readOnly: every action is read-only. */
 export const TOOLS = [
-  { name: 'devhub_ops', destructive: true, summary: 'Start, stop, restart or rebuild services. devhub manages the owner\'s local servers, one instance per service: to test in your worktree use restart with here:true, which moves a service running elsewhere (status shows which worktree) to your directory instead of opening another port or starting a second server. It claims the services for you (pass reason: what you are doing and which PR or branch), waits until ready, and on failure returns the failed services\' log tail (logTail). Held by another session (exit 5; claims names the holder and reason) or in use by a stack on another worktree (exit 3): stop and report, do not take over or switch. Release the claim when done (devhub_claim release). switch needs confirm.',
+  { name: 'devhub_ops', destructive: true, summary: 'Replaces starting a dev server yourself (npm run dev, dotnet run…): start, stop, restart or rebuild the owner\'s managed services. devhub keeps one instance per service: to test in your worktree use restart with here:true, which moves a service running elsewhere (status shows which worktree) to your directory instead of opening another port or starting a second server. It claims the services for you (pass reason: what you are doing and which PR or branch), waits until ready, and on failure returns the failed services\' log tail (logTail). Held by another session (exit 5; claims names the holder and reason) or in use by a stack on another worktree (exit 3): stop and report, do not take over or switch. Release the claim when done (devhub_claim release). switch needs confirm.',
     actions: {
       start: A('Start services (already running: skipped); with here, reason is required', ['services', ...LAUNCH, 'reason', 'takeover', 'rebuild', 'confirm'], { cmd: ['start'], names: 'services', consent: switchConsent, yes: false, needsReason: (a) => !!a.here }),
       restart: A('Restart services and wait until ready; with here, reason is required', ['services', ...LAUNCH, 'reason', 'takeover', 'rebuild', 'confirm'], { cmd: ['restart'], names: 'services', consent: switchConsent, yes: false, needsReason: (a) => !!a.here }),
       stop: A('Stop services; devhub itself keeps running', ['services', ...TGT, 'takeover', 'force', 'waitClaim'], { cmd: ['stop'], names: 'services' }),
       rebuild: A('Run only the prestart build (containers: rebuild the image)', ['service', 'restart', ...TGT], { cmd: ['rebuild'], pos: ['service'], required: ['service'] }),
     } },
-  { name: 'devhub_observe', readOnly: true, summary: 'Read-only: service status, log tail, environment snapshot, worktree list, audit log. Logs cannot follow; poll with since. Check env first when a service will not start.',
+  { name: 'devhub_observe', readOnly: true, summary: 'Read-only: service status (per service: port, test url, the worktree it runs from, whether an outside process occupies its port), log tail, environment snapshot, worktree list, audit log. Use status when you hit a port conflict or "port already in use", logs for server output, instead of tailing files yourself. Logs cannot follow; poll with since. Check env first when a service will not start.',
     actions: {
-      status: A('Status, port, worktree (the worktree or main checkout it currently runs from), pid, uptime and ready flag of services and stacks; omit service for all', ['service'], { cmd: ['status'], pos: ['service'] }),
+      status: A('Status, port, url (open this in the browser: the HTTPS proxy address when the service has one, so CORS and cookies match real use; else http://localhost:<port>/), worktree (the worktree or main checkout it currently runs from), pid, uptime and ready flag of services and stacks; omit service for all', ['service'], { cmd: ['status'], pos: ['service'] }),
       logs: A('Tail of a service log', ['service', 'tail', 'since'], { cmd: ['logs'], pos: ['service'], required: ['service'], lines: true }),
       env: A('Real cwd, environment variables, envFile, tool-version checks and readiness probe (secrets masked)', ['service', ...TGT], { cmd: ['env'], pos: ['service'], required: ['service'] }),
       worktrees: A('Worktrees of every known repo (git first, Orca adds names); details (needs repo) adds dirty and lastCommitAt per worktree', ['repo', 'refresh', 'details'], { cmd: ['worktrees'] }),
@@ -387,7 +395,7 @@ export async function handleMessage(msg, state, deps) {
     case 'initialize': {
       state.clientName = msg.params?.clientInfo?.name;
       const want = msg.params?.protocolVersion;
-      return reply({ protocolVersion: SUPPORTED.includes(want) ? want : LATEST, capabilities: { tools: {} }, serverInfo: { name: deps.readOnly ? 'devhub-read-only' : 'devhub', version: deps.version } });
+      return reply({ protocolVersion: SUPPORTED.includes(want) ? want : LATEST, capabilities: { tools: {} }, instructions: instructionsOf(deps.readOnly), serverInfo: { name: deps.readOnly ? 'devhub-read-only' : 'devhub', version: deps.version } });
     }
     case 'ping': return reply({});
     case 'tools/list': return reply({ tools: toolList({ readOnly: deps.readOnly }) });

@@ -29,3 +29,7 @@ Package managers come from the lockfile: it sets the `prestart` install step (`w
 - Honor changes the user asks for (key, port, `cmd`, which candidates to keep) before `service add`; keep `cmd` and `port` consistent.
 - `.env` files are only listed as `envFile`, never read beyond PORT. Secrets stay out of the config; new worktrees receive ignored config files through [worktree-init.md](worktree-init.md).
 - Verify with `devhub restart --here --reason "…"`; failures: [troubleshooting.md](troubleshooting.md).
+
+## Telling future agents (optional)
+
+`devhub agents-hint [--here]` prints a short note for the project's `AGENTS.md` or `CLAUDE.md`: the servers are managed by devhub, how to run them. Read-only; with `--here` and a running devhub it names the project's service keys. Offer it after a successful add, or when the user asks; show the text, and write it into a project file only after the user said yes and named the file. No CLI (MCP only): describe the same note and let the user place it.
