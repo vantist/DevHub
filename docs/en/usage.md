@@ -10,7 +10,7 @@ title: "Using the UI"
 
 > The admin UI is available in Traditional Chinese, English, Japanese and Korean (see the language menu in the header). Button and label names in this page use the English UI.
 
-Contents: [Service matrix](#service-matrix)・[Stop deadline and force stop](#stop-deadline-and-force-stop)・[worktree](#worktree)・[Stacks](#stacks)・[Managing stacks and services](#managing-stacks-and-services)・[prestart and rebuild](#prestart-and-rebuild)・[Logs](#logs)・[Header](#header)・[AI suggestions](#ai-suggestions)・[Activity log](#activity-log)・[Refreshing after an update](#refreshing-after-an-update)
+Contents: [Service matrix](#service-matrix)・[Stop deadline and force stop](#stop-deadline-and-force-stop)・[worktree](#worktree)・[Stacks](#stacks)・[Managing stacks and services](#managing-stacks-and-services)・[prestart and rebuild](#prestart-and-rebuild)・[Logs](#logs)・[Header](#header)・[AI suggestions](#ai-suggestions)・[Activity log](#activity-log)・[Changes made outside the UI](#changes-made-outside-the-ui)・[Refreshing after an update](#refreshing-after-an-update)
 
 ## Service matrix
 
@@ -191,6 +191,14 @@ Every state-changing operation (start, stop, restart, takeover, rebuild, creatin
 Automatic restarts and skips appear here too (actor "System", "Scheduled restart" and "Scheduled restart skipped").
 
 The header's "Activity log" opens a panel (using the same dock layout as the log) that you can filter by actor (all／UI／agent) and service; failures are marked red and times update automatically. The "last action source" on a service row (for example `agent: claude · 2m ago`) opens that service's records directly when clicked; when an agent acts, the page pops up "Restarted by agent …".
+
+## Changes made outside the UI
+
+When an agent changes something through the CLI, MCP or the admin API, an open page needs no reload: it updates within about 3 seconds and a notice in the top right says what changed, which item, and where it came from (for example "Claude Code (CLI): Service edited api (path)"). Editing `services.json` by hand, or commands that write the config file directly such as `devhub server autostart`, show "Config file" as the source. Starts and stops by agents keep their existing notices and aren't repeated.
+
+- Several changes at once are merged into one notice; open "Details" to see each one.
+- An open service editor, stack editor or proxy settings panel updates too. If you have unsaved input it is kept and a hint appears instead; press "Reload" to switch to the latest settings.
+- Your own actions on the page aren't announced; actions from another tab only update the view.
 
 ## Refreshing after an update
 

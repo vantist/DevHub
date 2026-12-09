@@ -228,6 +228,7 @@ import { tickElapsed, formatSeconds, formatElapsed } from './ui/uptime.mjs';
 import { agentName, placeLabel, serviceUrl, listenInput, canOpen, parseLaunch, safeBack } from './ui/svcinfo.mjs';
 import { proxyPill, certPill, machinePill, worktreeIssue, worktreePill, gonePill, goneServices, updatePill, updateNote, popReduce, canRestartServer, serverRestarted, releaseUrl, changelogUrl, changeHtml } from './ui/headerstate.mjs';
 import { parsePrefs, notifySupport, notifyTestMessage, createNotifier, diffState, KINDS } from './ui/notify.mjs';
+import { takeChanges, planChanges } from './ui/changes.mjs';
 import { clampLogHeight, defaultLogHeight, dockScrollDelta, isAtBottom } from './ui/logdock.mjs';
 import { t, num, setLang, getLang, detectLang, isLang, has, LANGS, locale } from './ui/i18n.mjs';
 import { applyRequest, applyBlocker, mergedValue, stableJson, diffLines, compactDiff, parseChat, historyOf, clampPos, serviceFailed, pickAgent, enterAction, CHAT_KEEP } from './ui/aisuggest.mjs';
@@ -236,8 +237,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 let S = null, last = '';
 const ui = { unclaim: {}, repoWt: {}, overrides: {}, conflicts: {}, gconf: {}, grestart: {}, srestart: {}, del: {}, sdel: {}, rb: {}, wm: {}, wmg: {} }; // 組合卡片的暫存選擇
 
+const CLIENT = Math.random().toString(36).slice(2, 12); // 本分頁的 id：伺服器據此分辨「自己改的」與別人改的（見 ui/changes.mjs）
 async function call(method, url, body) {
-  const r = await fetch(url.replace(/^\//, ''), { method, headers: { 'Content-Type': 'application/json', 'X-Devhub': '1' }, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch(url.replace(/^\//, ''), { method, headers: { 'Content-Type': 'application/json', 'X-Devhub': '1', 'X-Devhub-Client': CLIENT }, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json();
   if (!r.ok) {
     // 服務被 agent 保留：頁面內確認，確認後帶 overrideClaim 重送（該保留失效並寫稽核）
@@ -268,11 +270,12 @@ function confirmClaim(claims) {
   return new Promise((res) => { claimAsk = res; });
 }
 const answerClaim = (v) => { $('#claimDlg').classList.remove('open'); claimAsk?.(v); claimAsk = null; };
+const toastLines = (lines) => (lines || []).map((l) => `<div class="ln ${l.kind}">${esc(l.label)}${t('colon')}${esc(l.text)}</div>`).join('');
 // 成功：數秒後自動消失；失敗：保留到使用者關閉
 function toast(msg, ok = false, lines = null) {
   const box = $('#toast'); $('#toastMsg').textContent = msg; box.className = 'toast' + (ok ? ' ok' : ''); box.style.display = 'block';
   $('#toastDetail').hidden = !lines; $('#toastDetail').open = false;
-  $('#toastLines').innerHTML = (lines || []).map((l) => `<div class="ln ${l.kind}">${esc(l.label)}${t('colon')}${esc(l.text)}</div>`).join('');
+  $('#toastLines').innerHTML = toastLines(lines);
   clearTimeout(toast.t); if (ok) toast.t = setTimeout(() => (box.style.display = 'none'), lines ? 15000 : 4000);
 }
 // 啟動／重啟完成時彈一則摘要（明細收在 toast 內）；已顯示過的 job（含頁面載入時已結束者）不重複
@@ -298,6 +301,53 @@ function announceOps() {
     if (!first && !o.job && isAgentActor(o.actor)) toast(t('op.byActor', { actor: actorLabel(o.actor), op: actText(o.op), name: s.label }), true);
   }
 }
+// 介面以外的變更（CLI、MCP、直接打 API、直接改設定檔）：重抓開著的畫面並通知；其他分頁的操作只重抓
+let seenChanges = null;
+const changeSource = (e) => (e.source === 'file' ? t('chg.file') : e.source === 'api' ? 'API' : agentName(e.actor) ? `${agentName(e.actor)}${e.source === 'cli' ? ' (CLI)' : ''}` : e.source.toUpperCase());
+const changeText = (e) => `${actText(e.action)}${e.target ? ` ${e.target}` : ''}${e.fields?.length ? ` (${e.fields.join(', ')})` : ''}`;
+function announceChanges() {
+  const r = takeChanges(seenChanges, S.changes); seenChanges = r.seen;
+  const { others, notify, panels } = planChanges(r.fresh, CLIENT);
+  if (!others.length) return;
+  const ae = document.activeElement; // 焦點停在核取方塊、下拉上也要重畫；正在選衝突處理方式或打字打到一半才不打斷
+  if (!(ae?.tagName === 'INPUT' && (ae.type === 'radio' || (ae.type === 'text' && ae.value)))) render.force = true;
+  refreshPanels(panels);
+  if (notify.length === 1) addNotice(`${changeSource(notify[0])}${t('colon')}${changeText(notify[0])}`);
+  else if (notify.length) addNotice(t('chg.many', { n: notify.length }), notify.map((e) => ({ kind: '', label: changeSource(e), text: changeText(e) })));
+}
+/** 外部變更通知。提示框已有訊息（啟停摘要、錯誤）時接在後面，不蓋掉。 */
+function addNotice(msg, lines = null) {
+  const box = $('#toast');
+  if (box.style.display !== 'block') toast(msg, true, lines);
+  else {
+    $('#toastMsg').textContent += `\n${msg}`;
+    if (lines) { $('#toastDetail').hidden = false; $('#toastLines').innerHTML += toastLines(lines); }
+  }
+  if (!box.classList.contains('ok')) return; // 錯誤訊息維持到使用者關閉
+  clearTimeout(toast.t); toast.t = setTimeout(() => (box.style.display = 'none'), lines ? 15000 : 8000); // 不是自己觸發的：停久一點
+}
+/** 開著的面板跟著更新；有還沒儲存的編輯就保留輸入，改成提示（要不要丟掉由使用者決定）。 */
+function refreshPanels(p) {
+  const quiet = (x) => x.catch((e) => console.warn('devhub refresh failed', e)); // 面板可能在重抓途中被關掉
+  const refocus = (draw) => { const id = document.activeElement?.id; draw(); if (id) document.getElementById(id)?.focus(); };
+  if (sv && !sv.isNew && p.service.has(sv.key)) {
+    if (sv.dirty) { collectService(); sv.stale = true; renderServiceEditor(); }
+    else if (S.services.some((x) => x.key === sv.key)) quiet(openServiceEditor(sv.key));
+    else closeServiceEditor();
+  }
+  if (ed?.old && p.stack.has(ed.old)) {
+    ed.name = $('#edName').value;
+    if (ed.name !== ed.old || JSON.stringify(ed.members) !== ed.orig) { ed.stale = true; renderEditor(); }
+    else if (S.stacks[ed.old]) openEditor(ed.old);
+    else closeEditor();
+  }
+  if (tl && !tl.busy && p.tls) quiet(refreshTls());
+  if (rp && !rp.busy && p.repos) quiet(loadRepos().then(() => rp && refocus(renderRepos)));
+  if (wt?.repos && !wt.busy && p.worktreeInit) quiet(loadWti(true).then(() => wt && refocus(renderWti)));
+  if (p.ai) quiet(loadAi().then(() => { if (aiP.open) renderAi(); }));
+  if (p.plugins) quiet(loadUpdate());
+}
+const staleNote = (attr) => `<div class="note" role="status">${t('chg.stale')} <button type="button" ${attr}>${t('chg.reload')}</button></div>`;
 const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { if (e.cancelled) return; toast(e.message); notifyNow({ kind: 'startFail', key: `op:${e.data?.key ?? ''}`, title: e.data?.prestartFailed ? t('notify.buildFailed') : t('notify.opFailed'), body: e.message }); if (e.data?.prestartFailed) openLog(`/api/logs/${encodeURIComponent(e.data.key)}`, e.data.key, e.data.key); } finally { load(); } };
 
 function wtLabel(repo, p) { if (p === '(container)') return t('kind.container'); const w = S.worktrees[repo]?.find((x) => x.path === p); return w ? w.branch : p ? p.split(/[\\/]/).pop() : ''; }
@@ -823,7 +873,7 @@ $('#ntf').addEventListener('click', async (e) => {
 window.addEventListener('focus', renderNotify);
 $('#ntf').addEventListener('toggle', (e) => { if (e.target.id === 'ntfKinds') ntfOpen = e.target.open; }, true);
 
-async function load(refresh) { try { S = await call('GET', '/api/state' + (refresh ? '?refresh=1' : '')); if (PAGE_ASSETS && S.assets && S.assets !== PAGE_ASSETS && !uiStale) { uiStale = true; renderUpdate(); toast(t('ui.updated'), true); } announceJobs(); announceOps(); render(); notifyTick(); handleLaunch(); } catch (e) { toast(e.message); } }
+async function load(refresh) { try { S = await call('GET', '/api/state' + (refresh ? '?refresh=1' : '')); if (PAGE_ASSETS && S.assets && S.assets !== PAGE_ASSETS && !uiStale) { uiStale = true; renderUpdate(); toast(t('ui.updated'), true); } announceJobs(); announceOps(); announceChanges(); render(); notifyTick(); handleLaunch(); } catch (e) { toast(e.message); } }
 
 // ---------- 事件 ----------
 function groupAction(b, tr) {
@@ -1066,6 +1116,7 @@ const edLabel = (tok) => tok.startsWith('@') ? t('ed.stackLabel', { name: tok.sl
 
 function openEditor(old) {
   ed = { old, name: old ?? '', members: old ? [...(S.stacks[old].raw || [])] : [], error: '', dragFrom: null };
+  ed.orig = JSON.stringify(ed.members);
   setEdTitle();
   $('#editor').classList.add('open'); renderEditor(); $('#edName').focus();
 }
@@ -1078,6 +1129,7 @@ function renderEditor(focus) {
   const stackOpts = Object.keys(S.stacks).filter((n) => n !== ed.old && !taken.has('@' + n)).map((n) => `<option value="@${esc(n)}">${esc(t('ed.stackOpt', { name: n }))}</option>`).join('');
   const last = ed.members.length - 1;
   $('#edBody').innerHTML = `
+    ${ed.stale ? staleNote('data-ed="reload"') : ''}
     ${ed.old && S.stacks[ed.old]?.active ? `<div class="note">${t('ed.activeNote')}</div>` : ''}
     <label class="l" for="edName">${t('field.name')}</label><input type="text" id="edName" value="${esc(ed.name)}" maxlength="60">
     <label class="l">${t('ed.members')}</label>
@@ -1103,6 +1155,7 @@ $('#editor').addEventListener('click', (e) => {
   }
   if (b.dataset.ed === 'add') { const v = $('#edAdd').value; if (v) ed.members.push(v); return renderEditor(); }
   if (b.dataset.ed === 'cancel') return closeEditor();
+  if (b.dataset.ed === 'reload') return S.stacks[ed.old] ? openEditor(ed.old) : closeEditor();
   if (b.dataset.ed === 'save') {
     const body = { name: ed.name, members: ed.members };
     (ed.old ? call('PUT', `/api/stacks/${encodeURIComponent(ed.old)}`, body) : call('POST', '/api/stacks', body))
@@ -1226,6 +1279,7 @@ function renderServiceEditor() {
     ${f.hcType ? `<div class="g2">${fld('sf-hci', t('sv.interval'), f.hcInterval, '5')}${fld('sf-hcto', t('sv.timeout'), f.hcTimeout, '3')}</div>
     <div class="g2">${fld('sf-hcr', t('sv.retries'), f.hcRetries, '3')}${fld('sf-hcsp', t('sv.startPeriod'), f.hcStart, '0')}</div>` : ''}` : '';
   $('#seBody').innerHTML = `
+    ${sv.stale ? staleNote('data-se="reload"') : ''}
     ${running && !route ? `<div class="note">${t('sv.runningNote')}</div>` : ''}
     <div class="note" role="status" id="sv-pn" ${sv.picking || sv.pickNote ? '' : 'style="display:none"'}>${esc(sv.picking ? t('tls.pickWait') : sv.pickNote || '')}</div>
     <div class="g2"><div><label class="l" for="sf-kind">${t('sv.kind')}</label><select id="sf-kind" ${sv.isNew ? '' : 'disabled'}><option value="process" ${isP ? 'selected' : ''}>${t('kind.process')}</option><option value="container" ${isK ? 'selected' : ''}>${t('kind.container')}</option><option value="compose" ${isC ? 'selected' : ''}>${t('kind.compose')}</option><option value="route" ${route ? 'selected' : ''}>${t('kind.route')}</option></select></div>
@@ -1292,6 +1346,7 @@ function updateCounts() {
 $('#sedit').addEventListener('input', () => { if (sv) updateCounts(); });
 $('#sedit').addEventListener('input', (e) => { if (sv && e.target.id === 'sf-host') $('#sv-hostdom').hidden = !hostOutsideDomains(e.target.value); });
 $('#sedit').addEventListener('change', () => { if (sv) updateCounts(); });
+for (const ev of ['input', 'change']) $('#sedit').addEventListener(ev, () => { if (sv) sv.dirty = true; }); // 有未儲存的輸入：外部變更時不覆蓋表單（見 refreshPanels）
 
 /** 把表單目前的值收回 sv（新增／移除列之前呼叫，避免重畫時遺失輸入）。 */
 function collectService() {
@@ -1309,6 +1364,8 @@ function collectService() {
 $('#sedit').addEventListener('click', (e) => {
   if (e.target.id === 'sedit') return closeServiceEditor();
   const b = e.target.closest('button[data-se]'); if (!b || !sv) return;
+  if (b.dataset.se === 'reload') return S.services.some((x) => x.key === sv.key) ? openServiceEditor(sv.key) : closeServiceEditor();
+  sv.dirty = true;
   collectService(); sv.error = ''; const a = b.dataset.se, i = Number(b.dataset.i);
   if (a === 'envadd') sv.env.push(['', '']);
   else if (a === 'envrm') sv.env.splice(i, 1);
@@ -1751,8 +1808,20 @@ async function openTls() {
   await loadAi();
   try { tl = { info: await call('GET', '/api/tls'), tok: {}, clear: {}, checks: null, confirm: null, error: '', busy: false }; }
   catch (e) { return toast(e.message); }
-  const f = tl.info.settings; tl.f = { ...f, domains: [...(f.domains || [])], doh: lines(f.txtResolvers.doh), udp: lines(f.txtResolvers.udp) };
+  tlFill();
   $('#tls').classList.add('open'); renderTls();
+}
+/** 以伺服器目前的設定填表單；orig 用來判斷使用者有沒有改過還沒套用。 */
+function tlFill() {
+  const f = tl.info.settings; tl.f = { ...f, domains: [...(f.domains || [])], doh: lines(f.txtResolvers.doh), udp: lines(f.txtResolvers.udp) };
+  tl.orig = JSON.stringify(tlPayload()); tl.stale = false;
+}
+async function refreshTls() {
+  const me = tl, info = await call('GET', '/api/tls');
+  if (tl !== me) return;
+  if (JSON.stringify(tlPayload()) !== tl.orig || Object.values(tl.tok).some(Boolean)) tl.stale = true; // 未套用的輸入保留
+  else { tl.info = info; tlFill(); }
+  renderTls();
 }
 function closeTls() { tl = null; $('#tls').classList.remove('open'); }
 const tlPayload = () => {
@@ -1811,6 +1880,7 @@ function renderTls() {
       <div class="note">${t('tls.dnsNo.cloudflare', { host: esc(f.host || '—') })}</div>`}`;
   const body = mode === 'local-ca' ? caGuide(info.ca) : mode === 'custom' ? `${certField('certFile', t('tls.certFile'), '~/certs/dev.crt')}${certField('keyFile', t('tls.keyFile'), '~/certs/dev.key')}` : letsencrypt;
   $('#tlBody').innerHTML = `
+    ${tl.stale ? staleNote('data-tl="reload"') : ''}
     <label class="l"><input type="checkbox" data-as ${info.autoStart ? 'checked' : ''}> ${t('tls.autostart')}</label>
     <label class="l"><input type="checkbox" data-vp ${info.adminViaProxy ? 'checked' : ''}> ${t('tls.viaProxy')}</label>
     ${info.requireToken ? `<div class="note">${t('tls.tokenEnabled')}<code>${esc(info.tokenFile)}</code></div>` : ''}
@@ -1869,6 +1939,7 @@ async function tlRun(path, extra) {
 $('#tlBody').addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b?.dataset.tl || !tl) return;
   const a = b.dataset.tl;
+  if (a === 'reload') { tl.tok = {}; tl.clear = {}; tl.orig = JSON.stringify(tlPayload()); return refreshTls(); }
   if (a === 'close') return closeTls();
   if (a === 'back') { tl.confirm = null; return renderTls(); }
   if (a === 'pick') {
@@ -1898,7 +1969,7 @@ $('#tlBody').addEventListener('click', async (e) => {
       // 寫入或清除了 token、主機變更：重新讀取狀態並留在面板上，讓標籤顯示「已設定」（絕不回顯 token）；本機 CA 也留著顯示根 CA 與信任指引
       const touched = Object.values(tl.tok).some(Boolean) || Object.values(tl.clear).some(Boolean);
       if (touched || r.newUrl || tl.f.mode === 'local-ca') {
-        tl.info = await call('GET', '/api/tls'); const f = tl.info.settings; tl.f = { ...f, domains: [...(f.domains || [])], doh: lines(f.txtResolvers.doh), udp: lines(f.txtResolvers.udp) };
+        tl.info = await call('GET', '/api/tls'); tlFill();
         tl.error = ''; tl.ok = touched ? t('tls.tokenUpdated') : ''; tl.tok = {}; tl.clear = {}; tl.confirm = null; tl.busy = false; return renderTls();
       }
       closeTls();

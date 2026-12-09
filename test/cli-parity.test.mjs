@@ -7,6 +7,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COMMAND_DOCS } from '../src/cli/clihelp.mjs';
 import { TOOLS } from '../src/cli/mcp.mjs';
+import { describeChange } from '../src/server/changes.mjs';
+import { DICTS } from '../src/ui/i18n.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -109,6 +111,17 @@ test('每條 API 路由都在 docs/cli-parity.md：已對齊（指令存在、CL
       for (const c of r.cli) { const p = cliProblem(c); if (p) problems.push(`${route}：${p}`); }
     }
     if (aligned.length && !usedIn(src, route)) problems.push(`${route}：對照表說已對齊，但 CLI 原始碼（cli.mjs、cli-admin.mjs、serverctl.mjs）沒有呼叫這條路由`);
+  }
+  assert.deepEqual(problems, []);
+});
+
+test('每條會改東西的 API 路由都發變更事件（介面才會即時更新），事件動作有四語系文字', () => {
+  const NO_CHANGE = ['POST /api/ai/ask', 'POST /api/ai/cancel', 'POST /api/pick-path', 'POST /api/tls/pick-file', 'POST /api/tls/reveal', 'POST /api/tls/test', 'POST /api/update/check']; // 提問、系統對話框、探測：不改任何畫面資料
+  const problems = [];
+  for (const route of serverRoutes().filter((r) => !r.startsWith('GET '))) {
+    const [method, p] = route.split(' '), change = describeChange(method, p.split('/').slice(2).map((x) => (x === ':' ? 'x' : x)), {});
+    if (!change !== NO_CHANGE.includes(route)) problems.push(`${route}：${change ? '列為不發事件，卻有事件' : '沒有變更事件；在 describeOp（或 describeChange）描述它，或列入 NO_CHANGE'}`);
+    if (change) for (const [lang, d] of Object.entries(DICTS)) if (!d[`act.${change.action}`]) problems.push(`${lang} 缺 act.${change.action}`);
   }
   assert.deepEqual(problems, []);
 });

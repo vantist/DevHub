@@ -301,6 +301,8 @@ export default {
   'gone.stop': "Stop",
   'gone.note': "These services are running, but their worktree was deleted:",
   'gone.noteHint': "Use \"Switch and restart…\" on the service or project row, or stop it. You are asked to confirm first, and a service claimed by an agent needs an explicit override.",
+  'chg.file': 'Config file', 'chg.many': '{n} external changes', 'chg.stale': 'This was just changed outside the UI. Saving will overwrite that change.', 'chg.reload': 'Reload',
+  'act.select': 'Worktree switched', 'act.repo.add': 'Repo added', 'act.repo.remove': 'Repo removed', 'act.worktreeinit.set': 'Worktree setup edited', 'act.worktreeinit.apply': 'Worktree setup applied', 'act.machine.start': 'podman machine start', 'act.machine.stop': 'podman machine stop', 'act.config.update': 'Settings edited',
   'act.reasonGone': "(old worktree deleted)",
   "ai.title": "AI suggestions",
   "ai.enable": "Enable AI suggestions",

@@ -312,6 +312,8 @@ export default {
   'gone.stop': "停止",
   'gone.note': "下列服務正在執行，但所在的 worktree 已被刪除：",
   'gone.noteHint': "到服務列或專案列按「切換並重啟…」或停止它；操作前會確認，被 agent 保留的服務需要先確認覆寫。",
+  'chg.file': '設定檔', 'chg.many': '{n} 項外部變更', 'chg.stale': '這裡剛被介面外的操作改過，儲存會覆蓋那次變更。', 'chg.reload': '重新載入',
+  'act.select': '切換 worktree', 'act.repo.add': '加入 repo', 'act.repo.remove': '移除 repo', 'act.worktreeinit.set': '修改 worktree 初始化', 'act.worktreeinit.apply': '套用 worktree 初始化', 'act.machine.start': '啟動 podman machine', 'act.machine.stop': '停止 podman machine', 'act.config.update': '修改設定',
   'act.reasonGone': "（原 worktree 已刪除）",
   "ai.title": "AI 建議",
   "ai.enable": "啟用 AI 建議",
