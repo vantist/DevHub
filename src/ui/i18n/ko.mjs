@@ -83,7 +83,7 @@ export default {
   'claim.proceed': '그래도 진행', 'claim.blockedTitle': '예약 때문에 작업이 막혔습니다', 'claim.heldItem': '{actor}이(가) {service}을(를) 예약했습니다', 'claim.backToPage': '. 페이지로 돌아와 확인하세요',
   'claim.heldBy': '이 서비스는 {actor}이(가) {time}까지 예약했습니다: {service}', 'claim.proceedAsk': '그래도 진행할까요? (진행하면 예약이 해제됩니다)',
   'claim.reason': '이유: {reason}', 'claim.noReason': '이유 없음',
-  'claim.left': '{t} 남음', 'claim.worktree': '예약한 브랜치: {wt}', 'claim.expiresAt': '만료 {at} (자동 해제)', 'claim.howRelease': '해제: 서비스 행의 자물쇠를 두 번 클릭하거나 예약자가 devhub release 실행',
+  'claim.left': '{t} 남음', 'claim.worktree': '예약한 브랜치: {wt}', 'claim.expiresAt': '만료 {at} (자동 해제)', 'claim.howRelease': '해제: 서비스 행 또는 스택 카드의 자물쇠를 두 번 클릭하거나 예약자가 devhub release 실행',
   'claim.released': '예약을 해제했습니다', 'claim.unclaimConfirm': '한 번 더 누르면 예약 해제',
   'status.running': '실행 중', 'status.starting': '시작 중', 'status.building': '빌드 중', 'status.occupied': '사용 중', 'status.stopping': '중지 중', 'status.stopped': '중지됨', 'status.partial': '일부 실행 중',
   'op.auditTip': '이 서비스의 활동 기록 보기', 'op.byActor': '{actor}: {name} {op}', 'job.byActor': '{actor}: ', 'job.restartSuffix': ' (재시작)',

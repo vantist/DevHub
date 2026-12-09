@@ -2,6 +2,12 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.32.0 — 2026-12-09
+
+This release **requires restarting the devhub server** with `devhub server restart` after updating.
+
+- **Service chips on stack cards can release a claim too.** A claimed chip shows "🔒 time left"; click it twice (the second time reads "Press again to release") to release it, using the same two-step confirmation and release API as the service row. The lock now follows the service name. (#75)
+
 ## 0.31.0 — 2026-12-09
 
 This release **requires restarting the devhub server** with `devhub server restart` after updating.

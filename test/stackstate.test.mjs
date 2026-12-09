@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupButtons, wtOptionList, conflictOptions, claimLines } from '../src/ui/stackstate.mjs';
+import { groupButtons, wtOptionList, conflictOptions, claimLines, confirmTwice } from '../src/ui/stackstate.mjs';
 
 const m = (key, status, configured = true) => ({ key, status, configured });
 
@@ -78,8 +78,25 @@ test('claimLines：持有者、session、原因、保留與到期時刻、分支
   const time = (ms) => `T${ms}`;
   const c = { actor: 'agent', session: 's-1', reason: 'PR 1', createdAt: 1, expiresAt: 2 };
   assert.deepEqual(claimLines(c, { actor: 'agent', worktree: 'feat (/w/feat)', time }), [
-    'agent', 'Session：s-1', '保留的分支：feat (/w/feat)', '原因：PR 1', '保留於 T1', '到期 T2（到時自動解除）', '解除：服務列的鎖頭點兩次，或持有者執行 devhub release',
+    'agent', 'Session：s-1', '保留的分支：feat (/w/feat)', '原因：PR 1', '保留於 T1', '到期 T2（到時自動解除）', '解除：服務列或組合卡片的鎖頭點兩次，或持有者執行 devhub release',
   ]);
   const old = claimLines({ actor: 'agent', createdAt: 1, expiresAt: 2 }, { actor: 'agent', worktree: 'main', time });
   assert.ok(old.includes('未提供原因') && old.includes('到期 T2（到時自動解除）'));
+});
+
+test('confirmTwice：第一次只標記、第二次放行並清除；以服務 key 區分、服務列與組合 chip 共用同一份狀態', () => {
+  const pending = {};
+  assert.equal(confirmTwice(pending, 'api'), false);
+  assert.deepEqual(pending, { api: true });
+  assert.equal(confirmTwice(pending, 'web'), false, '另一個服務不受影響');
+  assert.equal(confirmTwice(pending, 'api'), true);
+  assert.deepEqual(pending, { web: true }, '放行後清掉標記，下一次又要重新確認');
+  assert.equal(confirmTwice(pending, 'api'), false);
+});
+
+test('介面：服務列與組合 chip 的解除保留都走同一個 unclaim()（兩段式確認＋release API）', async () => {
+  const html = (await import('node:fs')).readFileSync(new URL('../src/ui/index.html', import.meta.url), 'utf8');
+  assert.equal(html.match(/\/api\/claims\/\$\{encodeURIComponent\(key\)\}\/release/g).length, 1, 'release API 只在一處呼叫');
+  assert.match(html, /if \(a === 'unclaim'\) return unclaim\(key\);/);
+  assert.match(html, /button\[data-unclaim\]'\); if \(u\) return unclaim\(u\.dataset\.unclaim\)/);
 });
