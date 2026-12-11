@@ -233,6 +233,7 @@ export default {
   'act.server.restart': 'devhub サーバーの再起動', 'act.server.autostart': '自動起動の設定', 'act.server.settings': '管理画面の公開設定',
   'act.plugin.install': 'エージェントのプラグインをインストール',
   'act.plugin.update': 'エージェントのプラグイン更新',
+  'act.plugin.approve': 'Orca プラグインの権限を承認',
   'act.claim': '予約', 'act.claim.renew': '予約を延長', 'act.claim.release': '予約を解除', 'act.claim.override': '予約を上書き', 'act.claim.expire': '予約の期限切れ',
   // 版本標籤與更新內容
   // 各エージェントのプラグインの検出と更新
@@ -243,8 +244,9 @@ export default {
   'plg.progTitle': 'プラグインを更新中', 'plg.doneOk': '更新が完了しました。', 'plg.doneFail': '更新に失敗した項目があります。原因と手動の手順を下に示します。ほかの項目には影響しません。', 'plg.ready': '新バージョンの準備を確認中…', 'plg.noRestart': 'サーバーが使うソースは変わっていないため、再起動は不要です。',
   'plg.state.pending': '待機中', 'plg.state.running': '実行中', 'plg.state.ok': '完了', 'plg.state.fail': '失敗',
   'plg.missing': '未インストール', 'plg.install': 'インストール', 'plg.installHintApp': 'claude コマンドが見つかりません（Claude アプリのみ？）：Claude アプリで /plugin からインストールしてください', 'plg.installHintNoCli': 'インストールコマンドが見つかりません。手動で実行してください：{cmd}',
-  'plg.installTitle': 'プラグインをインストール', 'plg.installNote': '次の公式のインストールコマンドだけを実行します。権限の昇格も、権限の代理承認も行いません。', 'plg.installOrcaNote': 'Orca では権限を確認してご自身で承認する必要があります。次の手順を表示します。', 'plg.installConfirm': 'インストールする',
-  'plg.installProg': 'プラグインをインストール中', 'plg.installOk': 'インストールが完了しました。新しいエージェントセッションで読み込まれます。', 'plg.installFail': 'インストールに失敗しました。原因と手動の手順を下に示します。', 'plg.needApproval': 'あと一歩：承認が必要です。', 'plg.approve': '出力に表示された Orca の権限を確認してから、表示された --approve コマンドをターミナルで実行してください。devhub が代わりに承認することはありません。', 'plg.state.approve': '承認待ち',
+  'plg.installTitle': 'プラグインをインストール', 'plg.installNote': '次の公式のインストールコマンドだけを実行します。権限の昇格も、権限の代理承認も行いません。', 'plg.installOrcaNote': '次の画面で Orca が要求する権限を表示します。承認するかはご自身で選びます。', 'plg.installConfirm': 'インストールする',
+  'plg.installProg': 'プラグインをインストール中', 'plg.installOk': 'インストールが完了しました。新しいエージェントセッションで読み込まれます。', 'plg.installFail': 'インストールに失敗しました。原因と手動の手順を下に示します。', 'plg.needApproval': 'あと一歩：承認が必要です。', 'plg.approve': 'Orca の権限一覧を読み取れませんでした。出力を確認してから、表示された --approve コマンドをターミナルで実行してください。', 'plg.state.approve': '承認待ち',
+  'plg.review': '要求される権限', 'plg.adds': '追加されるもの：', 'plg.newAccess': '{from} から増える権限：', 'plg.moved': '取得元が {repo} に変わりました', 'plg.from': '取得元：', 'plg.unchecked': 'この取得元は Orca 公式ではなく、Orca は内容を確認していません。信頼できる場合だけ承認してください。', 'plg.replaces': 'Orca 標準の {action} の代わりに {command} を実行します', 'plg.stale': '承認する前に内容が変わりました。下の権限をもう一度確認してください。', 'plg.approveInstall': '承認してインストール', 'plg.approveUpdate': '承認して更新',
   'plg.output': '出力', 'plg.unchanged': 'コマンドは成功しましたがバージョンは変わりません：取得元にまだ新しいバージョンがありません。しばらくしてからやり直してください。', 'plg.failed': '失敗：{err}', 'plg.manualSteps': '手動で実行：',
   'pop.version': "バージョン",
   'chg.title': "更新内容（{n} バージョン）",
@@ -262,6 +264,7 @@ export default {
   'err.wtNotFound': "{repo} の worktree が見つかりません",
   'err.svcNotFound': "サービスが見つかりません：{key}",
   'err.pluginInstalled': "{agent} には devhub プラグインがすでにインストールされています", 'err.pluginNoEnv': "このマシンに {agent} は見つかりません", 'err.pluginNoInstallCli': "{agent} のインストールコマンドが見つからないため代行できません。手動で実行してください：{cmd}", 'err.pluginNothingToInstall': "インストールするプラグインはありません",
+  'err.pluginNoApproval': "承認待ちの内容はありません（期限切れの可能性があります）。もう一度インストールまたは更新してください", 'err.pluginApproveUiOnly': "権限の承認は、ユーザーが管理画面でのみ行えます",
   'err.pluginBusy': "プラグインのインストールまたは更新がすでに実行中です", 'err.pluginBadAgents': "インストールまたは更新するプラグインを選択してください", 'err.pluginUnknownAgent': "不明なプラグイン：{agent}", 'err.pluginNotInstalled': "このマシンに {agent} の devhub プラグインは見つかりません", 'err.pluginNoCli': "{agent} の更新コマンドが見つからないため代行できません。手動で実行してください：{cmd}", 'err.pluginNothing': "更新するプラグインはありません（すべて最新、または更新コマンドがありません）",
   'err.repoNotFound': "プロジェクトが見つかりません：{repo}",
   'err.repoNotGit': "git の repo ではありません：{path}",

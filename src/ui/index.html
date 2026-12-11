@@ -84,7 +84,7 @@ header.top.logging{box-shadow:inset 4px 0 var(--accent),0 1px 0 var(--line)}
 #popTheme svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 #popTheme span{flex:1;text-align:start}#popTheme i{font-style:normal;visibility:hidden;color:var(--accent)}#popTheme [aria-checked=true] i{visibility:visible}
 .plg{margin:0 0 10px}.plg h4{margin:0 0 4px;font-size:12px;color:var(--ink-3);font-weight:500}.plg ul{margin:0;padding:0;list-style:none}.plg li{padding:5px 0;border-top:1px solid var(--line)}.plg li:first-child{border-top:0}.plg label,.plg .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.plg .pn{font-weight:600}.plg .nt{margin:2px 0 0;font-size:12px}.plg .row button{margin-left:auto}.plp .st.approve{color:var(--warn)}.badge.ok{color:var(--ok)}.badge.off{color:var(--ink-3)}.dlg .foot[hidden]{display:none}
-.plp .ag{padding:8px 0;border-top:1px solid var(--line)}.plp .ag:first-child{border-top:0}.plp .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.plp .pn{font-weight:600}.plp .vn{font:600 12px var(--font-mono)}.plp .st{margin-left:auto;font-size:12px;color:var(--ink-3)}.plp .st.ok{color:var(--ok)}.plp .st.fail{color:var(--warn)}.plp .cmd{margin:4px 0 0;font-size:12px}.plp details{margin:2px 0 0;font-size:12px}.plp pre{margin:4px 0 0;max-height:160px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}.plp .nt{margin:4px 0 0;color:var(--warn);font-size:12px}.plp .sum{margin:0 0 6px}
+.plp .ag{padding:8px 0;border-top:1px solid var(--line)}.plp .ag:first-child{border-top:0}.plp .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.plp .pn{font-weight:600}.plp .vn{font:600 12px var(--font-mono)}.plp .st{margin-left:auto;font-size:12px;color:var(--ink-3)}.plp .st.ok{color:var(--ok)}.plp .st.fail{color:var(--warn)}.plp .cmd{margin:4px 0 0;font-size:12px}.plp details{margin:2px 0 0;font-size:12px}.plp pre{margin:4px 0 0;max-height:160px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}.plp .nt{margin:4px 0 0;color:var(--warn);font-size:12px}.plp .sum{margin:0 0 6px}.plp .apv{margin:8px 0 0;padding:10px 12px;border:1px solid var(--warn);border-radius:var(--radius-sm);overflow-wrap:anywhere}.plp .apv p{margin:0 0 6px}.plp .apv ul{margin:0 0 8px;padding-left:18px}.plp .apv li{margin:0 0 3px}.plp .apv code{font-size:11px;color:var(--ink-3)}.plp .apv .nt{margin:0 0 8px}
 .ntf{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}.ntf label{display:flex;gap:8px;align-items:center;margin:0 0 6px}.ntf .na{margin:0 0 8px;white-space:pre-line}.ntf details{margin:0 0 8px}.ntf summary{cursor:pointer;color:var(--ink-3)}.ntf .kinds{margin-top:6px}
 @keyframes flash{from{background:var(--warn-bg,#fd53)}to{background:transparent}}tr.flash td{animation:flash 1.8s ease-out}@media(prefers-reduced-motion:reduce){tr.flash td{animation:none}}
 @media(max-width:640px){
@@ -672,6 +672,19 @@ function plgList(edit) {
   return `<div class="plg"><h4>${t('plg.title')}</h4><ul>${PL.agents.map(row).join('')}${missing.map(absent).join('')}</ul></div>`;
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Orca 要求的權限與核准鈕。權限說明是 Orca 的原文。 */
+function plgApproval(p, job) {
+  const code = (v) => `<code>${esc(v)}</code>`, join = (list) => list.map(code).join(' ');
+  const src = p.source, up = p.update;
+  return `<div class="apv">${p.stale ? `<p class="nt">${t('plg.stale')}</p>` : ''}<p><b>${t('plg.review')}</b> <span class="vn">${esc(`${p.name} ${p.version ?? ''}`)}</span></p>`
+    + `<ul><li>${esc(p.access)}</li>${p.capabilities.map((c) => `<li>${esc(c.description)} ${code(c.kind)}</li>`).join('')}${p.replacements.map((r) => `<li>${t('plg.replaces', { command: code(r.command), action: code(r.action) })}</li>`).join('')}</ul>`
+    + (p.contributions.length ? `<p>${t('plg.adds')}</p><ul>${p.contributions.map((c) => `<li>${esc(c.name)}${c.detail ? ` (${esc(c.detail)})` : ''} ${code(c.kind)}</li>`).join('')}</ul>` : '')
+    + (up?.added.length ? `<p>${t('plg.newAccess', { from: esc(up.from ?? '') })} ${join(up.added)}</p>` : '')
+    + (up?.movedTo ? `<p class="nt">${t('plg.moved', { repo: code(up.movedTo) })}</p>` : '')
+    + (src?.repository ? `<p>${t('plg.from')} ${code([src.repository, src.ref, src.commit].filter(Boolean).join(' · '))}</p>` : '')
+    + (src && !src.official ? `<p class="nt">${t('plg.unchecked')}</p>` : '')
+    + `<button class="p" data-plgapprove="${esc(job.id)}" data-action="${job.action}">${t(job.action === 'install' ? 'plg.approveInstall' : 'plg.approveUpdate')}</button></div>`;
+}
 function plgProgress(job, note = '') {
   const icon = { pending: '○', running: '…', ok: '✔', fail: '✘', approve: '!' };
   const install = job?.action === 'install';
@@ -679,8 +692,8 @@ function plgProgress(job, note = '') {
   const ag = (a) => {
     const state = a.needsApproval ? 'approve' : a.state; // 等使用者核准不是失敗
     return `<div class="ag"><div class="hd"><span class="pn">${PLG_NAME[a.id]}</span><span class="vn">${esc(a.from ?? '')}${a.to && a.to !== a.from ? `${a.from ? ' → ' : ''}${esc(a.to)}` : ''}</span><span class="st ${state}">${icon[state]} ${t(`plg.state.${state}`)}</span></div>`
-      + a.steps.map((s) => `<div class="cmd"><code>${esc(s.cmd)}</code> <span class="st ${s.state}">${icon[s.state]}</span>${s.output ? `<details${a.needsApproval && s.state === 'fail' ? ' open' : ''}><summary>${t('plg.output')}</summary><pre>${esc(s.output)}</pre></details>` : ''}</div>`).join('')
-      + (a.needsApproval ? `<div class="nt">${t('plg.approve')}</div>` : a.state === 'fail' ? `<div class="nt">${t('plg.failed', { err: esc(a.error) })}<br>${t('plg.manualSteps')} <code>${esc(manual(a))}</code></div>` : a.unchanged ? `<div class="nt">${t('plg.unchanged')}</div>` : '') + '</div>';
+      + a.steps.map((s) => `<div class="cmd"><code>${esc(s.cmd)}</code> <span class="st ${s.state}">${icon[s.state]}</span>${s.output ? `<details${a.needsApproval && !a.approval && s.state === 'fail' ? ' open' : ''}><summary>${t('plg.output')}</summary><pre>${esc(s.output)}</pre></details>` : ''}</div>`).join('')
+      + (a.approval && job.state === 'done' ? plgApproval(a.approval, job) : a.needsApproval ? `<div class="nt">${t('plg.approve')}</div>` : a.state === 'fail' ? `<div class="nt">${t('plg.failed', { err: esc(a.error) })}<br>${t('plg.manualSteps')} <code>${esc(manual(a))}</code></div>` : a.unchanged ? `<div class="nt">${t('plg.unchanged')}</div>` : '') + '</div>';
   };
   const waiting = !job?.ok && job?.agents.every((a) => a.state === 'ok' || a.needsApproval);
   const headKey = job?.ok ? (install ? 'plg.installOk' : 'plg.doneOk') : waiting ? 'plg.needApproval' : install ? 'plg.installFail' : 'plg.doneFail';
@@ -688,7 +701,7 @@ function plgProgress(job, note = '') {
   $('#ppBody').innerHTML = head + (job?.agents || []).map(ag).join('') + (note ? `<p class="nt" style="color:var(--ink-3)">${esc(note)}</p>` : '');
 }
 let plgBusy = false;
-async function runPluginJob({ action, ids }) {
+async function runPluginJob({ action, ids, approve = null }) { // approve：使用者按下核准的那次結果（job id）
   if (plgBusy) return;
   plgBusy = true;
   const install = action === 'install';
@@ -697,7 +710,7 @@ async function runPluginJob({ action, ids }) {
   $('#ppBody').innerHTML = ''; $('#ppFoot').hidden = true; $('#pprog').classList.add('open');
   const fail = (msg) => { $('#ppBody').innerHTML += `<p class="nt">${esc(msg)}</p>`; $('#ppFoot').hidden = false; plgBusy = false; $('[data-ppc]').focus(); };
   let job = null;
-  try { job = (await call('POST', `/api/plugins/${action}`, { agents: ids })).job; plgProgress(job); } catch (e) { return fail(e.message); } // 202 已含初始 job：先顯示進度，不空白等第一次輪詢
+  try { job = (await call('POST', `/api/plugins/${approve ? 'approve' : action}`, approve ? { jobId: approve } : { agents: ids })).job; plgProgress(job); } catch (e) { return fail(e.message); } // 202 已含初始 job：先顯示進度，不空白等第一次輪詢
   job = null;
   for (let bad = 0; bad < 20 && job?.state !== 'done'; ) { // 連續讀不到狀態 20 次才放棄（伺服器忙碌時不當成失敗）
     await sleep(1000);
@@ -714,7 +727,8 @@ async function runPluginJob({ action, ids }) {
     for (let i = 0; i < 6 && !canRestartServer(U); i++) { await sleep(1000); await loadUpdate(); }
   } else await loadUpdate();
   // 來源換了新版，或原本就需要重啟（例如只更新落後的 Codex／Antigravity，但伺服器仍是舊版）且全部成功：接著走既有的重啟確認
-  if ((srcNew || job.ok) && canRestartServer(U)) { $('#pprog').classList.remove('open'); plgBusy = false; $('#sconfirm').classList.add('open'); $('[data-scc="cancel"]').focus(); return; }
+  // 還有權限等著核准時停在結果頁，不跳去重啟確認
+  if ((srcNew || job.ok) && canRestartServer(U) && !job.agents.some((a) => a.approval)) { $('#pprog').classList.remove('open'); plgBusy = false; $('#sconfirm').classList.add('open'); $('[data-scc="cancel"]').focus(); return; }
   plgProgress(job, job.ok ? t('plg.noRestart') : ''); // 走到這裡＝沒有接上重啟：不需重啟、新版沒就緒，或有項目失敗
   $('#ppFoot').hidden = false; plgBusy = false; $('[data-ppc]').focus();
 }
@@ -736,7 +750,11 @@ $('#pconfirm').addEventListener('click', (e) => {
   $('#pconfirm').classList.remove('open');
   if (b.dataset.pcc === 'ok') runPluginJob(plgPending); else updFocus();
 });
-$('#pprog').addEventListener('click', (e) => { if (e.target.closest('[data-ppc]')) { $('#pprog').classList.remove('open'); updFocus(); } });
+$('#pprog').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-plgapprove]');
+  if (b) runPluginJob({ action: b.dataset.action, ids: ['orca'], approve: b.dataset.plgapprove });
+  else if (e.target.closest('[data-ppc]')) { $('#pprog').classList.remove('open'); updFocus(); }
+});
 document.addEventListener('change', (e) => {
   const c = e.target.closest?.('input[data-plg]'); if (!c) return;
   plgSel = new Set([...(plgSel ?? plgSelected())].filter((x) => x !== c.dataset.plg)); if (c.checked) plgSel.add(c.dataset.plg);

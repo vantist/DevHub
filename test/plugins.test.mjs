@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { shellLine, detectPlugins, installedPlugins, sourceAgent, findCli, stepsFor, createPluginService, runStep, cleanOutput, PluginError, REPO_URL, ORCA_BIN } from '../src/server/plugins.mjs';
+import { shellLine, detectPlugins, installedPlugins, sourceAgent, findCli, stepsFor, createPluginService, runStep, cleanOutput, parseOrcaApproval, PluginError, REPO_URL, ORCA_BIN } from '../src/server/plugins.mjs';
 import { waitFor } from './wait.mjs';
 import { writeFakeBin } from './platform-helpers.mjs';
 
@@ -207,6 +207,12 @@ test('runStep：成功、非 0 結束碼、找不到指令、逾時都回傳結�
 });
 
 // ---------- 整合：真實 devhub.mjs ----------
+/** 只送指定的標頭（raw 會固定帶 agent 的 actor）。 */
+const fetchRaw = (port, p, headers, body) => new Promise((resolve, reject) => {
+  const data = JSON.stringify(body);
+  const r = http.request({ hostname: '127.0.0.1', port, path: p, method: 'POST', headers: { ...headers, 'Content-Length': Buffer.byteLength(data) } }, (res) => { let b = ''; res.setEncoding('utf8'); res.on('data', (c) => { b += c; }); res.on('end', () => resolve({ status: res.statusCode, json: JSON.parse(b) })); });
+  r.on('error', reject); r.end(data);
+});
 const freePort = () => new Promise((resolve) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });
 const raw = (port, method, p, { headers = {}, body } = {}) => new Promise((resolve, reject) => {
   const data = body === undefined ? '' : JSON.stringify(body);
@@ -315,7 +321,7 @@ test('detectPlugins：有環境但沒裝的列在 missing；沒有該環境的�
   assert.deepEqual(detect({ PATH: '', ORCA_USER_DATA_PATH: path.join(bare, 'no-orca') }, bare).missing, []);
 });
 
-test('安裝工作：執行官方安裝指令；Orca 要核准時標示 needsApproval 且不代為核准；已安裝、沒有環境是明確的錯誤', async () => {
+test('安裝工作：執行官方安裝指令；Orca 要核准時標示 needsApproval 且不自動核准；已安裝、沒有環境是明確的錯誤', async () => {
   const bin = tmpDir(), home = tmpDir();
   writeFakeBin(path.join(bin, 'claude'), '#!/usr/bin/env node\n'); writeFakeBin(path.join(bin, ORCA_BIN), '#!/usr/bin/env node\n');
   pkg(path.join(home, '.gemini/config/plugins/devhub'), '1.0.0');
@@ -327,7 +333,9 @@ test('安裝工作：執行官方安裝指令；Orca 要核准時標示 needsApp
   }
   svc.start(['claude', 'orca'], { action: 'install' });
   const j = await waitDone(svc);
-  assert.deepEqual(run.calls.map((c) => c.args.join(' ')), ['plugin marketplace add vantist/DevHub', 'plugin install devhub@devhub', 'plugin install vantist/DevHub']);
+  assert.deepEqual(run.calls.map((c) => c.args.join(' ')), ['plugin marketplace add vantist/DevHub', 'plugin install devhub@devhub', 'plugin install vantist/DevHub --json']);
+  assert.equal(j.agents[1].approval, null, '讀不懂的輸出不提供核准');
+  assert.throws(() => svc.approve(j.id), (e) => e.status === 409 && e.code === 'pluginNoApproval');
   assert.deepEqual([j.action, j.ok], ['install', false]);
   assert.deepEqual(j.agents.map((a) => [a.id, a.state, a.needsApproval, a.from, a.unchanged]), [['claude', 'ok', false, null, false], ['orca', 'fail', true, null, false]]);
   assert.match(j.agents[1].steps[0].output, /--approve ap1-abc/);
@@ -376,4 +384,107 @@ if (a === 'plugin install devhub@devhub') {
   assert.ok(!after.missing.some((a) => a.id === 'claude'));
   const audit = await waitFor(async () => (await raw(port, 'GET', '/api/audit')).json.entries.find((e) => e.action === 'plugin.install'), { what: '稽核紀錄' });
   assert.deepEqual([audit.result, audit.params.agents], ['ok', ['claude']]);
+});
+
+// ---------- Orca 權限核准 ----------
+/** Orca 1.4.304 的 `plugin install --json` 回應（用它打包的程式產生）；可換 fingerprint 與錯誤代碼。 */
+const APPROVAL = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/orca-approval.json'), 'utf8'));
+const FP = APPROVAL.error.data.approvalFingerprint;
+const approvalReply = (change = () => {}) => { const j = structuredClone(APPROVAL); change(j.error); return JSON.stringify(j); };
+
+test('parseOrcaApproval：取出權限、來源與 fingerprint；任何一部分讀不懂就回傳 null', () => {
+  const a = parseOrcaApproval(approvalReply());
+  assert.deepEqual([a.fingerprint, a.stale, a.version, a.source.repository, a.source.official, a.update], [FP, false, '0.40.0', 'github.com/vantist/devhub', false, null]);
+  assert.deepEqual(a.capabilities.map((c) => c.kind), ['notifications:show', 'workspace:read', 'agent:read', 'agent:launch', 'terminal:send']);
+  assert.equal(a.contributions.length, 7);
+  const u = parseOrcaApproval(approvalReply((e) => { e.code = 'approval_stale'; e.data.update = { fromVersion: '0.38.0', growth: { capabilities: ['terminal:send'], execution: null, contributions: ['panels'] } }; }));
+  assert.deepEqual([u.stale, u.update], [true, { from: '0.38.0', added: ['terminal:send', 'panels'], movedTo: null }]);
+  for (const [why, change] of [
+    ['沒有權限清單', (e) => { delete e.data.grants; }],
+    ['有一筆權限沒有說明', (e) => { delete e.data.grants.capabilities[2].description; }],
+    ['貢獻項目格式不明', (e) => { e.data.grants.contributions.push('x'); }],
+    ['別的 plugin', (e) => { e.data.pluginKey = 'evil.plugin'; }],
+    ['fingerprint 像旗標', (e) => { e.data.approvalFingerprint = '--all'; }],
+    ['fingerprint 帶 shell 字元', (e) => { e.data.approvalFingerprint = 'ap1-a&calc'; }],
+    ['別的錯誤', (e) => { e.code = 'plugin_invalid'; }],
+  ]) assert.equal(parseOrcaApproval(approvalReply(change)), null, why);
+  assert.equal(parseOrcaApproval('needs approval; run with --approve ap1-abc'), null, '不是 JSON');
+});
+
+test('核准：只用上一個工作讀到的 fingerprint；Orca 回新的 fingerprint 要重新核准；舊的 jobId 失效', async () => {
+  const bin = tmpDir(), home = tmpDir();
+  writeFakeBin(path.join(bin, ORCA_BIN), '#!/usr/bin/env node\n');
+  const need = (stdout) => ({ ok: false, code: 3, stdout, output: '', error: '結束碼 3' });
+  const run = fakeRun([
+    need(approvalReply()),
+    need(approvalReply((e) => { e.code = 'approval_stale'; e.data.approvalFingerprint = 'ap1-new0000'; })),
+    { ok: true, code: 0, stdout: JSON.stringify({ ok: true, result: { pluginKey: 'vantist.devhub', version: '0.40.0' } }), output: '' },
+  ]);
+  const svc = createPluginService({ env: { PATH: bin, ORCA_USER_DATA_PATH: path.join(home, 'no-orca') }, home, system: false, run, snapshot: () => ({ sourceRoot: null, running: '1.0.0', remote: null }) });
+  svc.start(['orca'], { action: 'install' });
+  const first = await waitDone(svc);
+  assert.equal(first.agents[0].approval.fingerprint, FP);
+  assert.match(first.agents[0].steps[0].output, new RegExp(`Start and resume agents[\\s\\S]*To approve, run: ${ORCA_BIN} plugin install vantist/DevHub --approve ${FP}`), '舊版介面與 CLI 看得到完整權限與指令');
+  assert.throws(() => svc.approve('nope'), (e) => e.code === 'pluginNoApproval');
+  svc.approve(first.id);
+  const second = await waitDone(svc);
+  assert.deepEqual([second.action, second.agents[0].needsApproval, second.agents[0].approval.stale, second.agents[0].approval.fingerprint], ['install', true, true, 'ap1-new0000']);
+  assert.throws(() => svc.approve(first.id), (e) => e.code === 'pluginNoApproval', '舊結果不能再核准');
+  svc.approve(second.id);
+  const third = await waitDone(svc);
+  assert.equal(third.ok, true);
+  assert.equal(third.agents[0].steps[0].output, 'vantist.devhub 0.40.0 installed');
+  assert.deepEqual(run.calls.map((c) => c.args.join(' ')), ['plugin install vantist/DevHub --json', `plugin install vantist/DevHub --approve ${FP} --json`, 'plugin install vantist/DevHub --approve ap1-new0000 --json']);
+  assert.throws(() => svc.approve(third.id), (e) => e.code === 'pluginNoApproval');
+});
+
+test('整合：POST /api/plugins/approve 只收瀏覽器介面的請求；CLI 安裝不會核准', async (t) => {
+  const home = tmpDir(), bin = path.join(home, 'bin'), log = path.join(home, 'calls.log');
+  fs.mkdirSync(bin);
+  // 假的 orca：沒帶正確的 --approve 就回核准要求
+  writeFakeBin(path.join(bin, ORCA_BIN), `#!/usr/bin/env node
+const fs = require('fs'), a = process.argv.slice(2).join(' ');
+fs.appendFileSync(${JSON.stringify(log)}, a + '\\n');
+if (a.includes('--approve ${FP}')) console.log(JSON.stringify({ ok: true, result: { pluginKey: 'vantist.devhub', version: '0.40.0' } }));
+else { process.stdout.write(${JSON.stringify(approvalReply())}); process.exitCode = 3; }
+`);
+  const port = await freePort();
+  const cfg = path.join(home, 'services.json'); fs.writeFileSync(cfg, JSON.stringify({ services: {} }));
+  const env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: home, DEVHUB_PORT: String(port), DEVHUB_URL: `http://127.0.0.1:${port}`, DEVHUB_PROXY: 'off', DEVHUB_CONFIG: cfg, DEVHUB_STATE_DIR: path.join(home, 'state'), DEVHUB_NO_UPDATE_CHECK: '1', ORCA_CLI_COMMAND: 'false', ORCA_USER_DATA_PATH: path.join(home, 'no-orca') };
+  const pk = Object.keys(env).find((k) => k.toLowerCase() === 'path') ?? 'PATH';
+  env[pk] = `${bin}${path.delimiter}${env[pk] ?? ''}`;
+  const child = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
+  t.after(() => { child.kill(); fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); });
+  await waitFor(() => raw(port, 'GET', '/api/server'), { what: 'devhub 啟動' });
+  const done = (not) => waitFor(async () => { const j = (await raw(port, 'GET', '/api/plugins')).json.job; return j?.state === 'done' && j.id !== not ? j : null; }, { what: '工作完成' });
+
+  const cli = await new Promise((resolve) => {
+    const p = spawn(process.execPath, [path.join(ROOT, 'bin', 'devhub.mjs'), 'plugin', 'install', 'orca', '--yes'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = ''; p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; });
+    p.on('close', (code) => resolve({ code, out }));
+  });
+  assert.equal(cli.code, 1, cli.out);
+  assert.match(cli.out, new RegExp(`--approve ${FP}`));
+  const job = (await raw(port, 'GET', '/api/plugins')).json.job;
+  assert.equal(job.agents[0].approval.fingerprint, FP);
+
+  const browser = { 'X-Devhub-Actor': undefined, 'sec-fetch-site': 'same-origin', origin: `http://127.0.0.1:${port}` };
+  const approve = (headers, body = { jobId: job.id }) => {
+    const h = Object.fromEntries(Object.entries({ host: `127.0.0.1:${port}`, 'X-Devhub': '1', 'Content-Type': 'application/json', ...headers }).filter(([, v]) => v !== undefined));
+    return fetchRaw(port, '/api/plugins/approve', h, body);
+  };
+  for (const [why, headers] of [['agent（帶 actor）', { ...browser, 'X-Devhub-Actor': 'agent:test' }], ['MCP', { ...browser, 'X-Devhub-Actor': 'mcp:x' }], ['不是瀏覽器', {}]]) {
+    const r = await approve(headers);
+    assert.deepEqual([r.status, r.json.code], [403, 'pluginApproveUiOnly'], why);
+  }
+  assert.equal((await approve({ ...browser, origin: 'https://evil.example' })).status, 403);
+  // 呼叫端自帶的 fingerprint、指令一律忽略；沒有對應的結果就拒絕
+  assert.equal((await approve(browser, { jobId: 'nope', fingerprint: FP })).json.code, 'pluginNoApproval');
+  assert.equal(fs.readFileSync(log, 'utf8').includes('--approve'), false, '到這裡沒有核准過');
+
+  assert.equal((await approve(browser, { jobId: job.id, fingerprint: 'ap1-attacker' })).status, 202);
+  assert.equal((await done(job.id)).ok, true);
+  assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['plugin install vantist/DevHub --json', `plugin install vantist/DevHub --approve ${FP} --json`]);
+  const audit = await waitFor(async () => (await raw(port, 'GET', '/api/audit')).json.entries.find((e) => e.action === 'plugin.approve' && e.result === 'ok'), { what: '稽核紀錄' });
+  assert.equal(audit.actor, 'ui');
 });

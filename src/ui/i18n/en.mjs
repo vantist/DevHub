@@ -233,6 +233,7 @@ export default {
   'act.server.restart': 'devhub server restart', 'act.server.autostart': 'Auto-start setting', 'act.server.settings': 'Admin access setting',
   'act.plugin.install': 'Agent plugin install',
   'act.plugin.update': 'Agent plugin update',
+  'act.plugin.approve': 'Orca plugin approval',
   'act.claim': 'Claim', 'act.claim.renew': 'Claim extended', 'act.claim.release': 'Claim released', 'act.claim.override': 'Claim overridden', 'act.claim.expire': 'Claim expired',
   // 版本標籤與更新內容
   // Detecting and updating each agent's plugin
@@ -243,8 +244,9 @@ export default {
   'plg.progTitle': 'Updating plugins', 'plg.doneOk': 'Update complete.', 'plg.doneFail': 'Some updates failed; the reason and manual steps are listed below. The others are not affected.', 'plg.ready': 'Checking that the new version is ready…', 'plg.noRestart': 'The source the server uses did not change; no restart needed.',
   'plg.state.pending': 'waiting', 'plg.state.running': 'running', 'plg.state.ok': 'done', 'plg.state.fail': 'failed',
   'plg.missing': 'not installed', 'plg.install': 'Install', 'plg.installHintApp': 'No claude command found (only the Claude app installed?): install in the Claude app with /plugin', 'plg.installHintNoCli': 'The install command was not found; run it manually: {cmd}',
-  'plg.installTitle': 'Install plugin', 'plg.installNote': 'Only the official install commands below are run. Nothing is elevated and no permission is approved for you.', 'plg.installOrcaNote': 'Orca asks you to review the permissions and approve them yourself; the next step will be shown.', 'plg.installConfirm': 'Install',
-  'plg.installProg': 'Installing plugin', 'plg.installOk': 'Installed. New agent sessions will load it.', 'plg.installFail': 'Installation failed; the reason and manual steps are listed below.', 'plg.needApproval': 'One step left: your approval.', 'plg.approve': 'Review the permissions Orca lists in the output, then run the --approve command it printed in a terminal. devhub will not approve it for you.', 'plg.state.approve': 'needs approval',
+  'plg.installTitle': 'Install plugin', 'plg.installNote': 'Only the official install commands below are run. Nothing is elevated and no permission is approved for you.', 'plg.installOrcaNote': 'The next step lists the permissions Orca asks for, for you to approve.', 'plg.installConfirm': 'Install',
+  'plg.installProg': 'Installing plugin', 'plg.installOk': 'Installed. New agent sessions will load it.', 'plg.installFail': 'Installation failed; the reason and manual steps are listed below.', 'plg.needApproval': 'One step left: your approval.', 'plg.approve': 'Could not read Orca\'s permission list: review the output, then run the --approve command it printed in a terminal.', 'plg.state.approve': 'needs approval',
+  'plg.review': 'Permissions requested by', 'plg.adds': 'Adds:', 'plg.newAccess': 'New since {from}:', 'plg.moved': 'The source moved to {repo}', 'plg.from': 'Source:', 'plg.unchecked': 'This source is not from Orca and Orca has not checked it; approve only if you trust it.', 'plg.replaces': 'Runs {command} instead of Orca’s own {action}', 'plg.stale': 'The plugin changed before it was approved. Review the permissions below again.', 'plg.approveInstall': 'Approve and install', 'plg.approveUpdate': 'Approve and update',
   'plg.output': 'Output', 'plg.unchanged': 'The command succeeded but the version did not change: the source has no newer version yet. Try again later.', 'plg.failed': 'Failed: {err}', 'plg.manualSteps': 'Run manually:',
   'pop.version': "Version",
   'chg.title': "What's new ({n} versions)",
@@ -263,6 +265,7 @@ export default {
   'err.wtNotFound': "No worktree found for {repo}",
   'err.svcNotFound': "Service not found: {key}",
   'err.pluginInstalled': "The devhub plugin is already installed for {agent}", 'err.pluginNoEnv': "{agent} was not found on this machine", 'err.pluginNoInstallCli': "The install command for {agent} was not found, so it cannot be installed for you; run manually: {cmd}", 'err.pluginNothingToInstall': "Nothing to install",
+  'err.pluginNoApproval': "Nothing is waiting for approval (it may have expired); install or update again", 'err.pluginApproveUiOnly': "Only the user can approve permissions, in the web UI",
   'err.pluginBusy': "A plugin install or update is already running", 'err.pluginBadAgents': "Choose the plugins to install or update", 'err.pluginUnknownAgent': "Unknown plugin: {agent}", 'err.pluginNotInstalled': "No devhub plugin for {agent} was found on this machine", 'err.pluginNoCli': "The update command for {agent} was not found, so it cannot be updated for you; run manually: {cmd}", 'err.pluginNothing': "Nothing to update (everything is current, or the update command is missing)",
   'err.repoNotFound': "Project not found: {repo}",
   'err.repoNotGit': "Not a git repo: {path}",

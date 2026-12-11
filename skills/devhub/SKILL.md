@@ -74,7 +74,7 @@ These affect the owner's environment or cost something external. Run them only a
 | `release <service> --override` | drops someone else's claim |
 | `server restart` (MCP `confirm: true`; CLI needs no `--yes`) | restarts the owner's server |
 | `ai enable`, `ai ask` (MCP `confirm: true`; CLI `--yes`) | runs the owner's agent CLI and uses its quota; enable only after the owner read the consent terms ([references/ai.md](references/ai.md)) |
-| `plugin install`, `plugin update` (MCP `confirm: true`; CLI `--yes`) | runs the official install or update commands of the owner's agents (`claude`, `codex`, `agy`, `orca`, `git pull`); use only when the owner asks, name the agents first (`plugin list`, read-only), then offer `server restart` if the result says `restartServer`. Never run an `--approve` command yourself: when a result has `needsApproval`, show the owner its output |
+| `plugin install`, `plugin update` (MCP `confirm: true`; CLI `--yes`) | runs the official install or update commands of the owner's agents (`claude`, `codex`, `agy`, `orca`, `git pull`); use only when the owner asks, name the agents first (`plugin list`, read-only), then offer `server restart` if the result says `restartServer`. Never approve permissions yourself (no `--approve` command, no `/api/plugins/approve`, no clicking the approve button in the web UI): when a result has `needsApproval`, show the owner its output; they approve by running the install or update in the web UI or the printed command |
 | MCP `switch: true` with `confirm: true` (CLI: `--switch` or `--force-switch`, no `--yes`) | switches a stack to another worktree and can interrupt other work |
 
 Ask first, but there is no confirmation flag (passing one is an error):

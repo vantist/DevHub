@@ -53,7 +53,7 @@ Claude Code や Codex などの agent は、実装中にテストのためサー
 | 削除 | `orca plugin uninstall vantist.devhub` |
 
 - `npx @vantist/devhub install --orca` でも同じです（`--orca` を付けないとインストーラーは Orca に触れません）。
-- インストール時に Orca が権限を表示して承認を求めます。plugin はあなたのアカウントでコードを実行し、デスクトップ通知を表示し、workspace と agent の状態を読み取り、agent を起動し、ターミナルに入力します。内容を確認してから、表示された `--approve` コマンドを実行してください。新しい権限が必要な更新では、もう一度承認します。
+- インストール時に Orca が権限を表示して承認を求めます。plugin はあなたのアカウントでコードを実行し、デスクトップ通知を表示し、workspace と agent の状態を読み取り、agent を起動し、ターミナルに入力します。内容を確認してから、表示された `--approve` コマンドを実行するか、管理画面からインストールして画面上で承認してください（下の「Orca の権限を承認する」）。新しい権限が必要な更新では、もう一度承認します。
 - **サイドバー panel**：上部の「要対応」に、異常または起動に失敗したサービスと devhub の新しいバージョンが表示されます。「サービス」タブでは状態、ポート、URL、worktree、依存、予約、環境変数（秘密値は伏せ字）、ログを、「スタック」タブではスタックとプロジェクトを確認できます。「Proxy」タブではドメイン、証明書の期限、待ち受け状態、ルートを、「アクティビティ」タブでは通知のタイムライン（Orca の起動中のみ、メモリに保持）と監査ログを、「システム」タブではバージョン、自動起動、再起動後の復元、AI 提案、コンテナエンジン、リポジトリと worktree の初期化を確認できます。言語とライト／ダークは Orca に従います。
 - **panel のボタンは何も実行しません**：現在の workspace の agent の入力欄に指示を入れるだけで、内容を確認して Enter を押すのはあなたです。使える agent がなければ新しく開き、agent が質問や確認画面で待っている間は入力しません。入力できるのは、ターミナルで動いていて一度でも指示を受けた agent だけです。ネイティブチャットの agent には入力できません。
 - **MCP**：plugin は `devhub` という名前の MCP server を提供します（`PATH` に `node` が必要）。Orca の Settings → MCP servers に表示されます。
@@ -122,7 +122,7 @@ devhub plugin check --lang en            # 変更内容を英語で表示（既�
 | Claude Code | `claude plugin marketplace update devhub`、`claude plugin update devhub@devhub` |
 | Codex | `codex plugin marketplace upgrade devhub`、`codex plugin add devhub@devhub` |
 | Antigravity | `agy plugin install https://github.com/vantist/DevHub`（インストールをその場で置き換え） |
-| Orca | `orca plugin update vantist.devhub`（新しい権限が必要な場合は失敗し、出力に承認コマンドが表示されます） |
+| Orca | `orca plugin update vantist.devhub`（新しい権限が必要な場合は「承認待ち」になります。下の「Orca の権限を承認する」） |
 | git clone | `git -C <clone ディレクトリ> pull --ff-only`（ローカルの変更があって fast-forward できないときは、理由を表示して失敗します。マージも上書きもしません） |
 
 - コマンドは絶対パスで探されます（PATH のほか、一般的なインストール先）。Claude アプリだけがインストールされていて `claude` コマンドがない場合、その行には「Claude アプリで `/plugin` を使って更新」と表示されます。`codex`、`agy`、`git` がない場合は、手で実行するコマンドが一覧されます。
@@ -140,7 +140,7 @@ devhub はこのマシンに Claude Code、Codex、Antigravity、Orca がある�
 
 1. その行の「インストール」を押すと、実行するコマンドが表示されます。
 2. 「インストールする」を押して、各ステップの結果を確認します。plugin は新しい agent セッションで読み込まれます。
-3. Orca は権限の承認が必要です。結果が「承認待ち」になるので、出力の権限を確認してから、表示された `--approve` コマンドをご自身で実行してください。devhub が代わりに承認することはありません。
+3. Orca は権限の承認が必要です。結果が「承認待ち」になるので、下の「Orca の権限を承認する」を参照してください。
 
 | agent | 代わりに実行するコマンド |
 |---|---|
@@ -153,6 +153,18 @@ devhub はこのマシンに Claude Code、Codex、Antigravity、Orca がある�
 - CLI と MCP：`devhub plugin list` で未インストールを確認し、`devhub plugin install codex --yes`（または `--all`。`--dry-run` はプレビューのみ）。MCP は `devhub_plugin` の `install`（`confirm: true` が必要）。監査ログに記録します（`plugin.install`）。
 
 ![バージョンタグにインストール済みと未インストールの plugin が並ぶ](../images/en/plugin-install.png)
+
+### Orca の権限を承認する
+
+Orca プラグインのインストールや更新に承認が必要な場合、結果の画面に Orca が要求する権限、プラグインが追加する項目、取得元が表示されます（権限の説明は Orca の英語の原文です）。「承認してインストール」または「承認して更新」を押したときにだけ、devhub は `--approve <fingerprint>` を付けたコマンドを実行し、結果を同じ画面に表示します。
+
+![Orca が要求する権限と承認ボタン](../images/en/plugin-approve.png)
+
+- fingerprint は devhub サーバーが直前の Orca の出力から取得します。画面はどの結果を承認するかを伝えるだけで、一度使った結果は無効になります。
+- 承認前にプラグインの内容が変わると Orca は新しい fingerprint を返すので、権限をもう一度表示します。もう一度押してください。
+- Orca の権限一覧を読み取れない場合（新しい Orca で形式が変わったなど）は、承認ボタンを出さずに元の出力を表示します。確認してから表示されたコマンドをターミナルで実行してください。
+- CLI と MCP には承認機能がありません。`POST /api/plugins/approve` は、`X-Devhub-Actor` が付いたリクエストや、ブラウザーの管理画面から送られていないリクエストを拒否します。監査ログに記録します（`plugin.approve`）。
+- **制限**：これらの確認は誤操作を防ぐもので、意図的な偽装は防げません。あなたのアカウントで動くローカルプロセス（任意のコマンドを実行できる agent を含む）は、ブラウザーのヘッダーを偽装したり、ブラウザーを操作してボタンを押したりでき、管理 API では区別できません。そのようなプロセスは `orca plugin install --approve` を直接実行することもできます。
 
 ### 更新後に再起動は必要か
 

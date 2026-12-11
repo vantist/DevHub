@@ -53,7 +53,7 @@ Claude Code、Codex 等 agent 在實作階段要重啟伺服器測試時，直�
 | 移除 | `orca plugin uninstall vantist.devhub` |
 
 - 也可以用 `npx @vantist/devhub install --orca`（沒加 `--orca` 時安裝器不會動 Orca）。
-- 安裝時 Orca 會列出權限並要你核准：plugin 以你的帳號執行程式、顯示桌面通知、讀取 workspace 與 agent 狀態、啟動 agent、在終端機打字。看過後執行它印出的 `--approve` 指令；從舊版更新時若要求新權限，也要再核准一次。
+- 安裝時 Orca 會列出權限並要你核准：plugin 以你的帳號執行程式、顯示桌面通知、讀取 workspace 與 agent 狀態、啟動 agent、在終端機打字。看過後執行它印出的 `--approve` 指令，或改從[管理介面安裝](#從管理介面安裝-plugin)、在頁面上按下核准；從舊版更新時若要求新權限，也要再核准一次。
 - **側欄 panel**：最上面的「要處理」列出不健康或啟動失敗的服務、devhub 有新版；「服務」分頁有狀態、port、網址、worktree、依賴、保留、環境變數（機密值遮蔽）與 Log；「組合」分頁有組合與專案；「Proxy」分頁有網域、憑證到期、監聽狀態與路由；「活動」分頁有通知時間軸（Orca 開啟期間，只存在記憶體）與稽核紀錄；「系統」分頁有版本、自動啟動、重開機恢復、AI 建議、容器引擎、repo 與 worktree 初始化。語言與深淺色跟著 Orca。
 - **panel 的按鈕不會直接執行**：它把指令填進目前 workspace 的 agent 輸入框，你看過、改過再按 Enter。沒有可用的 agent 會開一個新的；agent 停在問題或確認畫面時不打字。只能填進終端機裡、已經收過指令的 agent，原生聊天模式的 agent 填不進去。
 - **MCP**：plugin 提供名為 `devhub` 的 MCP server（需要 `PATH` 上有 `node`），在 Orca 的 Settings → MCP servers 看得到。
@@ -122,7 +122,7 @@ devhub plugin check --lang en            # 更新內容用英文版（預設繁�
 | Claude Code | `claude plugin marketplace update devhub`、`claude plugin update devhub@devhub` |
 | Codex | `codex plugin marketplace upgrade devhub`、`codex plugin add devhub@devhub` |
 | Antigravity | `agy plugin install https://github.com/vantist/DevHub`（原地覆蓋安裝） |
-| Orca | `orca plugin update vantist.devhub`（要求新權限時會失敗，輸出裡有核准指令） |
+| Orca | `orca plugin update vantist.devhub`（要求新權限時顯示「待核准」，見[核准 Orca 權限](#核准-orca-權限)） |
 | git clone | `git -C <clone 目錄> pull --ff-only`（有本機修改、無法快轉時會失敗並說明原因，不會合併或覆蓋） |
 
 - 指令用絕對路徑找（PATH 之外再找常見安裝位置）。只裝 Claude App、沒有 `claude` 指令時，該列顯示「在 Claude App 用 `/plugin` 更新」；找不到 `codex`、`agy`、`git` 時列出要手動執行的指令。
@@ -140,7 +140,7 @@ devhub 會偵測這台電腦有沒有 Claude Code、Codex、Antigravity、Orca�
 
 1. 按該列的「安裝」，頁內先列出將執行的指令。
 2. 按「確定安裝」，看每個步驟的結果。新開的 agent session 才會載入 plugin。
-3. Orca 需要你核准權限：結果顯示「待核准」，看過輸出列出的權限後，自己在終端機執行它印出的 `--approve` 指令。devhub 不會代為核准。
+3. Orca 需要你核准權限：結果顯示「待核准」，見[核准 Orca 權限](#核准-orca-權限)。
 
 | agent | 代為執行的指令 |
 |---|---|
@@ -153,6 +153,18 @@ devhub 會偵測這台電腦有沒有 Claude Code、Codex、Antigravity、Orca�
 - CLI 與 MCP：`devhub plugin list` 看哪些未安裝；`devhub plugin install codex --yes`（或 `--all`，`--dry-run` 只預覽）；MCP 為 `devhub_plugin` 的 `install`（需 `confirm: true`）。寫入稽核紀錄（`plugin.install`）。
 
 ![版本標籤列出已安裝與未安裝的 plugin](plugin-install.png)
+
+### 核准 Orca 權限
+
+安裝或更新 Orca plugin 需要核准時，結果頁列出 Orca 要求的權限、plugin 加入的項目與來源（權限說明是 Orca 的英文原文）。按「核准並安裝」或「核准並更新」，devhub 才執行帶 `--approve <fingerprint>` 的指令，結果顯示在同一畫面。
+
+![列出 Orca 要求的權限與核准鈕](plugin-approve.png)
+
+- fingerprint 由 devhub 伺服器從剛才那次 Orca 輸出取得，頁面只告訴伺服器要核准哪一次結果；結果用過就失效。
+- 核准前 plugin 內容變了，Orca 會回新的 fingerprint，頁面重新列出權限，要再按一次。
+- 讀不懂 Orca 的權限清單時（例如新版 Orca 改了格式）只顯示原始輸出、沒有核准鈕，請看過後在終端機執行它印出的指令。
+- CLI 與 MCP 沒有核准功能，`POST /api/plugins/approve` 也拒絕帶 `X-Devhub-Actor` 或不是瀏覽器介面送出的請求。寫入稽核紀錄（`plugin.approve`）。
+- **限制**：上述檢查擋得住誤用，擋不住刻意偽造。以你的帳號執行的本機程序（包含能跑任意指令的 agent）可以偽造瀏覽器的標頭或操作瀏覽器按下按鈕，管理 API 無法分辨；它本來也能直接執行 `orca plugin install --approve`。
 
 ### 更新要不要重啟
 

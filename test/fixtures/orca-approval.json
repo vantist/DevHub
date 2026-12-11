@@ -1,0 +1,96 @@
+{
+  "id": "local",
+  "ok": false,
+  "error": {
+    "code": "approval_required",
+    "message": "vantist.devhub 0.40.0 needs approval before it can run.\nApproving devhub (vantist.devhub 0.40.0) grants:\n- Runs its own code in a separate Node.js process on the Orca host, with your user account’s access to that machine.\n- Show desktop notifications labeled with the plugin name\n- Read your projects and workspaces (names, branches, paths and agent status) and the terminals in them, and get notified when they change\n- Get notified when agent status changes\n- Start and resume agents in your workspaces, local and SSH\n- Open terminals, close the ones it opened or that are in your focused workspace, and type and run commands in your terminals, local and SSH\nAdds: panels \"devhub\", commands \"devhub: 開啟管理介面\", commands \"devhub: 啟動\", commands \"devhub: 停止\", commands \"devhub: 重新啟動\", statusBarItems \"devhub\", mcpServers \"devhub\"\nSource: github.com/vantist/devhub (v0.41.0) at commit cccf731d2c22.\nPublisher: vantist.\nMake sure you trust vantist: this plugin is not from Orca and Orca has not checked this repository, so only install it if you trust vantist.\nWhy approval is needed: It can run code or act in Orca, so Orca does not enable it without an explicit approval bound to exactly these files and this access.\nFingerprint: ap1-44c0cdf0933101364daa37655cb7b803",
+    "data": {
+      "pluginKey": "vantist.devhub",
+      "name": "devhub",
+      "version": "0.40.0",
+      "action": "install",
+      "approvalFingerprint": "ap1-44c0cdf0933101364daa37655cb7b803",
+      "contentIdentity": "y",
+      "isDev": false,
+      "grants": {
+        "execution": "trusted-worker",
+        "executionDescription": "Runs its own code in a separate Node.js process on the Orca host, with your user account’s access to that machine.",
+        "capabilities": [
+          {
+            "kind": "notifications:show",
+            "description": "Show desktop notifications labeled with the plugin name"
+          },
+          {
+            "kind": "workspace:read",
+            "description": "Read your projects and workspaces (names, branches, paths and agent status) and the terminals in them, and get notified when they change"
+          },
+          {
+            "kind": "agent:read",
+            "description": "Get notified when agent status changes"
+          },
+          {
+            "kind": "agent:launch",
+            "description": "Start and resume agents in your workspaces, local and SSH"
+          },
+          {
+            "kind": "terminal:send",
+            "description": "Open terminals, close the ones it opened or that are in your focused workspace, and type and run commands in your terminals, local and SSH"
+          }
+        ],
+        "contributions": [
+          {
+            "kind": "panels",
+            "name": "devhub"
+          },
+          {
+            "kind": "commands",
+            "name": "devhub: 開啟管理介面"
+          },
+          {
+            "kind": "commands",
+            "name": "devhub: 啟動"
+          },
+          {
+            "kind": "commands",
+            "name": "devhub: 停止"
+          },
+          {
+            "kind": "commands",
+            "name": "devhub: 重新啟動"
+          },
+          {
+            "kind": "statusBarItems",
+            "name": "devhub"
+          },
+          {
+            "kind": "mcpServers",
+            "name": "devhub",
+            "detail": "node -e const p=require('path');import(require('url').pathToFileURL(p.join(process.platform==='win32'&&process.env.APPDATA||p.join(require('os').homedir(),'.co…"
+          }
+        ]
+      },
+      "why": "It can run code or act in Orca, so Orca does not enable it without an explicit approval bound to exactly these files and this access.",
+      "approveFlag": "--approve ap1-44c0cdf0933101364daa37655cb7b803",
+      "nextSteps": [
+        "Approving grants the access listed above. Confirm with your user first unless they already asked for exactly this plugin and access.",
+        "To approve, run the same command again with --approve ap1-44c0cdf0933101364daa37655cb7b803",
+        "A different plugin, version, set of files, or more access gets a new fingerprint and needs a new approval."
+      ],
+      "source": {
+        "kind": "git",
+        "official": false,
+        "publisher": "vantist",
+        "repository": "github.com/vantist/devhub",
+        "url": "https://github.com/vantist/DevHub.git",
+        "ref": "v0.41.0",
+        "commit": "cccf731d2c228a57812ab411c4b7629f74344367",
+        "path": null,
+        "catalog": null
+      },
+      "command": "orca plugin install vantist/DevHub --json --approve ap1-44c0cdf0933101364daa37655cb7b803"
+    }
+  },
+  "_meta": {
+    "runtimeId": null
+  }
+}
