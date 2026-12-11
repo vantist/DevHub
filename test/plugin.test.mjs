@@ -24,6 +24,13 @@ test('四份 plugin manifest（含 Codex 新格式的根 plugin.json）的 name�
   }
 });
 
+test('orca-plugin.json：版本、說明與其他 manifest 一致，引用的檔案存在', () => {
+  const m = json('orca-plugin.json'), claude = json('.claude-plugin/plugin.json');
+  assert.equal(m.id, 'devhub');
+  for (const k of ['version', 'description', 'author', 'homepage', 'repository', 'license']) assert.deepEqual(m[k], k === 'version' ? pkg.version : claude[k], k);
+  for (const f of [m.main, m.icon]) assert.ok(fs.existsSync(path.join(ROOT, f)), f);
+});
+
 test('根 plugin.json（Agent Plugins）與 .codex-plugin 同步：舊版 Codex 讀後者、新版讀前者，內容不可分歧', () => {
   const root = json('plugin.json'), legacy = json('.codex-plugin/plugin.json');
   assert.equal(root.$schema, 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json');

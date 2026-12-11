@@ -645,7 +645,7 @@ function versionPop(u) {
 }
 // ---------- 各 agent 的 plugin：偵測、勾選、代為更新 ----------
 let PL = null, plgSel = null; // PL＝GET /api/plugins；plgSel＝使用者勾選（null＝沿用預設：落後且能更新的全選）
-const PLG_NAME = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', clone: 'git clone' };
+const PLG_NAME = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', orca: 'Orca', clone: 'git clone' };
 const plgPick = (a) => a.canUpdate && a.behind;
 const plgSelected = () => new Set((PL?.agents || []).filter((a) => plgPick(a) && (plgSel ? plgSel.has(a.id) : true)).map((a) => a.id));
 const plgSourceSelected = () => !!PL?.source && plgSelected().has(PL.source);

@@ -2,6 +2,14 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.37.0 — 2026-12-11
+
+This release **requires restarting the devhub server** with `devhub server restart` after updating.
+
+- **A new way to install: the Orca plugin**: `orca plugin install vantist/DevHub` (Orca 1.4.248 or later). The Orca status bar shows whether devhub is running; one click starts it and opens the admin UI in an Orca browser tab. Start, stop and restart are in the command palette, and the `autoStart` setting still applies. The Claude Code, Codex and Antigravity plugins are unaffected. (#80)
+- **The version and update list knows about Orca**: with the Orca plugin installed it shows its version and can run `orca plugin update` for you. (#80)
+- **The one-command installer supports Orca**: `npx @vantist/devhub install --orca`; without `--orca` nothing changes. (#80)
+
 ## 0.36.0 — 2026-12-11
 
 This release **requires restarting the devhub server** with `devhub server restart` after updating. The state file is converted automatically (backed up first).

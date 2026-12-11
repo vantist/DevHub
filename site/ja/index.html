@@ -206,6 +206,8 @@ claude plugin install devhub@devhub</code></pre></div></div>
       <div class="panel" data-tab="Codex"><h4>Codex</h4><div class="code"><pre><code>codex plugin marketplace add vantist/DevHub
 codex plugin add devhub@devhub</code></pre></div></div>
       <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>agy plugin install https://github.com/vantist/DevHub</code></pre></div></div>
+      <div class="panel" data-tab="Orca"><h4>Orca</h4><div class="code"><pre><code>orca plugin install vantist/DevHub</code></pre></div>
+        <p>ステータスバーから起動・停止・管理 UI の表示ができます。Orca の案内に従って承認してください。</p></div>
       </div>
       <p>更新は<a href="#update">アップデート</a>を、旧ソース（社内の GitLab）からインストールした場合は<a href="#migrate">旧ソースからの移行</a>を参照してください。サーバー、CLI、MCP サーバー、skill はまとめてインストールされ、<code>npm link</code> は不要です。</p>
       <p class="go"><a href="/docs/ja/agents/#自動更新">ドキュメント：エージェントで devhub を使う</a></p></div></li>
@@ -246,6 +248,7 @@ codex plugin add devhub@devhub</code></pre></div>
         <p>起動時に自動でもアップグレードされます。</p></div>
       <div class="panel" data-tab="Antigravity"><h4>Antigravity</h4><div class="code"><pre><code>agy plugin install https://github.com/vantist/DevHub</code></pre></div>
         <p>更新するにはインストールコマンドをもう一度実行します。自動更新はありません。</p></div>
+      <div class="panel" data-tab="Orca"><h4>Orca</h4><div class="code"><pre><code>orca plugin update vantist.devhub</code></pre></div></div>
       <div class="panel" data-tab="git clone"><h4>git clone</h4><div class="code"><pre><code>git pull</code></pre></div></div>
       </div>
       <p>devhub がすでに動いている場合、再起動が必要なのはコアが変わったときだけです（更新の通知に書かれます。サービスには影響しません）：</p>

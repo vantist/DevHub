@@ -59,6 +59,17 @@ agy plugin install https://github.com/vantist/DevHub
 
 </details>
 
+<details>
+<summary>Orca</summary>
+
+[Orca](https://github.com/stablyai/orca)에 설치하면 상태 표시줄에서 devhub를 시작·중지하고 관리 UI를 열 수 있습니다([자세히](https://devhub.vantist.dev/ko/docs/agents/#orca-plugin)).
+
+```sh
+orca plugin install vantist/DevHub
+```
+
+</details>
+
 **또는 에이전트에게 아래 문장을 붙여 넣으세요:**
 
 ```text

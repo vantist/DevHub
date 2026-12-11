@@ -26,7 +26,7 @@ title: "インストールと初回セットアップ"
 
 ### A. plugin をインストールして起動する（推奨、clone 不要）
 
-plugin は devhub の完全なコピー（サーバー、CLI、skill）です。いちばん手早いのは `npx @vantist/devhub install` です。PATH 上で見つかった Claude Code、Codex、Antigravity に公式の plugin インストールコマンドを実行します（`--dry-run` はコマンドを表示するだけ）。手動でのインストールと各コマンドは [agents.md](agents.md#agent-plugin-としてインストールする)を参照してください。そのあとは、どのディレクトリからでも次のように実行します。
+plugin は devhub の完全なコピー（サーバー、CLI、skill）です。いちばん手早いのは `npx @vantist/devhub install` です。PATH 上で見つかった Claude Code、Codex、Antigravity に公式の plugin インストールコマンドを実行します（`--dry-run` はコマンドを表示するだけ）。手動でのインストールと各コマンドは [agents.md](agents.md#agent-plugin-としてインストールする)を参照してください。Orca では [Orca plugin](agents.md#orca-plugin) を入れて、ステータスバーから起動することもできます。そのあとは、どのディレクトリからでも次のように実行します。
 
 ```sh
 devhub server start      # グローバルな devhub がない場合は、plugin 内の CLI を使います：node "<plugin ディレクトリ>/bin/devhub.mjs" server start

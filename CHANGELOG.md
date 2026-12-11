@@ -2,6 +2,14 @@
 
 每版標題帶發布日期；每一條最後附上對應的 commit 連結。
 
+## 0.37.0 — 2026-12-11
+
+**需要重啟 devhub 伺服器**，更新後執行 `devhub server restart`。
+
+- **多一種安裝方式：Orca plugin**：`orca plugin install vantist/DevHub`（需 Orca 1.4.248 以上）。Orca 狀態列顯示 devhub 是否在執行，按一下啟動並在 Orca 瀏覽器分頁開管理介面；命令面板可啟動、停止、重新啟動，`autoStart` 設定照樣有效。Claude Code、Codex、Antigravity 的 plugin 不受影響。 (#80)
+- **版本與更新清單認得 Orca**：裝了 Orca plugin 時會列出它的版本，也能代為執行 `orca plugin update`。 (#80)
+- **一鍵安裝器支援 Orca**：`npx @vantist/devhub install --orca`；沒加 `--orca` 時行為不變。 (#80)
+
 ## 0.36.0 — 2026-12-11
 
 **需要重啟 devhub 伺服器**，更新後執行 `devhub server restart`。狀態檔會自動轉換（先備份）。

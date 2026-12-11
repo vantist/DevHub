@@ -1,6 +1,6 @@
 // 各 agent 的 devhub plugin 偵測與代為更新（零依賴）。
-// 偵測只讀檔（Claude Code 的 installed_plugins.json 與快取目錄、Codex 的 plugin 快取、Antigravity 的 plugin 目錄、git clone），
-// 更新只執行該 agent 官方的更新指令（claude／codex／agy／git），絕不改任何 agent 的設定檔、不提權；失敗只回報原因與手動步驟，不留鎖。
+// 偵測只讀檔（Claude Code 的 installed_plugins.json 與快取目錄、Codex 的 plugin 快取、Antigravity 的 plugin 目錄、Orca 的 plugin 目錄、git clone），
+// 更新只執行該 agent 官方的更新指令（claude／codex／agy／orca／git），絕不改任何 agent 的設定檔、不提權；失敗只回報原因與手動步驟，不留鎖。
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,7 +12,11 @@ export const PLUGIN_ID = 'devhub@devhub';
 export const MARKETPLACE_NAME = 'devhub';
 export const REPO_URL = 'https://github.com/vantist/DevHub';
 /** 可更新的對象；順序即介面列出的順序。 */
-export const AGENT_IDS = ['claude', 'codex', 'antigravity', 'clone'];
+export const AGENT_IDS = ['claude', 'codex', 'antigravity', 'orca', 'clone'];
+/** Orca 的 plugin 識別（<repo owner>.<id>）。 */
+export const ORCA_PLUGIN_KEY = 'vantist.devhub';
+/** Orca CLI 的指令名稱：Linux 上的 `orca` 是 GNOME 螢幕閱讀器。 */
+export const ORCA_BIN = process.platform === 'linux' ? 'orca-ide' : 'orca';
 /** 單一步驟的逾時：marketplace 更新要連 GitHub 下載，網路慢時比一般指令久。 */
 export const STEP_TIMEOUT_MS = 180_000;
 /** 每個步驟回報的輸出摘要上限（字元）；只留尾端，因為錯誤原因通常在最後。 */
@@ -50,11 +54,24 @@ function highestVersionDir(parent) {
   return best;
 }
 
+/** Orca 的使用者資料目錄（Electron 的 userData）。 */
+const orcaUserData = (env, home) => env.ORCA_USER_DATA_PATH || (process.platform === 'darwin' ? path.join(home, 'Library', 'Application Support', 'orca')
+  : process.platform === 'win32' ? path.join(env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'orca') : path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'orca'));
+
 const dirs = (env, home) => ({
   claude: env.CLAUDE_CONFIG_DIR || path.join(home, '.claude'),
   codex: env.CODEX_HOME || path.join(home, '.codex'),
   antigravity: path.join(home, '.gemini', 'config', 'plugins', 'devhub'),
+  orca: path.join(orcaUserData(env, home), 'plugins', ORCA_PLUGIN_KEY),
 });
+
+/** Orca：每個版本放在以內容雜湊命名的子目錄，`current` 檔記錄使用中的那個；讀不到就取版本最高的。 */
+function orcaInstall(dir) {
+  let hash = '';
+  try { hash = fs.readFileSync(path.join(dir, 'current'), 'utf8').trim(); } catch { /* 沒安裝，或格式改了 */ }
+  const root = path.join(dir, hash), version = /^[0-9a-f]+$/.test(hash) ? versionOf(root) : null;
+  return version ? { root, version } : highestVersionDir(dir);
+}
 
 /** Claude Code：installed_plugins.json 登記的最高版本（以安裝目錄內的版本為準，檔案登記的版本當後備）；登記缺漏時掃快取目錄。 */
 function claudeInstall(dir) {
@@ -68,7 +85,7 @@ function claudeInstall(dir) {
   return best ?? highestVersionDir(path.join(dir, 'plugins', 'cache', MARKETPLACE_NAME, 'devhub'));
 }
 
-/** 各 agent 目前安裝的 devhub：{claude, codex, antigravity}，沒裝的是 null（clone 另由來源目錄判斷）。 */
+/** 各 agent 目前安裝的 devhub：{claude, codex, antigravity, orca}，沒裝的是 null（clone 另由來源目錄判斷）。 */
 export function installedPlugins({ env = process.env, home = os.homedir() } = {}) {
   const d = dirs(env, home);
   const agy = versionOf(d.antigravity);
@@ -76,6 +93,7 @@ export function installedPlugins({ env = process.env, home = os.homedir() } = {}
     claude: claudeInstall(d.claude),
     codex: highestVersionDir(path.join(d.codex, 'plugins', 'cache', MARKETPLACE_NAME, 'devhub')),
     antigravity: agy ? { root: d.antigravity, version: agy } : null,
+    orca: orcaInstall(d.orca),
   };
 }
 
@@ -91,7 +109,7 @@ const real = (p) => {
 const inside = (child, parent) => { const rel = path.relative(real(parent), real(child)); return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel)); };
 
 /**
- * 伺服器的來源目錄（sourceRoot）屬於哪個 agent：claude／codex／antigravity／clone；都不是（自訂路徑）回傳 null。
+ * 伺服器的來源目錄（sourceRoot）屬於哪個 agent：claude／codex／antigravity／orca／clone；都不是（自訂路徑）回傳 null。
  * 先看 git clone（有 .git），其餘看是否落在各 agent 的 plugin 目錄底下。
  */
 export function sourceAgent(sourceRoot, { env = process.env, home = os.homedir() } = {}) {
@@ -101,6 +119,7 @@ export function sourceAgent(sourceRoot, { env = process.env, home = os.homedir()
   if (inside(sourceRoot, path.join(d.claude, 'plugins'))) return 'claude';
   if (inside(sourceRoot, path.join(d.codex, 'plugins'))) return 'codex';
   if (inside(sourceRoot, d.antigravity)) return 'antigravity';
+  if (inside(sourceRoot, d.orca)) return 'orca';
   return null;
 }
 
@@ -125,11 +144,12 @@ export function stepsFor(id, { cli = null, root = null } = {}) {
     case 'claude': return [c('claude', 'plugin', 'marketplace', 'update', MARKETPLACE_NAME), c('claude', 'plugin', 'update', PLUGIN_ID)];
     case 'codex': return [c('codex', 'plugin', 'marketplace', 'upgrade', MARKETPLACE_NAME), c('codex', 'plugin', 'add', PLUGIN_ID)];
     case 'antigravity': return [c('agy', 'plugin', 'install', REPO_URL)];
+    case 'orca': return [c(ORCA_BIN, 'plugin', 'update', ORCA_PLUGIN_KEY)];
     case 'clone': return [c('git', '-C', root, 'pull', '--ff-only')];
     default: return [];
   }
 }
-const CLI_NAME = { claude: 'claude', codex: 'codex', antigravity: 'agy', clone: 'git' };
+const CLI_NAME = { claude: 'claude', codex: 'codex', antigravity: 'agy', orca: ORCA_BIN, clone: 'git' };
 
 /**
  * 偵測本機所有 devhub 來源，附上與最新版的關係與可用的更新方式。

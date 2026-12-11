@@ -66,12 +66,12 @@ jobs:
           echo "publish=true" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-      - name: tag 必須等於六處版本
+      - name: tag 必須等於七處版本
         if: steps.plan.outputs.publish == 'true'
         env:
           TAG: ${{ steps.plan.outputs.tag }}
         run: |
-          for f in package.json plugin.json .claude-plugin/plugin.json .codex-plugin/plugin.json .antigravity-plugin/plugin.json packages/installer/package.json; do
+          for f in package.json plugin.json .claude-plugin/plugin.json .codex-plugin/plugin.json .antigravity-plugin/plugin.json orca-plugin.json packages/installer/package.json; do
             v=$(node -p "require('./$f').version")
             [ "v$v" = "$TAG" ] || { echo "::error::$f 的版本 $v 與 tag $TAG 不一致"; exit 1; }
           done

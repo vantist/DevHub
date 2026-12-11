@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { shellLine, detectPlugins, installedPlugins, sourceAgent, findCli, stepsFor, createPluginService, runStep, cleanOutput, PluginError, REPO_URL } from '../src/server/plugins.mjs';
+import { shellLine, detectPlugins, installedPlugins, sourceAgent, findCli, stepsFor, createPluginService, runStep, cleanOutput, PluginError, REPO_URL, ORCA_BIN } from '../src/server/plugins.mjs';
 import { waitFor } from './wait.mjs';
 import { writeFakeBin } from './platform-helpers.mjs';
 
@@ -63,7 +63,18 @@ test('installedPlugins：壞掉的登記檔與沒有版本的目錄都略過，�
   const home = tmpDir();
   put(path.join(home, '.claude/plugins/installed_plugins.json'), '{壞掉');
   fs.mkdirSync(path.join(home, '.codex/plugins/cache/devhub/devhub/x'), { recursive: true });
-  assert.deepEqual(installedPlugins({ env: {}, home }), { claude: null, codex: null, antigravity: null });
+  assert.deepEqual(installedPlugins({ env: {}, home }), { claude: null, codex: null, antigravity: null, orca: null });
+});
+
+test('Orca：偵測 current 指到的版本、來源判斷與更新指令', () => {
+  const userData = tmpDir(), dir = path.join(userData, 'plugins', 'vantist.devhub'), env = { ORCA_USER_DATA_PATH: userData, PATH: '' };
+  pkg(path.join(dir, 'aaa111'), '0.37.0'); pkg(path.join(dir, 'bbb222'), '0.38.0');
+  put(path.join(dir, 'current'), 'aaa111\n');
+  assert.deepEqual(installedPlugins({ env, home: tmpDir() }).orca, { root: path.join(dir, 'aaa111'), version: '0.37.0' });
+  fs.rmSync(path.join(dir, 'current'));
+  assert.equal(installedPlugins({ env, home: tmpDir() }).orca.version, '0.38.0', '沒有 current：取版本最高的');
+  assert.equal(sourceAgent(path.join(dir, 'aaa111'), { env, home: tmpDir() }), 'orca');
+  assert.deepEqual(stepsFor('orca').map((s) => s.label), [`${ORCA_BIN} plugin update vantist.devhub`]);
 });
 
 test('sourceAgent：由 sourceRoot 判斷伺服器來自哪個 agent，clone 看 .git，其他回傳 null', () => {

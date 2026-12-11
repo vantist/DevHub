@@ -42,6 +42,25 @@ Claude Code、Codex 等 agent 在實作階段要重啟伺服器測試時，直�
 - **Antigravity**：讀 `mcp_config.json`（`${PLUGIN_ROOT}`）與根目錄 `hooks.json`（SessionStart 的輸出須為 JSON，所以指令帶 `--agy`）；`.antigravity-plugin/plugin.json` 優先於根目錄的 `plugin.json`，後者被安全地忽略，`agy plugin validate` 對 `.mcp.json`、`mcp.json`、`hooks/hooks.json`、`commands/` 的「never loaded」警告是預期的（那些是給別的 agent 的檔案）。
 - Codex 與 Antigravity 啟動 MCP server 時 cwd 是 plugin 目錄，不是專案目錄：用 `here` 時要傳 `cwd` 參數（見[MCP server](#mcp-server)）。
 
+### Orca plugin
+
+在 [Orca](https://github.com/stablyai/orca) 裡的另一種安裝方式：狀態列看得到 devhub 有沒有在執行，按一下就在 Orca 的瀏覽器分頁開管理介面。需要 Orca 1.4.248 以上、Node.js 20 以上，並先在 Orca 的 Settings → Plugins 開啟 plugin 系統。與上面三套 agent plugin 互不影響，可以一起裝。
+
+| 動作 | 指令（Linux 把 `orca` 換成 `orca-ide`） |
+|---|---|
+| 安裝 | `orca plugin install vantist/DevHub` |
+| 更新 | `orca plugin update vantist.devhub` |
+| 移除 | `orca plugin uninstall vantist.devhub` |
+
+- 也可以用 `npx @vantist/devhub install --orca`（沒加 `--orca` 時安裝器不會動 Orca）。
+- 安裝時 Orca 會列出權限並要你核准：plugin 以你的帳號執行程式、顯示桌面通知。看過後執行它印出的 `--approve` 指令。
+- **狀態列**：綠色是執行中，灰色是未執行，黃色是有新版要重啟套用，紅色是管理介面的 port 被其他程式占用。按一下會在需要時啟動伺服器，再開管理介面；Orca 分頁開不起來時改用系統瀏覽器。
+- **命令面板**：`devhub: 開啟管理介面`、`devhub: 啟動`、`devhub: 停止`、`devhub: 重新啟動`。停止、重啟只影響 devhub 伺服器，它管理的服務不受影響。
+- **自動啟動**：沿用 `devhub server autostart on`（預設關閉）；開啟後 Orca 啟動或啟用 plugin 時會一併啟動 devhub。
+- 啟用了管理 API token 時，第一次要在終端機執行 `devhub server token url` 登入；plugin 不會把 token 放進網址。
+- Orca plugin 目前不含 skill 與 MCP，要讓 agent 操作 devhub 請安裝上面的 agent plugin。
+- Linux 與 Windows 尚未實機驗證。
+
 ### 從舊來源遷移
 
 0.6.x 以前是從私有 GitLab 安裝，該來源已不再更新；0.6.x 的版本檢查連不到新版，也不會提示。已安裝的使用者改用 GitHub，設定檔、服務與稽核紀錄（`~/.config/devhub`）不受影響：
@@ -100,6 +119,7 @@ devhub plugin check --lang en            # 更新內容用英文版（預設繁�
 | Claude Code | `claude plugin marketplace update devhub`、`claude plugin update devhub@devhub` |
 | Codex | `codex plugin marketplace upgrade devhub`、`codex plugin add devhub@devhub` |
 | Antigravity | `agy plugin install https://github.com/vantist/DevHub`（原地覆蓋安裝） |
+| Orca | `orca plugin update vantist.devhub`（要求新權限時會失敗，輸出裡有核准指令） |
 | git clone | `git -C <clone 目錄> pull --ff-only`（有本機修改、無法快轉時會失敗並說明原因，不會合併或覆蓋） |
 
 - 指令用絕對路徑找（PATH 之外再找常見安裝位置）。只裝 Claude App、沒有 `claude` 指令時，該列顯示「在 Claude App 用 `/plugin` 更新」；找不到 `codex`、`agy`、`git` 時列出要手動執行的指令。
