@@ -162,7 +162,7 @@ When installing or updating the Orca plugin needs approval, the result page list
 
 - The devhub server takes the fingerprint from the Orca output it just read; the page only says which result to approve, and a result can be used once.
 - If the plugin changes before you approve, Orca returns a new fingerprint and the page lists the permissions again for you to press again.
-- If devhub cannot read Orca's permission list (for example a newer Orca changed the format), it shows the raw output without an approve button; review it and run the printed command in a terminal.
+- There is no approve button when the permission list or the source is missing, in an unknown format (for example a newer Orca changed it), or has a field over 2000 characters: the result page shows the command to run in a terminal; review the permissions there, then run the `--approve` command it prints.
 - The CLI and MCP cannot approve, and `POST /api/plugins/approve` rejects requests that carry `X-Devhub-Actor` or do not come from the admin UI in a browser. Approvals are audited (`plugin.approve`).
 - **Limit**: these checks prevent mistakes, not deliberate forgery. A local process running as your user (including an agent that can run any command) can forge the browser headers or drive a browser and press the button; the management API cannot tell the difference. Such a process could also run `orca plugin install --approve` directly.
 

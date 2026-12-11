@@ -411,6 +411,82 @@ test('parseOrcaApproval：取出權限、來源與 fingerprint；任何一部分
   assert.equal(parseOrcaApproval('needs approval; run with --approve ap1-abc'), null, '不是 JSON');
 });
 
+test('parseOrcaApproval：沒有來源、或有欄位無法完整呈現時回傳 null，不截短權限說明', () => {
+  const long = 'x'.repeat(1999) + '！';
+  const full = parseOrcaApproval(approvalReply((e) => { e.data.grants.capabilities[0].description = long; e.data.grants.executionDescription = long; }));
+  assert.deepEqual([full.capabilities[0].description, full.access], [long, long]);
+  const over = `${long}x`;
+  for (const [why, change] of [
+    ['沒有 source', (e) => { delete e.data.source; }],
+    ['source 沒有 repository／url／path', (e) => { e.data.source = { kind: 'git', official: false, repository: null, url: null, path: null }; }],
+    ['source.commit 不是字串', (e) => { e.data.source.commit = {}; }],
+    ['沒有版本', (e) => { delete e.data.version; }],
+    ['權限說明過長', (e) => { e.data.grants.capabilities[0].description = over; }],
+    ['執行層級說明過長', (e) => { e.data.grants.executionDescription = over; }],
+    ['貢獻項目的 detail 過長', (e) => { e.data.grants.contributions[0].detail = over; }],
+    ['來源網址過長', (e) => { e.data.source.repository = over; }],
+  ]) assert.equal(parseOrcaApproval(approvalReply(change)), null, why);
+});
+
+test('Orca 回應的欄位型別不對或訊息很長：不丟例外、步驟收尾、保留可讀輸出與手動指令', async () => {
+  const bad = [
+    (e) => { e.data.update = { growth: { capabilities: { 'terminal:send': true } } }; },
+    (e) => { e.data.update = { growth: { contributions: {} } }; },
+    (e) => { e.data.update = { growth: 'more' }; },
+    (e) => { e.data.update = 'yes'; },
+    (e) => { e.data.update = { repositoryMoved: {} }; },
+    (e) => { delete e.data.source; e.data.nextSteps = { a: 1 }; },
+  ];
+  for (const change of bad) assert.equal(parseOrcaApproval(approvalReply(change)), null, String(change));
+
+  const bin = tmpDir(), home = tmpDir();
+  writeFakeBin(path.join(bin, ORCA_BIN), '#!/usr/bin/env node\n');
+  const need = (stdout) => ({ ok: false, code: 3, stdout, output: 'tail only', error: '結束碼 3' });
+  const long = `HEAD ${'p'.repeat(50_000)}`;
+  const run = fakeRun([
+    ...bad.map((change) => need(approvalReply(change))),
+    need(approvalReply((e) => { e.message = long; delete e.data.source; })),
+    need(approvalReply((e) => { e.message = long; })),
+    need('plain text from a newer Orca'),
+  ]);
+  const svc = createPluginService({ env: { PATH: bin, ORCA_USER_DATA_PATH: path.join(home, 'no-orca') }, home, system: false, run, snapshot: () => ({ sourceRoot: null, running: '1.0.0', remote: null }) });
+  const once = async () => { svc.start(['orca'], { action: 'install' }); const a = (await waitDone(svc)).agents[0]; return { ...a, step: a.steps[0] }; };
+  const review = `To review the permissions and approve, run in a terminal: ${ORCA_BIN} plugin install vantist/DevHub`;
+  for (const change of bad) {
+    const a = await once();
+    assert.deepEqual([a.step.state, a.needsApproval, a.approval], ['fail', true, null], String(change));
+    assert.ok(a.step.output.includes('needs approval before it can run') && a.step.output.endsWith(review), a.step.output.slice(-200));
+  }
+  const unread = await once();
+  assert.ok(unread.step.output.startsWith('HEAD ') && unread.step.output.endsWith(review), '截斷不影響手動指令');
+  assert.ok(unread.step.output.length < 21_000);
+  const read = await once();
+  assert.ok(read.step.output.includes(long) && read.step.output.endsWith(`--approve ${FP}`), '讀得懂時完整保留');
+  assert.equal((await once()).step.output, `plain text from a newer Orca\n\n${review}`);
+});
+
+test('介面的輪詢只跟自己開的工作：被另一個工作取代就停下提示，不顯示別人的結果與核准鈕', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'src/ui/index.html'), 'utf8');
+  const start = html.indexOf('async function runPluginJob(');
+  const src = html.slice(start, html.indexOf('\n}\n', start) + 2);
+  const play = async (polls) => {
+    const els = {}, shown = [];
+    const $ = (s) => (els[s] ??= { innerHTML: '', classList: { add() {}, remove() {} }, focus() {} });
+    const call = async (method) => (method === 'POST' ? { job: { id: 'mine', state: 'running', agents: [] } } : { job: polls.shift() });
+    const run = new Function('$', 'call', 't', 'esc', 'sleep', 'plgProgress', 'loadUpdate', 'canRestartServer', `let plgBusy = false, PL = null, U = null; ${src}; return runPluginJob;`)(
+      $, call, (k) => k, String, async () => {}, (j) => shown.push(`${j.id}:${j.state}`), async () => {}, () => false);
+    await run({ action: 'install', ids: ['orca'] });
+    return { shown, body: els['#ppBody'].innerHTML };
+  };
+  const other = await play([{ id: 'mine', state: 'running', agents: [] }, { id: 'other', state: 'done', agents: [] }]);
+  assert.deepEqual(other.shown, ['mine:running', 'mine:running']);
+  assert.match(other.body, /plg\.superseded/);
+  assert.match((await play([null])).body, /plg\.superseded/, '伺服器重啟後沒有工作');
+  const same = await play([{ id: 'mine', state: 'done', ok: true, agents: [] }]);
+  assert.deepEqual(same.shown, ['mine:running', 'mine:done', 'mine:done']);
+  assert.doesNotMatch(same.body, /superseded/);
+});
+
 test('核准：只用上一個工作讀到的 fingerprint；Orca 回新的 fingerprint 要重新核准；舊的 jobId 失效', async () => {
   const bin = tmpDir(), home = tmpDir();
   writeFakeBin(path.join(bin, ORCA_BIN), '#!/usr/bin/env node\n');
@@ -473,7 +549,7 @@ else { process.stdout.write(${JSON.stringify(approvalReply())}); process.exitCod
     const h = Object.fromEntries(Object.entries({ host: `127.0.0.1:${port}`, 'X-Devhub': '1', 'Content-Type': 'application/json', ...headers }).filter(([, v]) => v !== undefined));
     return fetchRaw(port, '/api/plugins/approve', h, body);
   };
-  for (const [why, headers] of [['agent（帶 actor）', { ...browser, 'X-Devhub-Actor': 'agent:test' }], ['MCP', { ...browser, 'X-Devhub-Actor': 'mcp:x' }], ['不是瀏覽器', {}]]) {
+  for (const [why, headers] of [['agent（帶 actor）', { ...browser, 'X-Devhub-Actor': 'agent:test' }], ['MCP', { ...browser, 'X-Devhub-Actor': 'mcp:x' }], ['自稱 ui', { ...browser, 'X-Devhub-Actor': 'ui' }], ['空的 actor', { ...browser, 'X-Devhub-Actor': '' }], ['不是瀏覽器', {}]]) {
     const r = await approve(headers);
     assert.deepEqual([r.status, r.json.code], [403, 'pluginApproveUiOnly'], why);
   }
@@ -487,4 +563,19 @@ else { process.stdout.write(${JSON.stringify(approvalReply())}); process.exitCod
   assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['plugin install vantist/DevHub --json', `plugin install vantist/DevHub --approve ${FP} --json`]);
   const audit = await waitFor(async () => (await raw(port, 'GET', '/api/audit')).json.entries.find((e) => e.action === 'plugin.approve' && e.result === 'ok'), { what: '稽核紀錄' });
   assert.equal(audit.actor, 'ui');
+
+  // 更新要求新權限：同一條路，指令是 update
+  const dir = path.join(home, 'no-orca', 'plugins', 'vantist.devhub');
+  pkg(path.join(dir, 'abc123'), '0.38.0'); put(path.join(dir, 'current'), 'abc123');
+  fs.rmSync(log);
+  const finished = (id) => waitFor(async () => { const j = (await raw(port, 'GET', '/api/plugins')).json.job; return j?.id === id && j.state === 'done' ? j : null; }, { what: '工作完成' });
+  const started = await raw(port, 'POST', '/api/plugins/update', { body: { agents: ['orca'] } });
+  assert.equal(started.status, 202);
+  const pending = await finished(started.json.job.id);
+  assert.deepEqual([pending.action, pending.agents[0].needsApproval, pending.agents[0].approval.fingerprint], ['update', true, FP]);
+  const approved = await approve(browser, { jobId: pending.id });
+  assert.equal(approved.status, 202);
+  const updated = await finished(approved.json.job.id);
+  assert.deepEqual([updated.action, updated.ok], ['update', true]);
+  assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['plugin update vantist.devhub --json', `plugin update vantist.devhub --approve ${FP} --json`]);
 });

@@ -257,7 +257,7 @@ export default {
   'plg.state.pending': '等待', 'plg.state.running': '執行中', 'plg.state.ok': '完成', 'plg.state.fail': '失敗',
   'plg.missing': '未安裝', 'plg.install': '安裝', 'plg.installHintApp': '沒有 claude 指令（只裝了 Claude App？）：請在 Claude App 用 /plugin 安裝', 'plg.installHintNoCli': '找不到安裝用的指令，請手動執行：{cmd}',
   'plg.installTitle': '安裝 plugin', 'plg.installNote': '只會執行下列官方安裝指令，不會提權，也不會代你核准任何權限。', 'plg.installOrcaNote': '下一步會列出 Orca 要求的權限，由你按下核准。', 'plg.installConfirm': '確定安裝',
-  'plg.installProg': '安裝 plugin', 'plg.installOk': '安裝完成。新開的 agent session 才會載入。', 'plg.installFail': '有項目安裝失敗，原因與手動步驟列在下方。', 'plg.needApproval': '還差一步：需要你核准。', 'plg.approve': '讀不到 Orca 的權限清單：看過「輸出」後，到終端機執行它印出的 --approve 指令。', 'plg.state.approve': '待核准',
+  'plg.installProg': '安裝 plugin', 'plg.installOk': '安裝完成。新開的 agent session 才會載入。', 'plg.installFail': '有項目安裝失敗，原因與手動步驟列在下方。', 'plg.needApproval': '還差一步：需要你核准。', 'plg.approve': '無法完整顯示 Orca 要求的權限，不能在這裡核准。到終端機執行 {cmd}，看過權限後再執行它印出的 --approve 指令。', 'plg.superseded': '這次的工作已被另一個安裝或更新取代，請關閉後重試。', 'plg.state.approve': '待核准',
   'plg.review': '要求以下權限', 'plg.adds': '加入：', 'plg.newAccess': '比 {from} 多要求：', 'plg.moved': '來源改到 {repo}', 'plg.from': '來源：', 'plg.unchecked': '這個來源不是 Orca 官方的，Orca 沒有檢查過；信任它才核准。', 'plg.replaces': '用 {command} 取代 Orca 內建的 {action}', 'plg.stale': '核准前內容改變了，請重新看過下面的權限。', 'plg.approveInstall': '核准並安裝', 'plg.approveUpdate': '核准並更新',
   'plg.output': '輸出', 'plg.unchanged': '指令成功但版本沒變：來源還沒有新版，請稍後再試。', 'plg.failed': '失敗：{err}', 'plg.manualSteps': '請手動執行：',
   'pop.version': "版本",

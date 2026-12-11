@@ -162,7 +162,7 @@ devhub 會偵測這台電腦有沒有 Claude Code、Codex、Antigravity、Orca�
 
 - fingerprint 由 devhub 伺服器從剛才那次 Orca 輸出取得，頁面只告訴伺服器要核准哪一次結果；結果用過就失效。
 - 核准前 plugin 內容變了，Orca 會回新的 fingerprint，頁面重新列出權限，要再按一次。
-- 讀不懂 Orca 的權限清單時（例如新版 Orca 改了格式）只顯示原始輸出、沒有核准鈕，請看過後在終端機執行它印出的指令。
+- 權限清單或來源缺少、格式不明（例如新版 Orca 改了格式）、或單一欄位超過 2000 字時沒有核准鈕：結果頁列出要在終端機執行的指令，看過權限後再執行它印出的 `--approve` 指令。
 - CLI 與 MCP 沒有核准功能，`POST /api/plugins/approve` 也拒絕帶 `X-Devhub-Actor` 或不是瀏覽器介面送出的請求。寫入稽核紀錄（`plugin.approve`）。
 - **限制**：上述檢查擋得住誤用，擋不住刻意偽造。以你的帳號執行的本機程序（包含能跑任意指令的 agent）可以偽造瀏覽器的標頭或操作瀏覽器按下按鈕，管理 API 無法分辨；它本來也能直接執行 `orca plugin install --approve`。
 

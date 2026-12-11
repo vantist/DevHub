@@ -1949,8 +1949,8 @@ async function apiRoutes(req, res, url, op) {
   }
   if (post && a === 'plugins' && b === 'approve') { // 使用者看過 Orca 列出的權限後按下核准
     const body = await readJson(req);
-    // 擋 CLI／MCP（一定帶 X-Devhub-Actor）與不是瀏覽器發出的請求。本機程序可以偽造這些標頭，這不是安全邊界（見 docs/agents.md）
-    if (op.actor !== 'ui' || req.headers['sec-fetch-site'] !== 'same-origin') throw new HttpError(403, '權限只能由使用者在管理介面按下核准', { code: 'pluginApproveUiOnly' });
+    // 擋 CLI／MCP（一定帶 X-Devhub-Actor，不論值是什麼）與不是瀏覽器發出的請求。本機程序可以偽造這些標頭，這不是安全邊界（見 docs/agents.md）
+    if ('x-devhub-actor' in req.headers || req.headers['sec-fetch-site'] !== 'same-origin') throw new HttpError(403, '權限只能由使用者在管理介面按下核准', { code: 'pluginApproveUiOnly' });
     let job;
     try { job = PLUGINS.approve(body.jobId, { onDone: pluginAudit(op) }); } catch (e) { throw pluginHttp(e); }
     op.deferred = true;
