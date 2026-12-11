@@ -88,6 +88,7 @@ title: "CLI 與介面功能對照"
 | 列出各 agent 已安裝的 devhub plugin | 新版膠囊 popover 與版本標籤 popover 的「已安裝的 plugin」 | `GET /api/plugins` | `devhub plugin list` | `devhub_plugin list` | 已對齊 |
 | 代為更新 plugin，完成後接著重啟 | 新版膠囊「更新並重啟」（先確認，再看進度與輸出摘要） | `POST /api/plugins/update` | `devhub plugin update --yes`（`--all` 更新所有落後的） | `devhub_plugin update`（需 confirm） | 已對齊 |
 | 自動啟動開關 | 設定面板「自動啟動 devhub」 | `POST /api/server/autostart` | `devhub server autostart on` | `devhub_server autostart` | 排除：CLI 直接寫設定檔的 `server.autoStart`（與介面同一個欄位），伺服器沒在執行時也能改，所以不經這條 API |
+| 重開機後恢復上次執行中的服務 | 設定面板「重開機後恢復上次執行中的服務」；恢復進度與結果出現在通知 | `POST /api/server/settings` | `devhub server restore on` | `devhub_server restore` | 排除：CLI 直接寫設定檔的 `server.restoreOnBoot`（與介面同一個欄位），伺服器沒在執行時也能改；結果由 `GET /api/state` 的 `restore` 讀取 |
 | 代理網域的管理入口開關 | 設定面板「允許經代理網域（/devhub/）開啟管理介面」 | `POST /api/server/settings` | `devhub server proxy-admin on` | `devhub_server proxy-admin` | 排除：CLI 直接寫設定檔的 `server.adminViaProxy`（與介面同一個欄位），伺服器沒在執行時也能改，所以不經這條 API |
 | 啟動、停止 devhub 伺服器 | （無；介面本身依附伺服器） | — | `devhub server start`<br>`devhub server stop` | `devhub_server start`<br>`devhub_server stop` | CLI 專屬：不經管理 API，伺服器沒在執行時也能用 |
 | 重啟 devhub 伺服器 | 頁首「需重啟伺服器」膠囊 →「立即重啟 devhub 伺服器」 | `POST /api/server/restart` | `devhub server restart` | `devhub_server restart`（需 confirm） | 排除：CLI 直接在本機停止並啟動，伺服器沒在執行時也能用，所以不經這條 API；API 只供介面使用，由伺服器另啟獨立程序執行同一個 `devhub server restart` |

@@ -60,6 +60,7 @@ node devhub.mjs
 | `devhub server restart` | 先停再用「這份」CLI 的目錄重新建立複本並啟動：核心有變更時才需要（更新提示與 `server status` 會明說；只改介面、CLI 的更新不必）；受管服務不受影響 |
 | `devhub server stop` | 只停止 devhub 本身；它管理的服務與 devhub 程序分離，維持執行 |
 | `devhub server autostart [on\|off]` | 開關 agent session 開始時自動啟動，預設 off |
+| `devhub server restore [on\|off]` | 開關[重開機後恢復上次執行中的服務](usage.md#重開機後恢復服務)，預設 off；不帶參數顯示恢復結果 |
 | `devhub server token [on\|off\|regenerate\|url]` | 管理 API 的選用 token（預設 off）；`url` 印出網頁登入網址，見 [development.md](development.md#管理-api-token選用) |
 | `devhub server proxy-admin [on\|off]` | 代理網域的 `/devhub/` 管理入口，預設 on；off 回 404，只能用 127.0.0.1 |
 

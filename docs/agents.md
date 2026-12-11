@@ -311,7 +311,7 @@ devhub machine stop --yes        # 停掉 machine 內所有容器；先列出受
 **devhub 本身**
 
 ```sh
-devhub server start|stop|restart|status|autostart [on|off]   # 見上節
+devhub server start|stop|restart|status|autostart [on|off]|restore [on|off]   # 見上節
 devhub server token [on|off|regenerate|url]     # 管理 API 的選用 token，見下方「管理 API token」
 devhub server proxy-admin [on|off]              # 代理網域的 /devhub/ 入口（預設 on）
 devhub agents-hint [--here]      # 唯讀：印出可貼進專案 AGENTS.md／CLAUDE.md 的短說明（這些伺服器由 devhub 管理、怎麼用）；不寫任何檔案
@@ -504,7 +504,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 | `devhub_tls` | `show`、`test`、`apply` | `tls …` | 不處理 DNS token（使用者在介面輸入；`show` 與錯誤訊息附輸入位置）；`apply` 需 `confirm` |
 | `devhub_ca` | `path`、`trust` | `ca …` | 唯讀，只印指令 |
 | `devhub_machine` | `status`、`start`、`stop` | `machine …` | `stop` 需 `confirm` |
-| `devhub_server` | `status`、`start`、`stop`、`restart`、`autostart`、`proxy-admin` | `server …` | `restart` 需 `confirm`；不含管理 API `token`（CLI 專屬，與 DNS token 不同） |
+| `devhub_server` | `status`、`start`、`stop`、`restart`、`autostart`、`restore`、`proxy-admin` | `server …` | `restart` 需 `confirm`；不含管理 API `token`（CLI 專屬，與 DNS token 不同） |
 | `devhub_config` | `path`、`export` | `config …` | 唯讀 |
 | `devhub_plugin` | `check`、`autoupdate` | `plugin …` | `autoupdate on／off` 只在使用者明說時 |
 | `devhub_ai` | `status`、`enable`、`disable`、`revoke`、`ask` | `ai …` | 除 `status` 外都要先啟用並授權；`enable`、`ask` 需 `confirm` |

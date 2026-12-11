@@ -55,6 +55,7 @@ title: "설정 레퍼런스"
 | `stackConcurrency` | 선택. 양의 정수, 기본 4(미설정 또는 `0` = 기본값). 스택이나 프로젝트의 "모두 시작／재시작／중지"가 동시에 다루는 서비스의 상한으로, 큰 스택이 컴퓨터에 과부하를 주지 않게 합니다. 예전처럼 하나씩 하려면 `1`을 설정하세요. 이 필드가 없는 예전 설정 파일도 계속 동작합니다 |
 | `server.envPassthrough` | 선택, 문자열 배열. 기본적으로 devhub는 agent 세션의 환경 변수(`ORCA_*`, `CLAUDE_*`, `*_TOKEN` 등)를 서버, 서비스, 외부 명령에 전달하지 않습니다. 여기에 나열한 이름은 예외로 통과시킵니다. [agents.md](agents.md#환경-변수-정리) 참고 |
 | `server.autoStart` | 선택, 기본 `false`. `true` = devhub가 실행 중이 아닐 때 Claude Code의 SessionStart hook이 자동으로 시작합니다. `devhub server autostart on\|off` 또는 UI의 "설정"으로 전환합니다. [agents.md](agents.md#서버-시작과-자동-시작) 참고 |
+| `server.restoreOnBoot` | 선택, 기본 `false`. `true` = 컴퓨터 재부팅 후 devhub 서버가 처음 시작할 때 실행 중이던 서비스를 복원합니다. `devhub server restore on\|off` 또는 UI의 "설정"으로 전환합니다. [usage.md](usage.md#재부팅-후-서비스-복원) 참고 |
 | `server.requireToken` | 선택, 기본 `false`(이전과 같은 동작). `true` = 관리 API에 token이 필요합니다. CLI／MCP는 자동으로 `admin.token`을 읽어 `X-Devhub-Token`을 보내고, 웹은 `devhub server token url`의 URL로 로그인해 쿠키로 교환합니다. `devhub server token on\|off\|regenerate\|url`로 관리합니다. [development.md](development.md#관리-api-token선택) 참고 |
 | `server.adminViaProxy` | 선택, 기본 `true`. `false` = 프록시 도메인의 `/devhub/`는 404를 반환하고 관리 UI는 `http://127.0.0.1:4999`에서만 사용합니다. `devhub server proxy-admin on\|off` 또는 설정 패널로 전환합니다 |
 | `repos` | 선택. 이름과 메인 checkout 경로의 대응. `devhub repo add`/`remove` 또는 관리 화면의 “repo 목록”으로 관리합니다. [getting-started.md](getting-started.md#repo-목록과-worktree-소스) 참고 |

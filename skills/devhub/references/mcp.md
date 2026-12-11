@@ -18,7 +18,7 @@ Each tool covers one category; the `action` argument picks the operation. Parame
 | `devhub_tls` | show, test, apply |
 | `devhub_ca` | path, trust |
 | `devhub_machine` | status, start, stop |
-| `devhub_server` | status, start, stop, restart, autostart, proxy-admin |
+| `devhub_server` | status, start, stop, restart, autostart, restore, proxy-admin |
 | `devhub_config` | path, export |
 | `devhub_plugin` | check, list, update, autoupdate |
 | `devhub_ai` | status, enable, disable, revoke, ask (see [ai.md](ai.md)) |

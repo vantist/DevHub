@@ -8,7 +8,7 @@ import { writeJsonAtomic } from '../shared/lib.mjs';
 
 /** 目前支援的格式版本。 */
 export const CONFIG_SCHEMA = 5;
-export const STATE_SCHEMA = 2;
+export const STATE_SCHEMA = 3;
 
 const LABEL = { config: '設定檔', state: '狀態檔' };
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -76,6 +76,11 @@ const STATE_STEPS = [
   {
     to: 2, name: '補齊狀態欄位 worktreeInit（worktree 初始化紀錄）',
     up(raw) { if (!isObj(raw.worktreeInit)) raw.worktreeInit = {}; },
+  },
+  {
+    // 重開機後恢復用的清單；升級當下已在跑的程序服務先記進去
+    to: 3, name: '新增狀態欄位 desired（重開機後要恢復的服務）',
+    up(raw) { if (!isObj(raw.desired)) raw.desired = Object.fromEntries(Object.entries(isObj(raw.procs) ? raw.procs : {}).map(([k, p]) => [k, p?.worktree ? { worktree: p.worktree } : {}])); },
   },
 ];
 const KINDS = { config: { steps: CONFIG_STEPS, schema: CONFIG_SCHEMA }, state: { steps: STATE_STEPS, schema: STATE_SCHEMA } };

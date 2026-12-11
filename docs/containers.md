@@ -44,6 +44,19 @@ title: "Podman / Docker 容器"
 - **CLI 與活動紀錄**：`devhub status／start／stop／restart／logs` 支援容器服務（status 多一欄類型，容器不顯示 worktree 與 pid）；容器操作與 machine 啟停（`machine.start`／`machine.stop`）都會寫進活動紀錄。
 - **不會刪除**：devhub 不會刪除你的容器與 volume，也不提供 `compose down`；唯一的例外是 [由 Containerfile 建置](#由-containerfile-建置)時，只移除 devhub 自己建立（帶 devhub 標籤）的過期容器。介面的「刪除」只移除設定，不會刪映像或容器。
 
+## 容器引擎沒開時
+
+啟動容器或 compose 服務時，devhub 會先把引擎叫起來：
+
+| 引擎 | 作法 | 等待上限 |
+|---|---|---|
+| podman（macOS、Windows） | `podman machine start` | 3 分鐘 |
+| Docker（macOS） | 開啟 Docker Desktop 或 OrbStack（依目前的 docker context） | 3 分鐘 |
+| Docker（Windows） | `docker desktop start` | 3 分鐘 |
+| Docker（Linux） | `systemctl --user start docker-desktop`；系統層的 dockerd 需要 sudo，請自行啟動 | 3 分鐘 |
+
+開不起來或逾時，啟動失敗並說明是引擎的問題（`連不上容器引擎…`）。`DOCKER_HOST` 指向遠端（`tcp://`、`ssh://`）時不會開本機的應用程式。
+
 ## 限制
 
 建置：不支援 `build` 的 `secrets`、`ssh`、`cache_from`、多平台等進階欄位（需要時自行建置後，改用 `image`）；停止服務不會自動移除容器（重建只發生在下次啟動）；組合重啟是先停再起，建置失敗時舊容器已停止；引擎只依 `containerEngine` 設定選擇，不會在 podman 不存在時自動改用 Docker；devhub 產生的映像不會自動清除，請自行 `podman image prune`。

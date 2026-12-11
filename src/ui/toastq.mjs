@@ -7,7 +7,7 @@
  */
 
 /** 變更來源（對應伺服器 changes 事件的 source）。 */
-export const SOURCES = ['cli', 'mcp', 'api', 'file', 'ui'];
+export const SOURCES = ['cli', 'mcp', 'api', 'file', 'ui', 'system'];
 export const MAX_VISIBLE = 3;
 export const MAX_HISTORY = 100;
 export const STORAGE_KEY = 'devhub.notices';

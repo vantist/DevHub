@@ -33,6 +33,7 @@ node --test test/    # テストを実行
 | `src/shared/platform.mjs` | プラットフォーム層：port のリスナー、プロセス名、起動／停止、パス、ファイルのパーミッション、バインドアドレスにおけるオペレーティングシステム（POSIX／Windows）の違い |
 | `src/server/worktreeinit.mjs` | 新しい worktree の自動初期化（依存パッケージなし。git、ファイルシステム、インストールコマンドは注入可能）：パターンの検証、git による「無視されていてパターンに一致する」ファイルの照合、安全なコピー、自動提案、`node_modules` のリンク／インストールの切り替え。API と CLI（`worktree-init`）は `src/server/main.mjs` と `src/cli/cli.mjs` にあります |
 | `src/server/suggest.mjs` | まだ devhub にないプロジェクトの検出（読み取り専用、ファイルシステムは注入可能）：package.json、launchSettings.json、Python、compose、Procfile、`.env` の `PORT` をスキャンして、根拠と信頼度付きの候補の設定を作ります。依存関係の検出は `worktreeinit.mjs` の `detectDep` を再利用します。`devhub service suggest` と SessionStart の hook が使います |
+| `src/server/restore.mjs` | 再起動後の復元：起動時刻の判定と `server.restoreOnBoot`。起動処理は `src/server/main.mjs` |
 | `src/server/worktrees.mjs` | Orca がないとき、設定の `repos` から `git worktree list --porcelain` で worktree を取得します |
 | `src/server/proxy.mjs` | 組み込みのリバースプロキシ：ルートの照合、HTTP／WebSocket の転送 |
 | `src/server/proxypages.mjs` | プロキシの説明ページ（ルートなし、バックエンドに到達できない）：最小限の 4 言語の辞書、`Accept-Language` による選択、自己完結した HTML |

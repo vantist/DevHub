@@ -57,6 +57,7 @@ title: "設定檔參考"
 | `server.requireToken` | 選用，預設 `false`（行為與過去相同）。`true`＝管理 API 需要 token：CLI／MCP 自動讀 `admin.token` 帶 `X-Devhub-Token`，網頁用 `devhub server token url` 的網址登入換 cookie；用 `devhub server token on\|off\|regenerate\|url` 管理，見 [development.md](development.md#管理-api-token選用) |
 | `server.adminViaProxy` | 選用，預設 `true`。`false`＝代理網域的 `/devhub/` 回 404，管理介面只能用 `http://127.0.0.1:4999`；`devhub server proxy-admin on\|off` 或設定面板切換 |
 | `server.autoStart` | 選用，預設 `false`。`true`＝Claude Code 的 SessionStart hook 在 devhub 未執行時自動啟動它；可用 `devhub server autostart on\|off` 或介面「設定」切換，見 [agents.md](agents.md#啟動伺服器與自動啟動) |
+| `server.restoreOnBoot` | 選用，預設 `false`。`true`＝電腦重開機後，devhub 伺服器第一次啟動時恢復上次執行中的服務；可用 `devhub server restore on\|off` 或介面「設定」切換，見 [usage.md](usage.md#重開機後恢復服務) |
 | `repos` | 選用。名稱對應主 checkout 路徑；用 `devhub repo add`／`remove` 或介面「repo 清單」管理，見 [getting-started.md](getting-started.md#repo-清單與-worktree-來源) |
 | `containerEngine` | 選用，`podman`（預設）或 `docker`，見 [containers.md](containers.md) |
 | `services.<key>` | key 是服務識別名，唯一。有 `path` 與 `port` 才會成為代理路由 |

@@ -310,7 +310,7 @@ devhub machine stop --yes        # machine 안의 모든 컨테이너를 중지�
 **devhub 자체**
 
 ```sh
-devhub server start|stop|restart|status|autostart [on|off]   # 이전 절 참고
+devhub server start|stop|restart|status|autostart [on|off]|restore [on|off]   # 이전 절 참고
 devhub server token [on|off|regenerate|url]     # 관리 API의 선택적 token. 아래 "관리 API token" 참고
 devhub server proxy-admin [on|off]              # 프록시 도메인의 /devhub/ 진입점(기본은 on)
 devhub config path               # 설정 파일 위치

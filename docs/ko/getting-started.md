@@ -60,6 +60,7 @@ node devhub.mjs
 | `devhub server restart` | 중지한 뒤 "이" CLI가 있는 디렉터리에서 사본을 다시 만들어 시작합니다. 코어가 바뀐 경우에만 필요합니다(업데이트 알림과 `server status`가 알려 줍니다. UI나 CLI만 바뀐 업데이트에는 필요 없습니다). 관리 중인 서비스는 영향을 받지 않습니다 |
 | `devhub server stop` | devhub 자체만 중지합니다. 관리하는 서비스는 devhub 프로세스에서 분리되어 있으므로 계속 실행됩니다 |
 | `devhub server autostart [on\|off]` | agent 세션이 시작될 때의 자동 시작을 켜거나 끕니다. 기본은 꺼짐입니다 |
+| `devhub server restore [on\|off]` | [재부팅 후 서비스 복원](usage.md#재부팅-후-서비스-복원)을 켜거나 끕니다. 기본은 꺼짐. 인자가 없으면 결과를 표시 |
 | `devhub server token [on\|off\|regenerate\|url]` | 관리 API의 선택적 token(기본은 꺼짐). `url`은 웹 로그인 URL을 출력합니다. [development.md](development.md#관리-api-token선택)를 참고하세요 |
 | `devhub server proxy-admin [on\|off]` | 프록시 도메인의 `/devhub/` 관리 UI 진입점. 기본은 켜짐이며, 끄면 404를 반환하고 127.0.0.1만 남습니다 |
 

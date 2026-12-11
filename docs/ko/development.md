@@ -33,6 +33,7 @@ node --test test/    # 테스트 실행
 | `src/shared/platform.mjs` | 플랫폼 계층: port 리스너, 프로세스 이름, 시작／중지, 경로, 파일 권한, 바인딩 주소에서의 운영 체제(POSIX／Windows) 차이 |
 | `src/server/worktreeinit.mjs` | 새 worktree의 자동 초기화(의존성 없음. git, 파일 시스템, 설치 명령은 주입 가능): 패턴 검증, git으로 "무시되고 패턴에 일치하는" 파일 대조, 안전한 복사, 자동 제안, `node_modules` 링크／설치 전환. API와 CLI(`worktree-init`)는 `src/server/main.mjs`와 `src/cli/cli.mjs`에 있습니다 |
 | `src/server/suggest.mjs` | 아직 devhub에 없는 프로젝트 감지(읽기 전용, 파일 시스템 주입 가능): package.json, launchSettings.json, Python, compose, Procfile, `.env`의 `PORT`를 스캔해 근거와 신뢰도가 있는 후보 설정을 만듭니다. 의존성 감지는 `worktreeinit.mjs`의 `detectDep`을 재사용합니다. `devhub service suggest`와 SessionStart hook이 사용합니다 |
+| `src/server/restore.mjs` | 재부팅 후 복원: 부팅 시각 판정과 `server.restoreOnBoot`. 시작 흐름은 `src/server/main.mjs` |
 | `src/server/worktrees.mjs` | Orca가 없을 때 설정의 `repos`에서 `git worktree list --porcelain`으로 worktree를 가져옵니다 |
 | `src/server/proxy.mjs` | 내장 리버스 프록시: 경로 대조, HTTP／WebSocket 전달 |
 | `src/server/proxypages.mjs` | 프록시 설명 페이지(경로 없음, 백엔드에 연결할 수 없음): 최소한의 4개 언어 사전, `Accept-Language` 선택, 자체 완결 HTML |

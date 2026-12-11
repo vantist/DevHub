@@ -44,6 +44,19 @@ When a service sets `build`, devhub builds the image and creates the container; 
 - **CLI and activity log**: `devhub status／start／stop／restart／logs` support container services (status gains a type column, and containers show no worktree or pid); container operations and machine start／stop (`machine.start`／`machine.stop`) are all written to the activity log.
 - **Never deleted**: devhub never deletes your containers or volumes and offers no `compose down`; the only exception is [Build from a Containerfile](#build-from-a-containerfile), where it removes only stale containers devhub itself created (carrying devhub labels). "Delete" in the UI removes only the config entry, not images or containers.
 
+## When the container engine is not running
+
+Starting a container or compose service brings the engine up first:
+
+| Engine | How | Wait limit |
+|---|---|---|
+| podman (macOS, Windows) | `podman machine start` | 3 minutes |
+| Docker (macOS) | opens Docker Desktop or OrbStack (following the current docker context) | 3 minutes |
+| Docker (Windows) | `docker desktop start` | 3 minutes |
+| Docker (Linux) | `systemctl --user start docker-desktop`; a system dockerd needs sudo, start it yourself | 3 minutes |
+
+If it can't be started or times out, the start fails and says the engine is the problem. When `DOCKER_HOST` points to a remote host (`tcp://`, `ssh://`), no local app is opened.
+
 ## Limitations
 
 Build: advanced `build` fields such as `secrets`, `ssh`, `cache_from` and multi-platform are not supported (build it yourself when you need them, then use `image`); stopping a service doesn't remove the container automatically (recreation only happens at the next start); a stack restart stops first and then starts, so when a build fails the old container is already stopped; the engine is chosen only from the `containerEngine` setting and never falls back to Docker when podman is missing; images devhub builds are not cleaned up automatically, so run `podman image prune` yourself.

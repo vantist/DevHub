@@ -90,6 +90,7 @@ By default the server can only be started manually; to start it automatically wh
 | Multiple domains and ports | `proxy.domains` gives unrelated domains their own certificates and isolation, a service's `listen` opens an extra HTTPS port, and `upstreamHost` reaches backends bound only to `[::1]`, so production-style FQDN and port routing runs locally ([details](https://devhub.vantist.dev/docs/en/https-proxy/#extra-domains)) |
 | New worktree initialization | The first start copies git-ignored config files and links or installs `node_modules` ([details](https://devhub.vantist.dev/docs/en/configuration/#worktree-initialization)) |
 | Scheduled restart | `restartAt` restarts a service every day, handy for a dev server whose license expires daily ([details](https://devhub.vantist.dev/docs/en/configuration/#scheduled-restart)) |
+| Restore after reboot | Optional (off by default): the first time devhub starts after a reboot, it starts what was running, in the same worktrees, bringing up the container engine if needed ([details](https://devhub.vantist.dev/docs/en/usage/#restoring-services-after-a-reboot)) |
 | Browser notifications | System notifications for unexpected stops, build failures, health changes and new versions ([details](https://devhub.vantist.dev/docs/en/usage/#browser-notifications)) |
 | CLI and plugin for agents | CLI, MCP, skill, audit log, env values masked by default, an optional admin API token ([details](https://devhub.vantist.dev/docs/en/agents/)) |
 | AI suggestions (off by default) | Open the chat panel from the ✦ in the corner or next to a service and ask follow-ups; Claude Code, Codex or Antigravity on your machine proposes changes (it can only read devhub state through read-only tools), shown as a diff and written only when you press "Apply". Needs your consent to turn on ([details](https://devhub.vantist.dev/docs/en/usage/#ai-suggestions)) |
@@ -114,6 +115,8 @@ Forward-only routes can share an upstream across domains. Other services can ref
 ![worktree initialization page](docs/images/en/worktree-init-panel.png)
 
 ![AI suggestions chat panel](docs/images/en/ai-suggest.png)
+
+![Restore notification after a reboot](docs/images/en/restore-after-reboot.png)
 
 ## Updating
 
