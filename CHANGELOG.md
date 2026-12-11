@@ -2,6 +2,14 @@
 
 每版標題帶發布日期；每一條最後附上對應的 commit 連結。
 
+## 0.38.0 — 2026-12-11
+
+**不需要重啟 devhub 伺服器**。Orca plugin 使用者更新時要再核准一次新權限，需要 Orca 1.4.276 以上。
+
+- **Orca 側欄 panel**：「要處理」列出不健康或啟動失敗的服務與新版；「服務」「組合」分頁看狀態、port、網址、worktree、依賴、保留、環境變數（遮蔽）與 Log。語言與深淺色跟著 Orca。 (#81)
+- **按鈕把指令交給 agent**：啟停、重啟、切 worktree、保留、改設定、查錯等按鈕只把指令填進目前 workspace 的 agent 輸入框，不會送出；沒有 agent 就開一個新的。 (#81)
+- **Orca plugin 附 MCP**：Orca 啟動的 agent 直接有 devhub 工具。 (#81)
+
 ## 0.37.0 — 2026-12-11
 
 **需要重啟 devhub 伺服器**，更新後執行 `devhub server restart`。

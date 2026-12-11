@@ -44,7 +44,7 @@ Claude Code や Codex などの agent は、実装中にテストのためサー
 
 ### Orca plugin
 
-[Orca](https://github.com/stablyai/orca) 内で使うもう 1 つのインストール方法です。ステータスバーで devhub が実行中かどうかが分かり、クリックすると Orca のブラウザータブで管理 UI が開きます。Orca 1.4.248 以上と Node.js 20 以上が必要で、Settings → Plugins で plugin 機能を有効にしておきます。上の 3 つの agent plugin には影響せず、併用できます。
+[Orca](https://github.com/stablyai/orca) 内で使うもう 1 つのインストール方法です。右サイドバーでサービスとスタックを確認し、ステータスバーから管理 UI を開けます。Orca が起動した agent には devhub の MCP ツールが渡ります。Orca 1.4.276 以上と Node.js 20 以上が必要で、Settings → Plugins で plugin 機能を有効にしておきます。上の 3 つの agent plugin には影響せず、併用できます。
 
 | 操作 | コマンド（Linux では `orca` を `orca-ide` に置き換えます） |
 |---|---|
@@ -53,12 +53,15 @@ Claude Code や Codex などの agent は、実装中にテストのためサー
 | 削除 | `orca plugin uninstall vantist.devhub` |
 
 - `npx @vantist/devhub install --orca` でも同じです（`--orca` を付けないとインストーラーは Orca に触れません）。
-- インストール時に Orca が権限を表示して承認を求めます。plugin はあなたのアカウントでコードを実行し、デスクトップ通知を表示します。内容を確認してから、表示された `--approve` コマンドを実行してください。
+- インストール時に Orca が権限を表示して承認を求めます。plugin はあなたのアカウントでコードを実行し、デスクトップ通知を表示し、workspace と agent の状態を読み取り、agent を起動し、ターミナルに入力します。内容を確認してから、表示された `--approve` コマンドを実行してください。新しい権限が必要な更新では、もう一度承認します。
+- **サイドバー panel**：上部の「要対応」に、異常または起動に失敗したサービスと devhub の新しいバージョンが表示されます。「サービス」タブでは状態、ポート、URL、worktree、依存、予約、環境変数（秘密値は伏せ字）、ログを、「スタック」タブではスタックとプロジェクトを確認できます。言語とライト／ダークは Orca に従います。
+- **panel のボタンは何も実行しません**：現在の workspace の agent の入力欄に指示を入れるだけで、内容を確認して Enter を押すのはあなたです。使える agent がなければ新しく開き、agent が質問や確認画面で待っている間は入力しません。入力できるのは、ターミナルで動いていて一度でも指示を受けた agent だけです。ネイティブチャットの agent には入力できません。
+- **MCP**：plugin は `devhub` という名前の MCP server を提供します（`PATH` に `node` が必要）。Orca の Settings → MCP servers に表示されます。
 - **ステータスバー**：緑は実行中、グレーは停止中、黄色は新しいバージョンの適用に再起動が必要、赤は管理 UI のポートを別のプログラムが使用中です。クリックすると必要に応じてサーバーを起動し、管理 UI を開きます。Orca のタブを開けない場合はシステムのブラウザーを使います。
 - **コマンドパレット**（名称は繁体字中国語です）：`devhub: 開啟管理介面`（開く）、`devhub: 啟動`（起動）、`devhub: 停止`（停止）、`devhub: 重新啟動`（再起動）。停止と再起動は devhub サーバーだけが対象で、管理中のサービスには影響しません。
 - **自動起動**：`devhub server autostart on` の設定に従います（既定はオフ）。オンにすると、Orca の起動時や plugin の有効化時に devhub も起動します。
 - 管理 API トークンが有効な場合は、初回にターミナルで `devhub server token url` を実行してログインします。plugin はトークンを URL に含めません。
-- Orca plugin にはまだ skill と MCP が含まれません。agent に devhub を操作させるには、上の agent plugin をインストールしてください。
+- Orca plugin に skill は含まれません。skill、`/devhub:*` コマンド、SessionStart のヒントが必要な場合は、上の agent plugin をインストールしてください。
 - Linux と Windows の実機では未検証です。
 
 ### 旧ソースからの移行

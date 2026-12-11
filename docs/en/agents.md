@@ -44,7 +44,7 @@ One-command install: `npx @vantist/devhub install` looks for `claude`, `codex` a
 
 ### Orca plugin
 
-Another way to install, inside [Orca](https://github.com/stablyai/orca): the status bar shows whether devhub is running, and one click opens the admin UI in an Orca browser tab. It needs Orca 1.4.248 or later, Node.js 20 or later, and the plugin system turned on under Settings → Plugins. It does not affect the three agent plugins above, so you can install both.
+Another way to install, inside [Orca](https://github.com/stablyai/orca): browse services and stacks in the right sidebar, open the admin UI from the status bar, and agents launched by Orca get the devhub MCP tools. It needs Orca 1.4.276 or later, Node.js 20 or later, and the plugin system turned on under Settings → Plugins. It does not affect the three agent plugins above, so you can install both.
 
 | Action | Command (on Linux, use `orca-ide` instead of `orca`) |
 |---|---|
@@ -53,12 +53,15 @@ Another way to install, inside [Orca](https://github.com/stablyai/orca): the sta
 | Remove | `orca plugin uninstall vantist.devhub` |
 
 - `npx @vantist/devhub install --orca` does the same (without `--orca` the installer leaves Orca alone).
-- Orca lists the permissions and asks you to approve them: the plugin runs code with your account and shows desktop notifications. Review them, then run the `--approve` command it prints.
+- Orca lists the permissions and asks you to approve them: the plugin runs code with your account, shows desktop notifications, reads workspaces and agent status, starts agents and types in terminals. Review them, then run the `--approve` command it prints. An update that asks for new permissions needs approval again.
+- **Sidebar panel**: "Needs attention" at the top lists unhealthy or failed services and new devhub versions. The Services tab shows status, port, URL, worktree, dependencies, claim, environment variables (secrets masked) and log; the Stacks tab shows stacks and projects. Language and light/dark follow Orca.
+- **Panel buttons run nothing**: they type the request into an agent input box in the current workspace, and you review it and press Enter. A new agent is opened when none is usable, and nothing is typed while an agent is waiting on a question or confirmation. Only agents running in a terminal that have already received a prompt can be typed into; native chat agents cannot.
+- **MCP**: the plugin provides an MCP server named `devhub` (it needs `node` on `PATH`), listed under Settings → MCP servers in Orca.
 - **Status bar**: green means running, gray means stopped, yellow means a new version needs a restart, red means another program holds the admin UI port. Clicking it starts the server if needed and opens the admin UI; if the Orca tab cannot be opened, your system browser is used.
 - **Command palette** (titles are in Traditional Chinese): `devhub: 開啟管理介面` (open), `devhub: 啟動` (start), `devhub: 停止` (stop), `devhub: 重新啟動` (restart). Stop and restart affect only the devhub server, not the services it manages.
 - **Autostart**: follows `devhub server autostart on` (off by default); when on, devhub starts with Orca or when you enable the plugin.
 - If the admin API token is on, run `devhub server token url` in a terminal the first time to sign in; the plugin never puts the token in a URL.
-- The Orca plugin does not include the skill or MCP server yet. To let agents operate devhub, install an agent plugin above.
+- The Orca plugin does not include the skill. For the skill, the `/devhub:*` commands or the SessionStart hint, install an agent plugin above.
 - Not yet verified on real Linux or Windows machines.
 
 ### Migrating from the old source

@@ -1,7 +1,17 @@
-// Orca plugin 的 worker：指令流程、狀態列、開啟介面的退路；以假的 Orca API 與 CLI 測試，不啟動任何程序。
+// Orca plugin：指令流程、狀態列、開啟介面的退路、側欄資料、填字給 agent、MCP 進入點；以假的 Orca API 與 CLI 測試。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPlugin, pickLang, parseEnv, externalOpener } from '../orca/worker.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createPlugin, pickLang, parseEnv, externalOpener, writeMcpShim, mcpShimPath } from '../orca/worker.mjs';
+import { overview, oneLine } from '../orca/model.mjs';
+import { createAsker } from '../orca/agent.mjs';
+import { STRINGS } from '../orca/i18n.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /** 假的 Orca 與外部相依；state.up 代表伺服器有沒有在執行。 */
 function setup({ up = false, orcaOk = true, requireToken = false, ...deps } = {}) {
@@ -80,4 +90,92 @@ test('語系、login shell 環境解析、外部瀏覽器指令', () => {
   assert.equal(parseEnv('沒有 marker', '__M__'), null);
   assert.equal(externalOpener('u', 'linux').cmd, 'xdg-open');
   assert.equal(externalOpener('u', 'win32').cmd, 'rundll32');
+});
+
+test('側欄資料：失敗的服務與新版列進「要處理」，組合算出執行數', () => {
+  const state = {
+    services: [
+      { key: 'api', kind: 'process', port: 5000, configured: true, status: 'running', health: 'unhealthy', healthError: 'HTTP 500', conf: { env: { API_TOKEN: '***' }, dependsOn: [{ service: 'db' }] }, runningWorktree: '/r' },
+      { key: 'web', kind: 'process', port: 3000, configured: true, status: 'stopped', conf: {} },
+      { key: 'ext', kind: 'route', port: 9, configured: true, status: 'running', conf: {} },
+    ],
+    stacks: { All: { members: ['api', 'web'] } },
+    groups: [{ project: 'p', keys: ['api', 'web'], single: false }, { project: 'solo', keys: ['ext'], single: true }],
+    worktrees: { r: [{ path: '/r', branch: 'feature/x' }] },
+    proxy: { enabled: false },
+    jobs: {},
+  };
+  const d = overview(state, { updateAvailable: true, remote: '9.0.0' });
+  assert.deepEqual(d.attention, [{ type: 'service', key: 'api', state: 'unhealthy', error: 'HTTP 500' }, { type: 'update', version: '9.0.0' }]);
+  assert.deepEqual(d.services.map((s) => [s.key, s.state, s.up]), [['api', 'unhealthy', true], ['web', 'stopped', false]]);
+  assert.deepEqual([d.services[0].branch, d.services[0].deps, d.services[0].env], ['feature/x', ['db'], 'API_TOKEN=***']);
+  assert.deepEqual(d.stacks.map((g) => [g.name, g.running, g.total]), [['All', 1, 2]]);
+  assert.deepEqual(d.projects.map((g) => g.name), ['p']);
+  assert.deepEqual(overview(state, { restartNeeded: true }).attention.at(-1), { type: 'restart' });
+});
+
+/** 假的 Orca host；agents、terminals 是目前 workspace 的內容。 */
+function fakeHost({ agents = [], terminals = agents.map((a) => a.terminalId).filter(Boolean), ready = true } = {}) {
+  const calls = [], open = [...terminals];
+  const ask = createAsker({
+    call: async (method, params) => {
+      calls.push([method, params]);
+      if (method === 'workspace.readContext') return { workspaceId: 'w', terminals: open.map((id) => ({ id })) };
+      if (method === 'agents.list') return { agents };
+      if (method === 'agent.launch') { open.push('new'); return { terminalId: 'new' }; }
+      return { accepted: true };
+    },
+    waitReady: async () => ready,
+  });
+  return { ask, calls, sent: () => calls.filter(([m]) => m === 'terminal.sendText').map(([, p]) => p), launches: () => calls.filter(([m]) => m === 'agent.launch').length };
+}
+const agent = (terminalId, state, extra = {}) => ({ terminalId, state, agent: 'claude', title: terminalId, stateStartedAt: 1, ...extra });
+
+test('填字：挑閒著的 agent，只打字不按 Enter，名稱裡的換行與控制字元去掉', async () => {
+  const h = fakeHost({ agents: [agent('busy', 'working'), agent('idle', 'done')] });
+  const r = await h.ask({ action: 'restart', name: 'api\r\nrm -rf /\u001b', locale: 'zh-TW' });
+  assert.equal(r.ok, true);
+  assert.deepEqual(h.sent(), [{ terminalId: 'idle', text: '用 devhub 重啟服務 api rm -rf /', enter: false }]);
+  assert.equal(h.launches(), 0);
+  await assert.rejects(h.ask({ action: 'toString' }), /unknown action/);
+});
+
+test('填字：agent 停在問題上就不打字', async () => {
+  const h = fakeHost({ agents: [agent('a', 'blocked'), agent('b', 'waiting')] });
+  assert.equal((await h.ask({ action: 'start', name: 'api', locale: 'en' })).ok, false);
+  assert.deepEqual(h.sent(), []);
+  assert.equal(h.launches(), 0);
+});
+
+test('填字：沒有終端機裡的 agent 就開新的；還沒就緒不打字，下次沿用同一個', async () => {
+  const h = fakeHost({ agents: [agent(null, 'done')], ready: false });
+  assert.equal((await h.ask({ action: 'startServer', locale: 'en' })).ok, false);
+  assert.equal((await h.ask({ action: 'startServer', locale: 'en' })).ok, false);
+  assert.equal(h.launches(), 1);
+  assert.deepEqual(h.sent(), []);
+  const ok = fakeHost();
+  assert.equal((await ok.ask({ action: 'startServer', locale: 'en' })).ok, true);
+  assert.deepEqual(ok.sent().map((p) => [p.terminalId, p.enter]), [['new', false]]);
+});
+
+test('四種語言的鍵一致，指令都是單行', () => {
+  const keys = (s) => [Object.keys(s).sort(), Object.keys(s.p).sort()];
+  for (const [lang, s] of Object.entries(STRINGS)) {
+    assert.deepEqual(keys(s), keys(STRINGS.en), lang);
+    for (const p of Object.values(s.p)) assert.equal(oneLine(p), p.trim(), lang);
+  }
+});
+
+test('panel 請求：devhub 沒在執行回報 running:false', async () => {
+  assert.deepEqual(await setup().plugin.requests.overview(), { running: false });
+});
+
+test('MCP：照 manifest 的指令啟動，經寫出的進入點完成 initialize', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-orca-mcp-'));
+  writeMcpShim(mcpShimPath({ env: { APPDATA: home }, home }));
+  const [server] = JSON.parse(fs.readFileSync(path.join(ROOT, 'orca-plugin.json'), 'utf8')).contributes.mcpServers;
+  const init = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } } };
+  const r = spawnSync(process.execPath, server.args, { input: `${JSON.stringify(init)}\n`, encoding: 'utf8', timeout: 20_000, env: { ...process.env, HOME: home, USERPROFILE: home, APPDATA: home } });
+  fs.rmSync(home, { recursive: true, force: true });
+  assert.match(r.stdout, /"serverInfo":\{"name":"devhub"/, r.stderr);
 });

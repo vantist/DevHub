@@ -44,7 +44,7 @@ Claude Code나 Codex 같은 agent는 구현 중에 테스트를 위해 서버를
 
 ### Orca plugin
 
-[Orca](https://github.com/stablyai/orca) 안에서 쓰는 또 다른 설치 방법입니다. 상태 표시줄에서 devhub 실행 여부를 확인하고, 클릭하면 Orca 브라우저 탭에서 관리 UI가 열립니다. Orca 1.4.248 이상과 Node.js 20 이상이 필요하며, Settings → Plugins에서 plugin 기능을 먼저 켜야 합니다. 위의 agent plugin 세 가지에는 영향이 없으므로 함께 설치할 수 있습니다.
+[Orca](https://github.com/stablyai/orca) 안에서 쓰는 또 다른 설치 방법입니다. 오른쪽 사이드바에서 서비스와 스택을 보고, 상태 표시줄에서 관리 UI를 열며, Orca가 시작한 agent는 devhub MCP 도구를 받습니다. Orca 1.4.276 이상과 Node.js 20 이상이 필요하며, Settings → Plugins에서 plugin 기능을 먼저 켜야 합니다. 위의 agent plugin 세 가지에는 영향이 없으므로 함께 설치할 수 있습니다.
 
 | 작업 | 명령(Linux에서는 `orca` 대신 `orca-ide`) |
 |---|---|
@@ -53,12 +53,15 @@ Claude Code나 Codex 같은 agent는 구현 중에 테스트를 위해 서버를
 | 제거 | `orca plugin uninstall vantist.devhub` |
 
 - `npx @vantist/devhub install --orca`도 같은 작업을 합니다(`--orca`가 없으면 설치 도구는 Orca를 건드리지 않습니다).
-- 설치할 때 Orca가 권한 목록을 보여 주고 승인을 요청합니다. plugin은 내 계정으로 코드를 실행하고 데스크톱 알림을 표시합니다. 확인한 뒤 출력된 `--approve` 명령을 실행하세요.
+- 설치할 때 Orca가 권한 목록을 보여 주고 승인을 요청합니다. plugin은 내 계정으로 코드를 실행하고, 데스크톱 알림을 표시하고, workspace와 agent 상태를 읽고, agent를 시작하고, 터미널에 입력합니다. 확인한 뒤 출력된 `--approve` 명령을 실행하세요. 새 권한을 요구하는 업데이트는 다시 승인해야 합니다.
+- **사이드바 panel**: 맨 위 "처리 필요"에는 비정상이거나 시작에 실패한 서비스와 devhub 새 버전이 표시됩니다. "서비스" 탭에서는 상태, 포트, URL, worktree, 의존, 예약, 환경 변수(비밀 값은 가림), 로그를, "스택" 탭에서는 스택과 프로젝트를 봅니다. 언어와 라이트/다크는 Orca를 따릅니다.
+- **panel 버튼은 아무것도 실행하지 않습니다**: 현재 workspace의 agent 입력란에 요청을 입력할 뿐이며, 확인하고 Enter를 누르는 것은 사용자입니다. 사용할 수 있는 agent가 없으면 새로 열고, agent가 질문이나 확인 화면에서 기다리는 동안에는 입력하지 않습니다. 터미널에서 실행 중이고 이미 요청을 한 번 받은 agent에만 입력할 수 있으며, 네이티브 채팅 agent에는 입력할 수 없습니다.
+- **MCP**: plugin은 `devhub`라는 MCP server를 제공합니다(`PATH`에 `node` 필요). Orca의 Settings → MCP servers에 표시됩니다.
 - **상태 표시줄**: 초록은 실행 중, 회색은 중지됨, 노랑은 새 버전을 적용하려면 재시작 필요, 빨강은 관리 UI 포트를 다른 프로그램이 사용 중이라는 뜻입니다. 클릭하면 필요할 때 서버를 시작하고 관리 UI를 엽니다. Orca 탭을 열 수 없으면 시스템 브라우저를 사용합니다.
 - **명령 팔레트**(이름은 번체 중국어입니다): `devhub: 開啟管理介面`(열기), `devhub: 啟動`(시작), `devhub: 停止`(중지), `devhub: 重新啟動`(재시작). 중지와 재시작은 devhub 서버에만 적용되며 관리 중인 서비스에는 영향이 없습니다.
 - **자동 시작**: `devhub server autostart on` 설정을 따릅니다(기본값은 꺼짐). 켜 두면 Orca가 시작되거나 plugin을 활성화할 때 devhub도 시작합니다.
 - 관리 API 토큰을 켠 경우 처음에는 터미널에서 `devhub server token url`을 실행해 로그인하세요. plugin은 토큰을 URL에 넣지 않습니다.
-- Orca plugin에는 아직 skill과 MCP가 없습니다. agent가 devhub를 조작하게 하려면 위의 agent plugin을 설치하세요.
+- Orca plugin에는 skill이 없습니다. skill, `/devhub:*` 명령, SessionStart 안내가 필요하면 위의 agent plugin을 설치하세요.
 - 실제 Linux와 Windows 장비에서는 아직 검증하지 않았습니다.
 
 ### 이전 소스에서 마이그레이션

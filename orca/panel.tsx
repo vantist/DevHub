@@ -1,0 +1,148 @@
+// 側欄 panel：以瀏覽為主。按鈕只把指令填進 agent 的輸入框（不送出），panel 本身不改任何東西。
+import { atom, read, set, update, env, plugin, Stack, Row, Text, Button, IconButton, Badge, Card, Tabs, Tab, Collapsible, KeyValue, CodeView, Callout, EmptyState, Spinner, RelativeTime } from 'orca';
+import { strings, fill } from './i18n.mjs';
+
+const REFRESH_MS = 5000;
+const TONE = { running: 'success', starting: 'accent', building: 'accent', stopping: 'accent', partial: 'warning', occupied: 'warning', unhealthy: 'danger', failed: 'danger', stopped: 'neutral' };
+
+const data = atom<any>(null);
+const notice = atom<{ ok: boolean; message: string } | null>(null);
+const tab = atom('tab', 'services', { persist: 'plugin' });
+const logs = atom<Record<string, string>>({});
+
+async function load() {
+  try { set(data, await plugin.request('overview')); } catch (e: any) { set(data, { running: false, error: e.message }); }
+}
+
+async function send(name: string, input: object) {
+  const t = strings(env.locale);
+  try { set(notice, (await plugin.request(name, input as any, { timeoutMs: 60_000 })) as any); } catch (e: any) { set(notice, { ok: false, message: fill(t.askFailed, { err: e.message }) }); }
+}
+const ask = (action: string, name = '') => send('ask', { action, name, locale: env.locale });
+
+async function showLog(key: string) {
+  const r: any = await plugin.request('logs', { key }).catch((e: any) => ({ text: e.message }));
+  update(logs, (all) => ({ ...all, [key]: r.text }));
+}
+
+export function setup(ctx: any) {
+  load();
+  const timer = setInterval(() => { if (read(ctx.visible)) load(); }, REFRESH_MS);
+  return () => clearInterval(timer);
+}
+
+function Ask({ t, action, name, label }: any) {
+  return <Button size="xs" variant="outline" onPress={() => ask(action, name)}>{t[label]}</Button>;
+}
+
+function Attention({ t, items }: any) {
+  if (!items.length) return null;
+  return (
+    <Stack gap="sm">
+      <Text weight="semibold">{`${t.attention} ${items.length}`}</Text>
+      {items.map((a: any) => a.type === 'service' ? (
+        <Callout key={a.key} tone="danger" title={`${a.key}：${t[a.state] ?? a.state}`}>
+          {a.error ? <Text size="sm">{a.error}</Text> : null}
+          <Row gap="sm" wrap>
+            <Ask t={t} action="debug" name={a.key} label="aDebug" />
+            <Ask t={t} action="restart" name={a.key} label="aRestart" />
+          </Row>
+        </Callout>
+      ) : (
+        <Callout key={a.type} tone="warning" title={a.type === 'update' ? fill(t.newVersion, { v: a.version }) : t.needRestart}>
+          <Row><Ask t={t} action={a.type === 'update' ? 'update' : 'restartServer'} label="aUpdate" /></Row>
+        </Callout>
+      ))}
+    </Stack>
+  );
+}
+
+function Service({ t, s }: any) {
+  const facts = [
+    s.url && { label: t.url, value: s.url },
+    s.branch && { label: t.worktree, value: s.branch },
+    s.deps.length && { label: t.deps, value: s.deps.join(', ') },
+    s.health && { label: t.health, value: s.health },
+    s.claim && { label: t.claim, value: s.claim.reason },
+  ].filter(Boolean);
+  const log = read(logs)[s.key];
+  return (
+    <Collapsible title={`${s.key}${s.port ? ` :${s.port}` : ''}`} description={[t[s.state] ?? s.state, s.branch].filter(Boolean).join(' · ')}>
+      <Stack gap="sm">
+        <Row gap="sm" wrap>
+          <Badge tone={TONE[s.state] ?? 'neutral'}>{t[s.state] ?? s.state}</Badge>
+          {s.claim ? <Badge tone="warning">{t.claim}</Badge> : null}
+          {s.nextRestartAt ? <Text size="sm" muted>{t.schedule} <RelativeTime at={s.nextRestartAt} /></Text> : null}
+        </Row>
+        {facts.length ? <KeyValue items={facts} /> : null}
+        {s.env ? <CodeView label={t.env} code={s.env} maxHeight="sm" /> : null}
+        {log === undefined ? <Row><Button size="xs" variant="ghost" onPress={() => showLog(s.key)}>{t.showLog}</Button></Row> : <CodeView label={t.log} code={log} maxHeight="md" wrap />}
+        <Row gap="sm" wrap>
+          {s.up ? <Ask t={t} action="restart" name={s.key} label="aRestart" /> : <Ask t={t} action="start" name={s.key} label="aStart" />}
+          {s.up ? <Ask t={t} action="stop" name={s.key} label="aStop" /> : null}
+          {s.rebuild ? <Ask t={t} action="rebuild" name={s.key} label="aRebuild" /> : null}
+          {s.kind === 'process' ? <Ask t={t} action="switch" name={s.key} label="aSwitch" /> : null}
+          {s.claim ? <Ask t={t} action="release" name={s.key} label="aRelease" /> : <Ask t={t} action="claim" name={s.key} label="aClaim" />}
+          <Ask t={t} action="edit" name={s.key} label="aEdit" />
+          <Ask t={t} action="debug" name={s.key} label="aDebug" />
+        </Row>
+      </Stack>
+    </Collapsible>
+  );
+}
+
+function Group({ t, g, kind }: any) {
+  return (
+    <Card title={g.name} description={`${g.running}/${g.total} ${t.running}`}>
+      <Stack gap="sm">
+        <Row gap="xs" wrap>{g.members.map((m: any) => <Badge key={m.key} tone={TONE[m.state] ?? 'neutral'}>{m.key}</Badge>)}</Row>
+        <Row gap="sm" wrap>
+          <Ask t={t} action={`${kind}Start`} name={g.name} label="aStackStart" />
+          <Ask t={t} action={`${kind}Stop`} name={g.name} label="aStackStop" />
+          {kind === 'stack' ? <Ask t={t} action="stackEdit" name={g.name} label="aStackEdit" /> : null}
+        </Row>
+      </Stack>
+    </Card>
+  );
+}
+
+export default function Panel() {
+  const t = strings(env.locale);
+  const d = read(data);
+  const said = read(notice);
+  if (!d) return <Spinner label={t.loading} />;
+  return (
+    <Stack gap="md">
+      <Row justify="between" align="center">
+        <Text weight="semibold">devhub</Text>
+        <Row gap="xs">
+          <IconButton icon="refresh" label={t.refresh} size="xs" variant="ghost" onPress={load} />
+          {d.running ? <Button size="xs" variant="outline" icon="open-external" onPress={() => send('open', {})}>{t.openFull}</Button> : null}
+        </Row>
+      </Row>
+      {said ? <Callout tone={said.ok ? 'success' : 'warning'}><Text size="sm">{said.message}</Text></Callout> : null}
+      {!d.running ? (
+        <EmptyState title={t.stoppedTitle} description={d.error}>
+          <Ask t={t} action="startServer" label="aStartServer" />
+        </EmptyState>
+      ) : (
+        <Stack gap="md">
+          <Attention t={t} items={d.attention} />
+          <Tabs label="devhub" value={read(tab)} onChange={(v: string) => set(tab, v)}>
+            <Tab value="services" label={t.services}>
+              {d.services.length ? <Stack gap="xs">{d.services.map((s: any) => <Service key={s.key} t={t} s={s} />)}</Stack> : <EmptyState title={t.noServices} />}
+            </Tab>
+            <Tab value="stacks" label={t.stacks}>
+              <Stack gap="sm">
+                {d.stacks.length ? d.stacks.map((g: any) => <Group key={g.name} t={t} g={g} kind="stack" />) : <Text muted>{t.noStacks}</Text>}
+                <Row><Ask t={t} action="stackNew" label="aStackNew" /></Row>
+                {d.projects.length ? <Text weight="semibold">{t.projects}</Text> : null}
+                {d.projects.map((g: any) => <Group key={g.name} t={t} g={g} kind="project" />)}
+              </Stack>
+            </Tab>
+          </Tabs>
+        </Stack>
+      )}
+    </Stack>
+  );
+}

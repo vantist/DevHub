@@ -2,6 +2,14 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.38.0 — 2026-12-11
+
+This release does **not require restarting the devhub server**. Orca plugin users must approve the new permissions when updating, and need Orca 1.4.276 or later.
+
+- **Sidebar panel in Orca**: "Needs attention" lists unhealthy or failed services and new versions; the Services and Stacks tabs show status, port, URL, worktree, dependencies, claim, environment variables (masked) and log. Language and light/dark follow Orca. (#81)
+- **Buttons hand requests to your agent**: start, stop, restart, switch worktree, claim, edit settings, debug and so on only type the request into an agent input box in the current workspace without sending it; a new agent is opened when there is none. (#81)
+- **The Orca plugin includes MCP**: agents launched by Orca have the devhub tools right away. (#81)
+
 ## 0.37.0 — 2026-12-11
 
 This release **requires restarting the devhub server** with `devhub server restart` after updating.
