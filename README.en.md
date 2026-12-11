@@ -59,6 +59,17 @@ agy plugin install https://github.com/vantist/DevHub
 
 </details>
 
+<details>
+<summary>Orca</summary>
+
+Install into [Orca](https://github.com/stablyai/orca) to start, stop and open devhub from the status bar ([details](https://devhub.vantist.dev/en/docs/agents/#orca-plugin)).
+
+```sh
+orca plugin install vantist/DevHub
+```
+
+</details>
+
 **Or paste this to your agent:**
 
 ```text

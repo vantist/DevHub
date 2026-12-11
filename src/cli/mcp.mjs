@@ -55,7 +55,7 @@ const P = {
   limit: int('Maximum entries (default 50)'),
   repo: str('Project (repo) name; worktrees: list only this repo; worktree_init: the project to act on'),
   all: bool('Apply to all projects (reads each main checkout path, never file contents); for plugin update: every outdated plugin that has an update command'),
-  agents: strs('Plugins to update: claude, codex, antigravity, clone (see plugin list)'),
+  agents: strs('Plugins to update: claude, codex, antigravity, orca, clone (see plugin list)'),
   remove: bool('Remove the project\'s worktreeInit config'),
   overwrite: bool('With all, also overwrite projects that already have a config (default: skip them)'),
   initForce: bool('Redo copies and links already done, and reinstall dependencies devhub installed before'),
@@ -225,8 +225,8 @@ export const TOOLS = [
   { name: 'devhub_plugin', summary: 'devhub plugin updates: check for a newer version, list each agent\'s installed plugin, update them on the user\'s behalf, Claude Code autoupdate setting. autoupdate on/off edits the user\'s settings.json (backed up first); run it only when the user asks. dryRun previews.',
     actions: {
       check: A('Compare the remote and local plugin versions (reports only, does not update); when a newer version exists it returns changes (per-version notes, newest first)', ['lang'], { cmd: ['plugin', 'check'] }),
-      list: A('List the devhub plugin each agent has installed (claude, codex, antigravity, clone): version, which one the running server uses, whether it is behind, and whether an update command was found', [], { cmd: ['plugin', 'list'] }),
-      update: A('Run the official update commands for the chosen plugins (claude plugin update, codex plugin add, agy plugin install, git pull) and report per-step results. Changes nothing in any agent settings file; needs the user\'s consent. When the result has restartServer true, devhub_server restart applies the new version', ['agents', 'all', 'dryRun', 'confirm'], { cmd: ['plugin', 'update'], names: 'agents', consent: (a) => (a.dryRun ? null : '代為更新各 agent 的 devhub plugin（執行 claude／codex／agy 的官方更新指令或 git pull；之後需要重啟 devhub 伺服器才會換上新版）') }),
+      list: A('List the devhub plugin each agent has installed (claude, codex, antigravity, orca, clone): version, which one the running server uses, whether it is behind, and whether an update command was found', [], { cmd: ['plugin', 'list'] }),
+      update: A('Run the official update commands for the chosen plugins (claude plugin update, codex plugin add, agy plugin install, orca plugin update, git pull) and report per-step results. Changes nothing in any agent settings file; needs the user\'s consent. When the result has restartServer true, devhub_server restart applies the new version', ['agents', 'all', 'dryRun', 'confirm'], { cmd: ['plugin', 'update'], names: 'agents', consent: (a) => (a.dryRun ? null : '代為更新各 agent 的 devhub plugin（執行 claude／codex／agy／orca 的官方更新指令或 git pull；之後需要重啟 devhub 伺服器才會換上新版）') }),
       autoupdate: A('Query or set autoupdate; omit value to query', ['value', 'dryRun'], { cmd: ['plugin', 'autoupdate'], pos: ['value'] }),
     } },
 ];

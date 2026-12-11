@@ -59,6 +59,17 @@ agy plugin install https://github.com/vantist/DevHub
 
 </details>
 
+<details>
+<summary>Orca</summary>
+
+裝進 [Orca](https://github.com/stablyai/orca)，狀態列就能啟動、停止 devhub 並開管理介面（[說明](https://devhub.vantist.dev/docs/agents/#orca-plugin)）。
+
+```sh
+orca plugin install vantist/DevHub
+```
+
+</details>
+
 **或直接貼給你的 agent：**
 
 ```text

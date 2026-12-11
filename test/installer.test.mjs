@@ -52,6 +52,18 @@ test('指令與 docs/agents.md 的官方安裝、更新、移除指令一致', (
   assert.throws(() => commandsFor('cursor', 'install'), /unknown/);
 });
 
+test('orca 要指定 --orca 才處理；Linux 找 orca-ide；需要核准時說明', async () => {
+  const skipped = await run(['install'], { names: ['claude', 'orca-ide'] });
+  assert.ok(!skipped.calls.some((c) => c.startsWith('orca')));
+  const ok = await run(['install', '--orca'], { names: ['orca-ide', 'orca'] });
+  assert.equal(ok.code, 0);
+  assert.deepEqual(ok.calls, ['orca-ide plugin install vantist/DevHub']);
+  assert.match(ok.out, /status bar/);
+  const approve = await run(['update', '--orca'], { names: ['orca-ide'], codes: { 'orca-ide plugin update vantist.devhub': 3 } });
+  assert.equal(approve.code, 1);
+  assert.match(approve.out, /needs your approval/);
+});
+
 test('parseArgs：預設 install、agent flag、dry-run、錯誤參數', () => {
   assert.deepEqual(parseArgs([]), { action: 'install', agents: [], dryRun: false, help: false });
   assert.deepEqual(parseArgs(['update', '--codex', '--claude', '--codex', '--dry-run']), { action: 'update', agents: ['codex', 'claude'], dryRun: true, help: false });

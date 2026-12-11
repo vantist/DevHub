@@ -1,7 +1,7 @@
 {
   "name": "@vantist/devhub",
-  "version": "0.36.0",
-  "description": "One-command installer for the devhub agent plugin (Claude Code, Codex, Antigravity)",
+  "version": "0.37.0",
+  "description": "One-command installer for the devhub agent plugin (Claude Code, Codex, Antigravity, Orca)",
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -27,6 +27,7 @@
     "claude-code",
     "codex",
     "antigravity",
+    "orca",
     "plugin",
     "installer"
   ],

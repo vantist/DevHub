@@ -2,6 +2,14 @@
 
 正本は繁体字中国語版（[`CHANGELOG.md`](CHANGELOG.md)）で、このファイルはその日本語訳です。各バージョンの見出しにはリリース日が付き、各項目の末尾には対応するコミットへのリンクがあります。
 
+## 0.37.0 — 2026-12-11
+
+更新後は `devhub server restart` で **devhub サーバーの再起動が必要**です。
+
+- **新しいインストール方法：Orca plugin**：`orca plugin install vantist/DevHub`（Orca 1.4.248 以上）。Orca のステータスバーに devhub の実行状態が表示され、クリックすると起動して Orca のブラウザータブで管理 UI を開きます。コマンドパレットから起動・停止・再起動ができ、`autoStart` の設定も有効です。Claude Code、Codex、Antigravity の plugin には影響しません。 (#80)
+- **バージョンと更新の一覧が Orca に対応**：Orca plugin を入れているとそのバージョンが表示され、`orca plugin update` を代わりに実行できます。 (#80)
+- **ワンコマンドインストーラーが Orca に対応**：`npx @vantist/devhub install --orca`。`--orca` を付けなければ動作は変わりません。 (#80)
+
 ## 0.36.0 — 2026-12-11
 
 更新後は `devhub server restart` で **devhub サーバーの再起動が必要**です。状態ファイルは自動で変換されます（先にバックアップします）。

@@ -1001,7 +1001,7 @@ async function cmdServer(ctx, [sub, ...rest]) {
   return subs[sub](ctx);
 }
 
-const PLUGIN_NAMES = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', clone: 'git clone' };
+const PLUGIN_NAMES = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', orca: 'Orca', clone: 'git clone' };
 
 /** devhub plugin list：各 agent 已安裝的 devhub plugin（版本、是否為伺服器使用中的來源、是否落後、能不能代為更新）。 */
 async function pluginList(ctx) {
@@ -1016,7 +1016,7 @@ async function pluginList(ctx) {
  */
 async function pluginUpdate(ctx, ids) {
   const all = !!ctx.opts.all;
-  if (!all && !ids.length) throw usage('用法：devhub plugin update <claude|codex|antigravity|clone ...> | --all [--yes]');
+  if (!all && !ids.length) throw usage('用法：devhub plugin update <claude|codex|antigravity|orca|clone ...> | --all [--yes]');
   const st = await ctx.client.get('/api/plugins');
   const unknown = all ? [] : ids.filter((i) => !st.agents.some((a) => a.id === i));
   if (unknown.length) throw new CliError(`沒有偵測到 ${unknown.join('、')} 的 devhub plugin（已偵測：${st.agents.map((a) => a.id).join('、') || '無'}；見 devhub plugin list）`, EXIT.FAIL);
@@ -1069,7 +1069,7 @@ async function cmdPlugin(ctx, [sub, v, ...more]) {
       : `✔ 已在 ${file} 設定 extraKnownMarketplaces.devhub.autoUpdate = ${v === 'on'}${r.backup ? `\n  備份：${r.backup}` : ''}\n  下次啟動 Claude Code 生效；若已用 marketplace add 加入過，只改了 autoUpdate，其餘設定保留。`;
     return { ok: true, json: { ok: true, file, changed: r.changed, applied: r.applied, backup: r.backup, autoUpdate: v === 'on' }, text };
   }
-  throw usage('用法：devhub plugin check [--lang zh|en] | list | update [claude|codex|antigravity|clone ...] [--all] [--yes] | autoupdate [on|off] [--dry-run]');
+  throw usage('用法：devhub plugin check [--lang zh|en] | list | update [claude|codex|antigravity|orca|clone ...] [--all] [--yes] | autoupdate [on|off] [--dry-run]');
 }
 
 // ---------- AI 建議（預設關閉；需啟用並同意授權說明） ----------

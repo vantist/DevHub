@@ -1,4 +1,4 @@
-// devhub 一鍵安裝器：偵測本機的 claude／codex／agy CLI，代跑各自官方的 plugin 安裝、更新、移除指令。
+// devhub 一鍵安裝器：偵測本機的 claude／codex／agy／orca CLI，代跑各自官方的 plugin 安裝、更新、移除指令。
 // 只 spawn 下面寫死的指令（參數固定，不吃使用者輸入），不讀寫任何 agent 設定檔；零依賴，只用 Node 內建模組。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,12 +8,22 @@ const REPO = 'vantist/DevHub';
 const REPO_URL = 'https://github.com/vantist/DevHub';
 const PLUGIN_ID = 'devhub@devhub';
 const MARKETPLACE = 'devhub';
+const ORCA_PLUGIN_KEY = 'vantist.devhub';
+/** Orca CLI 用這個 exit code 表示要使用者核准權限。 */
+const ORCA_NEEDS_APPROVAL = 3;
 
-/** 支援的 agent，依此順序執行；flag 是 `--<flag>`，cli 是 PATH 上要找的指令名稱。 */
+/** 這個平台上要找的指令名稱。 */
+const cliName = (g, platform) => (platform === 'linux' && g.linuxCli) || g.cli;
+
+/**
+ * 支援的 agent，依此順序執行；flag 是 `--<flag>`，cli 是 PATH 上要找的指令名稱。
+ * optIn：沒有指定任何 flag 時不處理（Orca plugin 要使用者另外核准）。linuxCli：Linux 上的 `orca` 是 GNOME 螢幕閱讀器。
+ */
 export const AGENTS = [
   { id: 'claude', name: 'Claude Code', cli: 'claude' },
   { id: 'codex', name: 'Codex', cli: 'codex' },
   { id: 'agy', name: 'Antigravity', cli: 'agy' },
+  { id: 'orca', name: 'Orca', cli: 'orca', linuxCli: 'orca-ide', optIn: true },
 ];
 
 export const ACTIONS = ['install', 'update', 'uninstall'];
@@ -34,6 +44,11 @@ const COMMANDS = {
     install: [['plugin', 'install', REPO_URL]],
     update: [['plugin', 'install', REPO_URL]], // Antigravity 沒有 update，重新安裝即更新
     uninstall: [['plugin', 'uninstall', 'devhub']],
+  },
+  orca: {
+    install: [['plugin', 'install', REPO]],
+    update: [['plugin', 'update', ORCA_PLUGIN_KEY]],
+    uninstall: [['plugin', 'uninstall', ORCA_PLUGIN_KEY]],
   },
 };
 
@@ -78,12 +93,12 @@ export function parseArgs(argv) {
 /**
  * 依偵測結果規劃要執行的步驟。
  * @returns {{id:string, name:string, cli:string|null, requested:boolean, steps:string[][]}[]}
- *   agents 為空時涵蓋全部 agent（沒偵測到的 cli 為 null，執行時略過）；有指定時只含指定的。
+ *   agents 為空時涵蓋 optIn 以外的 agent（沒偵測到的 cli 為 null，執行時略過）；有指定時只含指定的。
  */
 export function plan({ action, agents = [], env = process.env, platform = process.platform }) {
-  return AGENTS.filter((g) => !agents.length || agents.includes(g.id)).map((g) => ({
+  return AGENTS.filter((g) => (agents.length ? agents.includes(g.id) : !g.optIn)).map((g) => ({
     id: g.id, name: g.name, requested: agents.length > 0,
-    cli: findCli(g.cli, { env, platform }),
+    cli: findCli(cliName(g, platform), { env, platform }),
     steps: commandsFor(g.id, action),
   }));
 }
@@ -111,14 +126,15 @@ function runStep(cli, args, { spawnFn = spawn, platform = process.platform } = {
   });
 }
 
-const HELP = `Usage: npx @vantist/devhub [install|update|uninstall] [--claude] [--codex] [--agy] [--dry-run]
+const HELP = `Usage: npx @vantist/devhub [install|update|uninstall] [--claude] [--codex] [--agy] [--orca] [--dry-run]
 
 Installs, updates or removes the devhub plugin by running each agent's own CLI:
   Claude Code  claude plugin marketplace add ${REPO} && claude plugin install ${PLUGIN_ID}
   Codex        codex plugin marketplace add ${REPO} && codex plugin add ${PLUGIN_ID}
   Antigravity  agy plugin install ${REPO_URL}
+  Orca         orca plugin install ${REPO}   (only with --orca; orca-ide on Linux)
 
-Without --claude/--codex/--agy it acts on every agent CLI found on PATH.
+Without a flag it acts on every claude/codex/agy CLI found on PATH.
 No agent config file is edited; --dry-run prints the commands without running them.
 Docs: https://devhub.vantist.dev/docs/getting-started/`;
 
@@ -135,7 +151,7 @@ export async function main(argv, { env = process.env, platform = process.platfor
   let failed = false, ran = 0;
   for (const it of items) {
     if (!it.cli) {
-      log(`- ${it.name}: \`${AGENTS.find((g) => g.id === it.id).cli}\` not found on PATH, skipped`);
+      log(`- ${it.name}: \`${cliName(AGENTS.find((g) => g.id === it.id), platform)}\` not found on PATH, skipped`);
       if (it.requested) failed = true;
       continue;
     }
@@ -145,6 +161,7 @@ export async function main(argv, { env = process.env, platform = process.platfor
       log(`$ ${label(path.basename(it.cli).replace(/\.(exe|cmd|bat)$/i, ''), args)}`);
       if (o.dryRun) continue;
       const code = await runStep(it.cli, args, { spawnFn, platform });
+      if (it.id === 'orca' && code === ORCA_NEEDS_APPROVAL) { log('! Orca needs your approval: review the permissions above, then run the --approve command Orca printed'); failed = true; break; }
       if (code !== 0) { log(`! ${it.name}: command failed (exit ${code ?? 'spawn error'}); remaining steps for this agent skipped`); failed = true; break; }
     }
   }
@@ -152,6 +169,9 @@ export async function main(argv, { env = process.env, platform = process.platfor
     log(`\nNo agent CLI found (claude, codex, agy). Install one first, or see https://devhub.vantist.dev/docs/getting-started/`);
     return 1;
   }
-  if (!o.dryRun && !failed && o.action !== 'uninstall') log('\nDone. Open a new agent session and ask it to start devhub (Claude Code: /devhub:start), then open http://127.0.0.1:4999');
+  if (!o.dryRun && !failed && o.action !== 'uninstall') {
+    log(items.every((it) => it.id === 'orca') ? '\nDone. Click devhub in the Orca status bar to start it and open its page'
+      : '\nDone. Open a new agent session and ask it to start devhub (Claude Code: /devhub:start), then open http://127.0.0.1:4999');
+  }
   return failed ? 1 : 0;
 }

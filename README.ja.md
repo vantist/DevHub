@@ -59,6 +59,17 @@ agy plugin install https://github.com/vantist/DevHub
 
 </details>
 
+<details>
+<summary>Orca</summary>
+
+[Orca](https://github.com/stablyai/orca) に入れると、ステータスバーから devhub の起動・停止・管理 UI の表示ができます（[詳細](https://devhub.vantist.dev/ja/docs/agents/#orca-plugin)）。
+
+```sh
+orca plugin install vantist/DevHub
+```
+
+</details>
+
 **またはエージェントに次の文を貼り付けます：**
 
 ```text

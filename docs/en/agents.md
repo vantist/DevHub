@@ -42,6 +42,25 @@ One-command install: `npx @vantist/devhub install` looks for `claude`, `codex` a
 - **Antigravity**: reads `mcp_config.json` (`${PLUGIN_ROOT}`) and the root `hooks.json` (a SessionStart hook must print JSON, hence the `--agy` flag); `.antigravity-plugin/plugin.json` takes precedence over the root `plugin.json`, which is safely ignored, and the "never loaded" warnings `agy plugin validate` prints for `.mcp.json`, `mcp.json`, `hooks/hooks.json` and `commands/` are expected (those files are for other agents).
 - Codex and Antigravity start the MCP server with the plugin directory as cwd, not the project directory: pass the `cwd` parameter when using `here` (see [MCP server](#mcp-server)).
 
+### Orca plugin
+
+Another way to install, inside [Orca](https://github.com/stablyai/orca): the status bar shows whether devhub is running, and one click opens the admin UI in an Orca browser tab. It needs Orca 1.4.248 or later, Node.js 20 or later, and the plugin system turned on under Settings → Plugins. It does not affect the three agent plugins above, so you can install both.
+
+| Action | Command (on Linux, use `orca-ide` instead of `orca`) |
+|---|---|
+| Install | `orca plugin install vantist/DevHub` |
+| Update | `orca plugin update vantist.devhub` |
+| Remove | `orca plugin uninstall vantist.devhub` |
+
+- `npx @vantist/devhub install --orca` does the same (without `--orca` the installer leaves Orca alone).
+- Orca lists the permissions and asks you to approve them: the plugin runs code with your account and shows desktop notifications. Review them, then run the `--approve` command it prints.
+- **Status bar**: green means running, gray means stopped, yellow means a new version needs a restart, red means another program holds the admin UI port. Clicking it starts the server if needed and opens the admin UI; if the Orca tab cannot be opened, your system browser is used.
+- **Command palette** (titles are in Traditional Chinese): `devhub: 開啟管理介面` (open), `devhub: 啟動` (start), `devhub: 停止` (stop), `devhub: 重新啟動` (restart). Stop and restart affect only the devhub server, not the services it manages.
+- **Autostart**: follows `devhub server autostart on` (off by default); when on, devhub starts with Orca or when you enable the plugin.
+- If the admin API token is on, run `devhub server token url` in a terminal the first time to sign in; the plugin never puts the token in a URL.
+- The Orca plugin does not include the skill or MCP server yet. To let agents operate devhub, install an agent plugin above.
+- Not yet verified on real Linux or Windows machines.
+
 ### Migrating from the old source
 
 Up to 0.6.x the plugin was installed from a private GitLab, which no longer receives updates; the 0.6.x version check can't reach the new releases and shows no notice. If you installed from there, switch to GitHub; your config, services and audit log (`~/.config/devhub`) are not affected:
@@ -100,6 +119,7 @@ The popover of the "New version x.y.z" pill lists the devhub installed for each 
 | Claude Code | `claude plugin marketplace update devhub`, `claude plugin update devhub@devhub` |
 | Codex | `codex plugin marketplace upgrade devhub`, `codex plugin add devhub@devhub` |
 | Antigravity | `agy plugin install https://github.com/vantist/DevHub` (replaces the installation in place) |
+| Orca | `orca plugin update vantist.devhub` (fails when it asks for new permissions; the output has the approval command) |
 | git clone | `git -C <clone directory> pull --ff-only` (fails with the reason when there are local changes and it cannot fast-forward; nothing is merged or overwritten) |
 
 - The commands are located by absolute path (PATH plus common install locations). With only the Claude app installed there is no `claude` command: that row says "update in the Claude app with `/plugin`"; when `codex`, `agy` or `git` is missing, the commands to run by hand are listed.

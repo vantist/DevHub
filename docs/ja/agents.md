@@ -42,6 +42,25 @@ Claude Code や Codex などの agent は、実装中にテストのためサー
 - **Antigravity**：`mcp_config.json`（`${PLUGIN_ROOT}`）とルートの `hooks.json` を読みます（SessionStart の hook は JSON を出力する必要があるため、コマンドに `--agy` を付けます）。`.antigravity-plugin/plugin.json` はルートの `plugin.json` より優先され、後者は安全に無視されます。`agy plugin validate` が `.mcp.json`、`mcp.json`、`hooks/hooks.json`、`commands/` について出す「never loaded」警告は想定どおりです（それらのファイルはほかの agent 向けです）。
 - Codex と Antigravity は、MCP サーバーをプロジェクトのディレクトリではなく plugin のディレクトリを cwd として起動します。`here` を使うときは `cwd` パラメーターを渡してください（[MCP サーバー](#mcp-サーバー)を参照）。
 
+### Orca plugin
+
+[Orca](https://github.com/stablyai/orca) 内で使うもう 1 つのインストール方法です。ステータスバーで devhub が実行中かどうかが分かり、クリックすると Orca のブラウザータブで管理 UI が開きます。Orca 1.4.248 以上と Node.js 20 以上が必要で、Settings → Plugins で plugin 機能を有効にしておきます。上の 3 つの agent plugin には影響せず、併用できます。
+
+| 操作 | コマンド（Linux では `orca` を `orca-ide` に置き換えます） |
+|---|---|
+| インストール | `orca plugin install vantist/DevHub` |
+| 更新 | `orca plugin update vantist.devhub` |
+| 削除 | `orca plugin uninstall vantist.devhub` |
+
+- `npx @vantist/devhub install --orca` でも同じです（`--orca` を付けないとインストーラーは Orca に触れません）。
+- インストール時に Orca が権限を表示して承認を求めます。plugin はあなたのアカウントでコードを実行し、デスクトップ通知を表示します。内容を確認してから、表示された `--approve` コマンドを実行してください。
+- **ステータスバー**：緑は実行中、グレーは停止中、黄色は新しいバージョンの適用に再起動が必要、赤は管理 UI のポートを別のプログラムが使用中です。クリックすると必要に応じてサーバーを起動し、管理 UI を開きます。Orca のタブを開けない場合はシステムのブラウザーを使います。
+- **コマンドパレット**（名称は繁体字中国語です）：`devhub: 開啟管理介面`（開く）、`devhub: 啟動`（起動）、`devhub: 停止`（停止）、`devhub: 重新啟動`（再起動）。停止と再起動は devhub サーバーだけが対象で、管理中のサービスには影響しません。
+- **自動起動**：`devhub server autostart on` の設定に従います（既定はオフ）。オンにすると、Orca の起動時や plugin の有効化時に devhub も起動します。
+- 管理 API トークンが有効な場合は、初回にターミナルで `devhub server token url` を実行してログインします。plugin はトークンを URL に含めません。
+- Orca plugin にはまだ skill と MCP が含まれません。agent に devhub を操作させるには、上の agent plugin をインストールしてください。
+- Linux と Windows の実機では未検証です。
+
 ### 旧ソースからの移行
 
 0.6.x までは、plugin は非公開の GitLab からインストールしていましたが、そこはもう更新されません。0.6.x のバージョン確認は新しいリリースに届かず、通知も出ません。そこからインストールした場合は GitHub に切り替えてください。設定、サービス、監査ログ（`~/.config/devhub`）は影響を受けません。
@@ -100,6 +119,7 @@ devhub plugin check --lang en            # 変更内容を英語で表示（既�
 | Claude Code | `claude plugin marketplace update devhub`、`claude plugin update devhub@devhub` |
 | Codex | `codex plugin marketplace upgrade devhub`、`codex plugin add devhub@devhub` |
 | Antigravity | `agy plugin install https://github.com/vantist/DevHub`（インストールをその場で置き換え） |
+| Orca | `orca plugin update vantist.devhub`（新しい権限が必要な場合は失敗し、出力に承認コマンドが表示されます） |
 | git clone | `git -C <clone ディレクトリ> pull --ff-only`（ローカルの変更があって fast-forward できないときは、理由を表示して失敗します。マージも上書きもしません） |
 
 - コマンドは絶対パスで探されます（PATH のほか、一般的なインストール先）。Claude アプリだけがインストールされていて `claude` コマンドがない場合、その行には「Claude アプリで `/plugin` を使って更新」と表示されます。`codex`、`agy`、`git` がない場合は、手で実行するコマンドが一覧されます。

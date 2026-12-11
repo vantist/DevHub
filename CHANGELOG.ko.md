@@ -2,6 +2,14 @@
 
 원본은 번체 중국어판([`CHANGELOG.md`](CHANGELOG.md))이며, 이 파일은 그 한국어 번역입니다. 각 버전 제목에는 릴리스 날짜가 붙고, 각 항목 끝에는 해당 커밋 링크가 있습니다.
 
+## 0.37.0 — 2026-12-11
+
+업데이트 후 `devhub server restart`로 **devhub 서버를 재시작해야 합니다**.
+
+- **새 설치 방법: Orca plugin**: `orca plugin install vantist/DevHub`(Orca 1.4.248 이상). Orca 상태 표시줄에 devhub 실행 여부가 표시되고, 클릭하면 시작한 뒤 Orca 브라우저 탭에서 관리 UI를 엽니다. 명령 팔레트에서 시작·중지·재시작할 수 있고 `autoStart` 설정도 그대로 적용됩니다. Claude Code, Codex, Antigravity plugin에는 영향이 없습니다. (#80)
+- **버전·업데이트 목록이 Orca를 인식**: Orca plugin이 설치되어 있으면 버전을 보여 주고 `orca plugin update`를 대신 실행합니다. (#80)
+- **원클릭 설치 도구가 Orca를 지원**: `npx @vantist/devhub install --orca`. `--orca`가 없으면 동작은 그대로입니다. (#80)
+
 ## 0.36.0 — 2026-12-11
 
 업데이트 후 `devhub server restart`로 **devhub 서버를 재시작해야 합니다**. 상태 파일은 자동으로 변환됩니다(먼저 백업).
