@@ -2,19 +2,33 @@
   "manifestVersion": 2,
   "id": "devhub",
   "name": "devhub",
-  "version": "0.37.0",
+  "version": "0.38.0",
   "description": "給 AI agent 用的本機開發工具：以 CLI、MCP 重啟、切換 worktree、保留、查詢本機 dev server",
   "author": { "name": "vantist", "url": "https://github.com/vantist" },
   "homepage": "https://devhub.vantist.dev",
   "repository": "https://github.com/vantist/DevHub",
   "license": "MIT",
   "icon": "src/ui/assets/apple-touch-icon.png",
-  "engines": { "orca": ">=1.4.248" },
+  "engines": { "orca": ">=1.4.276" },
   "execution": "trusted-worker",
   "pluginApi": 1,
   "main": "orca/worker.mjs",
-  "capabilities": [{ "kind": "notifications:show" }],
+  "capabilities": [
+    { "kind": "notifications:show" },
+    { "kind": "workspace:read" },
+    { "kind": "agent:read" },
+    { "kind": "agent:launch" },
+    { "kind": "terminal:send" }
+  ],
   "contributes": {
+    "panels": [{ "id": "devhub", "title": "devhub", "icon": "layers", "entry": "orca/panel.tsx", "ui": "components" }],
+    "mcpServers": [
+      {
+        "name": "devhub",
+        "command": "node",
+        "args": ["-e", "const p=require('path');import(require('url').pathToFileURL(p.join(process.platform==='win32'&&process.env.APPDATA||p.join(require('os').homedir(),'.config'),'devhub','orca-mcp.mjs')))"]
+      }
+    ],
     "commands": [
       { "id": "devhub.open", "title": "devhub: 開啟管理介面" },
       { "id": "devhub.start", "title": "devhub: 啟動" },

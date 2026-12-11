@@ -1,13 +1,20 @@
-// Orca plugin 的 worker：狀態列、啟動／停止／重啟 devhub 伺服器、在 Orca 瀏覽器分頁開管理介面、依 server.autoStart 自動啟動。
+// Orca plugin 的 worker：狀態列、啟動／停止／重啟 devhub 伺服器、在 Orca 瀏覽器分頁開管理介面、依 server.autoStart 自動啟動、
+// 提供側欄 panel 的資料、把指令填進 agent 輸入框、寫出 MCP server 的進入點。
 // worker 是 Orca 的 Electron 以 Node 模式執行的精簡環境（沒有 shell rc 的變數、execPath 不是 node），
 // 所以伺服器一律交給「使用者 login shell 找得到的 node」執行本 plugin 的 CLI；這裡只做探測與轉呼叫。
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { ROOT, serverPaths, managementPort, readAutoStart, readVersion, httpGetJson, probe, updateInfo } from '../src/shared/serverctl.mjs';
 import { readRelease, coreHash } from '../src/shared/release.mjs';
-import { findCli, runStep } from '../src/server/plugins.mjs';
+import { findCli, runStep, cleanOutput } from '../src/server/plugins.mjs';
+import { pickLang } from './i18n.mjs';
+import { overview } from './model.mjs';
+import { createAsker, READY_TIMEOUT_MS } from './agent.mjs';
+
+export { pickLang };
 
 /** 狀態列多久探測一次伺服器。 */
 export const POLL_MS = 10_000;
@@ -22,12 +29,6 @@ const TEXT = {
   ja: { running: 'devhub 実行中（{v}）', stopped: 'devhub は停止中です。クリックして起動して開きます', starting: 'devhub 処理中…', restart: '新しい devhub があります。「devhub: 再起動」で適用します', occupied: 'ポート {port} は別のプログラムが使用中です', started: 'devhub を起動しました', already: 'devhub はすでに実行中です', stoppedDone: 'devhub を停止しました。管理中のサービスはそのまま動きます', restarted: 'devhub を再起動しました', opened: 'devhub を開きました', openedExternal: 'Orca のタブを開けないため、外部ブラウザーで開きました', openFail: 'ブラウザーを開けません。{url} を開いてください', token: '管理トークンが有効です。初回はターミナルで devhub server token url を実行してログイン URL を取得してください', busy: '前の操作がまだ実行中です', later: 'まだ実行中です。完了したら通知します', noNode: 'node が見つかりません。Node.js 20 以上をインストールしてください', failed: 'devhub が失敗しました：{err}' },
   ko: { running: 'devhub 실행 중({v})', stopped: 'devhub가 꺼져 있습니다. 눌러서 시작하고 엽니다', starting: 'devhub 처리 중…', restart: '새 devhub가 있습니다. "devhub: 다시 시작"으로 적용하세요', occupied: '포트 {port}를 다른 프로그램이 사용 중입니다', started: 'devhub를 시작했습니다', already: 'devhub가 이미 실행 중입니다', stoppedDone: 'devhub를 중지했습니다. 관리하던 서비스는 계속 실행됩니다', restarted: 'devhub를 다시 시작했습니다', opened: 'devhub를 열었습니다', openedExternal: 'Orca 탭을 열 수 없어 외부 브라우저로 열었습니다', openFail: '브라우저를 열 수 없습니다. {url}을 직접 여세요', token: '관리 토큰이 켜져 있습니다. 처음에는 터미널에서 devhub server token url을 실행해 로그인 주소를 받으세요', busy: '이전 작업이 아직 진행 중입니다', later: '아직 진행 중입니다. 끝나면 알려 드립니다', noNode: 'node를 찾을 수 없습니다. Node.js 20 이상을 설치하세요', failed: 'devhub 실패: {err}' },
 };
-
-/** 系統語系 → TEXT 的鍵；中文一律用正體。 */
-export function pickLang(locale) {
-  const l = String(locale ?? '').toLowerCase();
-  return l.startsWith('zh') ? 'zh-TW' : l.startsWith('ja') ? 'ja' : l.startsWith('ko') ? 'ko' : 'en';
-}
 
 /** `env -0` 的輸出（marker 之後）→ 物件；marker 之前是 shell rc 印的雜訊。 */
 export function parseEnv(out, marker) {
@@ -77,13 +78,24 @@ function runCli(node, env, args) {
   });
 }
 
+/** MCP 進入點的固定位置：manifest 的 mcpServers 沒有 plugin 目錄的佔位符，只能指到寫死的路徑。 */
+export const mcpShimPath = ({ env = process.env, home = os.homedir(), platform = process.platform } = {}) =>
+  path.join((platform === 'win32' && env.APPDATA) || path.join(home, '.config'), 'devhub', 'orca-mcp.mjs');
+
+/** 寫出進入點，指向目前這一版 plugin 的 CLI；plugin 更新後 worker 重新啟動時覆寫。 */
+export function writeMcpShim(file = mcpShimPath()) {
+  const cli = pathToFileURL(path.join(ROOT, 'src', 'cli', 'cli.mjs')).href;
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(file, `// 由 devhub 的 Orca plugin 產生，請勿修改。\nimport { main } from ${JSON.stringify(cli)};\nprocess.exitCode = await main(['mcp']);\n`);
+}
+
 /**
  * plugin 的行為本體；外部相依可注入給測試用。
  * @param {object} orca Orca 給 worker 的 API
  */
 export function createPlugin(orca, deps = {}) {
   const {
-    getEnv = userEnv, find = findCli, cli = runCli, run = runStep, probeFn = probe, orcaBin = orcaCli,
+    getEnv = userEnv, find = findCli, cli = runCli, run = runStep, probeFn = probe, orcaBin = orcaCli, get = httpGetJson,
     locale = Intl.DateTimeFormat().resolvedOptions().locale, replyMs = REPLY_MS, platform = process.platform,
   } = deps;
   const text = TEXT[pickLang(locale)];
@@ -132,6 +144,9 @@ export function createPlugin(orca, deps = {}) {
     return t(r.already ? 'already' : 'started');
   }
 
+  /** 帶上使用者資料目錄：Orca CLI 才會找到啟動這個 worker 的那個 Orca。 */
+  const orcaEnv = (e) => ({ ...e, ...(process.env.ORCA_USER_DATA_PATH ? { ORCA_USER_DATA_PATH: process.env.ORCA_USER_DATA_PATH } : {}) });
+
   async function open() {
     let s = await server();
     if (s.kind !== 'devhub') { await serverCommand('start'); s = await server(); }
@@ -139,9 +154,8 @@ export function createPlugin(orca, deps = {}) {
     // token 網址不放進指令參數（同機其他使用者看得到）：開一般網址，登入一次後 cookie 就留在瀏覽器
     const token = (await serverCommand('token')).requireToken ? `\n${t('token')}` : '';
     const bin = orcaBin(s.e);
-    const orcaEnv = { ...s.e, ...(process.env.ORCA_USER_DATA_PATH ? { ORCA_USER_DATA_PATH: process.env.ORCA_USER_DATA_PATH } : {}) };
     // 不帶 --worktree：worker 不在任何 workspace 裡，Orca 會開在使用者目前看的那個
-    if (bin && (await run({ cmd: bin, args: ['tab', 'create', '--url', url, '--focus', '--json'], env: orcaEnv, timeoutMs: 15_000 })).ok) return t('opened') + token;
+    if (bin && (await run({ cmd: bin, args: ['tab', 'create', '--url', url, '--focus', '--json'], env: orcaEnv(s.e), timeoutMs: 15_000 })).ok) return t('opened') + token;
     const ext = await run({ ...externalOpener(url, platform), env: s.e, timeoutMs: 15_000 });
     return t(ext.ok ? 'openedExternal' : 'openFail', { url }) + token;
   }
@@ -165,6 +179,40 @@ export function createPlugin(orca, deps = {}) {
     'devhub.restart': () => act(async () => { await serverCommand('restart'); return t('restarted'); }),
   };
 
+  /** 讀管理 API；devhub 沒在執行回傳 null。 */
+  async function api(url) {
+    const s = await server();
+    if (s.kind !== 'devhub') return null;
+    const r = await get(s.port, url, 10_000, s.e);
+    if (r.status !== 200) throw new Error(r.json?.error || `HTTP ${r.status}`);
+    return r.json;
+  }
+
+  const ask = createAsker({
+    // 失敗要讓 panel 知道原因，所以不用吞錯誤的 host()
+    call: (method, params) => orca.host.call(method, params),
+    waitReady: async (terminalId) => {
+      const e = await env(), bin = orcaBin(e);
+      if (!bin) return false;
+      return (await run({ cmd: bin, args: ['terminal', 'wait', '--terminal', terminalId, '--for', 'tui-idle', '--timeout-ms', String(READY_TIMEOUT_MS), '--json'], env: orcaEnv(e), timeoutMs: READY_TIMEOUT_MS + 5000 })).ok;
+    },
+  });
+
+  /** panel 的請求。 */
+  const requests = {
+    overview: async () => {
+      const state = await api('/api/state');
+      if (!state) return { running: false };
+      return { running: true, ...overview(state, await api('/api/update').catch((e) => { log(e.message); return null; })) };
+    },
+    logs: async ({ key }) => {
+      const r = await api(`/api/logs/${encodeURIComponent(String(key))}/text?tail=30`);
+      return { text: cleanOutput((r?.lines ?? []).join('\n')).slice(-8000) };
+    },
+    ask: (input) => ask(input),
+    open: async () => ({ ok: true, message: await commands['devhub.open']() }),
+  };
+
   /** 啟用時：依設定自動啟動，並開始更新狀態列。 */
   async function boot() {
     timer = setInterval(poll, POLL_MS);
@@ -175,7 +223,7 @@ export function createPlugin(orca, deps = {}) {
     } else await poll();
   }
 
-  return { commands, boot: () => boot().catch((e) => { log(e.message); return notify(t('failed', { err: e.message })); }), refresh, dispose: () => clearInterval(timer) };
+  return { commands, requests, boot: () => boot().catch((e) => { log(e.message); return notify(t('failed', { err: e.message })); }), refresh, dispose: () => clearInterval(timer) };
 }
 
 let plugin = null;
@@ -184,6 +232,8 @@ let plugin = null;
 export default function activate(orca) {
   plugin = createPlugin(orca);
   for (const [id, fn] of Object.entries(plugin.commands)) orca.commands.register(id, fn);
+  for (const [name, fn] of Object.entries(plugin.requests)) orca.panels.handle(name, fn);
+  try { writeMcpShim(); } catch (e) { orca.log?.(`MCP: ${e.message}`); }
   plugin.boot();
 }
 

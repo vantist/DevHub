@@ -62,7 +62,7 @@ agy plugin install https://github.com/vantist/DevHub
 <details>
 <summary>Orca</summary>
 
-[Orca](https://github.com/stablyai/orca)에 설치하면 상태 표시줄에서 devhub를 시작·중지하고 관리 UI를 열 수 있습니다([자세히](https://devhub.vantist.dev/ko/docs/agents/#orca-plugin)).
+[Orca](https://github.com/stablyai/orca)에 설치하면 사이드바에서 서비스 상태를 보고 클릭 한 번으로 agent에게 요청을 넘기며, 상태 표시줄에서 devhub를 시작·중지합니다. MCP도 포함됩니다([자세히](https://devhub.vantist.dev/ko/docs/agents/#orca-plugin)).
 
 ```sh
 orca plugin install vantist/DevHub

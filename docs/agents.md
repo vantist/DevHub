@@ -44,7 +44,7 @@ Claude Code、Codex 等 agent 在實作階段要重啟伺服器測試時，直�
 
 ### Orca plugin
 
-在 [Orca](https://github.com/stablyai/orca) 裡的另一種安裝方式：狀態列看得到 devhub 有沒有在執行，按一下就在 Orca 的瀏覽器分頁開管理介面。需要 Orca 1.4.248 以上、Node.js 20 以上，並先在 Orca 的 Settings → Plugins 開啟 plugin 系統。與上面三套 agent plugin 互不影響，可以一起裝。
+在 [Orca](https://github.com/stablyai/orca) 裡的另一種安裝方式：右側欄看服務與組合、狀態列開管理介面，Orca 啟動的 agent 自動拿到 devhub 的 MCP 工具。需要 Orca 1.4.276 以上、Node.js 20 以上，並先在 Orca 的 Settings → Plugins 開啟 plugin 系統。與上面三套 agent plugin 互不影響，可以一起裝。
 
 | 動作 | 指令（Linux 把 `orca` 換成 `orca-ide`） |
 |---|---|
@@ -53,12 +53,15 @@ Claude Code、Codex 等 agent 在實作階段要重啟伺服器測試時，直�
 | 移除 | `orca plugin uninstall vantist.devhub` |
 
 - 也可以用 `npx @vantist/devhub install --orca`（沒加 `--orca` 時安裝器不會動 Orca）。
-- 安裝時 Orca 會列出權限並要你核准：plugin 以你的帳號執行程式、顯示桌面通知。看過後執行它印出的 `--approve` 指令。
+- 安裝時 Orca 會列出權限並要你核准：plugin 以你的帳號執行程式、顯示桌面通知、讀取 workspace 與 agent 狀態、啟動 agent、在終端機打字。看過後執行它印出的 `--approve` 指令；從舊版更新時若要求新權限，也要再核准一次。
+- **側欄 panel**：最上面的「要處理」列出不健康或啟動失敗的服務、devhub 有新版；「服務」分頁有狀態、port、網址、worktree、依賴、保留、環境變數（機密值遮蔽）與 Log；「組合」分頁有組合與專案。語言與深淺色跟著 Orca。
+- **panel 的按鈕不會直接執行**：它把指令填進目前 workspace 的 agent 輸入框，你看過、改過再按 Enter。沒有可用的 agent 會開一個新的；agent 停在問題或確認畫面時不打字。只能填進終端機裡、已經收過指令的 agent，原生聊天模式的 agent 填不進去。
+- **MCP**：plugin 提供名為 `devhub` 的 MCP server（需要 `PATH` 上有 `node`），在 Orca 的 Settings → MCP servers 看得到。
 - **狀態列**：綠色是執行中，灰色是未執行，黃色是有新版要重啟套用，紅色是管理介面的 port 被其他程式占用。按一下會在需要時啟動伺服器，再開管理介面；Orca 分頁開不起來時改用系統瀏覽器。
 - **命令面板**：`devhub: 開啟管理介面`、`devhub: 啟動`、`devhub: 停止`、`devhub: 重新啟動`。停止、重啟只影響 devhub 伺服器，它管理的服務不受影響。
 - **自動啟動**：沿用 `devhub server autostart on`（預設關閉）；開啟後 Orca 啟動或啟用 plugin 時會一併啟動 devhub。
 - 啟用了管理 API token 時，第一次要在終端機執行 `devhub server token url` 登入；plugin 不會把 token 放進網址。
-- Orca plugin 目前不含 skill 與 MCP，要讓 agent 操作 devhub 請安裝上面的 agent plugin。
+- Orca plugin 不含 skill；需要 skill、`/devhub:*` 指令或 SessionStart 提示，請安裝上面的 agent plugin。
 - Linux 與 Windows 尚未實機驗證。
 
 ### 從舊來源遷移
