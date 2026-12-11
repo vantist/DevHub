@@ -2,6 +2,14 @@
 
 每版標題帶發布日期；每一條最後附上對應的 commit 連結。
 
+## 0.40.0 — 2026-12-11
+
+**需要重啟 devhub 伺服器**（服務不受影響）。
+
+- **管理介面可以安裝 agent plugin**：偵測這台電腦的 Claude Code、Codex、Antigravity、Orca，有但還沒裝 devhub plugin 的顯示「未安裝」，確認後代為執行官方安裝指令；沒有該 agent 就不列出。Orca 的權限核准一律由你自己執行。 (#83)
+- CLI 新增 `devhub plugin install`，MCP 的 `devhub_plugin` 新增 `install`；`plugin list` 一併列出未安裝的。 (#83)
+- Orca plugin 更新要求新權限時，結果顯示「待核准」與下一步，不再只顯示失敗。 (#83)
+
 ## 0.39.0 — 2026-12-11
 
 **不需要重啟 devhub 伺服器**。

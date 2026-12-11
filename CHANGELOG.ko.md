@@ -2,6 +2,14 @@
 
 원본은 번체 중국어판([`CHANGELOG.md`](CHANGELOG.md))이며, 이 파일은 그 한국어 번역입니다. 각 버전 제목에는 릴리스 날짜가 붙고, 각 항목 끝에는 해당 커밋 링크가 있습니다.
 
+## 0.40.0 — 2026-12-11
+
+**devhub 서버를 재시작해야 합니다**(서비스에는 영향이 없습니다).
+
+- **관리 UI에서 agent plugin 설치**: 이 컴퓨터의 Claude Code, Codex, Antigravity, Orca를 감지해, agent는 있는데 devhub plugin이 없으면 "설치 안 됨"으로 표시하고, 확인하면 공식 설치 명령을 실행합니다. 없는 agent는 표시하지 않습니다. Orca 권한 승인은 항상 직접 해야 합니다. (#83)
+- CLI에 `devhub plugin install`, MCP `devhub_plugin`에 `install`을 추가했습니다. `plugin list`는 설치 안 된 것도 보여 줍니다. (#83)
+- Orca plugin 업데이트가 새 권한을 요구하면 실패로만 표시하지 않고 "승인 대기"와 다음 단계를 보여 줍니다. (#83)
+
 ## 0.39.0 — 2026-12-11
 
 **devhub 서버를 재시작할 필요가 없습니다**.

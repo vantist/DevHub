@@ -76,6 +76,8 @@ orca plugin install vantist/DevHub
 請依 https://github.com/vantist/DevHub/blob/main/docs/agents.md#安裝成-agent-plugin 為我目前使用的 agent 安裝 devhub plugin，接著執行 devhub server start，並告訴我管理介面的網址。
 ```
 
+裝好任何一個之後，管理介面會列出這台電腦上還沒安裝的 agent，按「安裝」即可（[說明](https://devhub.vantist.dev/docs/agents/#從管理介面安裝-plugin)）。
+
 細節見[給 agent 使用](https://devhub.vantist.dev/docs/agents/#安裝成-agent-plugin)。
 
 ## 快速開始

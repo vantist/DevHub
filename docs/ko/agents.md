@@ -134,6 +134,26 @@ devhub plugin check --lang en            # 변경 내용을 영어로(기본은 
 ![새 버전 알약에 각 agent의 plugin이 나열됨](../images/en/plugin-update.png)
 ![업데이트 진행 상황](../images/en/plugin-update-progress.png)
 
+### 관리 UI에서 plugin 설치하기
+
+devhub는 이 컴퓨터에 Claude Code, Codex, Antigravity, Orca가 있는지 감지합니다. agent는 있는데 devhub plugin이 없으면 헤더의 버전 태그 목록에 "설치 안 됨"으로 표시합니다. 없는 agent는 표시하지 않습니다.
+
+1. 해당 행의 "설치"를 누르면 실행할 명령을 먼저 보여 줍니다.
+2. 확인한 뒤 각 단계의 결과를 봅니다. plugin은 새 agent 세션부터 로드됩니다.
+3. Orca는 권한 승인이 필요합니다. 결과가 "승인 대기"로 표시되면 출력의 권한을 확인하고, 출력된 `--approve` 명령을 직접 실행하세요. devhub는 대신 승인하지 않습니다.
+
+| agent | 대신 실행하는 명령 |
+|---|---|
+| Claude Code | `claude plugin marketplace add vantist/DevHub`, `claude plugin install devhub@devhub` |
+| Codex | `codex plugin marketplace add vantist/DevHub`, `codex plugin add devhub@devhub` |
+| Antigravity | `agy plugin install https://github.com/vantist/DevHub` |
+| Orca | `orca plugin install vantist/DevHub` |
+
+- "agent가 있다"는 해당 명령을 찾을 수 있다는 뜻입니다. Claude 앱이나 Orca만 있고 명령이 없으면 수동 설치 방법을 보여 주며 버튼은 없습니다.
+- CLI와 MCP: `devhub plugin list`로 설치 안 된 항목을 확인하고 `devhub plugin install codex --yes`(또는 `--all`, `--dry-run`은 미리보기). MCP는 `devhub_plugin`의 `install`(`confirm: true` 필요). 감사 기록에 남습니다(`plugin.install`).
+
+![버전 태그에 설치된 plugin과 설치 안 된 plugin이 표시됨](../images/en/plugin-install.png)
+
 ### 업데이트 후 재시작이 필요한가요?
 
 대부분의 업데이트는 **devhub 서버 재시작이 필요 없고** 코어가 바뀐 경우에만 필요합니다. 각 버전은 `package.json`에 `devhub.coreVersion`을 선언하며, 업데이트 알림과 `devhub server status`가 이를 이용해 이번 업데이트에 재시작이 필요한지, 설정을 변환하는지 알려 줍니다.
@@ -521,7 +541,7 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:이름] [--service <key>] [--sinc
 | `devhub_machine` | `status`, `start`, `stop` | `machine …` | `stop`에는 `confirm` 필요 |
 | `devhub_server` | `status`, `start`, `stop`, `restart`, `autostart`, `proxy-admin` | `server …` | `restart`에는 `confirm` 필요. 관리 API의 `token`은 없음(CLI 전용이며 DNS token과 무관) |
 | `devhub_config` | `path`, `export` | `config …` | 읽기 전용 |
-| `devhub_plugin` | `check`, `autoupdate` | `plugin …` | `autoupdate on／off`는 사용자가 명시했을 때만 |
+| `devhub_plugin` | `check`, `list`, `install`, `update`, `autoupdate` | `plugin …` | `install`, `update`는 `confirm` 필요. `autoupdate on／off`는 사용자가 명시했을 때만 |
 | `devhub_ai` | `status`, `enable`, `disable`, `revoke`, `ask` | `ai …` | `status` 외에는 켜기와 동의가 필요. `enable`, `ask`는 `confirm` 필요 |
 
 - 매개변수는 각 도구의 `inputSchema`에 있으며 도구 설명에는 모든 action의 매개변수와 필수 항목이 나열되어 있습니다. 그 action에 해당하지 않는 매개변수는 거부됩니다. 서비스 표기는 CLI와 같습니다(key, port, 프록시 경로, 표시 이름). `here`는 MCP 서버의 cwd(또는 `cwd` 매개변수)에서 worktree를 찾습니다. Claude Code가 stdio 서버를 시작할 때 cwd는 프로젝트 디렉터리입니다. 다른 클라이언트가 그렇지 않다면 `cwd`를 전달하세요.

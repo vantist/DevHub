@@ -76,6 +76,8 @@ orca plugin install vantist/DevHub
 https://github.com/vantist/DevHub/blob/main/docs/ja/agents.md#agent-plugin-としてインストールする に従って、いま使っているエージェント用に devhub plugin をインストールし、続けて devhub server start を実行して、管理画面の URL を教えてください。
 ```
 
+どれか 1 つを入れると、管理 UI にまだ入れていない agent が表示され、「インストール」を押すだけで追加できます（[説明](https://devhub.vantist.dev/docs/ja/agents/#管理-ui-から-plugin-をインストールする)）。
+
 詳しくは [agent での使い方](https://devhub.vantist.dev/docs/ja/agents/#agent-plugin-としてインストールする)を参照してください。
 
 ## クイックスタート

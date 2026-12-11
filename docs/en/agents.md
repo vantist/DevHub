@@ -134,6 +134,26 @@ The popover of the "New version x.y.z" pill lists the devhub installed for each 
 ![The new-version pill lists each agent's plugin](../images/en/plugin-update.png)
 ![Update progress](../images/en/plugin-update-progress.png)
 
+### Install plugins from the admin UI
+
+devhub detects whether this machine has Claude Code, Codex, Antigravity or Orca. An agent that is present without the devhub plugin shows as "not installed" in the list under the version tag in the header; agents you do not have are not listed.
+
+1. Press "Install" on that row. The page first lists the commands it will run.
+2. Confirm, then read the result of each step. New agent sessions load the plugin.
+3. Orca needs your approval: the result says "needs approval". Review the permissions in the output, then run the `--approve` command it printed yourself. devhub never approves for you.
+
+| Agent | Commands run for you |
+|---|---|
+| Claude Code | `claude plugin marketplace add vantist/DevHub`, `claude plugin install devhub@devhub` |
+| Codex | `codex plugin marketplace add vantist/DevHub`, `codex plugin add devhub@devhub` |
+| Antigravity | `agy plugin install https://github.com/vantist/DevHub` |
+| Orca | `orca plugin install vantist/DevHub` |
+
+- An agent is "present" when its command is found. With only the Claude app or Orca and no command, the row explains how to install by hand and has no button.
+- CLI and MCP: `devhub plugin list` shows what is missing; `devhub plugin install codex --yes` (or `--all`; `--dry-run` previews); MCP is `devhub_plugin` `install` (needs `confirm: true`). Recorded in the audit log (`plugin.install`).
+
+![The version tag lists installed and missing plugins](../images/en/plugin-install.png)
+
 ### Does an update need a restart?
 
 Most updates **don't need the devhub server restarted**; only core changes do. Each version declares `devhub.coreVersion` in `package.json`, and the update notices and `devhub server status` use it to tell you whether this update needs a restart and whether it will convert your config.
@@ -529,7 +549,7 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:name] [--service <key>] [--since 
 | `devhub_machine` | `status`, `start`, `stop` | `machine …` | `stop` needs `confirm` |
 | `devhub_server` | `status`, `start`, `stop`, `restart`, `autostart`, `proxy-admin` | `server …` | `restart` needs `confirm`; no management-API `token` (CLI-only, unrelated to the DNS token) |
 | `devhub_config` | `path`, `export` | `config …` | read-only |
-| `devhub_plugin` | `check`, `autoupdate` | `plugin …` | `autoupdate on／off` only when the user says so |
+| `devhub_plugin` | `check`, `list`, `install`, `update`, `autoupdate` | `plugin …` | `install` and `update` need `confirm`; `autoupdate on／off` only when the user says so |
 | `devhub_ai` | `status`, `enable`, `disable`, `revoke`, `ask` | `ai …` | everything except `status` needs the feature enabled and consented; `enable` and `ask` need `confirm` |
 
 - Parameters are in each tool's `inputSchema`, and the tool description lists the parameters and required ones of every action; a parameter that doesn't apply to the action is rejected. Services are written as in the CLI (key, port, proxy path, display name); `here` finds the worktree from the MCP server's cwd (or the `cwd` parameter). When Claude Code starts a stdio server its cwd is the project directory; if another client doesn't, pass `cwd`.

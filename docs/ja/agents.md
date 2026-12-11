@@ -134,6 +134,26 @@ devhub plugin check --lang en            # 変更内容を英語で表示（既�
 ![新バージョンピルに各 agent の plugin が一覧される](../images/en/plugin-update.png)
 ![更新の進捗](../images/en/plugin-update-progress.png)
 
+### 管理 UI から plugin をインストールする
+
+devhub はこのマシンに Claude Code、Codex、Antigravity、Orca があるかを検出します。agent があるのに devhub plugin が入っていない場合は、ヘッダーのバージョンタグの一覧に「未インストール」と表示します。持っていない agent は表示しません。
+
+1. その行の「インストール」を押すと、実行するコマンドが表示されます。
+2. 「インストールする」を押して、各ステップの結果を確認します。plugin は新しい agent セッションで読み込まれます。
+3. Orca は権限の承認が必要です。結果が「承認待ち」になるので、出力の権限を確認してから、表示された `--approve` コマンドをご自身で実行してください。devhub が代わりに承認することはありません。
+
+| agent | 代わりに実行するコマンド |
+|---|---|
+| Claude Code | `claude plugin marketplace add vantist/DevHub`、`claude plugin install devhub@devhub` |
+| Codex | `codex plugin marketplace add vantist/DevHub`、`codex plugin add devhub@devhub` |
+| Antigravity | `agy plugin install https://github.com/vantist/DevHub` |
+| Orca | `orca plugin install vantist/DevHub` |
+
+- 「agent がある」とは、そのコマンドが見つかることです。Claude アプリや Orca だけでコマンドがない場合は、手動の方法を表示し、ボタンはありません。
+- CLI と MCP：`devhub plugin list` で未インストールを確認し、`devhub plugin install codex --yes`（または `--all`。`--dry-run` はプレビューのみ）。MCP は `devhub_plugin` の `install`（`confirm: true` が必要）。監査ログに記録します（`plugin.install`）。
+
+![バージョンタグにインストール済みと未インストールの plugin が並ぶ](../images/en/plugin-install.png)
+
 ### 更新後に再起動は必要か
 
 ほとんどの更新では**devhub サーバーの再起動は不要**で、コアが変わったときだけ必要です。各バージョンは `package.json` に `devhub.coreVersion` を宣言し、更新の通知と `devhub server status` はそれを使って、今回の更新に再起動が必要か、設定を変換するかを知らせます。
@@ -521,7 +541,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名前] [--service <key>] [--sin
 | `devhub_machine` | `status`、`start`、`stop` | `machine …` | `stop` には `confirm` が必要 |
 | `devhub_server` | `status`、`start`、`stop`、`restart`、`autostart`、`restore`、`proxy-admin` | `server …` | `restart` には `confirm` が必要。管理 API の `token` は含まれません（CLI 専用で、DNS token とは無関係） |
 | `devhub_config` | `path`、`export` | `config …` | 読み取り専用 |
-| `devhub_plugin` | `check`、`autoupdate` | `plugin …` | `autoupdate on／off` はユーザーが明示したときだけ |
+| `devhub_plugin` | `check`、`list`、`install`、`update`、`autoupdate` | `plugin …` | `install`、`update` は `confirm` が必要。`autoupdate on／off` はユーザーが明示したときだけ |
 | `devhub_ai` | `status`、`enable`、`disable`、`revoke`、`ask` | `ai …` | `status` 以外は有効化と同意が必要。`enable`、`ask` は `confirm` が必要 |
 
 - パラメーターは各ツールの `inputSchema` にあり、ツールの説明にはすべての action のパラメーターと必須のものが一覧されています。その action に当てはまらないパラメーターは拒否されます。サービスの書き方は CLI と同じです（key、port、プロキシパス、表示名）。`here` は MCP サーバーの cwd（または `cwd` パラメーター）から worktree を見つけます。Claude Code が stdio サーバーを起動するとき、cwd はプロジェクトのディレクトリです。ほかのクライアントがそうでない場合は `cwd` を渡してください。

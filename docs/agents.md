@@ -134,6 +134,26 @@ devhub plugin check --lang en            # 更新內容用英文版（預設繁�
 ![新版膠囊列出各 agent 的 plugin](plugin-update.png)
 ![更新進度](plugin-update-progress.png)
 
+### 從管理介面安裝 plugin
+
+devhub 會偵測這台電腦有沒有 Claude Code、Codex、Antigravity、Orca。有該 agent 但還沒裝 devhub plugin 的，在頁首版本標籤的清單顯示「未安裝」；沒有該 agent 就不列出。
+
+1. 按該列的「安裝」，頁內先列出將執行的指令。
+2. 按「確定安裝」，看每個步驟的結果。新開的 agent session 才會載入 plugin。
+3. Orca 需要你核准權限：結果顯示「待核准」，看過輸出列出的權限後，自己在終端機執行它印出的 `--approve` 指令。devhub 不會代為核准。
+
+| agent | 代為執行的指令 |
+|---|---|
+| Claude Code | `claude plugin marketplace add vantist/DevHub`、`claude plugin install devhub@devhub` |
+| Codex | `codex plugin marketplace add vantist/DevHub`、`codex plugin add devhub@devhub` |
+| Antigravity | `agy plugin install https://github.com/vantist/DevHub` |
+| Orca | `orca plugin install vantist/DevHub` |
+
+- 「有該 agent」指找得到它的指令。只裝 Claude App 或 Orca 但找不到指令時，列出手動安裝方式，沒有安裝鈕。
+- CLI 與 MCP：`devhub plugin list` 看哪些未安裝；`devhub plugin install codex --yes`（或 `--all`，`--dry-run` 只預覽）；MCP 為 `devhub_plugin` 的 `install`（需 `confirm: true`）。寫入稽核紀錄（`plugin.install`）。
+
+![版本標籤列出已安裝與未安裝的 plugin](plugin-install.png)
+
 ### 更新要不要重啟
 
 多數更新**不必重啟 devhub 伺服器**，只有核心變更才要；每個版本在 `package.json` 宣告 `devhub.coreVersion`，更新提示與 `devhub server status` 據此告訴你這次要不要重啟、會不會轉換設定。
@@ -529,7 +549,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名稱] [--service <key>] [--sin
 | `devhub_machine` | `status`、`start`、`stop` | `machine …` | `stop` 需 `confirm` |
 | `devhub_server` | `status`、`start`、`stop`、`restart`、`autostart`、`restore`、`proxy-admin` | `server …` | `restart` 需 `confirm`；不含管理 API `token`（CLI 專屬，與 DNS token 不同） |
 | `devhub_config` | `path`、`export` | `config …` | 唯讀 |
-| `devhub_plugin` | `check`、`autoupdate` | `plugin …` | `autoupdate on／off` 只在使用者明說時 |
+| `devhub_plugin` | `check`、`list`、`install`、`update`、`autoupdate` | `plugin …` | `install`、`update` 需 `confirm`；`autoupdate on／off` 只在使用者明說時 |
 | `devhub_ai` | `status`、`enable`、`disable`、`revoke`、`ask` | `ai …` | 除 `status` 外都要先啟用並授權；`enable`、`ask` 需 `confirm` |
 
 - 參數寫在各 tool 的 `inputSchema`，tool 說明逐一列出每個 action 的參數與必填；不適用於該 action 的參數會被拒絕。服務寫法與 CLI 相同（key、port、代理路徑、顯示名稱）；`here` 以 MCP server 的 cwd（或參數 `cwd`）找所屬 worktree。Claude Code 啟動 stdio server 時 cwd 是專案目錄；其他 client 若不是，請傳 `cwd`。
