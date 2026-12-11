@@ -76,6 +76,8 @@ orca plugin install vantist/DevHub
 https://github.com/vantist/DevHub/blob/main/docs/ko/agents.md#agent-plugin으로-설치하기 에 따라 지금 쓰는 에이전트용 devhub plugin을 설치하고, 이어서 devhub server start를 실행한 뒤 관리 화면 URL을 알려 주세요.
 ```
 
+하나를 설치하면 관리 UI에 아직 설치하지 않은 agent가 표시되며 "설치"를 누르면 됩니다([설명](https://devhub.vantist.dev/docs/ko/agents/#관리-ui에서-plugin-설치하기)).
+
 자세한 내용은 [agent에서 사용하기](https://devhub.vantist.dev/docs/ko/agents/#agent-plugin으로-설치하기)를 보세요.
 
 ## 빠른 시작

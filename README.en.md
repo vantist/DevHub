@@ -76,6 +76,8 @@ orca plugin install vantist/DevHub
 Follow https://github.com/vantist/DevHub/blob/main/docs/en/agents.md#install-as-an-agent-plugin to install the devhub plugin for the agent I'm using, then run devhub server start and tell me the URL of the admin UI.
 ```
 
+Once one is installed, the admin UI lists the other agents on your machine that do not have it yet; press "Install" ([how it works](https://devhub.vantist.dev/docs/en/agents/#install-plugins-from-the-admin-ui)).
+
 For details see [Using devhub with agents](https://devhub.vantist.dev/docs/en/agents/#install-as-an-agent-plugin).
 
 ## Quick start

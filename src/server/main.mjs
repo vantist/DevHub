@@ -1934,13 +1934,14 @@ async function apiRoutes(req, res, url, op) {
   if (req.method === 'GET' && a === 'update' && !b) return json(UPDATES.status(url.searchParams.get('lang') === 'en' ? 'en' : 'zh'));
   if (post && a === 'update' && b === 'check') return json(await UPDATES.check(url.searchParams.get('lang') === 'en' ? 'en' : 'zh'));
   if (req.method === 'GET' && a === 'plugins' && !b) return json(PLUGINS.status());
-  if (post && a === 'plugins' && b === 'update') { // 代為執行各 agent 的官方更新指令：背景進行，進度由 GET /api/plugins 的 job 讀取；結束時才寫稽核
-    const body = await readJson(req);
-    const agents = body.all === true ? PLUGINS.status().agents.filter((x) => x.behind && x.canUpdate).map((x) => x.id) : body.agents;
-    if (body.all === true && !agents.length) throw new HttpError(400, '沒有需要更新的 plugin（都已是最新，或缺少更新用的指令）', { code: 'pluginNothing' });
+  if (post && a === 'plugins' && (b === 'install' || b === 'update')) { // 代為執行各 agent 的官方安裝／更新指令：背景進行，進度由 GET /api/plugins 的 job 讀取；結束時才寫稽核
+    const body = await readJson(req), install = b === 'install';
+    const pick = () => { const st = PLUGINS.status(); return (install ? st.missing.filter((x) => x.canInstall) : st.agents.filter((x) => x.behind && x.canUpdate)).map((x) => x.id); };
+    const agents = body.all === true ? pick() : body.agents;
+    if (body.all === true && !agents.length) throw install ? new HttpError(400, '沒有可安裝的 plugin（偵測到的 agent 都已安裝，或缺少安裝用的指令）', { code: 'pluginNothingToInstall' }) : new HttpError(400, '沒有需要更新的 plugin（都已是最新，或缺少更新用的指令）', { code: 'pluginNothing' });
     let job;
     try {
-      job = PLUGINS.start(agents, { onDone: (j) => { op.params = { results: Object.fromEntries(j.agents.map((x) => [x.id, x.state])) }; op.finish(j.ok, j.ok ? undefined : j.error ?? j.agents.filter((x) => x.state === 'fail').map((x) => `${x.id}：${x.error}`).join('；')); } });
+      job = PLUGINS.start(agents, { action: b, onDone: (j) => { op.params = { results: Object.fromEntries(j.agents.map((x) => [x.id, x.state])) }; op.finish(j.ok, j.ok ? undefined : j.error ?? j.agents.filter((x) => x.state === 'fail').map((x) => `${x.id}：${x.error}`).join('；')); } });
     } catch (e) { if (e instanceof PluginError) throw new HttpError(e.status, e.message, { code: e.code, params: e.params }); throw e; }
     op.deferred = true;
     return json({ ok: true, job }, 202);

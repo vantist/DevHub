@@ -85,7 +85,8 @@ title: "CLI 與介面功能對照"
 | 停止 Podman machine | Machine →「停止」 | `POST /api/machine/stop` | `devhub machine stop --yes` | `devhub_machine stop`（需 confirm） | 已對齊 |
 | devhub 伺服器資訊 | （無；供 CLI 辨識實例） | `GET /api/server` | `devhub server status` | `devhub_server status` | 已對齊 |
 | 新版檢查狀態、更新內容與立即檢查 | 頁首版本標籤、「新版」膠囊（含各版更新內容）與「更多 → 檢查新版」 | `GET /api/update`、`POST /api/update/check` | `devhub plugin check` | `devhub_plugin check` | 排除：CLI 直接呼叫同一份 `refreshCheck`（共用快取檔），不需要伺服器在執行；API 只供頁面讀取背景檢查結果 |
-| 列出各 agent 已安裝的 devhub plugin | 新版膠囊 popover 與版本標籤 popover 的「已安裝的 plugin」 | `GET /api/plugins` | `devhub plugin list` | `devhub_plugin list` | 已對齊 |
+| 列出各 agent 的 devhub plugin（已安裝的版本、有環境但未安裝的） | 新版膠囊 popover 與版本標籤 popover 的「Agent plugin」 | `GET /api/plugins` | `devhub plugin list` | `devhub_plugin list` | 已對齊 |
+| 代為安裝 plugin（不代使用者核准權限） | 未安裝那一列的「安裝」（先確認，再看進度與下一步） | `POST /api/plugins/install` | `devhub plugin install <agent> --yes`（`--all` 裝所有偵測到但未安裝的） | `devhub_plugin install`（需 confirm） | 已對齊 |
 | 代為更新 plugin，完成後接著重啟 | 新版膠囊「更新並重啟」（先確認，再看進度與輸出摘要） | `POST /api/plugins/update` | `devhub plugin update --yes`（`--all` 更新所有落後的） | `devhub_plugin update`（需 confirm） | 已對齊 |
 | 自動啟動開關 | 設定面板「自動啟動 devhub」 | `POST /api/server/autostart` | `devhub server autostart on` | `devhub_server autostart` | 排除：CLI 直接寫設定檔的 `server.autoStart`（與介面同一個欄位），伺服器沒在執行時也能改，所以不經這條 API |
 | 重開機後恢復上次執行中的服務 | 設定面板「重開機後恢復上次執行中的服務」；恢復進度與結果出現在通知 | `POST /api/server/settings` | `devhub server restore on` | `devhub_server restore` | 排除：CLI 直接寫設定檔的 `server.restoreOnBoot`（與介面同一個欄位），伺服器沒在執行時也能改；結果由 `GET /api/state` 的 `restore` 讀取 |

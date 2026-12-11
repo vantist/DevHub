@@ -296,3 +296,84 @@ test('runStep：輸出以 UTF-8 解碼，多位元組字元被切在兩個 chunk
   const r = await runStep({ cmd: process.execPath, args: ['-e', "const b = Buffer.from('更新完成'); process.stdout.write(b.subarray(0, 4)); setTimeout(() => process.stdout.write(b.subarray(4)), 100)"], env: process.env });
   assert.equal(r.output, '更新完成');
 });
+
+// ---------- 安裝 ----------
+test('detectPlugins：有環境但沒裝的列在 missing；沒有該環境的不列', () => {
+  const bin = tmpDir(), home = tmpDir();
+  writeFakeBin(path.join(bin, 'claude'), '#!/usr/bin/env node\n'); writeFakeBin(path.join(bin, 'codex'), '#!/usr/bin/env node\n');
+  const detect = (env, h) => detectPlugins({ env, home: h, system: false });
+  const env = { PATH: bin, ORCA_USER_DATA_PATH: path.join(home, 'no-orca') };
+  assert.deepEqual(detect(env, home).missing.map((a) => [a.id, a.canInstall]), [['claude', true], ['codex', true]]);
+  assert.deepEqual(detect(env, home).missing[0].cmds, ['claude plugin marketplace add vantist/DevHub', 'claude plugin install devhub@devhub']);
+  pkg(path.join(home, '.codex/plugins/cache/devhub/devhub/1.0.0'), '1.0.0');
+  const after = detect(env, home);
+  assert.deepEqual([after.agents.map((a) => a.id), after.missing.map((a) => a.id)], [['codex'], ['claude']]);
+  // 只裝 App、沒有指令：列出但不能代為安裝
+  const appOnly = tmpDir(); fs.mkdirSync(path.join(appOnly, '.claude')); fs.mkdirSync(path.join(appOnly, 'orca-data'));
+  assert.deepEqual(detect({ PATH: '', ORCA_USER_DATA_PATH: path.join(appOnly, 'orca-data') }, appOnly).missing.map((a) => [a.id, a.canInstall, a.hint]), [['claude', false, 'app'], ['orca', false, 'noCli']]);
+  const bare = tmpDir();
+  assert.deepEqual(detect({ PATH: '', ORCA_USER_DATA_PATH: path.join(bare, 'no-orca') }, bare).missing, []);
+});
+
+test('安裝工作：執行官方安裝指令；Orca 要核准時標示 needsApproval 且不代為核准；已安裝、沒有環境是明確的錯誤', async () => {
+  const bin = tmpDir(), home = tmpDir();
+  writeFakeBin(path.join(bin, 'claude'), '#!/usr/bin/env node\n'); writeFakeBin(path.join(bin, ORCA_BIN), '#!/usr/bin/env node\n');
+  pkg(path.join(home, '.gemini/config/plugins/devhub'), '1.0.0');
+  const ok = { ok: true, code: 0, output: 'ok' };
+  const run = fakeRun([ok, ok, { ok: false, code: 3, output: 'run again with --approve ap1-abc', error: '結束碼 3' }]);
+  const svc = createPluginService({ env: { PATH: bin, ORCA_USER_DATA_PATH: path.join(home, 'no-orca') }, home, system: false, run, snapshot: () => ({ sourceRoot: null, running: '1.0.0', remote: null }) });
+  for (const [id, status, code] of [['antigravity', 409, 'pluginInstalled'], ['codex', 404, 'pluginNoEnv'], ['clone', 400, 'pluginUnknownAgent']]) {
+    assert.throws(() => svc.start([id], { action: 'install' }), (e) => e.status === status && e.code === code, id);
+  }
+  svc.start(['claude', 'orca'], { action: 'install' });
+  const j = await waitDone(svc);
+  assert.deepEqual(run.calls.map((c) => c.args.join(' ')), ['plugin marketplace add vantist/DevHub', 'plugin install devhub@devhub', 'plugin install vantist/DevHub']);
+  assert.deepEqual([j.action, j.ok], ['install', false]);
+  assert.deepEqual(j.agents.map((a) => [a.id, a.state, a.needsApproval, a.from, a.unchanged]), [['claude', 'ok', false, null, false], ['orca', 'fail', true, null, false]]);
+  assert.match(j.agents[1].steps[0].output, /--approve ap1-abc/);
+});
+
+test('整合：CLI devhub plugin install 經伺服器執行假的 claude；沒有 --yes 不執行；跨站請求被擋', async (t) => {
+  const home = tmpDir(), bin = path.join(home, 'bin'), log = path.join(home, 'calls.log');
+  fs.mkdirSync(bin);
+  writeFakeBin(path.join(bin, 'claude'), `#!/usr/bin/env node
+const fs = require('fs'), a = process.argv.slice(2).join(' ');
+fs.appendFileSync(${JSON.stringify(log)}, a + '\\n');
+if (a === 'plugin install devhub@devhub') {
+  const dir = ${JSON.stringify(path.join(home, '.claude/plugins/cache/devhub/devhub/9.0.0'))};
+  fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(dir + '/package.json', JSON.stringify({ name: 'devhub', version: '9.0.0' }));
+}
+`);
+  const port = await freePort();
+  const cfg = path.join(home, 'services.json'); fs.writeFileSync(cfg, JSON.stringify({ services: {} }));
+  const env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: home, DEVHUB_PORT: String(port), DEVHUB_URL: `http://127.0.0.1:${port}`, DEVHUB_PROXY: 'off', DEVHUB_CONFIG: cfg, DEVHUB_STATE_DIR: path.join(home, 'state'), DEVHUB_NO_UPDATE_CHECK: '1', ORCA_CLI_COMMAND: 'false', ORCA_USER_DATA_PATH: path.join(home, 'no-orca') };
+  delete env.CLAUDE_CONFIG_DIR; delete env.CODEX_HOME;
+  const pk = Object.keys(env).find((k) => k.toLowerCase() === 'path') ?? 'PATH';
+  env[pk] = `${bin}${path.delimiter}${env[pk] ?? ''}`;
+  const child = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
+  t.after(() => { child.kill(); fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); });
+  await waitFor(() => raw(port, 'GET', '/api/server'), { what: 'devhub 啟動' });
+  const cli = (...args) => new Promise((resolve) => {
+    const p = spawn(process.execPath, [path.join(ROOT, 'bin', 'devhub.mjs'), 'plugin', ...args, '--json'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = ''; p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; });
+    p.on('close', (code) => resolve({ code, out }));
+  });
+
+  assert.equal((await raw(port, 'POST', '/api/plugins/install', { body: { agents: ['claude'] }, headers: { origin: 'https://evil.example' } })).status, 403);
+  const listed = await cli('list');
+  assert.ok(JSON.parse(listed.out).missing.some((a) => a.id === 'claude' && a.canInstall), listed.out);
+  const dry = await cli('install', 'claude', '--dry-run');
+  assert.equal(dry.code, 0, dry.out);
+  assert.notEqual((await cli('install', 'claude')).code, 0, '非互動終端機沒有 --yes 要拒絕');
+  assert.ok(!fs.existsSync(log), '到這裡沒有執行任何指令');
+
+  // 只指定 claude：不用 --all，才不會碰到本機真實存在的其他 agent
+  const done = await cli('install', 'claude', '--yes');
+  assert.equal(done.code, 0, done.out);
+  assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['plugin marketplace add vantist/DevHub', 'plugin install devhub@devhub']);
+  const after = (await raw(port, 'GET', '/api/plugins')).json;
+  assert.equal(after.agents.find((a) => a.id === 'claude').version, '9.0.0');
+  assert.ok(!after.missing.some((a) => a.id === 'claude'));
+  const audit = await waitFor(async () => (await raw(port, 'GET', '/api/audit')).json.entries.find((e) => e.action === 'plugin.install'), { what: '稽核紀錄' });
+  assert.deepEqual([audit.result, audit.params.agents], ['ok', ['claude']]);
+});

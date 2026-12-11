@@ -1,6 +1,6 @@
-// 各 agent 的 devhub plugin 偵測與代為更新（零依賴）。
+// 各 agent 的 devhub plugin 偵測、代為安裝與更新（零依賴）。
 // 偵測只讀檔（Claude Code 的 installed_plugins.json 與快取目錄、Codex 的 plugin 快取、Antigravity 的 plugin 目錄、Orca 的 plugin 目錄、git clone），
-// 更新只執行該 agent 官方的更新指令（claude／codex／agy／orca／git），絕不改任何 agent 的設定檔、不提權；失敗只回報原因與手動步驟，不留鎖。
+// 安裝與更新只執行該 agent 官方的指令（claude／codex／agy／orca／git），絕不改任何 agent 的設定檔、不提權、不代使用者核准權限；失敗只回報原因與手動步驟，不留鎖。
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,8 +11,13 @@ import { compareSemver } from '../shared/serverctl.mjs';
 export const PLUGIN_ID = 'devhub@devhub';
 export const MARKETPLACE_NAME = 'devhub';
 export const REPO_URL = 'https://github.com/vantist/DevHub';
+const REPO_SLUG = 'vantist/DevHub';
 /** 可更新的對象；順序即介面列出的順序。 */
 export const AGENT_IDS = ['claude', 'codex', 'antigravity', 'orca', 'clone'];
+/** 可代為安裝的對象（git clone 不是 plugin，不在其中）。 */
+export const INSTALL_IDS = ['claude', 'codex', 'antigravity', 'orca'];
+/** Orca CLI 用這個 exit code 表示要使用者看過權限後自行核准。 */
+const ORCA_NEEDS_APPROVAL = 3;
 /** Orca 的 plugin 識別（<repo owner>.<id>）。 */
 export const ORCA_PLUGIN_KEY = 'vantist.devhub';
 /** Orca CLI 的指令名稱：Linux 上的 `orca` 是 GNOME 螢幕閱讀器。 */
@@ -130,6 +135,8 @@ export function findCli(name, { env = process.env, home = os.homedir(), platform
   const extra = win
     ? [env.APPDATA && path.join(env.APPDATA, 'npm'), env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Programs'), path.join(home, '.local', 'bin'), system && env.ProgramFiles && path.join(env.ProgramFiles, 'Git', 'cmd')]
     : [path.join(home, '.local', 'bin'), path.join(home, '.claude', 'local'), ...(system ? ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin'] : [])]; // system:false 只給測試用：不讓本機已安裝的 CLI 影響結果
+  // macOS 的 Orca 沒把 CLI 註冊到 PATH 時，用 app 內附的
+  if (name === 'orca' && platform === 'darwin') extra.push(...[home, ...(system ? ['/'] : [])].map((d) => path.join(d, 'Applications', 'Orca.app', 'Contents', 'Resources', 'bin')));
   const names = win ? [`${name}.exe`, `${name}.cmd`, `${name}.bat`] : [name];
   for (const d of [...String(env[key] ?? '').split(path.delimiter), ...extra].filter(Boolean)) {
     for (const n of names) { const f = path.join(d, n); try { if (fs.statSync(f).isFile()) return f; } catch { /* 下一個 */ } }
@@ -137,9 +144,18 @@ export function findCli(name, { env = process.env, home = os.homedir(), platform
   return null;
 }
 
-/** 更新某個 agent 要執行的步驟：[{cmd, args, label}]；label 是給人看的指令字串（手動步驟與進度顯示都用它）。 */
-export function stepsFor(id, { cli = null, root = null } = {}) {
+/** 安裝或更新某個 agent 要執行的步驟：[{cmd, args, label}]；label 是給人看的指令字串（手動步驟與進度顯示都用它）。 */
+export function stepsFor(id, { cli = null, root = null, action = 'update' } = {}) {
   const c = (bin, ...args) => ({ cmd: cli ?? bin, args, label: [bin, ...args].map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ') });
+  if (action === 'install') {
+    switch (id) {
+      case 'claude': return [c('claude', 'plugin', 'marketplace', 'add', REPO_SLUG), c('claude', 'plugin', 'install', PLUGIN_ID)];
+      case 'codex': return [c('codex', 'plugin', 'marketplace', 'add', REPO_SLUG), c('codex', 'plugin', 'add', PLUGIN_ID)];
+      case 'antigravity': return [c('agy', 'plugin', 'install', REPO_URL)];
+      case 'orca': return [c(ORCA_BIN, 'plugin', 'install', REPO_SLUG)];
+      default: return [];
+    }
+  }
   switch (id) {
     case 'claude': return [c('claude', 'plugin', 'marketplace', 'update', MARKETPLACE_NAME), c('claude', 'plugin', 'update', PLUGIN_ID)];
     case 'codex': return [c('codex', 'plugin', 'marketplace', 'upgrade', MARKETPLACE_NAME), c('codex', 'plugin', 'add', PLUGIN_ID)];
@@ -152,10 +168,10 @@ export function stepsFor(id, { cli = null, root = null } = {}) {
 const CLI_NAME = { claude: 'claude', codex: 'codex', antigravity: 'agy', orca: ORCA_BIN, clone: 'git' };
 
 /**
- * 偵測本機所有 devhub 來源，附上與最新版的關係與可用的更新方式。
+ * 偵測本機所有 devhub 來源，附上與最新版的關係與可用的更新方式；missing 是本機有該環境但還沒裝 devhub plugin 的 agent。
  * @param {{sourceRoot?:string, running?:string, remote?:string|null, env?:object, home?:string, platform?:string}} o
  *   running：執行中伺服器的版本；remote：背景檢查得到的遠端最新版（沒有就以 running 為準）。
- * @returns {{agents: object[], source: string|null, latest: string|null}}
+ * @returns {{agents: object[], missing: object[], source: string|null, latest: string|null}}
  */
 export function detectPlugins({ sourceRoot = null, running = null, remote = null, env = process.env, home = os.homedir(), platform = process.platform, system = true } = {}) {
   const inst = installedPlugins({ env, home }), source = sourceAgent(sourceRoot, { env, home });
@@ -169,7 +185,14 @@ export function detectPlugins({ sourceRoot = null, running = null, remote = null
       hint: cli ? null : id === 'claude' ? 'app' : 'noCli', // 只裝 Claude App 沒有 claude 指令：請在 App 內用 /plugin 更新
     };
   });
-  return { agents, source, latest };
+  // 「有這個環境」＝找得到它的 CLI；只裝 App 沒有 CLI 的（Claude、Orca）看資料目錄。兩者都沒有就不列，不打擾使用者
+  const appData = { claude: dirs(env, home).claude, orca: orcaUserData(env, home) };
+  const missing = INSTALL_IDS.filter((id) => !inst[id]).flatMap((id) => {
+    const cli = findCli(CLI_NAME[id], { env, home, platform, system });
+    if (!cli && !(appData[id] && fs.existsSync(appData[id]))) return [];
+    return [{ id, cli, canInstall: !!cli, cmds: stepsFor(id, { action: 'install' }).map((s) => s.label), hint: cli ? null : id === 'claude' ? 'app' : 'noCli' }];
+  });
+  return { agents, missing, source, latest };
 }
 
 /** Windows 的 .cmd／.bat 必須經 cmd.exe：比照 platform.mjs 的 cmdSpec 拼成單一命令字串（args 為空，避免 Node 的 DEP0190）；含 cmd.exe 特殊字元的參數拒絕。 */
@@ -210,7 +233,7 @@ export function runStep({ cmd, args, env, cwd, timeoutMs = STEP_TIMEOUT_MS, spaw
 }
 
 /**
- * 更新服務：一次只跑一個工作，逐個 agent 依序執行它的更新步驟；每個 agent 獨立，一個失敗不影響其餘。
+ * 安裝與更新服務：一次只跑一個工作，逐個 agent 依序執行它的步驟；每個 agent 獨立，一個失敗不影響其餘。
  * @param {{env?:object, home?:string, snapshot:()=>{sourceRoot:string|null, running:string, remote:string|null}, run?:Function, now?:()=>number}} o
  */
 export function createPluginService({ env = process.env, home = os.homedir(), system = true, snapshot, run = runStep, now = Date.now, timeoutMs = STEP_TIMEOUT_MS }) {
@@ -220,33 +243,40 @@ export function createPluginService({ env = process.env, home = os.homedir(), sy
 
   function status() { return { ...detect(), job: view() }; }
 
-  /** 啟動更新工作；回傳工作的快照，實際執行在背景，完成時呼叫 onDone(job)。 */
-  function start(ids, { onDone = () => {} } = {}) {
-    if (job?.state === 'running') throw new PluginError(409, '已有更新工作進行中', 'pluginBusy');
+  /** 啟動安裝或更新工作；回傳工作的快照，實際執行在背景，完成時呼叫 onDone(job)。 */
+  function start(ids, { action = 'update', onDone = () => {} } = {}) {
+    const install = action === 'install';
+    if (job?.state === 'running') throw new PluginError(409, '已有安裝或更新工作進行中', 'pluginBusy');
     if (!Array.isArray(ids) || !ids.length || ids.some((i) => typeof i !== 'string')) throw new PluginError(400, 'agents 必須是非空的 agent 名稱陣列', 'pluginBadAgents');
-    const want = [...new Set(ids)], known = detect().agents;
+    const want = [...new Set(ids)], found = detect(), known = install ? found.missing : found.agents, valid = install ? INSTALL_IDS : AGENT_IDS;
     for (const id of want) {
-      if (!AGENT_IDS.includes(id)) throw new PluginError(400, `未知的 agent：${id.slice(0, 40)}（可用：${AGENT_IDS.join('、')}）`, 'pluginUnknownAgent', { agent: id.slice(0, 40) });
+      if (!valid.includes(id)) throw new PluginError(400, `未知的 agent：${id.slice(0, 40)}（可用：${valid.join('、')}）`, 'pluginUnknownAgent', { agent: id.slice(0, 40) });
       const a = known.find((x) => x.id === id);
+      if (!a && install && found.agents.some((x) => x.id === id)) throw new PluginError(409, `${id} 已經裝了 devhub plugin；要換新版請用更新`, 'pluginInstalled', { agent: id });
+      if (!a && install) throw new PluginError(404, `這台沒有偵測到 ${id}`, 'pluginNoEnv', { agent: id });
       if (!a) throw new PluginError(404, `這台沒有偵測到 ${id} 的 devhub plugin`, 'pluginNotInstalled', { agent: id });
-      if (!a.canUpdate) throw new PluginError(409, `找不到 ${CLI_NAME[id]} 指令，無法代為更新；請手動執行：${a.cmds.join(' && ')}`, 'pluginNoCli', { agent: id, cmd: a.cmds.join(' && ') });
+      if (!(install ? a.canInstall : a.canUpdate)) throw new PluginError(409, `找不到 ${CLI_NAME[id]} 指令，無法代為${install ? '安裝' : '更新'}；請手動執行：${a.cmds.join(' && ')}`, install ? 'pluginNoInstallCli' : 'pluginNoCli', { agent: id, cmd: a.cmds.join(' && ') });
     }
-    const mine = job = { id: `${now().toString(36)}`, state: 'running', ok: null, startedAt: now(), endedAt: null, agents: want.map((id) => ({ id, state: 'pending', from: known.find((x) => x.id === id).version, to: null, unchanged: false, error: null, steps: [] })) };
+    const mine = job = { id: `${now().toString(36)}`, action, state: 'running', ok: null, startedAt: now(), endedAt: null, agents: want.map((id) => ({ id, state: 'pending', from: known.find((x) => x.id === id).version ?? null, to: null, unchanged: false, needsApproval: false, error: null, steps: [] })) };
     (async () => {
       for (const ag of mine.agents) {
         ag.state = 'running';
         try {
-          const cur = detect().agents.find((x) => x.id === ag.id);
-          for (const s of stepsFor(ag.id, { cli: cur.cli, root: cur.root })) {
+          const cur = install ? known.find((x) => x.id === ag.id) : detect().agents.find((x) => x.id === ag.id);
+          for (const s of stepsFor(ag.id, { cli: cur.cli, root: cur.root, action })) {
             const st = { cmd: s.label, state: 'running', code: null, output: '' };
             ag.steps.push(st);
             const r = await run({ cmd: s.cmd, args: s.args, env, cwd: ag.id === 'clone' ? cur.root : undefined, timeoutMs });
             Object.assign(st, { state: r.ok ? 'ok' : 'fail', code: r.code, output: r.output ?? '' });
-            if (!r.ok) { ag.error = r.error ?? `結束碼 ${r.code}`; break; }
+            if (!r.ok) {
+              ag.needsApproval = ag.id === 'orca' && r.code === ORCA_NEEDS_APPROVAL; // state 仍是 fail：舊版 CLI／介面才不會當成成功
+              ag.error = ag.needsApproval ? 'Orca 需要你看過權限後核准' : r.error ?? `結束碼 ${r.code}`;
+              break;
+            }
           }
           const after = detect().agents.find((x) => x.id === ag.id);
           ag.to = after?.version ?? null;
-          if (!ag.error) ag.unchanged = ag.to === ag.from && !!snapshot().remote && compareSemver(ag.to, snapshot().remote) < 0; // 指令成功但版本沒變：來源（marketplace）還沒有新版
+          if (!ag.error && !install) ag.unchanged = ag.to === ag.from && !!snapshot().remote && compareSemver(ag.to, snapshot().remote) < 0; // 指令成功但版本沒變：來源（marketplace）還沒有新版
           ag.state = ag.error ? 'fail' : 'ok';
         } catch (e) { ag.state = 'fail'; ag.error = e.message; }
       }

@@ -1003,10 +1003,13 @@ async function cmdServer(ctx, [sub, ...rest]) {
 
 const PLUGIN_NAMES = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', orca: 'Orca', clone: 'git clone' };
 
-/** devhub plugin list：各 agent 已安裝的 devhub plugin（版本、是否為伺服器使用中的來源、是否落後、能不能代為更新）。 */
+const manualSteps = (a) => (a.hint === 'app' ? '在 Claude App 用 /plugin 安裝（沒有 claude 指令）' : `找不到指令，請手動：${a.cmds.join(' && ')}`);
+
+/** devhub plugin list：各 agent 已安裝的 devhub plugin（版本、是否為伺服器使用中的來源、是否落後、能不能代為更新），以及有環境但還沒安裝的。 */
 async function pluginList(ctx) {
   const r = await ctx.client.get('/api/plugins');
-  const text = r.agents.length ? table(r.agents, [['agent', (a) => a.id], ['版本', (a) => a.version], ['狀態', (a) => [a.current ? '伺服器使用中' : '', a.behind ? `落後（最新 ${r.latest}）` : '最新'].filter(Boolean).join('、')], ['更新方式', (a) => (a.canUpdate ? a.cmds.join(' && ') : a.hint === 'app' ? '在 Claude App 用 /plugin 更新（沒有 claude 指令）' : `找不到指令，請手動：${a.cmds.join(' && ')}`)]]) : '沒有偵測到任何 devhub plugin。';
+  const rows = [...r.agents, ...(r.missing ?? []).map((a) => ({ ...a, missing: true }))]; // 舊版伺服器沒有 missing
+  const text = rows.length ? table(rows, [['agent', (a) => a.id], ['版本', (a) => a.version ?? '—'], ['狀態', (a) => (a.missing ? '未安裝' : [a.current ? '伺服器使用中' : '', a.behind ? `落後（最新 ${r.latest}）` : '最新'].filter(Boolean).join('、'))], ['安裝／更新方式', (a) => (a.missing ? (a.canInstall ? `devhub plugin install ${a.id}` : manualSteps(a)) : a.canUpdate ? a.cmds.join(' && ') : a.hint === 'app' ? '在 Claude App 用 /plugin 更新（沒有 claude 指令）' : manualSteps(a))]]) : '沒有偵測到任何 devhub plugin，也沒有偵測到支援的 agent。';
   return { ok: true, json: { ok: true, ...r }, text };
 }
 
@@ -1025,22 +1028,59 @@ async function pluginUpdate(ctx, ids) {
   const what = `將代為執行官方更新指令（不修改任何 agent 的設定檔）：\n${targets.map((a) => `  ${PLUGIN_NAMES[a.id] ?? a.id}：${a.cmds.join(' && ')}`).join('\n')}\n`;
   if (ctx.opts['dry-run']) return { ok: true, json: { ok: true, dryRun: true, targets: targets.map((a) => ({ id: a.id, cmds: a.cmds })) }, text: `（dry-run）${what}未執行。` };
   await confirm(ctx, what.trimEnd());
-  await ctx.client.request('POST', '/api/plugins/update', all ? { all: true } : { agents: ids });
+  const job = await runPluginJob(ctx, 'update', all ? { all: true } : { agents: ids });
+  const fails = job.agents.filter((a) => a.state === 'fail'), srcOk = job.agents.some((a) => a.id === st.source && a.state === 'ok' && !a.unchanged); // 指令成功但版本沒變：沒有新版可換，不提示重啟
+  const lines = job.agents.map((a) => [`${a.state === 'ok' ? '✔' : '✘'} ${PLUGIN_NAMES[a.id]}：${a.from}${a.to && a.to !== a.from ? ` → ${a.to}` : ''}${a.unchanged ? '（指令成功但版本沒變：來源還沒有新版，稍後再試）' : ''}`, ...stepLines(a), ...failLines(a, st.agents)].join('\n'));
+  const tailMsg = srcOk ? '伺服器使用的來源已更新：執行 devhub server restart 換上新版（只重啟 devhub，服務不受影響）。' : fails.length ? '' : '伺服器使用的來源沒有變，不需重啟。';
+  return { ok: !fails.length, ...(fails.length ? { code: EXIT.FAIL } : {}), json: { ok: !fails.length, job, restartServer: srcOk }, text: [...lines, tailMsg].filter(Boolean).join('\n') };
+}
+
+/** 啟動安裝／更新工作並等它結束。 */
+async function runPluginJob(ctx, action, body) {
+  await ctx.client.request('POST', `/api/plugins/${action}`, body);
   let job = null;
   for (const t0 = Date.now(); job?.state !== 'done';) {
-    if (Date.now() - t0 > 20 * 60_000) throw new CliError('等待更新逾時（20 分鐘）；用 devhub plugin list 確認狀態', EXIT.FAIL);
+    if (Date.now() - t0 > 20 * 60_000) throw new CliError('等待逾時（20 分鐘）；用 devhub plugin list 確認狀態', EXIT.FAIL);
     await new Promise((r) => setTimeout(r, 1000));
     job = (await ctx.client.get('/api/plugins')).job;
   }
-  const fails = job.agents.filter((a) => a.state === 'fail'), srcOk = job.agents.some((a) => a.id === st.source && a.state === 'ok' && !a.unchanged); // 指令成功但版本沒變：沒有新版可換，不提示重啟
-  const lines = job.agents.map((a) => [`${a.state === 'ok' ? '✔' : '✘'} ${PLUGIN_NAMES[a.id]}：${a.from}${a.to && a.to !== a.from ? ` → ${a.to}` : ''}${a.unchanged ? '（指令成功但版本沒變：來源還沒有新版，稍後再試）' : ''}`, ...a.steps.map((s) => `    ${s.state === 'ok' ? '✔' : '✘'} ${s.cmd}${s.state === 'fail' && s.output ? `\n${s.output.split('\n').slice(-6).map((l) => `      ${l}`).join('\n')}` : ''}`), ...(a.state === 'fail' ? [`    失敗：${a.error}；請手動執行：${(st.agents.find((x) => x.id === a.id)?.cmds ?? []).join(' && ')}`] : [])].join('\n'));
-  const tailMsg = srcOk ? '伺服器使用的來源已更新：執行 devhub server restart 換上新版（只重啟 devhub，服務不受影響）。' : fails.length ? '' : '伺服器使用的來源沒有變，不需重啟。';
-  return { ok: !fails.length, ...(fails.length ? { code: EXIT.FAIL } : {}), json: { ok: !fails.length, job, restartServer: srcOk }, text: [...lines, tailMsg].filter(Boolean).join('\n') };
+  return job;
+}
+
+/** 逐步結果；失敗的步驟附輸出尾端，要使用者核准時整段附上（核准指令在裡面）。 */
+const stepLines = (a) => a.steps.map((s) => `    ${s.state === 'ok' ? '✔' : '✘'} ${s.cmd}${s.state === 'fail' && s.output ? `\n${s.output.split('\n').slice(a.needsApproval ? 0 : -6).map((l) => `      ${l}`).join('\n')}` : ''}`);
+const failLines = (a, items) => {
+  if (a.state !== 'fail') return [];
+  if (a.needsApproval) return ['    需要你核准（devhub 不會代為核准）：看過上面列出的權限後，在終端機執行它印出的 --approve 指令'];
+  return [`    失敗：${a.error}；請手動執行：${(items.find((x) => x.id === a.id)?.cmds ?? []).join(' && ')}`];
+};
+
+/**
+ * devhub plugin install：把 devhub plugin 裝進本機有、但還沒安裝的 agent（需 --yes 或互動確認）。--all 是所有找得到指令的。
+ * 需要使用者另外核准權限的（Orca）只回報下一步，不代為核准（exit 1）。
+ */
+async function pluginInstall(ctx, ids) {
+  const all = !!ctx.opts.all;
+  if (!all && !ids.length) throw usage('用法：devhub plugin install <claude|codex|antigravity|orca ...> | --all [--yes]');
+  const st = await ctx.client.get('/api/plugins');
+  if (!st.missing) throw new CliError('執行中的 devhub 伺服器版本太舊，不支援安裝；先執行 devhub server restart', EXIT.FAIL);
+  const unknown = all ? [] : ids.filter((i) => !st.missing.some((a) => a.id === i));
+  if (unknown.length) throw new CliError(`${unknown.join('、')} 不能安裝：已經裝了，或這台沒有偵測到（可安裝：${st.missing.map((a) => a.id).join('、') || '無'}；見 devhub plugin list）`, EXIT.FAIL);
+  const targets = all ? st.missing.filter((a) => a.canInstall) : ids.map((i) => st.missing.find((a) => a.id === i));
+  if (all && !targets.length) return { ok: true, json: { ok: true, installed: [], nothing: true }, text: '沒有可安裝的 plugin（偵測到的 agent 都已安裝，或缺少安裝用的指令）。' };
+  const what = `將代為執行官方安裝指令：\n${targets.map((a) => `  ${PLUGIN_NAMES[a.id] ?? a.id}：${a.cmds.join(' && ')}`).join('\n')}\n`;
+  if (ctx.opts['dry-run']) return { ok: true, json: { ok: true, dryRun: true, targets: targets.map((a) => ({ id: a.id, cmds: a.cmds })) }, text: `（dry-run）${what}未執行。` };
+  await confirm(ctx, what.trimEnd());
+  const job = await runPluginJob(ctx, 'install', all ? { all: true } : { agents: ids });
+  const ok = job.agents.every((a) => a.state === 'ok');
+  const lines = job.agents.map((a) => [`${a.state === 'ok' ? '✔' : '✘'} ${PLUGIN_NAMES[a.id]}${a.to ? `：${a.to}` : ''}`, ...stepLines(a), ...failLines(a, st.missing)].join('\n'));
+  return { ok, ...(ok ? {} : { code: EXIT.FAIL }), json: { ok, job }, text: [...lines, job.agents.some((a) => a.state === 'ok') ? '新開的 agent session 才會載入 plugin。' : ''].filter(Boolean).join('\n') };
 }
 
 /** devhub plugin：自動更新設定與遠端版本檢查（只動 Claude Code 使用者設定與 devhub 設定目錄的快取）。 */
 async function cmdPlugin(ctx, [sub, v, ...more]) {
   if (sub === 'list') return pluginList(ctx);
+  if (sub === 'install') return pluginInstall(ctx, [v, ...more].filter(Boolean));
   if (sub === 'update') return pluginUpdate(ctx, [v, ...more].filter(Boolean));
   let info;
   try { info = localInfo(PLUGIN_ROOT); } catch (e) { throw new CliError(`讀不到 plugin manifest：${e.message}`, EXIT.FAIL); }

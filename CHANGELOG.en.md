@@ -2,6 +2,14 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.40.0 — 2026-12-11
+
+This release **requires restarting the devhub server** (your services are not affected).
+
+- **Install agent plugins from the admin UI**: devhub detects Claude Code, Codex, Antigravity and Orca on this machine; one that is present without the devhub plugin shows as "not installed", and after you confirm, its official install commands are run. Agents you do not have are not listed. Approving Orca permissions is always left to you. (#83)
+- New `devhub plugin install` command and `install` action in the `devhub_plugin` MCP tool; `plugin list` also shows what is not installed. (#83)
+- When an Orca plugin update asks for new permissions, the result now says "needs approval" with the next step instead of just failing. (#83)
+
 ## 0.39.0 — 2026-12-11
 
 This release does **not require restarting the devhub server**.
