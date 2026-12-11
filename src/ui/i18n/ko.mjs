@@ -233,6 +233,7 @@ export default {
   'act.server.restart': 'devhub 서버 재시작', 'act.server.autostart': '자동 시작 설정', 'act.server.settings': '관리 화면 공개 설정',
   'act.plugin.install': '에이전트 플러그인 설치',
   'act.plugin.update': '에이전트 플러그인 업데이트',
+  'act.plugin.approve': 'Orca 플러그인 권한 승인',
   'act.claim': '예약', 'act.claim.renew': '예약 연장', 'act.claim.release': '예약 해제', 'act.claim.override': '예약 덮어쓰기', 'act.claim.expire': '예약 만료',
   // 版本標籤與更新內容
   // 에이전트별 플러그인 감지와 업데이트
@@ -243,8 +244,9 @@ export default {
   'plg.progTitle': '플러그인 업데이트', 'plg.doneOk': '업데이트를 마쳤습니다.', 'plg.doneFail': '업데이트에 실패한 항목이 있습니다. 원인과 수동 방법을 아래에 표시합니다. 다른 항목에는 영향이 없습니다.', 'plg.ready': '새 버전이 준비되었는지 확인 중…', 'plg.noRestart': '서버가 사용하는 소스는 바뀌지 않았으므로 재시작이 필요 없습니다.',
   'plg.state.pending': '대기', 'plg.state.running': '실행 중', 'plg.state.ok': '완료', 'plg.state.fail': '실패',
   'plg.missing': '설치 안 됨', 'plg.install': '설치', 'plg.installHintApp': 'claude 명령을 찾지 못했습니다(Claude 앱만 설치?): Claude 앱에서 /plugin으로 설치하세요', 'plg.installHintNoCli': '설치 명령을 찾지 못했습니다. 직접 실행하세요: {cmd}',
-  'plg.installTitle': '플러그인 설치', 'plg.installNote': '아래의 공식 설치 명령만 실행합니다. 권한을 상승시키지 않으며 권한을 대신 승인하지도 않습니다.', 'plg.installOrcaNote': 'Orca는 권한을 확인한 뒤 직접 승인해야 합니다. 다음 단계를 안내합니다.', 'plg.installConfirm': '설치',
-  'plg.installProg': '플러그인 설치 중', 'plg.installOk': '설치를 마쳤습니다. 새 에이전트 세션부터 로드됩니다.', 'plg.installFail': '설치에 실패했습니다. 원인과 수동 방법을 아래에 표시합니다.', 'plg.needApproval': '한 단계 남았습니다: 승인이 필요합니다.', 'plg.approve': '출력에 Orca가 나열한 권한을 확인한 뒤, 출력된 --approve 명령을 터미널에서 실행하세요. devhub는 대신 승인하지 않습니다.', 'plg.state.approve': '승인 대기',
+  'plg.installTitle': '플러그인 설치', 'plg.installNote': '아래의 공식 설치 명령만 실행합니다. 권한을 상승시키지 않으며 권한을 대신 승인하지도 않습니다.', 'plg.installOrcaNote': '다음 단계에서 Orca가 요청하는 권한을 보여 줍니다. 승인은 직접 합니다.', 'plg.installConfirm': '설치',
+  'plg.installProg': '플러그인 설치 중', 'plg.installOk': '설치를 마쳤습니다. 새 에이전트 세션부터 로드됩니다.', 'plg.installFail': '설치에 실패했습니다. 원인과 수동 방법을 아래에 표시합니다.', 'plg.needApproval': '한 단계 남았습니다: 승인이 필요합니다.', 'plg.approve': 'Orca가 요청하는 권한을 모두 표시할 수 없어 여기서는 승인할 수 없습니다. 터미널에서 {cmd}을(를) 실행해 권한을 확인한 뒤, 출력된 --approve 명령을 실행하세요.', 'plg.superseded': '이 작업은 다른 설치 또는 업데이트로 대체되었습니다. 닫고 다시 시도하세요.', 'plg.state.approve': '승인 대기',
+  'plg.review': '요청하는 권한', 'plg.adds': '추가 항목:', 'plg.newAccess': '{from}보다 늘어난 권한:', 'plg.moved': '소스가 {repo}(으)로 바뀌었습니다', 'plg.from': '소스:', 'plg.unchecked': '이 소스는 Orca 공식이 아니며 Orca가 확인하지 않았습니다. 신뢰할 때만 승인하세요.', 'plg.replaces': 'Orca의 {action} 대신 {command}을(를) 실행합니다', 'plg.stale': '승인하기 전에 내용이 바뀌었습니다. 아래 권한을 다시 확인하세요.', 'plg.approveInstall': '승인하고 설치', 'plg.approveUpdate': '승인하고 업데이트',
   'plg.output': '출력', 'plg.unchanged': '명령은 성공했지만 버전이 바뀌지 않았습니다: 소스에 아직 새 버전이 없습니다. 나중에 다시 시도하세요.', 'plg.failed': '실패: {err}', 'plg.manualSteps': '직접 실행:',
   'pop.version': "버전",
   'chg.title': "업데이트 내용({n}개 버전)",
@@ -262,6 +264,7 @@ export default {
   'err.wtNotFound': "{repo}의 worktree를 찾을 수 없습니다",
   'err.svcNotFound': "서비스를 찾을 수 없습니다: {key}",
   'err.pluginInstalled': "{agent}에는 devhub 플러그인이 이미 설치되어 있습니다", 'err.pluginNoEnv': "이 컴퓨터에서 {agent}을(를) 찾지 못했습니다", 'err.pluginNoInstallCli': "{agent}의 설치 명령을 찾지 못해 대신 설치할 수 없습니다. 직접 실행하세요: {cmd}", 'err.pluginNothingToInstall': "설치할 플러그인이 없습니다",
+  'err.pluginNoApproval': "승인을 기다리는 항목이 없습니다(만료되었을 수 있습니다). 다시 설치하거나 업데이트하세요", 'err.pluginApproveUiOnly': "권한은 사용자가 웹 UI에서만 승인할 수 있습니다",
   'err.pluginBusy': "플러그인 설치 또는 업데이트가 이미 진행 중입니다", 'err.pluginBadAgents': "설치하거나 업데이트할 플러그인을 선택하세요", 'err.pluginUnknownAgent': "알 수 없는 플러그인: {agent}", 'err.pluginNotInstalled': "이 컴퓨터에서 {agent}의 devhub 플러그인을 찾지 못했습니다", 'err.pluginNoCli': "{agent}의 업데이트 명령을 찾지 못해 대신 실행할 수 없습니다. 직접 실행하세요: {cmd}", 'err.pluginNothing': "업데이트할 플러그인이 없습니다(모두 최신이거나 업데이트 명령이 없습니다)",
   'err.repoNotFound': "프로젝트를 찾을 수 없습니다: {repo}",
   'err.repoNotGit': "git repo가 아닙니다: {path}",

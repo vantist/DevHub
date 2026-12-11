@@ -58,6 +58,9 @@ const ASSETS = createAssets({ runtimeRoot: ROOT, sourceRoot: SOURCE_ROOT, versio
 const UPDATES = createUpdateService({ root: SOURCE_ROOT, version: VERSION, coreVersion: RELEASE.coreVersion, release: { ...RELEASE, configSchema: CONFIG_SCHEMA, stateSchema: STATE_SCHEMA }, assets: ASSETS });
 // 各 agent 的 devhub plugin 偵測與代為更新（只在使用者於介面或 CLI／MCP 確認後才執行官方更新指令）
 const PLUGINS = createPluginService({ snapshot: () => ({ sourceRoot: SOURCE_ROOT, running: VERSION, remote: readUpdateCache()?.remote ?? null }) });
+const pluginHttp = (e) => (e instanceof PluginError ? new HttpError(e.status, e.message, { code: e.code, params: e.params }) : e);
+/** plugin 工作在背景跑完才寫稽核紀錄。 */
+const pluginAudit = (op) => (j) => { op.params = { results: Object.fromEntries(j.agents.map((x) => [x.id, x.state])) }; op.finish(j.ok, j.ok ? undefined : j.error ?? j.agents.filter((x) => x.state === 'fail').map((x) => `${x.id}：${x.error}`).join('；')); };
 const HOST = '127.0.0.1';
 const HTTPS_PORT = Number(process.env.DEVHUB_HTTPS_PORT || 443);
 const HTTP_PORT = Number(process.env.DEVHUB_HTTP_PORT || 80);
@@ -1940,9 +1943,16 @@ async function apiRoutes(req, res, url, op) {
     const agents = body.all === true ? pick() : body.agents;
     if (body.all === true && !agents.length) throw install ? new HttpError(400, '沒有可安裝的 plugin（偵測到的 agent 都已安裝，或缺少安裝用的指令）', { code: 'pluginNothingToInstall' }) : new HttpError(400, '沒有需要更新的 plugin（都已是最新，或缺少更新用的指令）', { code: 'pluginNothing' });
     let job;
-    try {
-      job = PLUGINS.start(agents, { action: b, onDone: (j) => { op.params = { results: Object.fromEntries(j.agents.map((x) => [x.id, x.state])) }; op.finish(j.ok, j.ok ? undefined : j.error ?? j.agents.filter((x) => x.state === 'fail').map((x) => `${x.id}：${x.error}`).join('；')); } });
-    } catch (e) { if (e instanceof PluginError) throw new HttpError(e.status, e.message, { code: e.code, params: e.params }); throw e; }
+    try { job = PLUGINS.start(agents, { action: b, onDone: pluginAudit(op) }); } catch (e) { throw pluginHttp(e); }
+    op.deferred = true;
+    return json({ ok: true, job }, 202);
+  }
+  if (post && a === 'plugins' && b === 'approve') { // 使用者看過 Orca 列出的權限後按下核准
+    const body = await readJson(req);
+    // 擋 CLI／MCP（一定帶 X-Devhub-Actor，不論值是什麼）與不是瀏覽器發出的請求。本機程序可以偽造這些標頭，這不是安全邊界（見 docs/agents.md）
+    if ('x-devhub-actor' in req.headers || req.headers['sec-fetch-site'] !== 'same-origin') throw new HttpError(403, '權限只能由使用者在管理介面按下核准', { code: 'pluginApproveUiOnly' });
+    let job;
+    try { job = PLUGINS.approve(body.jobId, { onDone: pluginAudit(op) }); } catch (e) { throw pluginHttp(e); }
     op.deferred = true;
     return json({ ok: true, job }, 202);
   }

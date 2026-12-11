@@ -1051,8 +1051,10 @@ async function runPluginJob(ctx, action, body) {
 const stepLines = (a) => a.steps.map((s) => `    ${s.state === 'ok' ? '✔' : '✘'} ${s.cmd}${s.state === 'fail' && s.output ? `\n${s.output.split('\n').slice(a.needsApproval ? 0 : -6).map((l) => `      ${l}`).join('\n')}` : ''}`);
 const failLines = (a, items) => {
   if (a.state !== 'fail') return [];
-  if (a.needsApproval) return ['    需要你核准（devhub 不會代為核准）：看過上面列出的權限後，在終端機執行它印出的 --approve 指令'];
-  return [`    失敗：${a.error}；請手動執行：${(items.find((x) => x.id === a.id)?.cmds ?? []).join(' && ')}`];
+  const cmds = () => (items.find((x) => x.id === a.id)?.cmds ?? []).join(' && ');
+  if (a.needsApproval && a.approval === null) return [`    需要你核准，但無法完整讀取權限清單：在終端機執行 ${cmds()}，看過權限後再執行它印出的 --approve 指令`];
+  if (a.needsApproval) return ['    需要你核准（CLI 不會代為核准）：看過上面列出的權限後，在終端機執行它印出的 --approve 指令，或到管理介面重做一次安裝／更新、按下核准'];
+  return [`    失敗：${a.error}；請手動執行：${cmds()}`];
 };
 
 /**

@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "devhub",
   "name": "devhub",
-  "version": "0.40.0",
+  "version": "0.41.0",
   "description": "給 AI agent 用的本機開發工具：以 CLI、MCP 重啟、切換 worktree、保留、查詢本機 dev server",
   "author": { "name": "vantist", "url": "https://github.com/vantist" },
   "homepage": "https://devhub.vantist.dev",

@@ -53,7 +53,7 @@ Claude Code나 Codex 같은 agent는 구현 중에 테스트를 위해 서버를
 | 제거 | `orca plugin uninstall vantist.devhub` |
 
 - `npx @vantist/devhub install --orca`도 같은 작업을 합니다(`--orca`가 없으면 설치 도구는 Orca를 건드리지 않습니다).
-- 설치할 때 Orca가 권한 목록을 보여 주고 승인을 요청합니다. plugin은 내 계정으로 코드를 실행하고, 데스크톱 알림을 표시하고, workspace와 agent 상태를 읽고, agent를 시작하고, 터미널에 입력합니다. 확인한 뒤 출력된 `--approve` 명령을 실행하세요. 새 권한을 요구하는 업데이트는 다시 승인해야 합니다.
+- 설치할 때 Orca가 권한 목록을 보여 주고 승인을 요청합니다. plugin은 내 계정으로 코드를 실행하고, 데스크톱 알림을 표시하고, workspace와 agent 상태를 읽고, agent를 시작하고, 터미널에 입력합니다. 확인한 뒤 출력된 `--approve` 명령을 실행하거나, 웹 UI에서 설치하고 화면에서 승인하세요(아래 "Orca 권한 승인"). 새 권한을 요구하는 업데이트는 다시 승인해야 합니다.
 - **사이드바 panel**: 맨 위 "처리 필요"에는 비정상이거나 시작에 실패한 서비스와 devhub 새 버전이 표시됩니다. "서비스" 탭에서는 상태, 포트, URL, worktree, 의존, 예약, 환경 변수(비밀 값은 가림), 로그를, "스택" 탭에서는 스택과 프로젝트를 봅니다. "Proxy" 탭에서는 도메인, 인증서 만료, 수신 상태, 라우트를, "활동" 탭에서는 알림 타임라인(Orca 실행 중에만 메모리에 보관)과 감사 기록을, "시스템" 탭에서는 버전, 자동 시작, 재부팅 후 복원, AI 제안, 컨테이너 엔진, 저장소와 worktree 초기화를 봅니다. 언어와 라이트/다크는 Orca를 따릅니다.
 - **panel 버튼은 아무것도 실행하지 않습니다**: 현재 workspace의 agent 입력란에 요청을 입력할 뿐이며, 확인하고 Enter를 누르는 것은 사용자입니다. 사용할 수 있는 agent가 없으면 새로 열고, agent가 질문이나 확인 화면에서 기다리는 동안에는 입력하지 않습니다. 터미널에서 실행 중이고 이미 요청을 한 번 받은 agent에만 입력할 수 있으며, 네이티브 채팅 agent에는 입력할 수 없습니다.
 - **MCP**: plugin은 `devhub`라는 MCP server를 제공합니다(`PATH`에 `node` 필요). Orca의 Settings → MCP servers에 표시됩니다.
@@ -122,7 +122,7 @@ devhub plugin check --lang en            # 변경 내용을 영어로(기본은 
 | Claude Code | `claude plugin marketplace update devhub`, `claude plugin update devhub@devhub` |
 | Codex | `codex plugin marketplace upgrade devhub`, `codex plugin add devhub@devhub` |
 | Antigravity | `agy plugin install https://github.com/vantist/DevHub`(설치를 그 자리에서 교체) |
-| Orca | `orca plugin update vantist.devhub`(새 권한이 필요하면 실패하며, 출력에 승인 명령이 표시됩니다) |
+| Orca | `orca plugin update vantist.devhub`(새 권한이 필요하면 "승인 대기"로 표시됩니다. 아래 "Orca 권한 승인") |
 | git clone | `git -C <clone 디렉터리> pull --ff-only`(로컬 변경이 있어 fast-forward할 수 없으면 이유와 함께 실패합니다. 병합하거나 덮어쓰지 않습니다) |
 
 - 명령은 절대 경로로 찾습니다(PATH와 흔한 설치 위치). Claude 앱만 설치되어 있어 `claude` 명령이 없으면 그 행에 "Claude 앱에서 `/plugin`으로 업데이트"라고 표시됩니다. `codex`, `agy`, `git`이 없으면 직접 실행할 명령을 나열합니다.
@@ -140,7 +140,7 @@ devhub는 이 컴퓨터에 Claude Code, Codex, Antigravity, Orca가 있는지 �
 
 1. 해당 행의 "설치"를 누르면 실행할 명령을 먼저 보여 줍니다.
 2. 확인한 뒤 각 단계의 결과를 봅니다. plugin은 새 agent 세션부터 로드됩니다.
-3. Orca는 권한 승인이 필요합니다. 결과가 "승인 대기"로 표시되면 출력의 권한을 확인하고, 출력된 `--approve` 명령을 직접 실행하세요. devhub는 대신 승인하지 않습니다.
+3. Orca는 권한 승인이 필요합니다. 아래 "Orca 권한 승인"을 참고하세요.
 
 | agent | 대신 실행하는 명령 |
 |---|---|
@@ -153,6 +153,18 @@ devhub는 이 컴퓨터에 Claude Code, Codex, Antigravity, Orca가 있는지 �
 - CLI와 MCP: `devhub plugin list`로 설치 안 된 항목을 확인하고 `devhub plugin install codex --yes`(또는 `--all`, `--dry-run`은 미리보기). MCP는 `devhub_plugin`의 `install`(`confirm: true` 필요). 감사 기록에 남습니다(`plugin.install`).
 
 ![버전 태그에 설치된 plugin과 설치 안 된 plugin이 표시됨](../images/en/plugin-install.png)
+
+### Orca 권한 승인
+
+Orca 플러그인을 설치하거나 업데이트할 때 승인이 필요하면 결과 화면에 Orca가 요청하는 권한, 플러그인이 추가하는 항목, 소스가 표시됩니다(권한 설명은 Orca의 영어 원문입니다). "승인하고 설치" 또는 "승인하고 업데이트"를 눌러야만 devhub가 `--approve <fingerprint>`를 붙인 명령을 실행하고, 결과를 같은 화면에 표시합니다.
+
+![Orca가 요청하는 권한과 승인 버튼](../images/en/plugin-approve.png)
+
+- fingerprint는 devhub 서버가 방금 읽은 Orca 출력에서 가져옵니다. 화면은 어느 결과를 승인할지만 알려 주며, 한 번 사용한 결과는 무효가 됩니다.
+- 승인하기 전에 플러그인 내용이 바뀌면 Orca가 새 fingerprint를 돌려주므로 권한을 다시 보여 줍니다. 다시 눌러야 합니다.
+- 권한 목록이나 소스가 없거나, 형식을 알 수 없거나(예: 새 Orca에서 형식이 바뀐 경우), 한 항목이 2000자를 넘으면 승인 버튼이 없습니다. 결과 화면에 표시된 명령을 터미널에서 실행해 권한을 확인한 뒤, 출력된 `--approve` 명령을 실행하세요.
+- CLI와 MCP에는 승인 기능이 없으며, `POST /api/plugins/approve`는 `X-Devhub-Actor`가 있거나 브라우저의 웹 UI에서 보내지 않은 요청을 거부합니다. 감사 로그에 기록합니다(`plugin.approve`).
+- **한계**: 이 검사는 실수를 막을 뿐 의도적인 위조는 막지 못합니다. 내 계정으로 실행되는 로컬 프로세스(임의의 명령을 실행할 수 있는 agent 포함)는 브라우저 헤더를 위조하거나 브라우저를 조작해 버튼을 누를 수 있고, 관리 API는 이를 구분하지 못합니다. 그런 프로세스는 `orca plugin install --approve`를 직접 실행할 수도 있습니다.
 
 ### 업데이트 후 재시작이 필요한가요?
 

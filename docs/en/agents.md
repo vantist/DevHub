@@ -53,7 +53,7 @@ Another way to install, inside [Orca](https://github.com/stablyai/orca): browse 
 | Remove | `orca plugin uninstall vantist.devhub` |
 
 - `npx @vantist/devhub install --orca` does the same (without `--orca` the installer leaves Orca alone).
-- Orca lists the permissions and asks you to approve them: the plugin runs code with your account, shows desktop notifications, reads workspaces and agent status, starts agents and types in terminals. Review them, then run the `--approve` command it prints. An update that asks for new permissions needs approval again.
+- Orca lists the permissions and asks you to approve them: the plugin runs code with your account, shows desktop notifications, reads workspaces and agent status, starts agents and types in terminals. Review them, then run the `--approve` command it prints, or [install from the admin UI](#install-plugins-from-the-admin-ui) and approve on the page. An update that asks for new permissions needs approval again.
 - **Sidebar panel**: "Needs attention" at the top lists unhealthy or failed services and new devhub versions. The Services tab shows status, port, URL, worktree, dependencies, claim, environment variables (secrets masked) and log; the Stacks tab shows stacks and projects; the Proxy tab shows domains, certificate expiry, listeners and routes; the Activity tab shows a notification timeline (since Orca started, kept in memory only) and the audit log; the System tab shows the version, autostart, restore after reboot, AI suggestions, the container engine, repos and worktree setup. Language and light/dark follow Orca.
 - **Panel buttons run nothing**: they type the request into an agent input box in the current workspace, and you review it and press Enter. A new agent is opened when none is usable, and nothing is typed while an agent is waiting on a question or confirmation. Only agents running in a terminal that have already received a prompt can be typed into; native chat agents cannot.
 - **MCP**: the plugin provides an MCP server named `devhub` (it needs `node` on `PATH`), listed under Settings → MCP servers in Orca.
@@ -122,7 +122,7 @@ The popover of the "New version x.y.z" pill lists the devhub installed for each 
 | Claude Code | `claude plugin marketplace update devhub`, `claude plugin update devhub@devhub` |
 | Codex | `codex plugin marketplace upgrade devhub`, `codex plugin add devhub@devhub` |
 | Antigravity | `agy plugin install https://github.com/vantist/DevHub` (replaces the installation in place) |
-| Orca | `orca plugin update vantist.devhub` (fails when it asks for new permissions; the output has the approval command) |
+| Orca | `orca plugin update vantist.devhub` (shows "needs approval" when it asks for new permissions; see [Approve Orca permissions](#approve-orca-permissions)) |
 | git clone | `git -C <clone directory> pull --ff-only` (fails with the reason when there are local changes and it cannot fast-forward; nothing is merged or overwritten) |
 
 - The commands are located by absolute path (PATH plus common install locations). With only the Claude app installed there is no `claude` command: that row says "update in the Claude app with `/plugin`"; when `codex`, `agy` or `git` is missing, the commands to run by hand are listed.
@@ -140,7 +140,7 @@ devhub detects whether this machine has Claude Code, Codex, Antigravity or Orca.
 
 1. Press "Install" on that row. The page first lists the commands it will run.
 2. Confirm, then read the result of each step. New agent sessions load the plugin.
-3. Orca needs your approval: the result says "needs approval". Review the permissions in the output, then run the `--approve` command it printed yourself. devhub never approves for you.
+3. Orca needs your approval: the result says "needs approval". See [Approve Orca permissions](#approve-orca-permissions).
 
 | Agent | Commands run for you |
 |---|---|
@@ -153,6 +153,18 @@ devhub detects whether this machine has Claude Code, Codex, Antigravity or Orca.
 - CLI and MCP: `devhub plugin list` shows what is missing; `devhub plugin install codex --yes` (or `--all`; `--dry-run` previews); MCP is `devhub_plugin` `install` (needs `confirm: true`). Recorded in the audit log (`plugin.install`).
 
 ![The version tag lists installed and missing plugins](../images/en/plugin-install.png)
+
+### Approve Orca permissions
+
+When installing or updating the Orca plugin needs approval, the result page lists the permissions Orca asks for, what the plugin adds and where it comes from. devhub runs the command with `--approve <fingerprint>` only after you press "Approve and install" or "Approve and update", and shows the result on the same page.
+
+![The permissions Orca asks for, with the approve button](../images/en/plugin-approve.png)
+
+- The devhub server takes the fingerprint from the Orca output it just read; the page only says which result to approve, and a result can be used once.
+- If the plugin changes before you approve, Orca returns a new fingerprint and the page lists the permissions again for you to press again.
+- There is no approve button when the permission list or the source is missing, in an unknown format (for example a newer Orca changed it), or has a field over 2000 characters: the result page shows the command to run in a terminal; review the permissions there, then run the `--approve` command it prints.
+- The CLI and MCP cannot approve, and `POST /api/plugins/approve` rejects requests that carry `X-Devhub-Actor` or do not come from the admin UI in a browser. Approvals are audited (`plugin.approve`).
+- **Limit**: these checks prevent mistakes, not deliberate forgery. A local process running as your user (including an agent that can run any command) can forge the browser headers or drive a browser and press the button; the management API cannot tell the difference. Such a process could also run `orca plugin install --approve` directly.
 
 ### Does an update need a restart?
 

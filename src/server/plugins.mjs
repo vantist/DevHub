@@ -1,6 +1,7 @@
 // 各 agent 的 devhub plugin 偵測、代為安裝與更新（零依賴）。
 // 偵測只讀檔（Claude Code 的 installed_plugins.json 與快取目錄、Codex 的 plugin 快取、Antigravity 的 plugin 目錄、Orca 的 plugin 目錄、git clone），
-// 安裝與更新只執行該 agent 官方的指令（claude／codex／agy／orca／git），絕不改任何 agent 的設定檔、不提權、不代使用者核准權限；失敗只回報原因與手動步驟，不留鎖。
+// 安裝與更新只執行該 agent 官方的指令（claude／codex／agy／orca／git），絕不改任何 agent 的設定檔、不提權；失敗只回報原因與手動步驟，不留鎖。
+// 權限核准只有一條路：Orca 列出權限後，使用者在管理介面按下核准（approve），用的是伺服器自己從那次輸出讀到的 fingerprint。
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -165,6 +166,75 @@ export function stepsFor(id, { cli = null, root = null, action = 'update' } = {}
     default: return [];
   }
 }
+/** 讀不懂權限清單時，Orca 原始輸出保留的上限；手動指令接在截斷之後，一定看得到。 */
+const UNREAD_OUTPUT_MAX = 20_000;
+/** 核准畫面單一欄位的上限；超過就不提供介面核准（權限說明絕不截短）。 */
+const FIELD_MAX = 2000;
+/** 開頭一定是英數字：不可能被 Orca CLI 當成另一個旗標，也不含 cmd.exe 的特殊字元。 */
+const FINGERPRINT = /^[A-Za-z0-9][A-Za-z0-9_-]{3,127}$/;
+
+const parseJson = (s) => { try { return JSON.parse(s); } catch { return null; } };
+const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+/** 能完整呈現的字串；不是字串、空白或過長回傳 null。 */
+const text = (v) => { const s = typeof v === 'string' ? cleanOutput(v) : ''; return s && s.length <= FIELD_MAX ? s : null; };
+/** 選填欄位：沒給是 null；給了卻無法呈現是 undefined（整份作廢，不能默默漏掉）。 */
+const optional = (v) => (v == null || v === '' ? null : text(v) ?? undefined);
+const strings = (v) => { const out = v == null ? [] : Array.isArray(v) ? v.map(text) : null; return out?.every(Boolean) ? out : null; };
+/** 每一筆都讀得懂才回傳；漏掉任何一筆，使用者看到的就不是完整的權限。 */
+const entries = (list, required, extra = []) => {
+  if (!Array.isArray(list)) return null;
+  const out = list.map((e) => {
+    const must = required.map((k) => [k, text(e?.[k])]), may = extra.map((k) => [k, optional(e?.[k])]);
+    return must.every(([, v]) => v) && may.every(([, v]) => v !== undefined) ? Object.fromEntries([...must, ...may].filter(([, v]) => v)) : null;
+  });
+  return out.every(Boolean) ? out : null;
+};
+
+/** plugin 從哪裡來；沒有來源就無法判斷該不該信任，回傳 null。 */
+function approvalSource(s) {
+  const repository = text(s?.repository ?? s?.url ?? s?.path), ref = optional(s?.ref), commit = optional(s?.commit);
+  if (!repository || ref === undefined || commit === undefined) return null;
+  return { repository, ref, commit: commit?.slice(0, 12) ?? null, official: s.official === true };
+}
+
+/** 更新時多要求的存取；格式不明回傳 undefined。 */
+function approvalUpdate(u) {
+  if (u == null) return null;
+  const g = u.growth ?? {}, moved = u.repositoryMoved;
+  if (!isObject(u) || !isObject(g)) return undefined;
+  const from = optional(u.fromVersion), capabilities = strings(g.capabilities), execution = optional(g.execution), contributions = strings(g.contributions);
+  const movedTo = moved == null ? null : text(moved.to) ?? undefined;
+  if (!capabilities || !contributions || [from, execution, movedTo].includes(undefined)) return undefined;
+  return { from, added: [...capabilities, ...(execution ? [execution] : []), ...contributions], movedTo };
+}
+
+/**
+ * 從 `orca plugin install|update --json` 的錯誤回應取出要使用者核准的內容。
+ * 任何一部分缺少或無法完整呈現（Orca 改了格式、不是 devhub 的 plugin、沒有來源、欄位過長）都回傳 null：不提供介面核准。
+ */
+export function parseOrcaApproval(stdout) {
+  const err = parseJson(stdout)?.error, d = err?.data, g = d?.grants;
+  if (!['approval_required', 'approval_stale'].includes(err?.code) || typeof err.message !== 'string' || d?.pluginKey !== ORCA_PLUGIN_KEY) return null;
+  const fingerprint = d.approvalFingerprint, version = text(d.version), access = text(g?.executionDescription);
+  const capabilities = entries(g?.capabilities, ['kind', 'description']), contributions = entries(g?.contributions, ['kind', 'name'], ['detail']), replacements = entries(g?.replacements ?? [], ['command', 'action']);
+  const source = approvalSource(d.source), update = approvalUpdate(d.update);
+  if (typeof fingerprint !== 'string' || !FINGERPRINT.test(fingerprint) || !version || !access || !capabilities || !contributions || !replacements || !source || update === undefined) return null;
+  return { fingerprint, stale: err.code === 'approval_stale', name: text(d.name) ?? ORCA_PLUGIN_KEY, version, access, capabilities, contributions, replacements, source, update };
+}
+
+/** Orca 的 --json 回應轉成給人看的輸出（舊版介面與 CLI 直接顯示它）；看不懂的原樣保留。 */
+function orcaOutput(r, approval, label) {
+  const j = parseJson(r.stdout), message = typeof j?.error?.message === 'string' ? j.error.message : null;
+  if (j?.ok && typeof j.result?.pluginKey === 'string') return [j.result.pluginKey, j.result.version, j.result.status ?? 'installed'].filter((v) => typeof v === 'string').join(' ');
+  const next = j?.error?.data?.nextSteps;
+  const said = message && cleanOutput([message, ...(Array.isArray(next) ? next.filter((s) => typeof s === 'string') : [])].join('\n'));
+  if (r.code !== ORCA_NEEDS_APPROVAL) return said ? tail(said) : r.output ?? '';
+  if (approval) return `${cleanOutput(message)}\n\nTo approve, run: ${label} --approve ${approval.fingerprint}`;
+  const raw = said || cleanOutput(r.stdout) || (r.output ?? '');
+  // 權限可能不完整，所以只給不帶 --approve 的指令：在終端機跑一次就看得到完整清單與核准指令
+  return `${raw.length > UNREAD_OUTPUT_MAX ? `${raw.slice(0, UNREAD_OUTPUT_MAX)}…` : raw}\n\nTo review the permissions and approve, run in a terminal: ${label}`;
+}
+
 const CLI_NAME = { claude: 'claude', codex: 'codex', antigravity: 'agy', orca: ORCA_BIN, clone: 'git' };
 
 /**
@@ -210,14 +280,14 @@ export function killTree(child) {
   } catch { /* 已結束 */ }
 }
 
-/** 執行一個外部指令：回傳 {ok, code, output, error}；逾時、找不到指令都不丟例外。 */
-export function runStep({ cmd, args, env, cwd, timeoutMs = STEP_TIMEOUT_MS, spawnFn = spawn }) {
+/** 執行一個外部指令：回傳 {ok, code, output, error}；逾時、找不到指令都不丟例外。captureStdout 另外回傳完整的 stdout（解析 JSON 用）。 */
+export function runStep({ cmd, args, env, cwd, timeoutMs = STEP_TIMEOUT_MS, spawnFn = spawn, captureStdout = false }) {
   return new Promise((resolve) => {
     const childEnv = { ...env, GIT_TERMINAL_PROMPT: '0' };
     const pk = Object.keys(childEnv).find((k) => k.toLowerCase() === 'path') ?? 'PATH';
     childEnv[pk] = [path.dirname(process.execPath), childEnv[pk]].filter(Boolean).join(path.delimiter); // codex 等 node 腳本要找得到 node
-    let buf = '', done = false, timedOut = false, timer = null;
-    const finish = (r) => { if (!done) { done = true; clearTimeout(timer); resolve({ output: tail(cleanOutput(buf)), ...r }); } };
+    let buf = '', stdout = '', done = false, timedOut = false, timer = null;
+    const finish = (r) => { if (!done) { done = true; clearTimeout(timer); resolve({ output: tail(cleanOutput(buf)), ...(captureStdout ? { stdout } : {}), ...r }); } };
     const batch = process.platform === 'win32' && /\.(cmd|bat)$/i.test(cmd);
     let child;
     try {
@@ -227,6 +297,7 @@ export function runStep({ cmd, args, env, cwd, timeoutMs = STEP_TIMEOUT_MS, spaw
     timer = setTimeout(() => { timedOut = true; killTree(child); }, timeoutMs);
     const take = (d) => { buf = (buf + d).slice(-8000); };
     for (const s of [child.stdout, child.stderr]) { s?.setEncoding?.('utf8'); s?.on('data', take); } // 以字串解碼，多位元組字元跨 chunk 不會亂碼
+    if (captureStdout) child.stdout?.on('data', (d) => { if (stdout.length < 200_000) stdout += d; });
     child.on('error', (e) => finish({ ok: false, code: null, error: e.code === 'ENOENT' ? `找不到指令：${cmd}` : e.message }));
     child.on('close', (code, sig) => finish(code === 0 && !timedOut ? { ok: true, code } : { ok: false, code, error: timedOut ? `逾時（${Math.round(timeoutMs / 1000)} 秒）` : sig ? `被中止（${sig}）` : `結束碼 ${code}` }));
   });
@@ -237,14 +308,14 @@ export function runStep({ cmd, args, env, cwd, timeoutMs = STEP_TIMEOUT_MS, spaw
  * @param {{env?:object, home?:string, snapshot:()=>{sourceRoot:string|null, running:string, remote:string|null}, run?:Function, now?:()=>number}} o
  */
 export function createPluginService({ env = process.env, home = os.homedir(), system = true, snapshot, run = runStep, now = Date.now, timeoutMs = STEP_TIMEOUT_MS }) {
-  let job = null;
+  let job = null, seq = 0;
   const detect = () => detectPlugins({ ...snapshot(), env, home, system });
   const view = () => (job ? structuredClone(job) : null);
 
   function status() { return { ...detect(), job: view() }; }
 
-  /** 啟動安裝或更新工作；回傳工作的快照，實際執行在背景，完成時呼叫 onDone(job)。 */
-  function start(ids, { action = 'update', onDone = () => {} } = {}) {
+  /** 啟動安裝或更新工作；回傳工作的快照，實際執行在背景，完成時呼叫 onDone(job)。fingerprint 只由 approve 傳入。 */
+  function start(ids, { action = 'update', onDone = () => {}, fingerprint = null } = {}) {
     const install = action === 'install';
     if (job?.state === 'running') throw new PluginError(409, '已有安裝或更新工作進行中', 'pluginBusy');
     if (!Array.isArray(ids) || !ids.length || ids.some((i) => typeof i !== 'string')) throw new PluginError(400, 'agents 必須是非空的 agent 名稱陣列', 'pluginBadAgents');
@@ -257,19 +328,22 @@ export function createPluginService({ env = process.env, home = os.homedir(), sy
       if (!a) throw new PluginError(404, `這台沒有偵測到 ${id} 的 devhub plugin`, 'pluginNotInstalled', { agent: id });
       if (!(install ? a.canInstall : a.canUpdate)) throw new PluginError(409, `找不到 ${CLI_NAME[id]} 指令，無法代為${install ? '安裝' : '更新'}；請手動執行：${a.cmds.join(' && ')}`, install ? 'pluginNoInstallCli' : 'pluginNoCli', { agent: id, cmd: a.cmds.join(' && ') });
     }
-    const mine = job = { id: `${now().toString(36)}`, action, state: 'running', ok: null, startedAt: now(), endedAt: null, agents: want.map((id) => ({ id, state: 'pending', from: known.find((x) => x.id === id).version ?? null, to: null, unchanged: false, needsApproval: false, error: null, steps: [] })) };
+    const mine = job = { id: `${now().toString(36)}-${++seq}`, action, state: 'running', ok: null, startedAt: now(), endedAt: null, agents: want.map((id) => ({ id, state: 'pending', from: known.find((x) => x.id === id).version ?? null, to: null, unchanged: false, needsApproval: false, approval: null, error: null, steps: [] })) };
     (async () => {
       for (const ag of mine.agents) {
         ag.state = 'running';
         try {
           const cur = install ? known.find((x) => x.id === ag.id) : detect().agents.find((x) => x.id === ag.id);
           for (const s of stepsFor(ag.id, { cli: cur.cli, root: cur.root, action })) {
-            const st = { cmd: s.label, state: 'running', code: null, output: '' };
+            const orca = ag.id === 'orca', approve = orca && fingerprint ? ['--approve', fingerprint] : [];
+            const st = { cmd: [s.label, ...approve].join(' '), state: 'running', code: null, output: '' };
             ag.steps.push(st);
-            const r = await run({ cmd: s.cmd, args: s.args, env, cwd: ag.id === 'clone' ? cur.root : undefined, timeoutMs });
-            Object.assign(st, { state: r.ok ? 'ok' : 'fail', code: r.code, output: r.output ?? '' });
+            const r = await run({ cmd: s.cmd, args: [...s.args, ...approve, ...(orca ? ['--json'] : [])], env, cwd: ag.id === 'clone' ? cur.root : undefined, timeoutMs, captureStdout: orca });
+            const approval = orca && r.code === ORCA_NEEDS_APPROVAL ? parseOrcaApproval(r.stdout) : null;
+            Object.assign(st, { state: r.ok ? 'ok' : 'fail', code: r.code, output: orca ? orcaOutput(r, approval, s.label) : r.output ?? '' });
             if (!r.ok) {
-              ag.needsApproval = ag.id === 'orca' && r.code === ORCA_NEEDS_APPROVAL; // state 仍是 fail：舊版 CLI／介面才不會當成成功
+              ag.needsApproval = orca && r.code === ORCA_NEEDS_APPROVAL; // state 仍是 fail：舊版 CLI／介面才不會當成成功
+              ag.approval = approval;
               ag.error = ag.needsApproval ? 'Orca 需要你看過權限後核准' : r.error ?? `結束碼 ${r.code}`;
               break;
             }
@@ -278,7 +352,7 @@ export function createPluginService({ env = process.env, home = os.homedir(), sy
           ag.to = after?.version ?? null;
           if (!ag.error && !install) ag.unchanged = ag.to === ag.from && !!snapshot().remote && compareSemver(ag.to, snapshot().remote) < 0; // 指令成功但版本沒變：來源（marketplace）還沒有新版
           ag.state = ag.error ? 'fail' : 'ok';
-        } catch (e) { ag.state = 'fail'; ag.error = e.message; }
+        } catch (e) { ag.state = 'fail'; ag.error = e.message; for (const st of ag.steps) if (st.state === 'running') st.state = 'fail'; }
       }
     })().catch((e) => { mine.error = e.message; }).finally(() => {
       mine.ok = !mine.error && mine.agents.every((a) => a.state === 'ok'); mine.state = 'done'; mine.endedAt = now(); // 無論如何收尾：不留執行中的鎖
@@ -287,5 +361,15 @@ export function createPluginService({ env = process.env, home = os.homedir(), sy
     return view();
   }
 
-  return { status, start };
+  /**
+   * 使用者在介面按下核准：用上一個工作從 Orca 讀到的 fingerprint 重跑同一個動作。呼叫端只指定要核准哪一次結果（jobId），
+   * 指令內容與 fingerprint 都不由它決定；開新工作後舊的 jobId 就失效。Orca 發現內容變了會回新的 fingerprint，使用者要重看重按。
+   */
+  function approve(jobId, { onDone } = {}) {
+    const ag = job && job.id === jobId && job.state === 'done' ? job.agents.find((a) => a.approval) : null;
+    if (!ag) throw new PluginError(409, '沒有等待核准的內容（可能已經過期）；請重新安裝或更新，看過權限後再核准', 'pluginNoApproval');
+    return start([ag.id], { action: job.action, fingerprint: ag.approval.fingerprint, onDone });
+  }
+
+  return { status, start, approve };
 }

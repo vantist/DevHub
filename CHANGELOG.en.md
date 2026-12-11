@@ -2,6 +2,12 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.41.0 — 2026-12-11
+
+This release **requires restarting the devhub server** (your services are not affected).
+
+- **Approve Orca plugin permissions in the web UI**: when an install or update stops at "needs approval", the page lists the permissions Orca asks for and where the plugin comes from; press "Approve and install" (or "Approve and update") instead of pasting a command into a terminal. If the plugin changes before you approve, the permissions are listed again. The CLI and MCP still cannot approve. (#84)
+
 ## 0.40.0 — 2026-12-11
 
 This release **requires restarting the devhub server** (your services are not affected).
