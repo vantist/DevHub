@@ -60,6 +60,7 @@ node devhub.mjs
 | `devhub server restart` | Stops, then rebuilds the copy from the directory of "this" CLI and starts again: needed only when the core changed (the update notice and `server status` say so; updates touching only the UI or CLI don't need it); managed services are unaffected |
 | `devhub server stop` | Stops devhub itself only; the services it manages are detached from the devhub process and keep running |
 | `devhub server autostart [on\|off]` | Turns automatic start at the beginning of an agent session on or off; off by default |
+| `devhub server restore [on\|off]` | Turns [restoring services after a reboot](usage.md#restoring-services-after-a-reboot) on or off; off by default. No argument shows the results |
 | `devhub server token [on\|off\|regenerate\|url]` | Optional token for the management API (off by default); `url` prints the web login URL, see [development.md](development.md#admin-api-token-optional) |
 | `devhub server proxy-admin [on\|off]` | The `/devhub/` admin entry on the proxy domain, on by default; off returns 404 and leaves only 127.0.0.1 |
 

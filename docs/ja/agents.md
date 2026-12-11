@@ -310,7 +310,7 @@ devhub machine stop --yes        # machine 内のすべてのコンテナを停�
 **devhub 自体**
 
 ```sh
-devhub server start|stop|restart|status|autostart [on|off]   # 前のセクションを参照
+devhub server start|stop|restart|status|autostart [on|off]|restore [on|off]   # 前のセクションを参照
 devhub server token [on|off|regenerate|url]     # 管理 API の任意の token。下の「管理 API token」を参照
 devhub server proxy-admin [on|off]              # プロキシのドメイン上の /devhub/ の入口（既定はオン）
 devhub config path               # 設定ファイルの場所
@@ -496,7 +496,7 @@ CLI：`devhub audit [--actor ui|agent|mcp|agent:名前] [--service <key>] [--sin
 | `devhub_tls` | `show`、`test`、`apply` | `tls …` | DNS token は扱いません（ユーザーが UI で入力。`show` とエラーメッセージが場所を案内）。`apply` には `confirm` が必要 |
 | `devhub_ca` | `path`、`trust` | `ca …` | 読み取り専用で、コマンドを表示するだけ |
 | `devhub_machine` | `status`、`start`、`stop` | `machine …` | `stop` には `confirm` が必要 |
-| `devhub_server` | `status`、`start`、`stop`、`restart`、`autostart`、`proxy-admin` | `server …` | `restart` には `confirm` が必要。管理 API の `token` は含まれません（CLI 専用で、DNS token とは無関係） |
+| `devhub_server` | `status`、`start`、`stop`、`restart`、`autostart`、`restore`、`proxy-admin` | `server …` | `restart` には `confirm` が必要。管理 API の `token` は含まれません（CLI 専用で、DNS token とは無関係） |
 | `devhub_config` | `path`、`export` | `config …` | 読み取り専用 |
 | `devhub_plugin` | `check`、`autoupdate` | `plugin …` | `autoupdate on／off` はユーザーが明示したときだけ |
 | `devhub_ai` | `status`、`enable`、`disable`、`revoke`、`ask` | `ai …` | `status` 以外は有効化と同意が必要。`enable`、`ask` は `confirm` が必要 |

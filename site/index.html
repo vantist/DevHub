@@ -94,7 +94,7 @@ devhub logs demoapi --tail 100</code></pre>
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg></span><span>組合一鍵啟動與衝突保護</span></h3>
-      <p>agent 一個指令就能拉起整組服務（<code>devhub stack start</code>）：一組服務依 <code>dependsOn</code> 依賴圖平行啟動：沒有依賴的同時起、各自等 port 就緒，依賴達到 <code>service_healthy</code> 才起下游，失敗只擋下游；沒寫 <code>dependsOn</code> 就視為互不相干而同時啟動。組合可巢狀引用，共用成員只跑一份，worktree 不同時會列出衝突讓你選，預設套用你剛選的 worktree。</p>
+      <p>agent 一個指令就能拉起整組服務（<code>devhub stack start</code>）：一組服務依 <code>dependsOn</code> 依賴圖平行啟動：沒有依賴的同時起、各自等 port 就緒，依賴達到 <code>service_healthy</code> 才起下游，失敗只擋下游；沒寫 <code>dependsOn</code> 就視為互不相干而同時啟動。組合可巢狀引用，共用成員只跑一份，worktree 不同時會列出衝突讓你選，預設套用你剛選的 worktree。電腦重開機後可以把上次執行中的服務啟動回來（選用）：沿用原本的 worktree 與依賴順序，容器引擎沒開會先啟動，失敗的在通知裡說明原因。</p>
       <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="img/stack-editor.png" width="980" height="900" loading="lazy" alt="組合編輯器：Everything 組合依序包含 Shop、Billing 兩個組合與 Docs Site 服務，可拖曳調整順序。"></figure>
     </article>
     <article class="card wide">

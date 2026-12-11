@@ -89,6 +89,7 @@ agy plugin install https://github.com/vantist/DevHub
 | HTTPS 反向代理 | 路徑前綴或子網域共用開發網域，Let's Encrypt 自動申請續期，也可用本機 CA（[說明](https://devhub.vantist.dev/docs/https-proxy/#建議順序)） |
 | 多網域與多 port | `proxy.domains` 讓不相關的網域各有憑證並互相隔離，服務的 `listen` 另開 HTTPS port、`upstreamHost` 轉到只綁 `[::1]` 的後端，本機就能重現正式環境的 FQDN／port 分流（[說明](https://devhub.vantist.dev/docs/https-proxy/#額外網域)） |
 | 新 worktree 自動初始化 | 第一次啟動時複製被 git 忽略的設定檔、連結或安裝 `node_modules`（[說明](https://devhub.vantist.dev/docs/configuration/#worktree-初始化)） |
+| 重開機後恢復 | 選用（預設關閉）：電腦重開機後 devhub 第一次啟動時，用原本的 worktree 啟動上次執行中的服務；容器引擎沒開會先啟動（[說明](https://devhub.vantist.dev/docs/usage/#重開機後恢復服務)） |
 | 定時重啟 | `restartAt` 每天自動重啟，適合授權每日到期的開發伺服器（[說明](https://devhub.vantist.dev/docs/configuration/#定時重啟)） |
 | 瀏覽器通知 | 服務意外停止、建置失敗、健康變化、有新版時跳出系統通知（[說明](https://devhub.vantist.dev/docs/usage/#瀏覽器通知)） |
 | 給 agent 的 CLI 與 plugin | CLI、MCP、skill、稽核紀錄、env 值預設遮蔽、選用的管理 API token（[說明](https://devhub.vantist.dev/docs/agents/)） |
@@ -114,6 +115,8 @@ agy plugin install https://github.com/vantist/DevHub
 ![worktree 初始化設定頁](docs/worktree-init-panel.png)
 
 ![AI 建議對話面板](docs/ai-suggest.png)
+
+![重開機後的恢復通知](docs/restore-after-reboot.png)
 
 ## 更新
 

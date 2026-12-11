@@ -55,6 +55,7 @@ title: "設定リファレンス"
 | `stackConcurrency` | 任意の正の整数。既定は 4（未設定または `0` = 既定）。スタックやプロジェクトの「すべて起動／再起動／停止」が同時に扱うサービスの上限で、大きなスタックがマシンに負荷をかけすぎないようにします。以前の 1 つずつの動作にするには `1` を設定します。このフィールドのない古い設定ファイルも引き続き動作します |
 | `server.envPassthrough` | 任意の文字列の配列。既定では devhub は agent セッションの環境変数（`ORCA_*`、`CLAUDE_*`、`*_TOKEN` など）をサーバー、サービス、外部コマンドに渡しません。ここに挙げた名前は例外として通します。[agents.md](agents.md#環境変数のクリーンアップ)を参照 |
 | `server.autoStart` | 任意。既定は `false`。`true` = devhub が動いていないとき、Claude Code の SessionStart の hook が自動で起動します。`devhub server autostart on\|off` か UI の「設定」で切り替えます。[agents.md](agents.md#サーバーの起動と自動起動)を参照 |
+| `server.restoreOnBoot` | 任意。既定は `false`。`true` = PC の再起動後、devhub サーバーの最初の起動時に実行中だったサービスを復元します。`devhub server restore on\|off` か UI の「設定」で切り替えます。[usage.md](usage.md#再起動後のサービス復元) を参照 |
 | `server.requireToken` | 任意。既定は `false`（これまでと同じ動作）。`true` = 管理 API に token が必要になります。CLI／MCP は自動で `admin.token` を読んで `X-Devhub-Token` を送り、Web は `devhub server token url` の URL でログインして cookie に交換します。`devhub server token on\|off\|regenerate\|url` で管理します。[development.md](development.md#管理-api-token任意)を参照 |
 | `server.adminViaProxy` | 任意。既定は `true`。`false` = プロキシのドメイン上の `/devhub/` は 404 を返し、管理 UI は `http://127.0.0.1:4999` だけになります。`devhub server proxy-admin on\|off` か設定パネルで切り替えます |
 | `repos` | 任意。名前とメイン checkout のパスの対応。`devhub repo add`／`remove` または管理画面の「repo リスト」で管理します。[getting-started.md](getting-started.md#repo-リストと-worktree-のソース)を参照 |

@@ -163,7 +163,7 @@ button.aib{min-height:24px;padding:0 6px;color:var(--accent)}button.aib.hot{colo
 .dlg .foot{position:sticky;bottom:-16px;z-index:2;margin:12px -16px -16px;padding:10px 16px 16px;background:var(--surface);box-shadow:0 -1px 0 var(--line)}.note{color:var(--warn);font-size:13px;margin:6px 0}.dlg label.l{display:block;color:var(--ink-3);font-size:12px;margin:10px 0 4px}
 /* 提示佇列：header 下方右上，最多 3 則；超過的收成「還有 N 則」。通知中心：右側欄推開頁面，手機改底部面板 */
 :root{--hdr-h:52px;--nc-w:340px}
-[data-src=cli]{--sc:var(--src-cli)}[data-src=mcp]{--sc:var(--src-mcp)}[data-src=api]{--sc:var(--src-api)}[data-src=file]{--sc:var(--src-file)}[data-src=ui]{--sc:var(--ink-3)}
+[data-src=cli]{--sc:var(--src-cli)}[data-src=mcp]{--sc:var(--src-mcp)}[data-src=api]{--sc:var(--src-api)}[data-src=file]{--sc:var(--src-file)}[data-src=ui],[data-src=system]{--sc:var(--ink-3)}
 .srcc{display:inline-block;padding:0 7px;border-radius:var(--radius-pill);font:600 11px/18px var(--font-mono);color:var(--sc);background:color-mix(in srgb,var(--sc) 14%,transparent)}
 .ib .bd{position:absolute;top:3px;right:2px;min-width:16px;height:16px;padding:0 4px;border-radius:var(--radius-pill);background:var(--accent);color:var(--accent-ink);font:600 10.5px/16px var(--font-sans);text-align:center;box-shadow:0 0 0 2px var(--bg)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -340,7 +340,7 @@ function toast(msg, ok = false, lines = null, o = {}) {
   nc.push({ msg, level: ok ? 'ok' : 'error', lines: lines ?? undefined, src: o.src, by: o.by, ms: o.ms ?? (lines ? DURATION.detail : DURATION.ok) });
 }
 const toastLines = (lines) => (lines || []).map((l) => `<div class="ln ${esc(l.kind)}">${esc(l.label)}${t('colon')}${esc(l.text)}</div>`).join('');
-const srcName = (src) => (src === 'file' ? t('src.file') : src === 'ui' ? t('src.ui') : src.toUpperCase());
+const srcName = (src) => (src === 'file' ? t('src.file') : src === 'system' ? t('src.system') : src === 'ui' ? t('src.ui') : src.toUpperCase());
 const itemMeta = (i) => `<span class="srcc">${esc(srcName(i.src))}</span>${i.by ? `<span>${esc(i.by)}</span>` : ''}<time datetime="${new Date(i.at).toISOString()}">${hhmm(i.at)}</time>`;
 const itemLines = (i) => (i.lines ? `<details><summary>${t('toast.detail')}</summary>${toastLines(i.lines)}</details>` : '');
 const X_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
@@ -431,6 +431,21 @@ function announceOps() {
     seenOps.set(s.key, o.at);
     if (!first && !o.job && isAgentActor(o.actor)) toast(t('op.byActor', { actor: actorLabel(o.actor), op: actText(o.op), name: s.label }), true, null, { src: sourceOfActor(o.actor) });
   }
+}
+// 重開機後的恢復：開始與結束各通知一次。頁面通常在恢復之後才打開，所以載入時已有的結果也要通知；看過的記在這個瀏覽器
+const RESTORE_SEEN = 'devhub.restoreSeen';
+let restoreSeen = (() => { try { return localStorage.getItem(RESTORE_SEEN); } catch { return null; } })();
+function announceRestore() {
+  const r = S.restore; if (!r) return;
+  const mark = `${r.at}:${r.state}`; if (restoreSeen === mark) return;
+  restoreSeen = mark;
+  try { localStorage.setItem(RESTORE_SEEN, mark); } catch { /* 禁用儲存空間：重新整理會再通知一次 */ }
+  const labelOf = (k) => S.services.find((s) => s.key === k)?.label || k;
+  if (r.state === 'running') return toast(t('restore.running', { n: r.keys.length }), true, null, { src: 'system' });
+  const bad = r.results.filter((x) => !x.ok);
+  const lines = r.results.map((x) => ({ kind: x.ok ? (x.skipped ? 'skipped' : 'started') : 'failed', label: labelOf(x.key), text: x.ok ? t(x.skipped ? 'restore.already' : 'restore.started') : errText(x) }));
+  toast(bad.length ? t('restore.failed', { failed: bad.map((x) => labelOf(x.key)).join(t('sep')) }) : t('restore.done', { n: r.results.length }), !bad.length, lines, { src: 'system' });
+  if (bad.length) notifyNow({ kind: 'startFail', key: 'restore', title: t('restore.failed', { failed: bad.map((x) => labelOf(x.key)).join(t('sep')) }), body: errText(bad[0]) });
 }
 // 介面以外的變更（CLI、MCP、直接打 API、直接改設定檔）：重抓開著的畫面並通知；其他分頁的操作只重抓
 let seenChanges = null;
@@ -999,7 +1014,7 @@ $('#ntf').addEventListener('click', async (e) => {
 window.addEventListener('focus', renderNotify);
 $('#ntf').addEventListener('toggle', (e) => { if (e.target.id === 'ntfKinds') ntfOpen = e.target.open; }, true);
 
-async function load(refresh) { try { S = await call('GET', '/api/state' + (refresh ? '?refresh=1' : '')); if (PAGE_ASSETS && S.assets && S.assets !== PAGE_ASSETS && !uiStale) { uiStale = true; renderUpdate(); toast(t('ui.updated'), true); } announceJobs(); announceOps(); announceChanges(); render(); notifyTick(); handleLaunch(); } catch (e) { toast(e.message); } }
+async function load(refresh) { try { S = await call('GET', '/api/state' + (refresh ? '?refresh=1' : '')); if (PAGE_ASSETS && S.assets && S.assets !== PAGE_ASSETS && !uiStale) { uiStale = true; renderUpdate(); toast(t('ui.updated'), true); } announceJobs(); announceOps(); announceChanges(); announceRestore(); render(); notifyTick(); handleLaunch(); } catch (e) { toast(e.message); } }
 
 // ---------- 事件 ----------
 function groupAction(b, tr) {
@@ -2006,6 +2021,7 @@ function renderTls() {
   $('#tlBody').innerHTML = `
     ${tl.stale ? staleNote('data-tl="reload"') : ''}
     <label class="l"><input type="checkbox" data-as ${info.autoStart ? 'checked' : ''}> ${t('tls.autostart')}</label>
+    <label class="l"><input type="checkbox" data-rb ${info.restoreOnBoot ? 'checked' : ''}> ${t('tls.restoreOnBoot')}</label>
     <label class="l"><input type="checkbox" data-vp ${info.adminViaProxy ? 'checked' : ''}> ${t('tls.viaProxy')}</label>
     ${info.requireToken ? `<div class="note">${t('tls.tokenEnabled')}<code>${esc(info.tokenFile)}</code></div>` : ''}
     ${aiSettingsHtml()}
@@ -2046,10 +2062,11 @@ $('#tlBody').addEventListener('input', (e) => {
 });
 // 自動啟動開關不屬於「套用」流程：勾選即寫入設定，失敗時還原勾選
 $('#tlBody').addEventListener('change', async (e) => {
-  if (!tl || (e.target.dataset.as === undefined && e.target.dataset.vp === undefined)) return;
+  if (!tl || !['as', 'vp', 'rb'].some((k) => e.target.dataset[k] !== undefined)) return;
   const box = e.target, enabled = box.checked;
   try {
     if (box.dataset.vp !== undefined) { await call('POST', '/api/server/settings', { adminViaProxy: enabled }); tl.info.adminViaProxy = enabled; toast(enabled ? t('tls.viaProxyOn') : t('tls.viaProxyOff'), true); }
+    else if (box.dataset.rb !== undefined) { await call('POST', '/api/server/settings', { restoreOnBoot: enabled }); tl.info.restoreOnBoot = enabled; toast(enabled ? t('tls.restoreOn') : t('tls.restoreOff'), true); }
     else { await call('POST', '/api/server/autostart', { enabled }); tl.info.autoStart = enabled; toast(enabled ? t('tls.autostartOn') : t('tls.autostartOff'), true); }
   } catch (err) { box.checked = !enabled; toast(err.message); }
 });

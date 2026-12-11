@@ -90,6 +90,7 @@ https://github.com/vantist/DevHub/blob/main/docs/ja/agents.md#agent-plugin-と�
 | 複数のドメインと port | `proxy.domains` で無関係なドメインにそれぞれ証明書を持たせて分離し、サービスの `listen` で HTTPS port を追加、`upstreamHost` で `[::1]` だけにバインドするバックエンドへ転送。本番と同じ FQDN／port の振り分けをローカルで再現できます（[詳細](https://devhub.vantist.dev/docs/ja/https-proxy/#追加ドメイン)） |
 | 新しい worktree の自動初期化 | 初回起動時に git 管理外の設定ファイルをコピーし、`node_modules` をリンクまたはインストールします（[詳細](https://devhub.vantist.dev/docs/ja/configuration/#worktree-の初期化)） |
 | 定時再起動 | `restartAt` で毎日自動で再起動します。ライセンスが毎日切れる開発サーバーに便利です（[詳細](https://devhub.vantist.dev/docs/ja/configuration/#定時再起動)） |
+| 再起動後の復元 | 任意（既定はオフ）：PC の再起動後に devhub が最初に起動すると、実行中だったサービスを元の worktree で起動し、必要ならコンテナエンジンも起動します（[詳細](https://devhub.vantist.dev/docs/ja/usage/#再起動後のサービス復元)） |
 | ブラウザー通知 | 予期せぬ停止、ビルドの失敗、ヘルス状態の変化、新バージョンをシステム通知でお知らせします（[詳細](https://devhub.vantist.dev/docs/ja/usage/#ブラウザー通知)） |
 | エージェント向けの CLI と plugin | CLI、MCP、skill、監査ログ、env の値は既定でマスク、任意の管理 API token（[詳細](https://devhub.vantist.dev/docs/ja/agents/)） |
 | AI 提案（既定はオフ） | 右下やサービス横の ✦ からチャットパネルを開き、続けて質問もできます。ローカルの Claude Code、Codex、Antigravity が変更案を出します（agent は devhub の読み取り専用ツールで状態を確認するだけです）。差分を確認して「適用」を押したときだけ書き込みます。有効にするには同意が必要です（[詳細](https://devhub.vantist.dev/docs/ja/usage/#ai-提案)） |
@@ -114,6 +115,8 @@ https://github.com/vantist/DevHub/blob/main/docs/ja/agents.md#agent-plugin-と�
 ![worktree の初期化ページ](docs/images/en/worktree-init-panel.png)
 
 ![AI 提案のチャットパネル](docs/images/en/ai-suggest.png)
+
+![再起動後の復元通知](docs/images/en/restore-after-reboot.png)
 
 ## アップデート
 

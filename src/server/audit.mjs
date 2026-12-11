@@ -65,7 +65,7 @@ export function describeOp(method, [a, b, c], body = {}) {
   if (a === 'ai' && method === 'POST' && b === 'settings') return { action: 'ai.settings', params: { enabled: typeof body.enabled === 'boolean' ? body.enabled : undefined, agent: typeof body.agent === 'string' ? body.agent.slice(0, 20) : undefined, consent: body.consent === true || undefined, revoke: body.revoke === true || undefined } };
   if (a === 'ai' && method === 'POST' && b === 'ask') return { action: 'ai.ask', target: typeof body.context?.key === 'string' ? body.context.key.slice(0, 80) : undefined, params: { agent: typeof body.agent === 'string' ? body.agent.slice(0, 20) : undefined, kind: typeof body.context?.kind === 'string' ? body.context.kind.slice(0, 20) : undefined, turns: Array.isArray(body.history) && body.history.length ? Math.min(body.history.length, 100) : undefined } }; // 問題本身不記（可能含使用者不想留存的內容）
   if (a === 'ai' && method === 'POST' && b === 'cancel') return { action: 'ai.cancel' };
-  if (a === 'server' && method === 'POST' && b === 'settings') return { action: 'server.settings', params: { adminViaProxy: body.adminViaProxy === true } };
+  if (a === 'server' && method === 'POST' && b === 'settings') return { action: 'server.settings', params: Object.fromEntries(['adminViaProxy', 'restoreOnBoot'].filter((k) => k in body).map((k) => [k, body[k] === true])) };
   if (a === 'server' && method === 'POST' && b === 'restart') return { action: 'server.restart' };
   if (a === 'server' && method === 'POST' && b === 'autostart') return { action: 'server.autostart', params: { enabled: body.enabled === true } };
   if (a === 'tls' && method === 'POST' && b === 'apply') return { action: 'tls.apply', params: { fields: names(body.settings), tokenProvided: !!body.token } };

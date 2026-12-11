@@ -33,6 +33,7 @@ node --test test/    # 執行測試
 | `src/shared/platform.mjs` | 平台層：集中 port 監聽者、程序名稱、啟動／停止、路徑、檔案權限、綁定位址的作業系統差異（POSIX／Windows） |
 | `src/server/worktreeinit.mjs` | 新 worktree 自動初始化（零依賴，git、檔案系統與安裝指令可注入）：樣式驗證、以 git 比對「忽略且符合樣式」的檔案、安全複製、自動推敲、`node_modules` 連結／安裝切換；API 與 CLI（`worktree-init`）在 `src/server/main.mjs`、`src/cli/cli.mjs` |
 | `src/server/suggest.mjs` | 尚未加入 devhub 的專案推敲（唯讀，檔案系統可注入）：掃描 package.json、launchSettings.json、Python、compose、Procfile、`.env` 的 PORT，產生候選設定、依據與信心；相依性偵測重用 `worktreeinit.mjs` 的 `detectDep`；`devhub service suggest` 與 SessionStart hook 使用 |
+| `src/server/restore.mjs` | 重開機後恢復：開機時間判斷與 `server.restoreOnBoot`；啟動流程在 `src/server/main.mjs` |
 | `src/server/worktrees.mjs` | 沒有 Orca 時，以設定的 `repos` 經 `git worktree list --porcelain` 取得 worktree |
 | `src/server/proxy.mjs` | 內建反向代理：路由比對、HTTP／WebSocket 轉送 |
 | `src/server/proxypages.mjs` | 代理說明頁（沒有對應路由、後端連不上）：四語系最小字典、Accept-Language 挑選、自含 HTML |

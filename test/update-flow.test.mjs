@@ -97,7 +97,7 @@ test('舊格式設定：伺服器啟動時備份並自動轉換，服務可以�
   assert.ok(pageHash, '頁面帶有介面雜湊');
   assert.equal((await get('/api/state')).json.assets, pageHash);
   const info = (await get('/api/server')).json;
-  assert.deepEqual([info.coreVersion, info.apiVersion, info.configSchema, info.stateSchema], [5, 2, 5, 2]);
+  assert.deepEqual([info.coreVersion, info.apiVersion, info.configSchema, info.stateSchema], [5, 2, 5, 3]);
 });
 
 test('(a) 只改介面：不重啟，頁面偵測到雜湊變化，重新整理後是新介面；不提示重啟', async () => {
@@ -150,7 +150,7 @@ test('(c) 舊 CLI → 新伺服器：沒有協定標頭的請求照常運作；�
   await assert.rejects(client.request('GET', '/api/some-new-endpoint'), (e) => /版本較舊，不支援這個操作.*devhub server restart.*服務不受影響/.test(e.message));
   old.close();
   const st = await inspect({ port, file: paths.file, runtimeDir: paths.runtime, roots: [ROOT] });
-  assert.deepEqual([st.coreVersion, st.apiVersion, st.configSchema, st.stateSchema], [6, 2, 5, 2], '新 CLI 讀得到伺服器的核心與協定版本');
+  assert.deepEqual([st.coreVersion, st.apiVersion, st.configSchema, st.stateSchema], [6, 2, 5, 3], '新 CLI 讀得到伺服器的核心與協定版本');
 });
 
 test('比伺服器支援的更新的設定檔：拒絕啟動、說明原因、檔案原封不動', async () => {

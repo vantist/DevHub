@@ -8,7 +8,12 @@ devhub server status     # running, pid, sourceRoot, runtimeRoot, version, uptim
 devhub server restart    # stop, then start from THIS CLI's directory (picks up a plugin update)
 devhub server stop       # stops devhub only; managed services keep running
 devhub server autostart [on|off]   # start on session start (default off); change only when the user asks
+devhub server restore [on|off]     # restore running services after a reboot (default off); change only when the user asks
 ```
+
+## Restore after reboot
+
+With `restore on`, the first server start after a computer reboot starts the services that were running before it, in `dependsOn` order, each in the worktree it ran in. Services someone stopped stay stopped; already-running ones are left alone. Restarting only the devhub server never needs this (services keep running). devhub does not start at OS boot by itself: restore happens when something starts the server (`server start`, or autostart at an agent session). `devhub server restore` (no argument) shows the setting and this boot's results; tell the user about failures instead of retrying blindly.
 
 ## No `node`, `devhub` or `claude` on PATH
 

@@ -31,6 +31,15 @@ export function resolveEngine(cfg) {
 /** readyCmd 以空白切成參數陣列（不經 shell，不支援引號）；空字串回傳 []。 */
 export const splitCommand = (s) => (typeof s === 'string' ? s.trim().split(/\s+/).filter(Boolean) : []);
 
+// ---------- 引擎連不上 ----------
+/** CLI 說「連不到引擎」的訊息（docker 各版本、podman、Windows 的 named pipe）。刻意不比對單純的 connection refused：拉映像失敗也會出現。 */
+const ENGINE_DOWN_RE = /cannot connect to (the docker daemon|podman)|is the docker daemon running|unable to connect to podman|failed to connect to the docker api|docker daemon is not running|error during connect/i;
+export const isEngineDown = (msg) => ENGINE_DOWN_RE.test(String(msg));
+
+/** 帶給介面翻譯的錯誤（admin API 以 status／extra 回應）。 */
+const engineError = (message, code, params) => Object.assign(new Error(message), { status: 502, extra: { code, params } });
+const lastLine = (s) => String(s).trim().split('\n').at(-1);
+
 // ---------- 參數陣列 ----------
 const composeBase = (project, file) => ['compose', '-p', project, ...(file ? ['-f', file] : [])];
 export const A = {
@@ -285,9 +294,16 @@ export async function stopContainers({ exec, names, timeoutSec, ctl = { force: f
  * 容器管理器。exec(engine, args, {timeout, cwd}) 回傳 {stdout}，失敗丟含原因的 Error；其餘 I/O 皆可注入，便於 mock 測試。
  * 快取一份 `ps -a` 快照（預設 2 秒），多個服務、多個分頁輪詢只會呼叫一次引擎。
  */
-export function createContainerManager({ exec, getConfig, isListening, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, ttlMs = 2000, errorTtlMs = 15_000, machineTimeoutMs = 180_000 }) {
+export function createContainerManager({ exec, getConfig, isListening, startDocker = async () => null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, ttlMs = 2000, errorTtlMs = 15_000, machineTimeoutMs = 180_000 }) {
   const engine = () => resolveEngine(getConfig());
-  const x = (args, o) => exec(engine(), args, o);
+  const x = (args, o) => {
+    const name = engine();
+    return exec(name, args, o).catch((e) => {
+      if (!isEngineDown(e.message)) throw e;
+      const detail = lastLine(e.message);
+      throw engineError(`連不上容器引擎 ${name}，請確認它已啟動：${detail}`, 'engineDown', { engine: name, detail });
+    });
+  };
   // 就緒探測（healthcheck，或舊欄位 readyCmd）與程序服務共用同一個追蹤器：starting → healthy／unhealthy
   const tracker = createHealthTracker({ probe: probeOnce, now });
   /** 在容器內執行探測指令（不經 shell，空白分隔）；失敗回傳非 0 code 與原因。 */
@@ -352,8 +368,26 @@ export function createContainerManager({ exec, getConfig, isListening, sleep = (
       return { started: true };
     } finally { busy = null; invalidate(); }
   }
-  /** 啟動容器前呼叫：machine 沒在執行就自動啟動（同時多個呼叫共用同一次啟動）。 */
-  const ensureMachine = () => (ensureP ??= startMachine().finally(() => { ensureP = null; }));
+  /** Docker 沒在回應就開啟 Docker Desktop／OrbStack，最多等 machineTimeoutMs；開不了或逾時丟出說明怎麼處理的錯誤。 */
+  async function startDockerEngine() {
+    let down;
+    try { await x(A.ps(), { timeout: 15_000 }); return { started: false }; } catch (e) { if (e.extra?.code !== 'engineDown') throw e; down = e; }
+    const app = await startDocker();
+    if (!app) throw down;
+    try {
+      const end = now() + machineTimeoutMs;
+      for (;;) {
+        await sleep(2000);
+        try { await x(A.ps(), { timeout: 15_000 }); return { started: true }; } catch {
+          const sec = machineTimeoutMs / 1000;
+          if (now() >= end) throw engineError(`已開啟 ${app}，但 Docker 引擎在 ${sec} 秒內未就緒，請確認 ${app} 的狀態後再試`, 'engineTimeout', { app, sec });
+        }
+      }
+    } finally { invalidate(); }
+  }
+
+  /** 啟動容器前呼叫：podman machine 或 Docker 沒在執行就自動啟動（同時多個呼叫共用同一次啟動）。 */
+  const ensureMachine = () => (ensureP ??= (engine() === 'docker' ? startDockerEngine() : startMachine()).finally(() => { ensureP = null; }));
 
   async function stopMachine() {
     const [m] = await machines(true);
@@ -364,15 +398,16 @@ export function createContainerManager({ exec, getConfig, isListening, sleep = (
     return { stopped: true };
   }
 
+  // 引擎連不上的訊息常含「no such file or directory」（socket 不在），不能當成「容器／映像不存在」
   const inspect = async (name) => {
     try { return parseInspect((await x(A.inspect(name), { timeout: 15_000 })).stdout); }
-    catch (e) { if (/no such|not found|does not exist/i.test(e.message)) return parseInspect('[]'); throw e; }
+    catch (e) { if (e.extra?.code !== 'engineDown' && /no such|not found|does not exist/i.test(e.message)) return parseInspect('[]'); throw e; }
   };
 
   /** 映像資訊 {id, labels}；映像不存在回傳 null。 */
   async function imageInfo(tag) {
     try { return parseImage((await x(A.imageInspect(tag), { timeout: 30_000 })).stdout); }
-    catch (e) { if (/no such|not known|not found|does not exist/i.test(e.message)) return null; throw e; }
+    catch (e) { if (e.extra?.code !== 'engineDown' && /no such|not known|not found|does not exist/i.test(e.message)) return null; throw e; }
   }
 
   /**

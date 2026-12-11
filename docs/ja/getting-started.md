@@ -60,6 +60,7 @@ node devhub.mjs
 | `devhub server restart` | 停止し、「この」CLI のあるディレクトリからコピーを作り直して再び起動します。コアが変わったときだけ必要です（更新の通知と `server status` が知らせます。UI や CLI だけに触れる更新では不要です）。管理下のサービスは影響を受けません |
 | `devhub server stop` | devhub 自体だけを停止します。管理しているサービスは devhub のプロセスから切り離されているので、動き続けます |
 | `devhub server autostart [on\|off]` | agent セッション開始時の自動起動をオン／オフにします。既定はオフです |
+| `devhub server restore [on\|off]` | [再起動後のサービス復元](usage.md#再起動後のサービス復元)をオン／オフにします。既定はオフ。引数なしで結果を表示 |
 | `devhub server token [on\|off\|regenerate\|url]` | 管理 API の任意の token（既定はオフ）。`url` は Web のログイン URL を表示します。[development.md](development.md#管理-api-token任意)を参照してください |
 | `devhub server proxy-admin [on\|off]` | プロキシのドメイン上の `/devhub/` の管理 UI の入口。既定はオンで、オフにすると 404 を返し、127.0.0.1 だけが残ります |
 

@@ -2,6 +2,15 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.36.0 — 2026-12-11
+
+This release **requires restarting the devhub server** with `devhub server restart` after updating. The state file is converted automatically (backed up first).
+
+- **Restore running services after a reboot (optional, off by default)**: tick it in "Settings" or run `devhub server restore on`. The first time devhub starts after a reboot, it starts what was running, in the same worktrees and in dependency order; services you stopped stay stopped and failures are explained in a notification. devhub itself still does not start at OS boot. (#79)
+- **Docker is started when it is not running**: starting a container opens Docker Desktop or OrbStack and waits up to 3 minutes (the podman machine was already started automatically). (#79)
+- **Fixed the error when the container engine is unreachable**: it could report that the container did not exist; it now says the engine cannot be reached. (#79)
+- **Fixed services possibly shown as running after a reboot**: process records from before the boot are discarded, so a reused process id no longer shows a wrong state or lets "Stop" end another program. (#79)
+
 ## 0.35.0 — 2026-12-09
 
 **No devhub server restart needed** (only the CLI, MCP, SessionStart hint, skill and docs changed); reopen running agent sessions so they load the new skill and MCP text.

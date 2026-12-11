@@ -44,6 +44,19 @@ title: "Podman / Docker 컨테이너"
 - **CLI와 활동 기록**: `devhub status／start／stop／restart／logs`가 컨테이너 서비스를 지원합니다(status에 종류 열이 추가되고 컨테이너에는 worktree와 pid가 표시되지 않습니다). 컨테이너 작업과 machine 시작／중지(`machine.start`／`machine.stop`)는 모두 활동 기록에 남습니다.
 - **삭제하지 않음**: devhub는 사용자의 컨테이너나 볼륨을 삭제하지 않으며 `compose down`도 제공하지 않습니다. 유일한 예외는 [Containerfile로 빌드하기](#containerfile로-빌드하기)에서 devhub가 직접 만든 오래된 컨테이너(devhub 레이블이 붙은 것)만 지우는 경우입니다. UI의 "삭제"는 설정 항목만 지우며 이미지나 컨테이너는 지우지 않습니다.
 
+## 컨테이너 엔진이 꺼져 있을 때
+
+컨테이너나 compose 서비스를 시작할 때 devhub는 먼저 엔진을 시작합니다.
+
+| 엔진 | 방법 | 대기 상한 |
+|---|---|---|
+| podman(macOS, Windows) | `podman machine start` | 3분 |
+| Docker(macOS) | Docker Desktop 또는 OrbStack 열기(현재 docker context 기준) | 3분 |
+| Docker(Windows) | `docker desktop start` | 3분 |
+| Docker(Linux) | `systemctl --user start docker-desktop`. 시스템 dockerd는 sudo가 필요하므로 직접 시작하세요 | 3분 |
+
+시작할 수 없거나 시간이 초과되면 엔진 문제임을 알리며 시작에 실패합니다. `DOCKER_HOST`가 원격(`tcp://`, `ssh://`)이면 로컬 앱을 열지 않습니다.
+
 ## 제한 사항
 
 빌드: `secrets`, `ssh`, `cache_from`, 멀티 플랫폼 같은 고급 `build` 필드는 지원하지 않습니다(필요하면 직접 빌드한 뒤 `image`를 쓰세요). 서비스를 중지해도 컨테이너는 자동으로 삭제되지 않습니다(재생성은 다음 시작 때만 일어납니다). 스택 재시작은 중지한 뒤 시작하므로 빌드가 실패하면 이전 컨테이너는 이미 중지된 상태입니다. 엔진은 `containerEngine` 설정으로만 선택되며 podman이 없어도 Docker로 대체되지 않습니다. devhub가 빌드한 이미지는 자동으로 정리되지 않으므로 `podman image prune`을 직접 실행하세요.

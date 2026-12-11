@@ -94,7 +94,7 @@ devhub logs demoapi --tail 100</code></pre>
     </article>
     <article class="card wide">
       <h3><span class="tile"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg></span><span>競合を防ぐワンクリックのスタック</span></h3>
-      <p>エージェントは 1 つのコマンド（<code>devhub stack start</code>）でグループ全体を起動します。サービスの集まりは順に起動し、それぞれ前のサービスの port の準備を待ちます。サービスは <code>dependsOn</code> を宣言でき、その場合は依存グラフの順に切り替わり、下流のサービスは依存先が <code>service_healthy</code> になってから起動します。スタックはほかのスタックを含められ、共有メンバーは 1 回だけ動き、worktree が異なるときは競合を一覧にして選べます（既定は今選んだ worktree）。</p>
+      <p>エージェントは 1 つのコマンド（<code>devhub stack start</code>）でグループ全体を起動します。サービスの集まりは順に起動し、それぞれ前のサービスの port の準備を待ちます。サービスは <code>dependsOn</code> を宣言でき、その場合は依存グラフの順に切り替わり、下流のサービスは依存先が <code>service_healthy</code> になってから起動します。スタックはほかのスタックを含められ、共有メンバーは 1 回だけ動き、worktree が異なるときは競合を一覧にして選べます（既定は今選んだ worktree）。PC の再起動後、実行中だったサービスを起動し直せます（任意）。元の worktree と依存順で起動し、コンテナエンジンが停止していれば先に起動し、失敗した理由は通知に表示します。</p>
       <figure class="shot"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div><img src="../img/en/stack-editor.png" width="980" height="900" loading="lazy" alt="スタックエディター：Everything スタックは Shop と Billing のスタックと Docs Site サービスを順に含み、ドラッグで並べ替えられます。"></figure>
     </article>
     <article class="card wide">

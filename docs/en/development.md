@@ -33,6 +33,7 @@ Source files are grouped by purpose under `src/`: `src/server/` (server only), `
 | `src/shared/platform.mjs` | Platform layer: operating-system differences (POSIX／Windows) in port listeners, process names, start／stop, paths, file permissions and bind addresses |
 | `src/server/worktreeinit.mjs` | Automatic initialization of new worktrees (zero dependencies, git, filesystem and install command are injectable): pattern validation, matching "ignored and matching a pattern" files through git, safe copying, auto-suggest, `node_modules` link/install switching; the API and CLI (`worktree-init`) live in `src/server/main.mjs` and `src/cli/cli.mjs` |
 | `src/server/suggest.mjs` | Detection for a project not in devhub yet (read-only, filesystem injectable): scans package.json, launchSettings.json, Python, compose, Procfile and `PORT` in `.env`, producing candidate configs with evidence and confidence; dependency detection reuses `detectDep` from `worktreeinit.mjs`; used by `devhub service suggest` and the SessionStart hook |
+| `src/server/restore.mjs` | Restore after reboot: boot-time detection and `server.restoreOnBoot`; the start flow is in `src/server/main.mjs` |
 | `src/server/worktrees.mjs` | Without Orca, gets worktrees from the configured `repos` through `git worktree list --porcelain` |
 | `src/server/proxy.mjs` | Built-in reverse proxy: route matching, HTTP／WebSocket forwarding |
 | `src/server/proxypages.mjs` | Proxy explanation pages (no route, backend unreachable): minimal four-language dictionary, `Accept-Language` selection, self-contained HTML |

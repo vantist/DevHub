@@ -90,6 +90,7 @@ https://github.com/vantist/DevHub/blob/main/docs/ko/agents.md#agent-plugin으로
 | 여러 도메인과 port | `proxy.domains`로 관련 없는 도메인에 각자 인증서를 주고 분리하며, 서비스의 `listen`으로 HTTPS port를 추가하고 `upstreamHost`로 `[::1]`에만 바인딩하는 백엔드에 전달합니다. 운영 환경과 같은 FQDN／port 분기를 로컬에서 재현합니다([자세히](https://devhub.vantist.dev/docs/ko/https-proxy/#추가-도메인)) |
 | 새 worktree 자동 초기화 | 처음 시작할 때 git이 무시하는 설정 파일을 복사하고 `node_modules`를 링크하거나 설치합니다([자세히](https://devhub.vantist.dev/docs/ko/configuration/#worktree-초기화)) |
 | 정시 재시작 | `restartAt`으로 매일 자동 재시작합니다. 라이선스가 매일 만료되는 개발 서버에 편리합니다([자세히](https://devhub.vantist.dev/docs/ko/configuration/#정시-재시작)) |
+| 재부팅 후 복원 | 선택(기본값 꺼짐): 재부팅 후 devhub가 처음 시작하면 실행 중이던 서비스를 원래 worktree에서 시작하고, 필요하면 컨테이너 엔진도 시작합니다([자세히](https://devhub.vantist.dev/docs/ko/usage/#재부팅-후-서비스-복원)) |
 | 브라우저 알림 | 예기치 않은 중지, 빌드 실패, 상태 변화, 새 버전을 시스템 알림으로 알려 줍니다([자세히](https://devhub.vantist.dev/docs/ko/usage/#브라우저-알림)) |
 | 에이전트용 CLI와 plugin | CLI, MCP, skill, 감사 기록, env 값은 기본적으로 가림, 선택형 관리 API token([자세히](https://devhub.vantist.dev/docs/ko/agents/)) |
 | AI 제안(기본값 꺼짐) | 오른쪽 아래나 서비스 옆의 ✦로 대화 패널을 열고 이어서 질문할 수 있습니다. 로컬의 Claude Code, Codex, Antigravity가 변경을 제안합니다. diff를 확인하고 "적용"을 눌러야만 저장합니다. 켜려면 동의가 필요합니다([자세히](https://devhub.vantist.dev/docs/ko/usage/#ai-제안)) |
@@ -114,6 +115,8 @@ https://github.com/vantist/DevHub/blob/main/docs/ko/agents.md#agent-plugin으로
 ![worktree 초기화 페이지](docs/images/en/worktree-init-panel.png)
 
 ![AI 제안 대화 패널](docs/images/en/ai-suggest.png)
+
+![재부팅 후 복원 알림](docs/images/en/restore-after-reboot.png)
 
 ## 업데이트
 

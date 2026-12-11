@@ -44,6 +44,19 @@ title: "Podman / Docker コンテナ"
 - **CLI とアクティビティログ**：`devhub status／start／stop／restart／logs` はコンテナサービスに対応しています（status には種類の列が加わり、コンテナには worktree と pid が表示されません）。コンテナの操作と machine の起動／停止（`machine.start`／`machine.stop`）は、すべてアクティビティログに書き込まれます。
 - **削除はしない**：devhub はあなたのコンテナやボリュームを削除せず、`compose down` も提供しません。唯一の例外は [Containerfile からビルドする](#containerfile-からビルドする) で、devhub 自身が作成した古いコンテナ（devhub のラベル付き）だけを削除します。UI の「削除」は設定の項目を消すだけで、イメージやコンテナは消しません。
 
+## コンテナエンジンが停止しているとき
+
+コンテナや compose サービスを起動するとき、devhub はまずエンジンを起動します。
+
+| エンジン | 方法 | 待機の上限 |
+|---|---|---|
+| podman（macOS、Windows） | `podman machine start` | 3 分 |
+| Docker（macOS） | Docker Desktop か OrbStack を開く（現在の docker context に従う） | 3 分 |
+| Docker（Windows） | `docker desktop start` | 3 分 |
+| Docker（Linux） | `systemctl --user start docker-desktop`。システムの dockerd は sudo が必要なので自分で起動してください | 3 分 |
+
+起動できないかタイムアウトした場合は、エンジンの問題であることを示して起動に失敗します。`DOCKER_HOST` がリモート（`tcp://`、`ssh://`）の場合、ローカルのアプリは開きません。
+
 ## 制限事項
 
 ビルド：`secrets`、`ssh`、`cache_from`、マルチプラットフォームなどの高度な `build` フィールドには対応していません（必要なときは自分でビルドして `image` を使ってください）。サービスを停止してもコンテナは自動で削除されません（再作成は次回の起動時だけ）。スタックの再起動は停止してから起動するため、ビルドに失敗したときには古いコンテナがすでに停止しています。エンジンは `containerEngine` の設定だけで選ばれ、podman がなくても Docker へは切り替わりません。devhub がビルドしたイメージは自動では掃除されないので、`podman image prune` を自分で実行してください。

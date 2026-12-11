@@ -81,7 +81,7 @@ Ask first, but there is no confirmation flag (passing one is an error):
 
 | operation | why |
 |---|---|
-| `server start`, `server autostart on\|off` | background process / changes session-start behavior |
+| `server start`, `server autostart on\|off`, `server restore on\|off` | background process / changes session-start or after-reboot behavior |
 | `plugin autoupdate on\|off` | edits the user's `~/.claude/settings.json` |
 | `repo add`, `repo remove` | changes the user's repo list (config `repos`) |
 | `--takeover` on `start`, `stop`, `restart` | kills the outside process holding the port |

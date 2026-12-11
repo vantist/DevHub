@@ -333,7 +333,26 @@ export function createPlatform({
     return `${port} 綁定失敗：${e.code || e.message}${hint}`;
   }
 
-  return { platform, isWin, decode, path: P, run, cmdSpec, listenerPids, listenerMap, processName, processCommand, processCwd, protectedHolder, spawnShell, signalGroup, signalPid, signalProcess, pidAlive, groupAlive, svcEnv, configDir, userPath, expandHome, pathKey, samePath, isUnder, nativePath, longPath, launchBreakaway, chmod, bindHost, bindError };
+  /**
+   * 開啟本機的 Docker 引擎（不等它就緒）；回傳開啟的應用程式名稱，開不了回傳 null。
+   * DOCKER_HOST 指向遠端時不動作：開本機的 app 幫不上忙。
+   */
+  async function startDocker(e = env) {
+    if (/^(tcp|ssh):/.test(e.DOCKER_HOST ?? '')) return null;
+    let tries;
+    if (platform === 'darwin') {
+      const context = await run('docker', ['context', 'show'], { env: e, timeout: 5000 }).then((r) => String(r.stdout), () => '');
+      tries = [['OrbStack', 'open', ['-g', '-a', 'OrbStack']], ['Docker Desktop', 'open', ['-g', '-a', 'Docker']]];
+      if (context.includes('desktop')) tries.reverse(); // 兩個都裝時開目前 context 用的那個
+    } else if (isWin) tries = [['Docker Desktop', 'docker', ['desktop', 'start', '--detach']]];
+    else tries = [['Docker Desktop', 'systemctl', ['--user', 'start', 'docker-desktop']]]; // 系統層的 dockerd 需要 sudo，不代為啟動
+    for (const [name, cmd, args] of tries) {
+      if (await run(cmd, args, { env: e, timeout: 30_000 }).then(() => true, () => false)) return name;
+    }
+    return null;
+  }
+
+  return { platform, isWin, decode, startDocker, path: P, run, cmdSpec, listenerPids, listenerMap, processName, processCommand, processCwd, protectedHolder, spawnShell, signalGroup, signalPid, signalProcess, pidAlive, groupAlive, svcEnv, configDir, userPath, expandHome, pathKey, samePath, isUnder, nativePath, longPath, launchBreakaway, chmod, bindHost, bindError };
 }
 
 export const plat = createPlatform();

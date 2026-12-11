@@ -1,0 +1,191 @@
+// 重開機後恢復上次執行中的服務，以及容器引擎沒開時的行為。重開機以 DEVHUB_BOOT_TIME 模擬（伺服器停掉、服務殺掉、開機時間往後）。
+import test, { after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { spawn, execFileSync, execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { waitFor } from './wait.mjs';
+import { bootTime, rebootedSince, fromBeforeBoot, restoreOnBootOf } from '../src/server/restore.mjs';
+import { createContainerManager, isEngineDown } from '../src/server/container.mjs';
+import { createPlatform } from '../src/shared/platform.mjs';
+import { createQueue } from '../src/ui/toastq.mjs';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+test('開機判斷：開機時間往後超過誤差才算重開機；沒有紀錄不算；開機前的程序紀錄作廢', () => {
+  assert.equal(bootTime({}, 1_000_000, 100), 900_000);
+  assert.equal(bootTime({ DEVHUB_BOOT_TIME: '5' }, 1_000_000, 100), 5);
+  assert.equal(rebootedSince(undefined, 1e12), false);
+  assert.equal(rebootedSince(1e12, 1e12 + 2000), false, '推算誤差');
+  assert.equal(rebootedSince(1e12, 1e12 + 3_600_000), true);
+  assert.equal(fromBeforeBoot({ startedAt: 1e12 - 3_600_000 }, 1e12), true);
+  assert.equal(fromBeforeBoot({ startedAt: 1e12 + 5000 }, 1e12), false);
+  assert.equal(restoreOnBootOf({}), false, '預設關閉');
+  assert.equal(restoreOnBootOf({ server: { restoreOnBoot: true } }), true);
+});
+
+// ---------- 容器引擎沒開 ----------
+const DOWN = [
+  'docker ps 失敗：Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?',
+  'docker ps 失敗：failed to connect to the docker API at unix:///x.sock; check if the path is correct and if the daemon is running: dial unix /x.sock: connect: no such file or directory',
+  'docker ps 失敗：error during connect: Get "http://%2F%2F.%2Fpipe%2FdockerDesktopLinuxEngine/v1.47/containers/json": open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.',
+  'podman inspect db 失敗：Cannot connect to Podman. Please verify your connection\nError: unable to connect to Podman socket: dial unix /nonexistent/podman.sock: connect: no such file or directory',
+];
+
+test('引擎連不上的訊息認得出來；其他錯誤（找不到容器、拉映像被拒）不算', () => {
+  for (const m of DOWN) assert.equal(isEngineDown(m), true, m);
+  for (const m of ['Error: no such object: "db"', 'pull access denied', 'dial tcp 10.0.0.1:443: connect: connection refused']) assert.equal(isEngineDown(m), false, m);
+});
+
+test('引擎連不上時啟動容器：回報引擎問題，不誤判成「容器不存在」（訊息裡有 no such file）', async () => {
+  const mgr = createContainerManager({ exec: async (_e, args) => { if (args[0] === 'machine') return { stdout: '[]' }; throw new Error(DOWN[3]); }, getConfig: () => ({}), isListening: async () => false });
+  await assert.rejects(mgr.start({ kind: 'container', container: 'db' }), (e) => e.extra.code === 'engineDown' && /連不上容器引擎 podman/.test(e.message) && !/不存在/.test(e.message));
+});
+
+const dockerMgr = ({ upAfter, app = 'Docker Desktop', launched = [] }) => {
+  let t = 0, pings = 0;
+  const calls = [];
+  const mgr = createContainerManager({
+    exec: async (_e, args) => {
+      calls.push(args[0]);
+      if (args[0] === 'ps' && ++pings <= upAfter) throw new Error(DOWN[0]);
+      if (args[0] === 'inspect') return { stdout: '[{"State":{"Running":false}}]' };
+      return { stdout: '' };
+    },
+    getConfig: () => ({ containerEngine: 'docker' }), isListening: async () => false,
+    startDocker: async () => { launched.push(app); return app; },
+    sleep: async (ms) => { t += ms; }, now: () => t, machineTimeoutMs: 10_000,
+  });
+  return { mgr, calls, launched };
+};
+
+test('Docker 沒開：開啟應用程式、等就緒後啟動容器', async () => {
+  const { mgr, calls, launched } = dockerMgr({ upAfter: 3 });
+  await mgr.start({ kind: 'container', container: 'db' });
+  assert.deepEqual(launched, ['Docker Desktop']);
+  assert.equal(calls.at(-1), 'start');
+});
+
+test('Docker 本來就在執行：不開任何應用程式', async () => {
+  const { mgr, launched } = dockerMgr({ upAfter: 0 });
+  await mgr.start({ kind: 'container', container: 'db' });
+  assert.deepEqual(launched, []);
+});
+
+test('Docker 等超過上限：清楚的逾時錯誤；開不了應用程式：直接回報連不上', async () => {
+  await assert.rejects(dockerMgr({ upAfter: Infinity }).mgr.start({ kind: 'container', container: 'db' }), (e) => e.extra.code === 'engineTimeout' && /已開啟 Docker Desktop.*10 秒內未就緒/.test(e.message));
+  await assert.rejects(dockerMgr({ upAfter: Infinity, app: null }).mgr.start({ kind: 'container', container: 'db' }), (e) => e.extra.code === 'engineDown');
+});
+
+test('開啟 Docker：macOS 依 context 挑 app、裝哪個開哪個；DOCKER_HOST 是遠端時不動作', async () => {
+  const make = (context, installed) => {
+    const opened = [];
+    const execFile = (cmd, args, _o, cb) => {
+      if (cmd === 'docker') return cb(null, context, '');
+      opened.push(args.at(-1));
+      return installed.includes(args.at(-1)) ? cb(null, '', '') : cb(new Error('Unable to find application'), '', '');
+    };
+    return { plat: createPlatform({ platform: 'darwin', env: {}, execFile }), opened };
+  };
+  assert.equal(await make('orbstack\n', ['OrbStack', 'Docker']).plat.startDocker({}), 'OrbStack');
+  assert.equal(await make('desktop-linux\n', ['OrbStack', 'Docker']).plat.startDocker({}), 'Docker Desktop');
+  assert.equal(await make('default\n', ['Docker']).plat.startDocker({}), 'Docker Desktop');
+  assert.equal(await make('default\n', []).plat.startDocker({}), null);
+  const remote = make('default\n', ['Docker']);
+  assert.equal(await remote.plat.startDocker({ DOCKER_HOST: 'tcp://build-box:2375' }), null);
+  assert.deepEqual(remote.opened, []);
+});
+
+// ---------- 整合：真實 devhub ----------
+const skipWin = process.platform === 'win32' ? '以 POSIX 的程序群組模擬重開機' : false;
+const freePort = () => new Promise((res) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+let tmp, port, devhub;
+const pids = new Set();
+const call = (method, p, body) => new Promise((resolve, reject) => {
+  const data = body === undefined ? null : JSON.stringify(body);
+  const req = http.request({ host: '127.0.0.1', port, path: p, method, headers: { Host: `127.0.0.1:${port}`, Origin: `http://127.0.0.1:${port}`, 'X-Devhub': '1', 'X-Devhub-Actor': 'ui', ...(data ? { 'Content-Type': 'application/json' } : {}) } }, (res) => { let b = ''; res.on('data', (c) => (b += c)); res.on('end', () => resolve({ status: res.statusCode, json: JSON.parse(b || '{}') })); });
+  req.on('error', reject); req.end(data);
+});
+const state = async () => (await call('GET', '/api/state?refresh=1')).json;
+const svc = async (key) => (await state()).services.find((s) => s.key === key);
+const running = (key) => waitFor(async () => { const s = await svc(key); if (s.status !== 'running') return false; pids.add(s.pid); return s; }, { what: `${key} 執行中` });
+
+async function boot(bootAt) {
+  const env = { ...process.env, DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), DEVHUB_BOOT_TIME: String(bootAt), DEVHUB_NO_UPDATE_CHECK: '1', ORCA_CLI_COMMAND: path.join(tmp, 'no-such-orca') };
+  devhub = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
+  await waitFor(() => call('GET', '/api/state'), { what: 'devhub 啟動' });
+}
+async function shutdown({ killServices = false } = {}) {
+  const exited = new Promise((r) => devhub.once('exit', r));
+  devhub.kill('SIGKILL'); await exited;
+  if (killServices) for (const pid of pids) { try { process.kill(-pid, 'SIGKILL'); } catch { /* 已結束 */ } }
+}
+after(() => { devhub?.kill('SIGKILL'); for (const pid of pids) { try { process.kill(-pid, 'SIGKILL'); } catch { /* 已結束 */ } } });
+
+test('重啟伺服器服務不受影響；重開機後只恢復沒被主動停止的服務，沿用原 worktree，失敗的不影響其他', { skip: skipWin }, async () => {
+  tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-restore-')));
+  const main = path.join(tmp, 'app'), feat = path.join(tmp, 'app-feat'), doomed = path.join(tmp, 'app-doomed');
+  const git = (...a) => execFileSync('git', ['-C', main, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { stdio: 'ignore' });
+  fs.mkdirSync(main);
+  git('init', '-b', 'main'); git('commit', '--allow-empty', '-m', 'init');
+  git('worktree', 'add', '-b', 'feat', feat); git('worktree', 'add', '-b', 'doomed', doomed);
+  port = await freePort();
+  const services = {};
+  for (const key of ['web', 'stopped', 'gone']) {
+    const p = await freePort();
+    services[key] = { port: p, repo: 'app', cwd: '.', cmd: `node ${path.join(ROOT, 'test/testdata/fakesvc.mjs')} slow ${p} 0` };
+  }
+  fs.writeFileSync(path.join(tmp, 'services.json'), JSON.stringify({ repos: { app: main }, services, stacks: {} }));
+
+  const t0 = Date.now() - 3_600_000;
+  await boot(t0);
+  assert.equal((await call('POST', '/api/server/settings', { restoreOnBoot: true })).status, 200);
+  for (const [key, wt] of [['web', feat], ['stopped', main], ['gone', doomed]]) assert.equal((await call('POST', `/api/services/${key}/start`, { worktree: wt })).status, 200);
+  const before = await running('web'); await running('stopped'); await running('gone');
+  assert.equal((await call('POST', '/api/services/stopped/stop', {})).status, 200);
+
+  // 只重啟 devhub：服務照跑、被接管，不做恢復
+  await shutdown(); await boot(t0);
+  assert.equal((await running('web')).pid, before.pid);
+  assert.equal((await state()).restore, null);
+
+  // 重開機
+  await shutdown({ killServices: true });
+  execFileSync('git', ['-C', main, 'worktree', 'remove', '--force', doomed], { stdio: 'ignore' });
+  await boot(Date.now() + 120_000);
+  const r = await waitFor(async () => { const x = (await state()).restore; return x?.state === 'done' && x; }, { what: '恢復完成' });
+  const by = Object.fromEntries(r.results.map((x) => [x.key, x]));
+  assert.deepEqual(Object.keys(by).sort(), ['gone', 'web'], '主動停止的不恢復');
+  assert.equal(by.web.ok, true);
+  assert.equal(by.gone.ok, false);
+  assert.match(by.gone.error, /目錄已不存在/);
+  assert.equal(by.gone.code, 'dirMissing'); // 介面據此顯示自己語言的原因
+  const web = await running('web');
+  assert.equal(web.runningWorktree, feat, '沿用原本的 worktree');
+  assert.notEqual(web.pid, before.pid);
+  assert.equal((await svc('stopped')).status, 'stopped');
+
+  const cli = await new Promise((resolve) => execFile(process.execPath, [path.join(ROOT, 'bin/devhub.mjs'), 'server', 'restore', '--json'], { env: { ...process.env, DEVHUB_URL: `http://127.0.0.1:${port}`, DEVHUB_CONFIG: path.join(tmp, 'services.json') } }, (_e, stdout) => resolve(JSON.parse(stdout))));
+  assert.equal(cli.restoreOnBoot, true);
+  assert.equal(cli.lastRestore.results.length, 2);
+});
+
+test('設定關閉（預設）時重開機不啟動任何服務', { skip: skipWin }, async () => {
+  await call('POST', '/api/server/settings', { restoreOnBoot: false });
+  const pid = (await svc('web')).pid; pids.add(pid);
+  await shutdown({ killServices: true });
+  await boot(Date.now() + 3_600_000);
+  await waitFor(async () => JSON.parse(fs.readFileSync(path.join(tmp, 'state', 'state.json'), 'utf8')).procs.web === undefined, { what: '開機前的程序紀錄清掉' });
+  assert.equal((await state()).restore, null);
+  assert.equal((await svc('web')).status, 'stopped');
+});
+
+test('通知中心保留 system 來源，不會被改標成介面', () => {
+  const q = createQueue({ history: [] });
+  q.push({ msg: 'x', src: 'system' });
+  assert.equal(q.history()[0].src, 'system');
+});

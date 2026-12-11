@@ -311,7 +311,7 @@ devhub machine stop --yes        # stops every container in the machine; the aff
 **devhub itself**
 
 ```sh
-devhub server start|stop|restart|status|autostart [on|off]   # see the previous section
+devhub server start|stop|restart|status|autostart [on|off]|restore [on|off]   # see the previous section
 devhub server token [on|off|regenerate|url]     # optional token for the management API, see "Admin API token" below
 devhub server proxy-admin [on|off]              # the /devhub/ entry on the proxy domain (default on)
 devhub agents-hint [--here]      # read-only: prints a short note to paste into a project's AGENTS.md／CLAUDE.md (these servers are managed by devhub, how to run them); writes no file

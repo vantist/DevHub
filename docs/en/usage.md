@@ -10,7 +10,7 @@ title: "Using the UI"
 
 > The admin UI is available in Traditional Chinese, English, Japanese and Korean (see the language menu in the header). Button and label names in this page use the English UI.
 
-Contents: [Service matrix](#service-matrix)・[Stop deadline and force stop](#stop-deadline-and-force-stop)・[worktree](#worktree)・[Stacks](#stacks)・[Managing stacks and services](#managing-stacks-and-services)・[prestart and rebuild](#prestart-and-rebuild)・[Logs](#logs)・[Header](#header)・[AI suggestions](#ai-suggestions)・[Activity log](#activity-log)・[Changes made outside the UI](#changes-made-outside-the-ui)・[Notification center](#notification-center)・[Refreshing after an update](#refreshing-after-an-update)
+Contents: [Service matrix](#service-matrix)・[Stop deadline and force stop](#stop-deadline-and-force-stop)・[worktree](#worktree)・[Restoring services after a reboot](#restoring-services-after-a-reboot)・[Stacks](#stacks)・[Managing stacks and services](#managing-stacks-and-services)・[prestart and rebuild](#prestart-and-rebuild)・[Logs](#logs)・[Header](#header)・[AI suggestions](#ai-suggestions)・[Activity log](#activity-log)・[Changes made outside the UI](#changes-made-outside-the-ui)・[Notification center](#notification-center)・[Refreshing after an update](#refreshing-after-an-update)
 
 ## Service matrix
 
@@ -55,6 +55,26 @@ Each service picks which worktree to run from; after changing it, press "Restart
 For a service with `healthcheck`, the state column shows `starting`／`healthy`／`unhealthy` after "Running" (unhealthy is orange; hover for the last error). The service editor's "Dependencies" and "Readiness probe" fields correspond to [configuration.md](configuration.md#dependencies-and-health-checks); processes and containers share one [readiness model](configuration.md#readiness-model). `ready` in `devhub status --json` is the unified readiness flag.
 
 ![Health state](../images/en/health-status.png)
+
+## Restoring services after a reboot
+
+A reboot ends every service. With "Restore running services after a reboot" turned on, devhub starts them again **the first time its server starts after the reboot**. Off by default.
+
+Tick it in "Settings" in the header, or run:
+
+```sh
+devhub server restore on    # off to disable; no argument shows the setting and this boot's results
+```
+
+![Restore notification after a reboot: the services that started, and one that failed because its directory was deleted](../images/en/restore-after-reboot.png)
+
+- **What is restored**: services devhub started before the reboot that nobody (you or an agent) stopped afterwards, including ones that crashed. Services you stopped stay stopped.
+- **How**: in the same worktree, in `dependsOn` order; anything already running is skipped.
+- **Failures**: a deleted directory, a busy port or an engine that won't come up only affects that service (and the ones depending on it); the notification says why.
+- **Containers**: a stopped podman machine or Docker is started first, see [When the container engine is not running](containers.md#when-the-container-engine-is-not-running).
+- **Restarting only the devhub server** (`devhub server restart`) needs no restore: services keep running and devhub picks them up again.
+- **devhub does not start at OS boot.** Restore happens when something starts devhub: `devhub server start`, or an agent session with [autostart](agents.md#starting-the-server-and-autostart) on.
+- On Windows with Fast Startup, "Shut down" followed by power on may not count as a reboot; "Restart" does.
 
 ## Stacks
 
