@@ -2,6 +2,13 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.39.0 — 2026-12-11
+
+This release does **not require restarting the devhub server**.
+
+- **Three more tabs in the Orca sidebar**: Proxy shows domains, certificate expiry, listeners and routes; Activity shows a notification timeline and the audit log, and can ask your agent to look into an entry; System shows the version, autostart, restore after reboot, AI suggestions, the container engine, repos and worktree setup. Buttons still only type the request into an agent input box. (#82)
+- Certificate or listener errors of the proxy now appear under "Needs attention" at the top of the sidebar. (#82)
+
 ## 0.38.0 — 2026-12-11
 
 This release does **not require restarting the devhub server**. Orca plugin users must approve the new permissions when updating, and need Orca 1.4.276 or later.

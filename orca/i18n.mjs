@@ -1,6 +1,10 @@
 // 側欄 panel 的文字與「丟給 agent」的指令；panel 用 Orca 的介面語言挑一份。
 
 const zh = {
+  activity: '活動', system: '系統', proxyOff: 'Proxy 未啟用', domains: '網域與憑證', listeners: '監聽', routes: '路由', noRoutes: '還沒有路由', daysLeft: '剩 {n} 天', listening: '監聽中', notListening: '未監聽', proxyProblem: 'Proxy 異常',
+  notices: '通知', noNotices: '這次開啟 Orca 以來沒有通知', audit: '稽核紀錄', noAudit: '還沒有紀錄', ok: '成功', fail: '失敗',
+  version: '版本', latest: '最新版', engine: '容器引擎', noEngine: '沒有容器服務', containers: '{n} 個容器', autoStart: '自動啟動', restore: '重開機後恢復服務', ai: 'AI 建議', on: '開', off: '關', repos: 'Repo', worktrees: '{n} 個 worktree', wtInit: 'Worktree 初始化',
+  aAddRoute: '新增路由', aAddDomain: '新增網域', aRenew: '續期憑證', aTls: 'TLS 設定', aLocalCa: '本機 CA', aInvestigate: '請 agent 排查', aCheckUpdate: '檢查更新', aEngineStart: '啟動引擎', aWtInit: '設定', aRepoAdd: '加入目前的 repo', aTurnOn: '開啟', aTurnOff: '關閉',
   openFull: '完整介面', refresh: '重新整理', loading: '讀取中', attention: '要處理', services: '服務', stacks: '組合', projects: '專案',
   stoppedTitle: 'devhub 未執行', noServices: '還沒有服務', noStacks: '還沒有組合',
   running: '執行中', stopped: '停止', starting: '啟動中', stopping: '停止中', building: '建置中', occupied: 'port 被占用', partial: '部分執行', unhealthy: '不健康', failed: '啟動失敗',
@@ -10,6 +14,9 @@ const zh = {
   aStackStart: '整組啟動', aStackStop: '整組停止', aStackEdit: '修改', aStackNew: '新增組合', aUpdate: '請 agent 更新', aStartServer: '請 agent 啟動',
   filled: '已填進「{title}」的輸入框，按 Enter 送出', launched: '開了新的 agent 並填好指令，按 Enter 送出', agentWaiting: 'agent 正在等你回覆，處理完再按一次', agentNotReady: '新的 agent 還沒就緒，等它出現輸入框後再按一次', noWorkspace: '先在 Orca 打開一個 workspace', askFailed: '填不進去：{err}',
   p: {
+    addRoute: '用 devhub 新增一條 proxy 路由：', addDomain: '用 devhub 新增一個 proxy 網域：', renew: '用 devhub 續期 proxy 憑證', tls: '用 devhub 調整 TLS 憑證設定：', localCa: '用 devhub 改用本機 CA，需要我操作的步驟列給我',
+    investigate: '用 devhub 排查這個狀況：{n}', checkUpdate: '用 devhub plugin check 看 devhub 有沒有新版', engineStart: '用 devhub 啟動容器引擎', wtInit: '用 devhub 查看 repo「{n}」的 worktree 初始化設定，建議要怎麼改', repoAdd: '用 devhub 把目前這個 repo 加進 repo 清單',
+    autoStartOn: '執行 devhub server autostart on', autoStartOff: '執行 devhub server autostart off', restoreOn: '執行 devhub server restore on', restoreOff: '執行 devhub server restore off', aiOn: '啟用 devhub 的 AI 建議（devhub ai enable），先把授權內容列給我確認', aiOff: '執行 devhub ai disable',
     debug: '用 devhub 查服務 {n} 為什麼失敗：看狀態與 Log，找出原因並提出修法',
     start: '用 devhub 啟動服務 {n}', stop: '用 devhub 停止服務 {n}', restart: '用 devhub 重啟服務 {n}', rebuild: '用 devhub 重建服務 {n} 的映像並重啟',
     switch: '用 devhub 把服務 {n} 切到目前這個 worktree 並重啟', claim: '用 devhub 保留服務 {n}，原因：', release: '用 devhub 解除服務 {n} 的保留', edit: '用 devhub 修改服務 {n} 的設定：',
@@ -20,6 +27,10 @@ const zh = {
 };
 
 const en = {
+  activity: 'Activity', system: 'System', proxyOff: 'Proxy is off', domains: 'Domains and certificates', listeners: 'Listeners', routes: 'Routes', noRoutes: 'No routes yet', daysLeft: '{n} days left', listening: 'Listening', notListening: 'Not listening', proxyProblem: 'Proxy problem',
+  notices: 'Notifications', noNotices: 'No notifications since Orca started', audit: 'Audit log', noAudit: 'Nothing recorded yet', ok: 'OK', fail: 'Failed',
+  version: 'Version', latest: 'Latest', engine: 'Container engine', noEngine: 'No container services', containers: '{n} containers', autoStart: 'Autostart', restore: 'Restore services after reboot', ai: 'AI suggestions', on: 'On', off: 'Off', repos: 'Repos', worktrees: '{n} worktrees', wtInit: 'Worktree setup',
+  aAddRoute: 'Add route', aAddDomain: 'Add domain', aRenew: 'Renew certificate', aTls: 'TLS settings', aLocalCa: 'Local CA', aInvestigate: 'Ask agent to look', aCheckUpdate: 'Check for updates', aEngineStart: 'Start engine', aWtInit: 'Configure', aRepoAdd: 'Add this repo', aTurnOn: 'Turn on', aTurnOff: 'Turn off',
   openFull: 'Full UI', refresh: 'Refresh', loading: 'Loading', attention: 'Needs attention', services: 'Services', stacks: 'Stacks', projects: 'Projects',
   stoppedTitle: 'devhub is not running', noServices: 'No services yet', noStacks: 'No stacks yet',
   running: 'Running', stopped: 'Stopped', starting: 'Starting', stopping: 'Stopping', building: 'Building', occupied: 'Port in use', partial: 'Partly running', unhealthy: 'Unhealthy', failed: 'Failed to start',
@@ -29,6 +40,9 @@ const en = {
   aStackStart: 'Start all', aStackStop: 'Stop all', aStackEdit: 'Edit', aStackNew: 'New stack', aUpdate: 'Ask agent to update', aStartServer: 'Ask agent to start',
   filled: 'Typed into “{title}”. Press Enter to send', launched: 'Opened a new agent and typed the request. Press Enter to send', agentWaiting: 'The agent is waiting for your answer. Reply, then press again', agentNotReady: 'The new agent is not ready yet. Press again once its input box appears', noWorkspace: 'Open a workspace in Orca first', askFailed: 'Could not type it: {err}',
   p: {
+    addRoute: 'Use devhub to add a proxy route: ', addDomain: 'Use devhub to add a proxy domain: ', renew: 'Use devhub to renew the proxy certificate', tls: 'Use devhub to change the TLS certificate settings: ', localCa: 'Use devhub to switch to the local CA, and list any step I have to do myself',
+    investigate: 'Use devhub to look into this: {n}', checkUpdate: 'Run devhub plugin check to see whether there is a new devhub version', engineStart: 'Use devhub to start the container engine', wtInit: 'Use devhub to show the worktree setup of repo "{n}" and suggest changes', repoAdd: 'Use devhub to add this repo to its repo list',
+    autoStartOn: 'Run devhub server autostart on', autoStartOff: 'Run devhub server autostart off', restoreOn: 'Run devhub server restore on', restoreOff: 'Run devhub server restore off', aiOn: 'Enable devhub AI suggestions (devhub ai enable); show me the consent terms first', aiOff: 'Run devhub ai disable',
     debug: 'Use devhub to find out why service {n} is failing: check its status and log, find the cause and propose a fix',
     start: 'Use devhub to start service {n}', stop: 'Use devhub to stop service {n}', restart: 'Use devhub to restart service {n}', rebuild: 'Use devhub to rebuild the image of service {n} and restart it',
     switch: 'Use devhub to switch service {n} to this worktree and restart it', claim: 'Use devhub to claim service {n}. Reason: ', release: 'Use devhub to release the claim on service {n}', edit: 'Use devhub to change the settings of service {n}: ',
@@ -39,6 +53,10 @@ const en = {
 };
 
 const ja = {
+  activity: 'アクティビティ', system: 'システム', proxyOff: 'Proxy は無効です', domains: 'ドメインと証明書', listeners: '待ち受け', routes: 'ルート', noRoutes: 'ルートはまだありません', daysLeft: '残り {n} 日', listening: '待ち受け中', notListening: '停止', proxyProblem: 'Proxy の異常',
+  notices: '通知', noNotices: 'Orca の起動後、通知はありません', audit: '監査ログ', noAudit: '記録はまだありません', ok: '成功', fail: '失敗',
+  version: 'バージョン', latest: '最新版', engine: 'コンテナエンジン', noEngine: 'コンテナのサービスはありません', containers: 'コンテナ {n} 個', autoStart: '自動起動', restore: '再起動後にサービスを復元', ai: 'AI 提案', on: 'オン', off: 'オフ', repos: 'リポジトリ', worktrees: 'worktree {n} 個', wtInit: 'Worktree の初期化',
+  aAddRoute: 'ルートを追加', aAddDomain: 'ドメインを追加', aRenew: '証明書を更新', aTls: 'TLS 設定', aLocalCa: 'ローカル CA', aInvestigate: 'agent に調査を依頼', aCheckUpdate: '更新を確認', aEngineStart: 'エンジンを起動', aWtInit: '設定', aRepoAdd: 'このリポジトリを追加', aTurnOn: 'オンにする', aTurnOff: 'オフにする',
   openFull: '全画面 UI', refresh: '再読み込み', loading: '読み込み中', attention: '要対応', services: 'サービス', stacks: 'スタック', projects: 'プロジェクト',
   stoppedTitle: 'devhub は停止中です', noServices: 'サービスはまだありません', noStacks: 'スタックはまだありません',
   running: '実行中', stopped: '停止', starting: '起動中', stopping: '停止処理中', building: 'ビルド中', occupied: 'ポート使用中', partial: '一部実行中', unhealthy: '異常', failed: '起動失敗',
@@ -48,6 +66,9 @@ const ja = {
   aStackStart: 'まとめて起動', aStackStop: 'まとめて停止', aStackEdit: '編集', aStackNew: 'スタックを追加', aUpdate: 'agent に更新を依頼', aStartServer: 'agent に起動を依頼',
   filled: '「{title}」の入力欄に入れました。Enter で送信します', launched: '新しい agent を開いて指示を入力しました。Enter で送信します', agentWaiting: 'agent が返答を待っています。対応してからもう一度押してください', agentNotReady: '新しい agent はまだ準備中です。入力欄が表示されたらもう一度押してください', noWorkspace: '先に Orca で workspace を開いてください', askFailed: '入力できませんでした：{err}',
   p: {
+    addRoute: 'devhub で proxy のルートを追加してください：', addDomain: 'devhub で proxy のドメインを追加してください：', renew: 'devhub で proxy の証明書を更新してください', tls: 'devhub で TLS 証明書の設定を変更してください：', localCa: 'devhub でローカル CA に切り替えてください。私が操作する手順があれば示してください',
+    investigate: 'devhub でこの状況を調べてください：{n}', checkUpdate: 'devhub plugin check で devhub の新しいバージョンがあるか確認してください', engineStart: 'devhub でコンテナエンジンを起動してください', wtInit: 'devhub でリポジトリ「{n}」の worktree 初期化設定を確認し、変更案を示してください', repoAdd: 'devhub でこのリポジトリをリポジトリ一覧に追加してください',
+    autoStartOn: 'devhub server autostart on を実行してください', autoStartOff: 'devhub server autostart off を実行してください', restoreOn: 'devhub server restore on を実行してください', restoreOff: 'devhub server restore off を実行してください', aiOn: 'devhub の AI 提案を有効にしてください（devhub ai enable）。先に同意内容を見せてください', aiOff: 'devhub ai disable を実行してください',
     debug: 'devhub でサービス {n} が失敗している理由を調べてください。状態とログを確認し、原因と直し方を示してください',
     start: 'devhub でサービス {n} を起動してください', stop: 'devhub でサービス {n} を停止してください', restart: 'devhub でサービス {n} を再起動してください', rebuild: 'devhub でサービス {n} のイメージを再ビルドして再起動してください',
     switch: 'devhub でサービス {n} をこの worktree に切り替えて再起動してください', claim: 'devhub でサービス {n} を予約してください。理由：', release: 'devhub でサービス {n} の予約を解除してください', edit: 'devhub でサービス {n} の設定を変更してください：',
@@ -58,6 +79,10 @@ const ja = {
 };
 
 const ko = {
+  activity: '활동', system: '시스템', proxyOff: 'Proxy가 꺼져 있습니다', domains: '도메인과 인증서', listeners: '수신 대기', routes: '라우트', noRoutes: '아직 라우트가 없습니다', daysLeft: '{n}일 남음', listening: '수신 중', notListening: '수신 안 함', proxyProblem: 'Proxy 문제',
+  notices: '알림', noNotices: 'Orca를 시작한 이후 알림이 없습니다', audit: '감사 기록', noAudit: '아직 기록이 없습니다', ok: '성공', fail: '실패',
+  version: '버전', latest: '최신 버전', engine: '컨테이너 엔진', noEngine: '컨테이너 서비스가 없습니다', containers: '컨테이너 {n}개', autoStart: '자동 시작', restore: '재부팅 후 서비스 복원', ai: 'AI 제안', on: '켬', off: '끔', repos: '저장소', worktrees: 'worktree {n}개', wtInit: 'Worktree 초기화',
+  aAddRoute: '라우트 추가', aAddDomain: '도메인 추가', aRenew: '인증서 갱신', aTls: 'TLS 설정', aLocalCa: '로컬 CA', aInvestigate: 'agent에게 확인 요청', aCheckUpdate: '업데이트 확인', aEngineStart: '엔진 시작', aWtInit: '설정', aRepoAdd: '이 저장소 추가', aTurnOn: '켜기', aTurnOff: '끄기',
   openFull: '전체 UI', refresh: '새로 고침', loading: '불러오는 중', attention: '처리 필요', services: '서비스', stacks: '스택', projects: '프로젝트',
   stoppedTitle: 'devhub가 꺼져 있습니다', noServices: '아직 서비스가 없습니다', noStacks: '아직 스택이 없습니다',
   running: '실행 중', stopped: '중지', starting: '시작 중', stopping: '중지 중', building: '빌드 중', occupied: '포트 사용 중', partial: '일부 실행', unhealthy: '비정상', failed: '시작 실패',
@@ -67,6 +92,9 @@ const ko = {
   aStackStart: '모두 시작', aStackStop: '모두 중지', aStackEdit: '수정', aStackNew: '스택 추가', aUpdate: 'agent에게 업데이트 요청', aStartServer: 'agent에게 시작 요청',
   filled: '“{title}” 입력란에 넣었습니다. Enter를 누르면 전송됩니다', launched: '새 agent를 열고 요청을 입력했습니다. Enter를 누르면 전송됩니다', agentWaiting: 'agent가 응답을 기다리고 있습니다. 처리한 뒤 다시 누르세요', agentNotReady: '새 agent가 아직 준비되지 않았습니다. 입력란이 보이면 다시 누르세요', noWorkspace: '먼저 Orca에서 workspace를 여세요', askFailed: '입력하지 못했습니다: {err}',
   p: {
+    addRoute: 'devhub로 proxy 라우트를 추가해 주세요: ', addDomain: 'devhub로 proxy 도메인을 추가해 주세요: ', renew: 'devhub로 proxy 인증서를 갱신해 주세요', tls: 'devhub로 TLS 인증서 설정을 바꿔 주세요: ', localCa: 'devhub로 로컬 CA로 전환해 주세요. 제가 직접 해야 할 단계가 있으면 알려 주세요',
+    investigate: 'devhub로 이 상황을 확인해 주세요: {n}', checkUpdate: 'devhub plugin check로 devhub 새 버전이 있는지 확인해 주세요', engineStart: 'devhub로 컨테이너 엔진을 시작해 주세요', wtInit: 'devhub로 저장소 "{n}"의 worktree 초기화 설정을 확인하고 변경안을 알려 주세요', repoAdd: 'devhub로 이 저장소를 저장소 목록에 추가해 주세요',
+    autoStartOn: 'devhub server autostart on을 실행해 주세요', autoStartOff: 'devhub server autostart off를 실행해 주세요', restoreOn: 'devhub server restore on을 실행해 주세요', restoreOff: 'devhub server restore off를 실행해 주세요', aiOn: 'devhub의 AI 제안을 켜 주세요(devhub ai enable). 먼저 동의 내용을 보여 주세요', aiOff: 'devhub ai disable을 실행해 주세요',
     debug: 'devhub로 서비스 {n}이(가) 실패하는 이유를 확인해 주세요. 상태와 로그를 보고 원인과 해결 방법을 알려 주세요',
     start: 'devhub로 서비스 {n}을(를) 시작해 주세요', stop: 'devhub로 서비스 {n}을(를) 중지해 주세요', restart: 'devhub로 서비스 {n}을(를) 재시작해 주세요', rebuild: 'devhub로 서비스 {n}의 이미지를 다시 빌드하고 재시작해 주세요',
     switch: 'devhub로 서비스 {n}을(를) 이 worktree로 전환하고 재시작해 주세요', claim: 'devhub로 서비스 {n}을(를) 예약해 주세요. 이유: ', release: 'devhub로 서비스 {n}의 예약을 해제해 주세요', edit: 'devhub로 서비스 {n}의 설정을 바꿔 주세요: ',

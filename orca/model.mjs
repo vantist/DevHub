@@ -36,6 +36,40 @@ function serviceView(s, state) {
   };
 }
 
+/** Proxy 分頁：網域與憑證、監聽狀態、路由（有 proxy 路徑或自訂主機名稱的服務，含只轉送的路由）。 */
+function proxyView(state, now = Date.now()) {
+  const p = state.proxy ?? {};
+  return {
+    enabled: !!p.enabled,
+    host: p.host ?? '',
+    mode: p.mode ?? '',
+    error: p.enabled ? oneLine(p.certError || p.https?.error || p.http?.error || '') : '',
+    certs: (p.certs ?? []).map((c) => ({ host: c.host, daysLeft: c.expiresAt ? Math.floor((Date.parse(c.expiresAt) - now) / 86_400_000) : null, error: c.error ?? '' })),
+    listeners: (p.listeners ?? []).map((l) => ({ port: String(l.port), listening: l.state === 'listening', error: l.error ?? '' })),
+    routes: (state.services ?? []).filter((s) => s.path || s.conf?.host).map((s) => ({ key: s.key, from: `${s.conf?.host ?? ''}${s.path ?? ''}`, port: s.port ?? null, url: serviceUrl(s, p) || '', up: s.status === 'running' || s.status === 'occupied' })),
+  };
+}
+
+/** 稽核紀錄 → 活動分頁的列；只取顯示需要的欄位（params 可能很長）。 */
+export const auditView = (entries = []) => entries.map((e) => ({ at: Date.parse(e.ts), action: e.action, target: e.target ?? '', actor: e.actor ?? '', ok: e.result === 'ok' }));
+
+/**
+ * 系統分頁。
+ * @param {{server:object, update:object|null, machine:object|null, repos:object|null, worktreeInit:object|null, ai:object|null}} r 各管理 API 的回應；讀不到的是 null
+ */
+export function systemView({ server, update, machine, repos, worktreeInit, ai }) {
+  const configured = new Set((worktreeInit?.repos ?? []).filter((r) => r.configured).map((r) => r.repo));
+  return {
+    version: server.version,
+    latest: update?.updateAvailable ? update.remote : '',
+    autoStart: !!server.autoStart,
+    restore: !!server.restoreOnBoot,
+    ai: ai ? !!ai.enabled : null,
+    machine: machine ? { engine: machine.engine ?? '', running: !!machine.running, containers: machine.containers?.length ?? 0, error: machine.error ?? '' } : null,
+    repos: (repos?.repos ?? []).map((r) => ({ name: r.name, worktrees: r.worktrees ?? 0, init: configured.has(r.name) })).sort((a, b) => b.init - a.init || a.name.localeCompare(b.name)),
+  };
+}
+
 /**
  * @param {object} state GET /api/state
  * @param {object|null} update GET /api/update
@@ -49,11 +83,14 @@ export function overview(state, update = null) {
     return { name, run, running, total, members: services.filter((s) => keys.includes(s.key)).map((s) => ({ key: s.key, state: s.state })) };
   };
   const attention = services.filter((s) => s.failed).map((s) => ({ type: 'service', key: s.key, state: s.state, error: s.error }));
+  const proxy = proxyView(state);
+  if (proxy.error) attention.push({ type: 'proxy', error: proxy.error });
   if (update?.restartNeeded || update?.restartOnly) attention.push({ type: 'restart' });
   else if (update?.updateAvailable) attention.push({ type: 'update', version: update.remote });
   return {
     attention,
     services,
+    proxy,
     stacks: Object.entries(state.stacks ?? {}).map(([name, s]) => group(name, s.members ?? [])),
     projects: (state.groups ?? []).filter((g) => !g.single).map((g) => group(g.project, g.keys)),
   };

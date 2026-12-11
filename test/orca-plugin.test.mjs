@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createPlugin, pickLang, parseEnv, externalOpener, writeMcpShim, mcpShimPath } from '../orca/worker.mjs';
-import { overview, oneLine } from '../orca/model.mjs';
+import { overview, oneLine, auditView, systemView } from '../orca/model.mjs';
 import { createAsker } from '../orca/agent.mjs';
 import { STRINGS } from '../orca/i18n.mjs';
 
@@ -178,4 +178,40 @@ test('MCP：照 manifest 的指令啟動，經寫出的進入點完成 initializ
   const r = spawnSync(process.execPath, server.args, { input: `${JSON.stringify(init)}\n`, encoding: 'utf8', timeout: 20_000, env: { ...process.env, HOME: home, USERPROFILE: home, APPDATA: home } });
   fs.rmSync(home, { recursive: true, force: true });
   assert.match(r.stdout, /"serverInfo":\{"name":"devhub"/, r.stderr);
+});
+
+test('Proxy 分頁資料：憑證天數、監聽狀態、路由；啟用中的 Proxy 出錯列進「要處理」', () => {
+  const state = {
+    services: [{ key: 'api', path: '/api', port: 5000, status: 'running', configured: true, conf: {} }, { key: 'plain', status: 'stopped', configured: true, conf: {} }],
+    proxy: {
+      enabled: true, host: 'dev.example', certError: 'renew failed', certs: [{ host: 'dev.example', expiresAt: new Date(Date.now() + 10.5 * 86_400_000).toISOString() }],
+      listeners: [{ port: 443, state: 'listening' }, { port: 80, state: 'in-use', error: 'EADDRINUSE' }],
+    },
+  };
+  const d = overview(state, null);
+  assert.deepEqual(d.attention, [{ type: 'proxy', error: 'renew failed' }]);
+  assert.deepEqual(d.proxy.certs, [{ host: 'dev.example', daysLeft: 10, error: '' }]);
+  assert.deepEqual(d.proxy.listeners.map((l) => [l.port, l.listening]), [['443', true], ['80', false]]);
+  assert.deepEqual(d.proxy.routes.map((r) => [r.key, r.from, r.up]), [['api', '/api', true]]);
+  assert.deepEqual(overview({ ...state, proxy: { enabled: false, certError: 'old' } }, null).attention, []);
+});
+
+test('活動與系統分頁資料：稽核只留顯示欄位；讀不到的項目不影響其他項', () => {
+  assert.deepEqual(auditView([{ ts: '2026-01-01T00:00:00Z', action: 'stop', target: 'api', actor: 'ui', result: 'error', params: { x: 1 } }]), [{ at: Date.parse('2026-01-01T00:00:00Z'), action: 'stop', target: 'api', actor: 'ui', ok: false }]);
+  const d = systemView({ server: { version: '1.0.0', autoStart: true }, update: null, machine: null, repos: { repos: [{ name: 'a', worktrees: 1 }, { name: 'b', worktrees: 2 }] }, worktreeInit: { repos: [{ repo: 'b', configured: true }] }, ai: null });
+  assert.deepEqual([d.version, d.autoStart, d.restore, d.ai, d.machine], ['1.0.0', true, false, null, null]);
+  assert.deepEqual(d.repos.map((r) => [r.name, r.init]), [['b', true], ['a', false]]);
+});
+
+test('通知時間軸：輪詢比對出服務意外停止；第一次輪詢不產生通知', async () => {
+  let status = 'running';
+  const body = { '/api/state': () => ({ services: [{ key: 'api', status }], stacks: {} }), '/api/update': () => ({}), '/api/audit?limit=30': () => ({ entries: [] }) };
+  const s = setup({ up: true, get: async (_port, url) => ({ status: 200, json: body[url]() }) });
+  await s.plugin.poll();
+  assert.deepEqual((await s.plugin.requests.activity({ locale: 'en' })).notices, []);
+  status = 'stopped';
+  await s.plugin.poll();
+  await s.plugin.poll();
+  const { notices } = await s.plugin.requests.activity({ locale: 'en' });
+  assert.deepEqual(notices.map((n) => n.key), ['api']);
 });
