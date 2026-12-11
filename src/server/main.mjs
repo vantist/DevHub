@@ -2254,7 +2254,8 @@ let restoreReport = null;
  */
 async function onServerStart() {
   const boot = bootTime(), rebooted = rebootedSince(state.bootAt, boot), cfg = loadConfig();
-  for (const [k, p] of Object.entries(state.procs)) if (fromBeforeBoot(p, boot)) delete state.procs[k];
+  // 確認重開機過就全清：開機前 60 秒內啟動的落在容許誤差內，只看啟動時間會漏掉
+  for (const [k, p] of Object.entries(state.procs)) if (rebooted || fromBeforeBoot(p, boot)) delete state.procs[k];
   if (rebooted && !restoreOnBootOf(cfg)) state.desired = {}; // 沒恢復＝上次狀態到此為止，之後才開啟設定也不會把更早的服務叫起來
   state.bootAt = boot;
   saveState();

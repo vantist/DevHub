@@ -184,6 +184,24 @@ test('設定關閉（預設）時重開機不啟動任何服務', { skip: skipWi
   assert.equal((await svc('web')).status, 'stopped');
 });
 
+test('重開機前 60 秒內啟動的服務：舊 pid 一律不沿用（可能已被別的程式重用），照常恢復', { skip: skipWin }, async () => {
+  const file = path.join(tmp, 'state', 'state.json');
+  assert.equal((await call('POST', '/api/server/settings', { restoreOnBoot: true })).status, 200);
+  assert.equal((await call('POST', '/api/services/web/start', { worktree: path.join(tmp, 'app-feat') })).status, 200);
+  await running('web');
+  await shutdown({ killServices: true });
+  const other = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' }); // 重用了舊 pid 的無關程式
+  pids.add(other.pid);
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  saved.bootAt -= 24 * 3_600_000; // 上次伺服器是前一次開機跑的
+  saved.procs.web.pid = other.pid;
+  fs.writeFileSync(file, JSON.stringify(saved));
+  await boot(saved.procs.web.startedAt + 5000);
+  const r = await waitFor(async () => { const x = (await state()).restore; return x?.state === 'done' && x; }, { what: '恢復完成' });
+  assert.deepEqual(r.results, [{ key: 'web', ok: true }], '不能因為舊 pid 還活著就略過');
+  assert.notEqual((await running('web')).pid, other.pid);
+});
+
 test('通知中心保留 system 來源，不會被改標成介面', () => {
   const q = createQueue({ history: [] });
   q.push({ msg: 'x', src: 'system' });
