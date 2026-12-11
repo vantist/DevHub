@@ -54,7 +54,7 @@ Claude Code、Codex 等 agent 在實作階段要重啟伺服器測試時，直�
 
 - 也可以用 `npx @vantist/devhub install --orca`（沒加 `--orca` 時安裝器不會動 Orca）。
 - 安裝時 Orca 會列出權限並要你核准：plugin 以你的帳號執行程式、顯示桌面通知、讀取 workspace 與 agent 狀態、啟動 agent、在終端機打字。看過後執行它印出的 `--approve` 指令；從舊版更新時若要求新權限，也要再核准一次。
-- **側欄 panel**：最上面的「要處理」列出不健康或啟動失敗的服務、devhub 有新版；「服務」分頁有狀態、port、網址、worktree、依賴、保留、環境變數（機密值遮蔽）與 Log；「組合」分頁有組合與專案。語言與深淺色跟著 Orca。
+- **側欄 panel**：最上面的「要處理」列出不健康或啟動失敗的服務、devhub 有新版；「服務」分頁有狀態、port、網址、worktree、依賴、保留、環境變數（機密值遮蔽）與 Log；「組合」分頁有組合與專案；「Proxy」分頁有網域、憑證到期、監聽狀態與路由；「活動」分頁有通知時間軸（Orca 開啟期間，只存在記憶體）與稽核紀錄；「系統」分頁有版本、自動啟動、重開機恢復、AI 建議、容器引擎、repo 與 worktree 初始化。語言與深淺色跟著 Orca。
 - **panel 的按鈕不會直接執行**：它把指令填進目前 workspace 的 agent 輸入框，你看過、改過再按 Enter。沒有可用的 agent 會開一個新的；agent 停在問題或確認畫面時不打字。只能填進終端機裡、已經收過指令的 agent，原生聊天模式的 agent 填不進去。
 - **MCP**：plugin 提供名為 `devhub` 的 MCP server（需要 `PATH` 上有 `node`），在 Orca 的 Settings → MCP servers 看得到。
 - **狀態列**：綠色是執行中，灰色是未執行，黃色是有新版要重啟套用，紅色是管理介面的 port 被其他程式占用。按一下會在需要時啟動伺服器，再開管理介面；Orca 分頁開不起來時改用系統瀏覽器。

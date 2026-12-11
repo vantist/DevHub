@@ -1,24 +1,29 @@
 // 側欄 panel：以瀏覽為主。按鈕只把指令填進 agent 的輸入框（不送出），panel 本身不改任何東西。
 import { atom, read, set, update, env, plugin, Stack, Row, Text, Button, IconButton, Badge, Card, Tabs, Tab, Collapsible, KeyValue, CodeView, Callout, EmptyState, Spinner, RelativeTime } from 'orca';
 import { strings, fill } from './i18n.mjs';
+import { notice, send, Ask } from './ui.tsx';
+import { Proxy, Activity, System } from './tabs.tsx';
 
 const REFRESH_MS = 5000;
 const TONE = { running: 'success', starting: 'accent', building: 'accent', stopping: 'accent', partial: 'warning', occupied: 'warning', unhealthy: 'danger', failed: 'danger', stopped: 'neutral' };
 
 const data = atom<any>(null);
-const notice = atom<{ ok: boolean; message: string } | null>(null);
+const activity = atom<any>(null);
+const system = atom<any>(null);
 const tab = atom('tab', 'services', { persist: 'plugin' });
 const logs = atom<Record<string, string>>({});
 
 async function load() {
   try { set(data, await plugin.request('overview')); } catch (e: any) { set(data, { running: false, error: e.message }); }
+  await loadTab(read(tab));
 }
 
-async function send(name: string, input: object) {
-  const t = strings(env.locale);
-  try { set(notice, (await plugin.request(name, input as any, { timeoutMs: 60_000 })) as any); } catch (e: any) { set(notice, { ok: false, message: fill(t.askFailed, { err: e.message }) }); }
+/** 活動、系統的資料只在看那一頁時讀。 */
+async function loadTab(name: string) {
+  const target = name === 'activity' ? activity : name === 'system' ? system : null;
+  if (!target) return;
+  try { set(target, await plugin.request(name, { locale: env.locale })); } catch (e: any) { set(notice, { ok: false, message: e.message }); }
 }
-const ask = (action: string, name = '') => send('ask', { action, name, locale: env.locale });
 
 async function showLog(key: string) {
   const r: any = await plugin.request('logs', { key }).catch((e: any) => ({ text: e.message }));
@@ -29,10 +34,6 @@ export function setup(ctx: any) {
   load();
   const timer = setInterval(() => { if (read(ctx.visible)) load(); }, REFRESH_MS);
   return () => clearInterval(timer);
-}
-
-function Ask({ t, action, name, label }: any) {
-  return <Button size="xs" variant="outline" onPress={() => ask(action, name)}>{t[label]}</Button>;
 }
 
 function Attention({ t, items }: any) {
@@ -47,6 +48,11 @@ function Attention({ t, items }: any) {
             <Ask t={t} action="debug" name={a.key} label="aDebug" />
             <Ask t={t} action="restart" name={a.key} label="aRestart" />
           </Row>
+        </Callout>
+      ) : a.type === 'proxy' ? (
+        <Callout key={a.type} tone="danger" title={t.proxyProblem}>
+          <Text size="sm">{a.error}</Text>
+          <Row><Ask t={t} action="investigate" name={t.proxyProblem} label="aInvestigate" /></Row>
         </Callout>
       ) : (
         <Callout key={a.type} tone="warning" title={a.type === 'update' ? fill(t.newVersion, { v: a.version }) : t.needRestart}>
@@ -128,7 +134,7 @@ export default function Panel() {
       ) : (
         <Stack gap="md">
           <Attention t={t} items={d.attention} />
-          <Tabs label="devhub" value={read(tab)} onChange={(v: string) => set(tab, v)}>
+          <Tabs label="devhub" value={read(tab)} onChange={(v: string) => { set(tab, v); loadTab(v); }}>
             <Tab value="services" label={t.services}>
               {d.services.length ? <Stack gap="xs">{d.services.map((s: any) => <Service key={s.key} t={t} s={s} />)}</Stack> : <EmptyState title={t.noServices} />}
             </Tab>
@@ -140,6 +146,9 @@ export default function Panel() {
                 {d.projects.map((g: any) => <Group key={g.name} t={t} g={g} kind="project" />)}
               </Stack>
             </Tab>
+            <Tab value="proxy" label="Proxy"><Proxy t={t} p={d.proxy} /></Tab>
+            <Tab value="activity" label={t.activity}><Activity t={t} d={read(activity)} /></Tab>
+            <Tab value="system" label={t.system}><System t={t} d={read(system)} /></Tab>
           </Tabs>
         </Stack>
       )}

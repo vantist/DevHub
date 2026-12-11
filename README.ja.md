@@ -62,7 +62,7 @@ agy plugin install https://github.com/vantist/DevHub
 <details>
 <summary>Orca</summary>
 
-[Orca](https://github.com/stablyai/orca) に入れると、サイドバーでサービスの状態を確認してワンクリックで agent に依頼でき、ステータスバーから devhub を起動・停止できます。MCP も付属します（[詳細](https://devhub.vantist.dev/ja/docs/agents/#orca-plugin)）。
+[Orca](https://github.com/stablyai/orca) に入れると、サイドバーでサービス、Proxy、通知、システムの状態を確認してワンクリックで agent に依頼でき、ステータスバーから devhub を起動・停止できます。MCP も付属します（[詳細](https://devhub.vantist.dev/ja/docs/agents/#orca-plugin)）。
 
 ```sh
 orca plugin install vantist/DevHub

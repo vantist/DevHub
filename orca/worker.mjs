@@ -10,14 +10,18 @@ import { pathToFileURL } from 'node:url';
 import { ROOT, serverPaths, managementPort, readAutoStart, readVersion, httpGetJson, probe, updateInfo } from '../src/shared/serverctl.mjs';
 import { readRelease, coreHash } from '../src/shared/release.mjs';
 import { findCli, runStep, cleanOutput } from '../src/server/plugins.mjs';
+import { diffState } from '../src/ui/notify.mjs';
+import { setLang } from '../src/ui/i18n.mjs';
 import { pickLang } from './i18n.mjs';
-import { overview } from './model.mjs';
+import { overview, auditView, systemView } from './model.mjs';
 import { createAsker, READY_TIMEOUT_MS } from './agent.mjs';
 
 export { pickLang };
 
 /** 狀態列多久探測一次伺服器。 */
 export const POLL_MS = 10_000;
+/** 通知時間軸保留的筆數（只在記憶體，Orca 重開就清空）。 */
+const NOTICE_MAX = 30;
 /** Orca 的指令 30 秒逾時；超過這個時間先回應，結果改用通知送出。 */
 export const REPLY_MS = 20_000;
 /** CLI 指令上限：首次啟動要建立執行期複本並 npm ci。 */
@@ -104,7 +108,8 @@ export function createPlugin(orca, deps = {}) {
   const host = (method, params) => orca.host.call(method, params).catch((e) => log(`${method}: ${e.message}`));
   const notify = (body) => host('notifications.show', { title: 'devhub', body });
 
-  let envPromise = null, source = null, busy = false, shown = '', timer = null;
+  let envPromise = null, source = null, busy = false, shown = '', timer = null, seen = null, lang = pickLang(locale);
+  const notices = [];
   const env = () => (envPromise ??= getEnv());
   /** 這份 plugin 的版本資訊，拿來判斷執行中的伺服器要不要重啟；檔案在 worker 存活期間不變。 */
   const self = () => (source ??= { root: ROOT, version: readVersion(ROOT), ...readRelease(ROOT), coreHash: coreHash(ROOT) });
@@ -130,7 +135,18 @@ export function createPlugin(orca, deps = {}) {
     const info = s.info && updateInfo({ running: true, managed: true, ...s.info }, self());
     return info?.restart ? setStatus('warning', t('restart')) : setStatus('success', t('running', { v: s.info?.version ?? '?' }));
   }
-  const poll = () => refresh().catch((e) => log(e.message));
+  const poll = () => refresh().then(collect).catch((e) => log(e.message));
+
+  /** 比對前後兩次狀態，把值得注意的變化記進時間軸；判斷規則與網頁通知相同。 */
+  async function collect() {
+    const state = await api('/api/state');
+    if (!state) { seen = null; return; }
+    const next = { ...state, update: await api('/api/update').catch((e) => { log(e.message); return null; }) };
+    setLang(lang);
+    for (const e of diffState(seen, next)) notices.unshift({ at: Date.now(), key: e.key, title: e.title, body: e.body });
+    notices.splice(NOTICE_MAX);
+    seen = next;
+  }
 
   /** 執行一個 `devhub server <sub>`。 */
   async function serverCommand(...args) {
@@ -209,6 +225,18 @@ export function createPlugin(orca, deps = {}) {
       const r = await api(`/api/logs/${encodeURIComponent(String(key))}/text?tail=30`);
       return { text: cleanOutput((r?.lines ?? []).join('\n')).slice(-8000) };
     },
+    activity: async ({ locale: l } = {}) => {
+      if (l) lang = pickLang(l);
+      return { notices, audit: auditView((await api('/api/audit?limit=30'))?.entries) };
+    },
+    system: async () => {
+      const server = await api('/api/server');
+      if (!server) return null;
+      // 一項讀不到不影響其他項
+      const part = (url) => api(url).catch((e) => { log(`${url}: ${e.message}`); return null; });
+      const [update, state, repos, worktreeInit, ai] = await Promise.all(['/api/update', '/api/state', '/api/repos', '/api/worktree-init', '/api/ai'].map(part));
+      return systemView({ server, update, machine: state?.machine, repos, worktreeInit, ai });
+    },
     ask: (input) => ask(input),
     open: async () => ({ ok: true, message: await commands['devhub.open']() }),
   };
@@ -223,7 +251,7 @@ export function createPlugin(orca, deps = {}) {
     } else await poll();
   }
 
-  return { commands, requests, boot: () => boot().catch((e) => { log(e.message); return notify(t('failed', { err: e.message })); }), refresh, dispose: () => clearInterval(timer) };
+  return { commands, requests, boot: () => boot().catch((e) => { log(e.message); return notify(t('failed', { err: e.message })); }), refresh, poll, dispose: () => clearInterval(timer) };
 }
 
 let plugin = null;

@@ -62,7 +62,7 @@ agy plugin install https://github.com/vantist/DevHub
 <details>
 <summary>Orca</summary>
 
-Install into [Orca](https://github.com/stablyai/orca): see service status in the sidebar, hand requests to your agent in one click, start and stop devhub from the status bar, MCP included ([details](https://devhub.vantist.dev/en/docs/agents/#orca-plugin)).
+Install into [Orca](https://github.com/stablyai/orca): see services, proxy, notifications and system status in the sidebar, hand requests to your agent in one click, start and stop devhub from the status bar, MCP included ([details](https://devhub.vantist.dev/en/docs/agents/#orca-plugin)).
 
 ```sh
 orca plugin install vantist/DevHub
