@@ -2161,13 +2161,26 @@ async function apiRoutes(req, res, url, op) {
     const st = stopping.get(key); if (!st) throw new HttpError(409, `${key} 不在停止中`); enforceClaims(op, [{ key, action: 'stop' }]); noteOp([key], 'forcestop', op); st.ctl.force = true; return json({ ok: true });
   }
   if (post && a === 'services' && b && c === 'stop') { const key = knownService(b), body = await readJson(req); enforceClaims(op, [{ key, action: 'stop' }]);
-    // 先 forget 再檢查：檢查要連 port，期間恢復流程不可搶先把這個服務啟動；被拒絕就把 desired 還回去。整個停止流程只做這一次未驗證檢查（結果交給 stopService）
-    let verdict;
-    { const prev = state.desired[key]; forget([key]); try { verdict = await guardUnverified(key, body.takeover === true); } catch (e) { if (prev) { state.desired[key] = prev; saveState(); } throw e; } }
-    noteOp([key], 'stop', op);
-    { const p = liveProc(key); if (p && missingWorktreeOf(loadConfig().services[key]?.repo, p.worktree, p.startedAt)) op.params = { reason: 'worktreeMissing', from: p.worktree }; }
-    if (buildCtl.has(key)) { buildCtl.get(key).abort(); return json({ ok: true, cancelledBuild: true }); } // 建置中按「停止」＝取消建置（啟動流程隨即失敗、不啟動容器）
-    await exclusive(key, () => stopService(key, { takeover: body.takeover === true, verdict })); return json({ ok: true }); }
+    const takeover = body.takeover === true;
+    // 建置中按「停止」＝取消建置（啟動流程隨即失敗、不啟動容器）：獨立路徑，不經服務鎖
+    if (buildCtl.has(key)) { noteOp([key], 'stop', op); forget([key]); buildCtl.get(key).abort(); return json({ ok: true, cancelledBuild: true }); }
+    // 拿到服務鎖才 forget（鎖被占用的 409 不會動到 desired）；任何拒絕（身分未確認、系統程序占 port 等 HttpError）都把 desired 還回去。
+    // forget 在檢查 port 之前：檢查要連 port，期間恢復流程不可搶先把這個服務啟動。整個停止流程只做一次未驗證檢查（結果交給 stopService）
+    await exclusive(key, async () => {
+      const prev = state.desired[key];
+      forget([key]);
+      try {
+        const verdict = await guardUnverified(key, takeover);
+        noteOp([key], 'stop', op);
+        const p = liveProc(key);
+        if (p && missingWorktreeOf(loadConfig().services[key]?.repo, p.worktree, p.startedAt)) op.params = { reason: 'worktreeMissing', from: p.worktree };
+        await stopService(key, { takeover, verdict });
+      } catch (e) {
+        if (prev && e instanceof HttpError) { state.desired[key] = prev; saveState(); }
+        throw e;
+      }
+    });
+    return json({ ok: true }); }
   if (post && a === 'services' && b && c === 'takeover' && isContainerKind(loadConfig().services[knownService(b)])) throw new HttpError(400, '容器服務沒有接管，請直接啟動');
   if (post && a === 'services' && b && ['start', 'restart', 'takeover'].includes(c)) {
     const key = knownService(b), body = await readJson(req), cfg = loadConfig(), svc = cfg.services[key];

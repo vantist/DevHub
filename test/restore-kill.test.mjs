@@ -315,6 +315,28 @@ test('驗證確定 pid 被重用（身分不符）且該程序占著服務 port�
   await running('web');
 });
 
+test('服務正忙（重啟中）時普通停止回「正在處理中」409：desired 與 worktree 紀錄仍在', async () => {
+  const cfgFile = path.join(tmp, 'services.json');
+  const p2 = await freePort();
+  const cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+  cfg.services.busy = { port: p2, repo: 'app', cwd: '.', cmd: `node "${FAKESVC}" slow ${p2} "3"` }; // 收到 SIGTERM 後 3 秒才退出：重啟的停止階段會占著服務鎖
+  fs.writeFileSync(cfgFile, JSON.stringify(cfg));
+  assert.equal((await call('POST', '/api/services/busy/start', { worktree: feat })).status, 200);
+  await running('busy');
+  const before = readState().desired.busy;
+  assert.equal(before.worktree, feat, '啟動後就有 desired');
+  const restarting = call('POST', '/api/services/busy/restart', { worktree: feat });
+  await waitFor(async () => (await svc('busy')).busy, { what: 'busy 服務被鎖住' });
+  const refused = await call('POST', '/api/services/busy/stop', {});
+  assert.equal(refused.status, 409);
+  assert.match(refused.json.error, /正在處理中/);
+  assert.deepEqual(readState().desired.busy, before, '忙碌的 409 不清掉 desired');
+  assert.equal((await restarting).status, 200);
+  await running('busy');
+  assert.equal((await call('POST', '/api/services/busy/stop', {})).status, 200);
+  assert.equal(readState().desired.busy, undefined, '正常停止才清 desired');
+});
+
 test('恢復途中被使用者停止：排隊中的服務不啟動，也不列入結果（不誤報成已恢復）', async () => {
   await shutdown({ killServices: true });
   fs.rmSync(gateFile); // gate 要等檔案出現才 listen，b 依賴它，所以 b 在排隊
