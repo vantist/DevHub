@@ -1,6 +1,7 @@
 // 側欄 panel 的文字與「丟給 agent」的指令；panel 用 Orca 的介面語言挑一份。
 
 const zh = {
+  working: '處理中', upToDate: '已是最新（{l}）', hasNew: '有新版 {v}（目前 {l}）', dismiss: '關閉', runFailed: '無法執行：{err}', runUnknown: '找不到這個服務或動作', runBusy: '同時進行的動作太多，稍後再試', cloneNote: 'git clone（{l}）不比對遠端，用 git pull 更新',
   activity: '活動', system: '系統', proxyOff: 'Proxy 未啟用', domains: '網域與憑證', listeners: '監聽', routes: '路由', noRoutes: '還沒有路由', daysLeft: '剩 {n} 天', listening: '監聽中', notListening: '未監聽', proxyProblem: 'Proxy 異常',
   notices: '通知', noNotices: '這次開啟 Orca 以來沒有通知', audit: '稽核紀錄', noAudit: '還沒有紀錄', ok: '成功', fail: '失敗',
   version: '版本', latest: '最新版', engine: '容器引擎', noEngine: '沒有容器服務', containers: '{n} 個容器', autoStart: '自動啟動', restore: '啟動時恢復服務', ai: 'AI 建議', on: '開', off: '關', repos: 'Repo', worktrees: '{n} 個 worktree', wtInit: 'Worktree 初始化',
@@ -27,6 +28,7 @@ const zh = {
 };
 
 const en = {
+  working: 'Working', upToDate: 'Up to date ({l})', hasNew: 'Version {v} is available (now {l})', dismiss: 'Dismiss', runFailed: 'Could not run it: {err}', runUnknown: 'Unknown service or action', runBusy: 'Too many actions at once. Try again shortly', cloneNote: 'git clone ({l}) is not compared with the remote; update with git pull',
   activity: 'Activity', system: 'System', proxyOff: 'Proxy is off', domains: 'Domains and certificates', listeners: 'Listeners', routes: 'Routes', noRoutes: 'No routes yet', daysLeft: '{n} days left', listening: 'Listening', notListening: 'Not listening', proxyProblem: 'Proxy problem',
   notices: 'Notifications', noNotices: 'No notifications since Orca started', audit: 'Audit log', noAudit: 'Nothing recorded yet', ok: 'OK', fail: 'Failed',
   version: 'Version', latest: 'Latest', engine: 'Container engine', noEngine: 'No container services', containers: '{n} containers', autoStart: 'Autostart', restore: 'Restore services on start', ai: 'AI suggestions', on: 'On', off: 'Off', repos: 'Repos', worktrees: '{n} worktrees', wtInit: 'Worktree setup',
@@ -53,6 +55,7 @@ const en = {
 };
 
 const ja = {
+  working: '処理中', upToDate: '最新です（{l}）', hasNew: '新しいバージョン {v}（現在 {l}）', dismiss: '閉じる', runFailed: '実行できませんでした：{err}', runUnknown: 'サービスまたは操作が見つかりません', runBusy: '同時に実行できる操作の上限です。少し待ってください', cloneNote: 'git clone（{l}）はリモートと比較しません。git pull で更新してください',
   activity: 'アクティビティ', system: 'システム', proxyOff: 'Proxy は無効です', domains: 'ドメインと証明書', listeners: '待ち受け', routes: 'ルート', noRoutes: 'ルートはまだありません', daysLeft: '残り {n} 日', listening: '待ち受け中', notListening: '停止', proxyProblem: 'Proxy の異常',
   notices: '通知', noNotices: 'Orca の起動後、通知はありません', audit: '監査ログ', noAudit: '記録はまだありません', ok: '成功', fail: '失敗',
   version: 'バージョン', latest: '最新版', engine: 'コンテナエンジン', noEngine: 'コンテナのサービスはありません', containers: 'コンテナ {n} 個', autoStart: '自動起動', restore: '起動時にサービスを復元', ai: 'AI 提案', on: 'オン', off: 'オフ', repos: 'リポジトリ', worktrees: 'worktree {n} 個', wtInit: 'Worktree の初期化',
@@ -79,6 +82,7 @@ const ja = {
 };
 
 const ko = {
+  working: '처리 중', upToDate: '최신 버전입니다({l})', hasNew: '새 버전 {v}(현재 {l})', dismiss: '닫기', runFailed: '실행하지 못했습니다: {err}', runUnknown: '서비스 또는 동작을 찾을 수 없습니다', runBusy: '동시에 실행할 수 있는 동작이 가득 찼습니다. 잠시 후 다시 시도하세요', cloneNote: 'git clone({l})은 원격과 비교하지 않습니다. git pull로 업데이트하세요',
   activity: '활동', system: '시스템', proxyOff: 'Proxy가 꺼져 있습니다', domains: '도메인과 인증서', listeners: '수신 대기', routes: '라우트', noRoutes: '아직 라우트가 없습니다', daysLeft: '{n}일 남음', listening: '수신 중', notListening: '수신 안 함', proxyProblem: 'Proxy 문제',
   notices: '알림', noNotices: 'Orca를 시작한 이후 알림이 없습니다', audit: '감사 기록', noAudit: '아직 기록이 없습니다', ok: '성공', fail: '실패',
   version: '버전', latest: '최신 버전', engine: '컨테이너 엔진', noEngine: '컨테이너 서비스가 없습니다', containers: '컨테이너 {n}개', autoStart: '자동 시작', restore: '시작 시 서비스 복원', ai: 'AI 제안', on: '켬', off: '끔', repos: '저장소', worktrees: 'worktree {n}개', wtInit: 'Worktree 초기화',

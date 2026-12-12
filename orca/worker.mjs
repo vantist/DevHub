@@ -1,5 +1,5 @@
 // Orca plugin 的 worker：狀態列、啟動／停止／重啟 devhub 伺服器、在 Orca 瀏覽器分頁開管理介面、依 server.autoStart 自動啟動、
-// 提供側欄 panel 的資料、把指令填進 agent 輸入框、寫出 MCP server 的進入點。
+// 提供側欄 panel 的資料、直接執行白名單內的低風險動作（jobs.mjs）、把其他指令填進 agent 輸入框、寫出 MCP server 的進入點。
 // worker 是 Orca 的 Electron 以 Node 模式執行的精簡環境（沒有 shell rc 的變數、execPath 不是 node），
 // 所以伺服器一律交給「使用者 login shell 找得到的 node」執行本 plugin 的 CLI；這裡只做探測與轉呼叫。
 import fs from 'node:fs';
@@ -15,6 +15,7 @@ import { setLang } from '../src/ui/i18n.mjs';
 import { pickLang } from './i18n.mjs';
 import { overview, auditView, systemView } from './model.mjs';
 import { createAsker, READY_TIMEOUT_MS } from './agent.mjs';
+import { createJobs, ACTOR } from './jobs.mjs';
 
 export { pickLang };
 
@@ -70,6 +71,13 @@ export const externalOpener = (url, platform = process.platform) => (platform ==
   : platform === 'win32' ? { cmd: 'rundll32', args: ['url.dll,FileProtocolHandler', url] }
     : { cmd: 'xdg-open', args: [url] });
 
+/** CLI 失敗結果裡的原因：一般是 error；服務操作是 results 裡第一個失敗的服務（連同 Log 尾端）。 */
+export function failReason(json) {
+  if (json?.error) return json.error;
+  const r = json?.results?.find((x) => !x.ok);
+  return r ? [`${r.service}：${r.error ?? ''}`, ...(r.logTail ?? [])].join('\n') : '';
+}
+
 /** 執行本 plugin 的 devhub CLI（--json），回傳解析後的結果；失敗丟出 CLI 給的原因。 */
 function runCli(node, env, args) {
   return new Promise((resolve, reject) => {
@@ -77,7 +85,7 @@ function runCli(node, env, args) {
       let json = null;
       try { json = JSON.parse(stdout); } catch { /* 下面用 stderr */ }
       if (!err && json) return resolve(json);
-      reject(new Error(json?.error || String(stderr).trim() || err?.message || 'unknown error'));
+      reject(new Error(failReason(json) || String(stderr).trim() || err?.message || 'unknown error'));
     });
   });
 }
@@ -195,6 +203,16 @@ export function createPlugin(orca, deps = {}) {
     'devhub.restart': () => act(async () => { await serverCommand('restart'); return t('restarted'); }),
   };
 
+  /** 側欄按鈕直接執行的動作：背景跑 devhub CLI，panel 輪詢 jobs 看進度與結果。 */
+  const jobs = createJobs({
+    run: async (argv) => {
+      const e = await env(), node = find('node', { env: e });
+      if (!node) throw new Error(t('noNode'));
+      return cli(node, e, [...argv, '--actor', ACTOR]);
+    },
+    keys: async () => ((await api('/api/state'))?.services ?? []).map((s) => s.key),
+  }); // 結果由 panel 依語系顯示；這裡只有動作代碼、目標與 CLI 的原始輸出
+
   /** 讀管理 API；devhub 沒在執行回傳 null。 */
   async function api(url) {
     const s = await server();
@@ -238,6 +256,12 @@ export function createPlugin(orca, deps = {}) {
       return systemView({ server, update, machine: state?.machine, repos, worktreeInit, ai });
     },
     ask: (input) => ask(input),
+    exec: async (input) => {
+      const r = await jobs.start(input ?? {});
+      return r.ok ? { ok: true, id: r.job.id } : { ok: false, reason: r.reason };
+    },
+    jobs: async () => ({ jobs: jobs.list() }),
+    dismiss: async ({ id } = {}) => ({ ok: jobs.dismiss(id) }),
     open: async () => ({ ok: true, message: await commands['devhub.open']() }),
   };
 
