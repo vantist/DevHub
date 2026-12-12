@@ -483,6 +483,7 @@ async function guardProtected(port) {
   if (holder) throw new HttpError(409, `port ${port} 被系統程序占用（${holder}），拒絕接管`, { code: 'portHeld', params: { port: String(port), holder } });
 }
 
+const STOP_GUARD_DELAY_MS = Number(process.env.DEVHUB_STOP_GUARD_DELAY_MS) || 0;
 const stopping = new Map(); // 服務 key → { since, timeoutSec, ctl }：正在停止中
 
 /**
@@ -497,15 +498,16 @@ const unverified = {
 };
 
 /**
- * 普通停止／重啟遇到 unverified 的服務、且 port 仍被監聽：拒絕（409，code unverified），訊息說明如何明確接管。
- * 已有新的程序紀錄（服務被正常重新啟動）或 port 已空就清除標記；takeover = true（使用者明確接管）放行，標記由 stopService 結束時清除。
+ * 普通停止／重啟遇到 unverified 的服務：port 被監聽就拒絕（409，code unverified）；port 空閒回傳 'free'，呼叫端直接返回、不可再探測 port
+ * （再探測時若剛好有別的程式開始監聽，會被當成服務本身送訊號）。標記不因 port 空閒而清除，要到明確接管或服務正常啟動才清。
+ * 已有新的程序紀錄（服務被正常重新啟動）清除標記；takeover = true（使用者明確接管）放行，標記由 stopService 結束時清除。
  */
 async function guardUnverified(key, takeover) {
   if (!unverified.has(key)) return;
   if (liveProc(key)) { unverified.delete(key); return; }
-  const route = loadRoutes(loadConfig()).find((r) => r.key === key);
-  if (!route || !(await routeUp(route))) { unverified.delete(key); return; }
   if (takeover) return;
+  const route = loadRoutes(loadConfig()).find((r) => r.key === key);
+  if (!route || !(await routeUp(route))) return 'free';
   throw new HttpError(409, `${key} 的程序身分無法確認（devhub 啟動時驗證沒通過：逾時、查不到身分，或 pid 已被別的程式重用），port ${route.port} 上的程式可能不是服務本身，已拒絕依 port 停止；確定要停止請明確接管（介面按「接管」、CLI 加 --takeover、MCP 帶 takeover）`, { code: 'unverified', params: { key, port: String(route.port) }, key });
 }
 
@@ -517,8 +519,9 @@ async function stopService(key, { takeover = false } = {}) {
   if (isRouteKind(cfg.services[key])) throw new HttpError(400, '只轉送的路由沒有程序可操作');
   if (isContainerKind(cfg.services[key])) return stopContainerService(key, cfg.services[key]);
   const p = liveProc(key);
-  await guardUnverified(key, takeover);
-  if (!p && !(await routeUp(route))) return;
+  if (await guardUnverified(key, takeover) === 'free') return; // 帶標記且 port 空閒：沒東西可停，也不再探測
+  if (STOP_GUARD_DELAY_MS) await sleep(STOP_GUARD_DELAY_MS); // 測試用：在檢查與後續探測之間留出空檔，模擬別的程式剛好開始監聽
+  if (!p && !(await routeUp(route))) { if (takeover) unverified.delete(key); return; } // 明確接管但 port 已空：標記到此結束
   const timeoutSec = cfg.services[key].stopTimeoutSec ?? STOP_GRACE_MS / 1000;
   const ctl = { force: false };
   stopping.set(key, { since: Date.now(), timeoutSec, ctl });
