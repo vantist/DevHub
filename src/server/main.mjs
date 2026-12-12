@@ -867,6 +867,9 @@ async function launchService(key, wtPath, { skipPrestart = false } = {}) {
     state.procs[key] = { pid: child.pid, worktree: wt.path, startedAt: Date.now() };
     state.selected[key] = wt.path;
     saveState();
+    // 記下作業系統回報的程序啟動時間：之後 devhub 重啟時用同一個來源比對，才分得出 pid 被別的程式重用（查不到就不記，舊判斷照常）
+    const started = await plat.processStart(child.pid);
+    if (started && state.procs[key]?.pid === child.pid) { state.procs[key].identity = started.raw; saveState(); }
   } finally { fs.closeSync(fd); }
 }
 
@@ -2206,7 +2209,7 @@ async function admin(req, res, viaProxy = false) {
     if (requireTokenOf(settings) && !passToken(req, res, url, viaProxy)) return;
     const gate = url.pathname.startsWith('/api/') ? apiGate(req.headers) : null; // 舊到不被接受的 CLI：回清楚的 426，不是難懂的錯誤
     if (gate) throw new HttpError(gate.status, gate.message, { apiVersion: API_VERSION, minCliApi: MIN_CLI_API });
-    if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    if (url.pathname.startsWith('/api/')) { if (req.method !== 'GET' && req.method !== 'HEAD') await startupGate(); return await api(req, res, url); }
     const asset = ADMIN_ASSETS[url.pathname];
     const file = asset ? asset : url.pathname === '/' ? ['src/ui/index.html', 'text/html; charset=utf-8'] : null;
     if (req.method === 'GET' && file) {
@@ -2253,7 +2256,13 @@ const SCHEDULER = createScheduler({
     LISTENERS.invalidate(); SNAP.invalidate();
   },
 });
-setInterval(() => SCHEDULER.tick().catch((e) => console.error('定時重啟檢查失敗：', e)), 30_000).unref();
+setInterval(() => Promise.resolve(startupGate()).then(() => SCHEDULER.tick()).catch((e) => console.error('定時重啟檢查失敗：', e)), 30_000).unref();
+
+// 啟動時驗證 state.procs 的 pid 還沒完成前，停止、重啟等會動到程序的請求要等：舊 pid 可能已被別的程式重用，停止會對它送訊號
+const VERIFY_TIMEOUT_MS = 10_000, VERIFY_DELAY_MS = Number(process.env.DEVHUB_VERIFY_DELAY_MS) || 0;
+let procsVerified = false, verifiedDone;
+const verified = new Promise((r) => { verifiedDone = r; });
+const startupGate = () => (procsVerified ? undefined : Promise.race([verified, sleep(VERIFY_TIMEOUT_MS)]));
 
 // ---------- 伺服器啟動時恢復（server.restoreOnBoot；設定名稱沿用舊的，行為已涵蓋重開機以外的情況） ----------
 /** 這次伺服器啟動的恢復進度與結果，隨 /api/state 回給介面與 CLI；沒有要恢復的為 null。只在記憶體。 */
@@ -2264,12 +2273,21 @@ let restoreReport = null;
  * 裡程序已經不在的恢復——不論是重開機、程式被 OOM 殺掉，或 devhub 自己被殺後重新啟動。
  * 沒有重開機時，把正在執行的容器補進清單（升級前就在跑的容器沒有紀錄；程序服務由狀態檔轉換 v3 補）。
  */
+/** 驗證 state.procs 的 pid 還是原本的服務（平行查：Windows 每次要開一個 PowerShell）；最多等 VERIFY_TIMEOUT_MS，逾時就先開放，背景繼續。 */
+async function verifyProcs() {
+  const check = Promise.all(Object.entries(state.procs).filter(([, p]) => pidAlive(p.pid)).map(async ([k, p]) => {
+    if (VERIFY_DELAY_MS) await sleep(VERIFY_DELAY_MS); // 測試用：拉長驗證時間，確認驗證完成前的停止請求會等
+    if (pidReused(p, await plat.processStart(p.pid)) && state.procs[k]?.pid === p.pid) delete state.procs[k];
+  })).catch((e) => console.error('驗證服務程序失敗：', e));
+  try { await Promise.race([check, sleep(VERIFY_TIMEOUT_MS)]); } finally { procsVerified = true; verifiedDone(); }
+}
+
 async function onServerStart() {
   const boot = bootTime(), rebooted = rebootedSince(state.bootAt, boot), cfg = loadConfig(), restore = restoreOnBootOf(cfg);
   // 確認重開機過就全清：開機前 60 秒內啟動的落在容許誤差內，只看啟動時間會漏掉
   for (const [k, p] of Object.entries(state.procs)) if (rebooted || fromBeforeBoot(p, boot)) delete state.procs[k];
   // 同一次開機內服務被結束後，pid 也可能被別的程式重用：只看 pid 存活會把它當成服務在執行，恢復就會略過它，停止時甚至會砍到別的程式
-  await Promise.all(Object.entries(state.procs).filter(([, p]) => pidAlive(p.pid)).map(async ([k, p]) => { if (pidReused(p, await plat.processStartMs(p.pid))) delete state.procs[k]; })); // 平行查：Windows 每次要開一個 PowerShell
+  await verifyProcs();
   if (rebooted && !restore) state.desired = {}; // 沒恢復＝上次狀態到此為止，之後才開啟設定也不會把更早的服務叫起來
   state.bootAt = boot;
   if (!rebooted) {
@@ -2339,5 +2357,5 @@ server.listen(PORT, HOST, () => {
   console.log(`設定檔：${SERVICES_FILE}${CONFIG_CREATED ? '（首次啟動，已從 services.example.json 建立）' : ''}`);
   // 背景更新專案名稱；先用快取／路徑名顯示，不阻塞啟動
   loadWorktrees().catch((e) => console.error('更新 GitLab 專案名稱失敗：', e.message));
-  onServerStart().catch((e) => console.error('恢復上次執行中的服務失敗：', e)); // 在 listen 之後：port 被占（已有一個 devhub）時不動狀態檔
+  onServerStart().catch((e) => console.error('恢復上次執行中的服務失敗：', e)).finally(() => { procsVerified = true; verifiedDone(); }); // 在 listen 之後：port 被占（已有一個 devhub）時不動狀態檔
 });

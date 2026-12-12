@@ -195,18 +195,20 @@ export function createPlatform({
   }
 
   /**
-   * PID 的程序啟動時間（毫秒）；程序不存在或查不到回傳 null。POSIX 用 ps 的 lstart（秒為單位，固定 C locale 才解析得出來）；
-   * Windows 用 PowerShell 的 Get-Process。用來分辨「記下的 pid 還活著」是原本的服務，還是 pid 被別的程式重用。
+   * PID 的程序啟動時間，取自作業系統：`{ raw, ms }`（raw 是系統回報的原值，ms 是換算成毫秒的時間）；程序不存在或查不到回傳 null。
+   * POSIX 用 ps 的 lstart（固定 C locale 才解析得出來，單位是秒）；Windows 用 PowerShell 的 Get-Process StartTime（FileTime，100ns）。
+   * 啟動服務時記下 raw，之後用同一個來源再查、比對 raw：相同才是同一個程序，pid 被別的程式重用時一定不同。
    */
-  async function processStartMs(pid) {
+  async function processStart(pid) {
     try {
       if (isWin) {
-        const script = `[Console]::Out.Write(([DateTimeOffset](Get-Process -Id ${Number(pid)} -ErrorAction Stop).StartTime).ToUnixTimeMilliseconds())`;
+        const script = `[Console]::Out.Write((Get-Process -Id ${Number(pid)} -ErrorAction Stop).StartTime.ToFileTimeUtc())`;
         const { stdout } = await run('powershell', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], { timeout: 15_000 });
-        return Number(stdout.trim()) || null;
+        const raw = stdout.trim(), ms = Number(raw) / 10_000 - 11_644_473_600_000;
+        return /^\d+$/.test(raw) ? { raw, ms } : null;
       }
-      const { stdout } = await run('ps', ['-p', String(pid), '-o', 'lstart='], { timeout: 5000, env: { ...env, LC_ALL: 'C' } });
-      return Date.parse(stdout.trim()) || null;
+      const raw = (await run('ps', ['-p', String(pid), '-o', 'lstart='], { timeout: 5000, env: { ...env, LC_ALL: 'C' } })).stdout.trim();
+      return raw && Date.parse(raw) ? { raw, ms: Date.parse(raw) } : null;
     } catch { return null; }
   }
 
@@ -368,7 +370,7 @@ export function createPlatform({
     return null;
   }
 
-  return { platform, isWin, decode, startDocker, path: P, run, cmdSpec, listenerPids, listenerMap, processName, processCommand, processCwd, processStartMs, protectedHolder, spawnShell, signalGroup, signalPid, signalProcess, pidAlive, groupAlive, svcEnv, configDir, userPath, expandHome, pathKey, samePath, isUnder, nativePath, longPath, launchBreakaway, chmod, bindHost, bindError };
+  return { platform, isWin, decode, startDocker, path: P, run, cmdSpec, listenerPids, listenerMap, processName, processCommand, processCwd, processStart, protectedHolder, spawnShell, signalGroup, signalPid, signalProcess, pidAlive, groupAlive, svcEnv, configDir, userPath, expandHome, pathKey, samePath, isUnder, nativePath, longPath, launchBreakaway, chmod, bindHost, bindError };
 }
 
 export const plat = createPlatform();

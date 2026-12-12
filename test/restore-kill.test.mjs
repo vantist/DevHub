@@ -16,14 +16,18 @@ import { pidReused, START_TOLERANCE_MS } from '../src/server/restore.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FAKESVC = path.join(ROOT, 'test/testdata/fakesvc.mjs');
 
-test('pid 重用判斷：程序在服務啟動之後才出現才算重用；查不到啟動時間時不下結論', () => {
-  const proc = { startedAt: 1_000_000 };
-  assert.equal(pidReused(proc, 1_000_000 - 5000), false, '服務自己（啟動時間早於紀錄）');
-  assert.equal(pidReused(proc, 1_000_000 + START_TOLERANCE_MS), false, '誤差內');
-  assert.equal(pidReused(proc, 1_000_000 + START_TOLERANCE_MS + 1), true, '服務結束後才啟動的別的程式');
-  assert.equal(pidReused(proc, null), false);
-  assert.equal(pidReused(proc, NaN), false);
-  assert.equal(pidReused({}, 1_000_000), false, '舊狀態檔沒有 startedAt：缺身分資料時維持原判斷');
+test('pid 重用判斷：有 identity 就比對原值（同一秒內重用也分得出來）；舊狀態檔退回啟動時間加容差；查不到不下結論', () => {
+  const now = (raw, ms) => ({ raw, ms });
+  const withId = { startedAt: 1_000_000, identity: 'Sat Dec 12 23:40:22 2026' };
+  assert.equal(pidReused(withId, now('Sat Dec 12 23:40:22 2026', 1_000_000)), false, '同一個程序');
+  assert.equal(pidReused(withId, now('Sat Dec 12 23:40:23 2026', 1_000_000 + 1000)), true, '只差 1 秒也算重用，不靠容差');
+  const legacy = { startedAt: 1_000_000 };
+  assert.equal(pidReused(legacy, now('x', 1_000_000 - 5000)), false, '舊狀態檔：服務自己');
+  assert.equal(pidReused(legacy, now('x', 1_000_000 + START_TOLERANCE_MS)), false, '舊狀態檔：誤差內');
+  assert.equal(pidReused(legacy, now('x', 1_000_000 + START_TOLERANCE_MS + 1)), true);
+  assert.equal(pidReused({}, now('x', 1_000_000)), false, '舊狀態檔沒有 startedAt：維持原判斷');
+  assert.equal(pidReused(withId, null), false);
+  assert.equal(pidReused(legacy, now('x', NaN)), false);
 });
 
 test('新 CLI 讀舊伺服器的恢復報告（沒有 trigger）：沿用重開機語意，保留「原本就在執行」', async () => {
@@ -132,20 +136,51 @@ test('devhub 只是重啟、服務都還在：不產生恢復報告', async () =
   assert.equal((await state()).restore, null);
 });
 
-test('同一次開機內 pid 被別的程式重用：服務不能因為舊 pid 還活著就被當成執行中而漏恢復，也不能動到那個程式', async () => {
+const reuseScenario = async (mutate) => {
   const web = await running('web');
+  assert.equal(typeof readState().procs.web.identity, 'string', '啟動服務時記下作業系統回報的程序啟動時間');
   await shutdown();
   killTree(web.pid); // 服務被結束
+  await new Promise((r) => setTimeout(r, 1200)); // ps 的啟動時間以秒計：無關程式要晚一秒以上出現，不然連同一個秒都會相同
   const other = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' }); // 重用了舊 pid 的無關程式
   pids.add(other.pid);
-  writeState((s) => { s.procs.web.pid = other.pid; s.procs.web.startedAt -= 3_600_000; }); // 紀錄裡服務是一小時前啟動的，無關程式比它晚出現
-  await boot();
+  writeState((s) => { s.procs.web.pid = other.pid; mutate(s.procs.web); });
+  return other;
+};
+const reuseOutcome = async (other) => {
   const r = await restored();
   assert.deepEqual(r.results, [{ key: 'web', ok: true }], '不能因為舊 pid 還活著就略過');
-  const fresh = await running('web');
-  assert.notEqual(fresh.pid, other.pid);
+  assert.notEqual((await running('web')).pid, other.pid);
   assert.doesNotThrow(() => process.kill(other.pid, 0), '無關的程式沒被動到');
   killTree(other.pid); pids.delete(other.pid);
+};
+
+test('同一次開機內短時間就重用 pid（紀錄的啟動時間在容差內）：比對作業系統回報的原值，仍分得出來', async () => {
+  const other = await reuseScenario(() => {}); // 不動 startedAt：舊的「啟動時間加容差」在這裡會判成同一個程序
+  assert.ok(Date.now() - readState().procs.web.startedAt < 60_000);
+  await boot();
+  await reuseOutcome(other);
+});
+
+test('舊狀態檔（沒有 identity）：退回啟動時間比對，紀錄比無關程式早一小時啟動就判成被重用', async () => {
+  const other = await reuseScenario((p) => { delete p.identity; p.startedAt -= 3_600_000; });
+  await boot();
+  await reuseOutcome(other);
+});
+
+test('驗證 pid 還沒完成時收到停止請求：等驗證完成，不會對被重用 pid 的無關程式送訊號', async () => {
+  const other = await reuseScenario(() => {});
+  await boot({ DEVHUB_VERIFY_DELAY_MS: '2500' }); // 驗證拉長到 2.5 秒；伺服器此時已在接請求
+  const t0 = Date.now();
+  const res = await call('POST', '/api/services/web/stop', {});
+  assert.equal(res.status, 200);
+  assert.ok(Date.now() - t0 >= 1500, '請求等到驗證完成才處理');
+  assert.doesNotThrow(() => process.kill(other.pid, 0), '舊 pid 已被驗證為重用，stop 沒有動到無關程式');
+  assert.equal(readState().procs.web, undefined);
+  killTree(other.pid); pids.delete(other.pid);
+  // 停止請求把 web 的 desired 清了：補回，後面的測試才有東西可恢復
+  assert.equal((await call('POST', '/api/services/web/start', { worktree: feat })).status, 200);
+  await running('web');
 });
 
 test('恢復途中被使用者停止：排隊中的服務不啟動，也不列入結果（不誤報成已恢復）', async () => {
