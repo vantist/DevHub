@@ -263,6 +263,37 @@ test('驗證逾時且程序正監聽服務 port：普通停止拒絕依 port 送
   await running('web');
 });
 
+test('帶未驗證標記、port 空閒：停止直接返回且標記保留；之後有程序開始監聽（含兩次探測之間）不會被送訊號，只有明確接管才停止', async () => {
+  const portOf = (await svc('web')).port;
+  const other = await reuseScenario(() => {});
+  writeState((st) => { delete st.procs.web.identity; st.procs.web.startedAt = Date.now(); });
+  await boot({ DEVHUB_VERIFY_DELAY_MS: '6000', DEVHUB_VERIFY_TIMEOUT_MS: '1000', DEVHUB_STOP_GUARD_DELAY_MS: '2500' });
+  const listener = { pid: 0 };
+  const stopping = call('POST', '/api/services/web/stop', {}); // 驗證逾時後檢查 port（空閒），再停 2.5 秒才進入後續流程
+  await waitFor(() => readState().unverified?.web, { what: '驗證逾時，標記寫入' });
+  await new Promise((r) => setTimeout(r, 300)); // 讓檢查先探測完（此時 port 空閒）
+  const l = spawn(process.execPath, ['-e', `require('net').createServer().listen(${portOf}, '127.0.0.1')`], { detached: true, stdio: 'ignore' });
+  listener.pid = l.pid; pids.add(l.pid);
+  await waitFor(() => new Promise((r) => { const c = net.connect(portOf, '127.0.0.1'); c.once('connect', () => { c.destroy(); r(true); }); c.once('error', () => r(false)); }), { what: '新的監聽者出現' });
+  const res = await stopping;
+  assert.equal(res.status, 200, '檢查時 port 空閒：直接返回');
+  assert.doesNotThrow(() => process.kill(listener.pid, 0), '兩次探測之間才出現的監聽者沒被送訊號');
+  assert.ok(readState().unverified.web, '標記保留到明確接管或正常啟動');
+  await shutdown(); await boot(); // 標記也要撐過 devhub 重啟
+  const refused = await call('POST', '/api/services/web/stop', {});
+  assert.equal(refused.status, 409, 'port 被占用：拒絕');
+  assert.equal(refused.json.code, 'unverified');
+  assert.equal((await call('POST', '/api/services/web/restart', { worktree: feat })).status, 409);
+  assert.doesNotThrow(() => process.kill(listener.pid, 0));
+  assert.equal((await call('POST', '/api/services/web/stop', { takeover: true })).status, 200, '明確接管才停止');
+  await waitFor(() => { try { process.kill(listener.pid, 0); return false; } catch { return true; } }, { what: '占 port 的程序被停止' });
+  pids.delete(listener.pid);
+  assert.equal(readState().unverified?.web, undefined, '接管後標記清除');
+  killTree(other.pid); pids.delete(other.pid);
+  assert.equal((await call('POST', '/api/services/web/start', { worktree: feat })).status, 200);
+  await running('web');
+});
+
 test('驗證確定 pid 被重用（身分不符）且該程序占著服務 port：同樣受 unverified 保護；舊狀態檔沒有 unverified 欄位照常', async () => {
   const portOf = (await svc('web')).port;
   const other = await reuseScenario(() => {}, { listen: portOf }); // identity 是原服務的，與占用者不符
