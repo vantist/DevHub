@@ -259,7 +259,7 @@ export default {
   'ver.aria': "devhub {v}, 버전 정보",
   // 伺服器錯誤（帶 code 的由前端翻譯；其餘原樣顯示）
   'err.portHeld': "port {port}을(를) 시스템 프로세스({holder})가 사용 중이라 인수를 거부했습니다",
-  'err.unverified': "{key}의 프로세스 신원을 확인하지 못했습니다(devhub 시작 시 검증이 시간 초과되었거나 실패). port {port}에서 수신 중인 프로그램이 서비스 자체가 아닐 수 있어 port 기준 중지를 거부했습니다. 그래도 중지하려면 명시적으로 인수하세요('인수' 버튼, CLI는 --takeover, MCP는 takeover)",
+  'err.unverified': "{key}의 프로세스 신원을 확인하지 못했습니다(devhub 시작 시 검증 실패: 시간 초과, 신원 조회 실패 또는 pid가 다른 프로그램에 재사용됨). port {port}에서 수신 중인 프로그램이 서비스 자체가 아닐 수 있어 port 기준 중지를 거부했습니다. 그래도 중지하려면 명시적으로 인수하세요('인수' 버튼, CLI는 --takeover, MCP는 takeover)",
   'err.svcUnknown': "알 수 없는 서비스: {key}",
   'err.svcRunning': "{key}은(는) 이미 실행 중입니다",
   'err.wtNotFound': "{repo}의 worktree를 찾을 수 없습니다",

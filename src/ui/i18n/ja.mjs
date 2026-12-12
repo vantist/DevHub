@@ -259,7 +259,7 @@ export default {
   'ver.aria': "devhub {v}、バージョン情報",
   // 伺服器錯誤（帶 code 的由前端翻譯；其餘原樣顯示）
   'err.portHeld': "port {port} はシステムのプロセス（{holder}）が使用中のため、引き継ぎを拒否しました",
-  'err.unverified': "{key} のプロセス識別を確認できません（devhub 起動時の検証がタイムアウトまたは失敗）。port {port} で待ち受けているのはサービス本体ではない可能性があるため、port 経由の停止を拒否しました。停止する場合は明示的に引き継いでください（「引き継ぐ」ボタン、CLI は --takeover、MCP は takeover）",
+  'err.unverified': "{key} のプロセス識別を確認できません（devhub 起動時の検証に失敗：タイムアウト、識別情報を取得できない、または pid が別のプログラムに再利用されていた）。port {port} で待ち受けているのはサービス本体ではない可能性があるため、port 経由の停止を拒否しました。停止する場合は明示的に引き継いでください（「引き継ぐ」ボタン、CLI は --takeover、MCP は takeover）",
   'err.svcUnknown': "不明なサービス：{key}",
   'err.svcRunning': "{key} はすでに実行中です",
   'err.wtNotFound': "{repo} の worktree が見つかりません",

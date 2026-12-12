@@ -271,7 +271,7 @@ export default {
   'ver.aria': "devhub {v}，版本資訊",
   // 伺服器錯誤（帶 code 的由前端翻譯；其餘原樣顯示）
   'err.portHeld': "port {port} 被系統程序占用（{holder}），拒絕接管",
-  'err.unverified': "{key} 的程序身分無法確認（devhub 啟動時驗證逾時或查不到），port {port} 上的程式可能不是服務本身，已拒絕依 port 停止；確定要停止請明確接管（按「接管」、CLI 加 --takeover、MCP 帶 takeover）",
+  'err.unverified': "{key} 的程序身分無法確認（devhub 啟動時驗證沒通過：逾時、查不到身分，或 pid 已被別的程式重用），port {port} 上的程式可能不是服務本身，已拒絕依 port 停止；確定要停止請明確接管（按「接管」、CLI 加 --takeover、MCP 帶 takeover）",
   'err.svcUnknown': "未知服務：{key}",
   'err.svcRunning': "{key} 已在執行",
   'err.wtNotFound': "找不到 {repo} 的 worktree",

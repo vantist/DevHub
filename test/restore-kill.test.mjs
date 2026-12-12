@@ -249,10 +249,34 @@ test('驗證逾時且程序正監聽服務 port：普通停止拒絕依 port 送
   assert.ok(readState().desired.web, '被拒絕的停止不清掉 desired');
   assert.equal((await call('POST', '/api/services/web/restart', { worktree: feat })).status, 409, '重啟同樣不能依 port 停止');
   assert.doesNotThrow(() => process.kill(other.pid, 0));
+  assert.ok(readState().unverified.web, '標記寫進狀態檔');
+  await shutdown(); await boot(); // 再啟動一次 devhub：沒有舊程序紀錄可驗證，標記要還在
+  assert.equal(readState().procs.web, undefined);
+  assert.equal((await svc('web')).unverified, true);
+  assert.equal((await call('POST', '/api/services/web/stop', {})).status, 409, '重啟 devhub 後仍拒絕依 port 停止');
+  assert.doesNotThrow(() => process.kill(other.pid, 0));
   assert.equal((await call('POST', '/api/services/web/stop', { takeover: true })).status, 200, '明確接管才停止');
   await waitFor(() => { try { process.kill(other.pid, 0); return false; } catch { return true; } }, { what: '占 port 的程序被停止' });
   pids.delete(other.pid);
   assert.equal((await svc('web')).unverified, undefined, '接管後標記清除');
+  assert.equal((await call('POST', '/api/services/web/start', { worktree: feat })).status, 200);
+  await running('web');
+});
+
+test('驗證確定 pid 被重用（身分不符）且該程序占著服務 port：同樣受 unverified 保護；舊狀態檔沒有 unverified 欄位照常', async () => {
+  const portOf = (await svc('web')).port;
+  const other = await reuseScenario(() => {}, { listen: portOf }); // identity 是原服務的，與占用者不符
+  writeState((st) => { delete st.unverified; }); // 舊狀態檔
+  await boot();
+  await waitFor(async () => { const s = await svc('web'); return s.status === 'occupied' && s; }, { what: 'web 顯示被占用' });
+  assert.equal((await svc('web')).unverified, true);
+  const refused = await call('POST', '/api/services/web/stop', {});
+  assert.equal(refused.status, 409);
+  assert.equal(refused.json.code, 'unverified');
+  assert.doesNotThrow(() => process.kill(other.pid, 0), '身分不符的占用者沒被依 port 送訊號');
+  assert.equal((await call('POST', '/api/services/web/stop', { takeover: true })).status, 200);
+  await waitFor(() => { try { process.kill(other.pid, 0); return false; } catch { return true; } }, { what: '占 port 的程序被停止' });
+  pids.delete(other.pid);
   assert.equal((await call('POST', '/api/services/web/start', { worktree: feat })).status, 200);
   await running('web');
 });

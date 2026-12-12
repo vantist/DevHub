@@ -371,7 +371,7 @@ async function serviceOps(ctx, op, names, st, tgt) {
     if (s.kind === 'route') { fail('只轉送的路由沒有程序可操作'); break; }
     if (!s.configured) { fail('未設定啟動方式'); break; }
     if (s.protectedBy) { fail(`port ${s.port} 被系統程序占用（${s.protectedBy}），不可操作`); break; }
-    if (s.status === 'occupied' && !o.takeover) { fail(s.unverified ? `port ${s.port} 上的程式身分無法確認（devhub 啟動時驗證逾時或查不到），可能不是服務本身；確定要${op === 'stop' ? '停止' : '接管'}請加 --takeover` : `port ${s.port} 被 devhub 以外的程序占用；確定要${op === 'stop' ? '停止' : '接管'}請加 --takeover`); break; }
+    if (s.status === 'occupied' && !o.takeover) { fail(s.unverified ? `port ${s.port} 上的程式身分無法確認（devhub 啟動時驗證沒通過：逾時、查不到身分，或 pid 已被別的程式重用），可能不是服務本身；確定要${op === 'stop' ? '停止' : '接管'}請加 --takeover` : `port ${s.port} 被 devhub 以外的程序占用；確定要${op === 'stop' ? '停止' : '接管'}請加 --takeover`); break; }
     const up = s.status === 'running' || s.status === 'starting';
     if (op === 'start' && up) {
       if (!tgt || isCtr(s) || s.runningWorktree === tgt.path) { Object.assign(res, { ok: true, action: 'skipped', reason: '已在執行', status: s.status, port: s.port, worktree: s.runningWorktree }); continue; }

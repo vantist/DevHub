@@ -260,7 +260,7 @@ export default {
   'ver.aria': "devhub {v}, version info",
   // 伺服器錯誤（帶 code 的由前端翻譯；其餘原樣顯示）
   'err.portHeld': "Port {port} is held by a system process ({holder}); refusing to take it over",
-  'err.unverified': "{key}'s process identity could not be confirmed (verification timed out or failed when devhub started), so what listens on port {port} may not be the service itself; refusing to stop it by port. To stop it anyway, take it over explicitly (the Take over button, --takeover in the CLI, takeover in MCP)",
+  'err.unverified': "{key}'s process identity could not be confirmed (verification did not pass when devhub started: timed out, identity unreadable, or the pid had been reused), so what listens on port {port} may not be the service itself; refusing to stop it by port. To stop it anyway, take it over explicitly (the Take over button, --takeover in the CLI, takeover in MCP)",
   'err.svcUnknown': "Unknown service: {key}",
   'err.svcRunning': "{key} is already running",
   'err.wtNotFound': "No worktree found for {repo}",

@@ -151,7 +151,7 @@ function schedOf(cfg) {
   return { limit: stackConcurrency(cfg), dependsOn: (k) => { try { return depsOf(cfg.services, k).map((d) => d.service); } catch { return []; } } };
 }
 
-let state = { selected: {}, procs: {}, activeStacks: {}, prestart: {}, lastOp: {}, worktreeInit: {}, desired: {} };
+let state = { selected: {}, procs: {}, activeStacks: {}, prestart: {}, lastOp: {}, worktreeInit: {}, desired: {}, unverified: {} };
 migrateOnDisk('state', STATE_FILE, '狀態檔');
 try { state = { ...state, ...readVersioned('state', STATE_FILE)?.data }; }
 catch (e) { if (e.code !== 'ENOENT') throw e; }
@@ -486,10 +486,15 @@ async function guardProtected(port) {
 const stopping = new Map(); // 服務 key → { since, timeoutSec, ctl }：正在停止中
 
 /**
- * 這次伺服器啟動時，因身分驗證逾時或查不到身分而被移除程序紀錄的服務。只在記憶體：devhub 再次重啟就重新驗證，不會有紀錄可移除。
- * 這些服務的 port 若還有程序在監聽，那個程序可能是被重用 pid 的無關程式，普通停止不可依 port 送訊號；要明確接管（takeover）才行。
+ * 啟動時身分驗證沒過（逾時、查不到、或確定 pid 已被別的程式重用）而被移除程序紀錄的服務，存在 state.unverified（舊狀態檔沒有此欄位照舊）。
+ * 這些服務的 port 若還有程序在監聽，那個程序可能是無關程式，普通停止不可依 port 送訊號；要明確接管（takeover）才行。
+ * 持久化：devhub 再重啟時已沒有程序紀錄可驗證，標記必須留著；清除時機見 guardUnverified、stopService、啟動服務與重開機。
  */
-const unverified = new Set();
+const unverified = {
+  has: (k) => !!state.unverified?.[k],
+  add: (k) => { (state.unverified ??= {})[k] = Date.now(); saveState(); },
+  delete: (k) => { if (state.unverified?.[k]) { delete state.unverified[k]; saveState(); } },
+};
 
 /**
  * 普通停止／重啟遇到 unverified 的服務、且 port 仍被監聽：拒絕（409，code unverified），訊息說明如何明確接管。
@@ -501,7 +506,7 @@ async function guardUnverified(key, takeover) {
   const route = loadRoutes(loadConfig()).find((r) => r.key === key);
   if (!route || !(await routeUp(route))) { unverified.delete(key); return; }
   if (takeover) return;
-  throw new HttpError(409, `${key} 的程序身分無法確認（devhub 啟動時驗證逾時或查不到），port ${route.port} 上的程式可能不是服務本身，已拒絕依 port 停止；確定要停止請明確接管（介面按「接管」、CLI 加 --takeover、MCP 帶 takeover）`, { code: 'unverified', params: { key, port: String(route.port) }, key });
+  throw new HttpError(409, `${key} 的程序身分無法確認（devhub 啟動時驗證沒通過：逾時、查不到身分，或 pid 已被別的程式重用），port ${route.port} 上的程式可能不是服務本身，已拒絕依 port 停止；確定要停止請明確接管（介面按「接管」、CLI 加 --takeover、MCP 帶 takeover）`, { code: 'unverified', params: { key, port: String(route.port) }, key });
 }
 
 /** 單一總期限停止：SIGTERM 後等群組與 port 都清空，逾時或按「強制停止」就 SIGKILL。 */
@@ -2153,7 +2158,10 @@ async function apiRoutes(req, res, url, op) {
     const key = knownService(b); await readJson(req);
     const st = stopping.get(key); if (!st) throw new HttpError(409, `${key} 不在停止中`); enforceClaims(op, [{ key, action: 'stop' }]); noteOp([key], 'forcestop', op); st.ctl.force = true; return json({ ok: true });
   }
-  if (post && a === 'services' && b && c === 'stop') { const key = knownService(b), body = await readJson(req); enforceClaims(op, [{ key, action: 'stop' }]); await guardUnverified(key, body.takeover === true); noteOp([key], 'stop', op); forget([key]);
+  if (post && a === 'services' && b && c === 'stop') { const key = knownService(b), body = await readJson(req); enforceClaims(op, [{ key, action: 'stop' }]);
+    // 先 forget 再檢查：檢查要連 port，期間恢復流程不可搶先把這個服務啟動；被拒絕就把 desired 還回去
+    { const prev = state.desired[key]; forget([key]); try { await guardUnverified(key, body.takeover === true); } catch (e) { if (prev) { state.desired[key] = prev; saveState(); } throw e; } }
+    noteOp([key], 'stop', op);
     { const p = liveProc(key); if (p && missingWorktreeOf(loadConfig().services[key]?.repo, p.worktree, p.startedAt)) op.params = { reason: 'worktreeMissing', from: p.worktree }; }
     if (buildCtl.has(key)) { buildCtl.get(key).abort(); return json({ ok: true, cancelledBuild: true }); } // 建置中按「停止」＝取消建置（啟動流程隨即失敗、不啟動容器）
     await exclusive(key, () => stopService(key, { takeover: body.takeover === true })); return json({ ok: true }); }
@@ -2303,8 +2311,8 @@ let restoreReport = null;
  */
 async function verifyProcs() {
   const pending = new Map();
-  // unknown = 逾時或查不到身分：port 上若還有程序，無法判斷它是不是服務本身，標成 unverified；確定 pid 已被重用的不標（維持原本的占用處理）
-  const drop = (k, why, unknown = false) => { console.error(`${k} 的程序（pid ${state.procs[k]?.pid}）${why}，不當作服務自己`); delete state.procs[k]; if (unknown) unverified.add(k); };
+  // 一律標成 unverified：逾時或查不到身分，或確定 pid 已被重用，port 上若還有程序都不能當成服務本身
+  const drop = (k, why) => { console.error(`${k} 的程序（pid ${state.procs[k]?.pid}）${why}，不當作服務自己`); delete state.procs[k]; unverified.add(k); };
   const check = Promise.all(Object.entries(state.procs).filter(([, p]) => pidAlive(p.pid)).map(async ([k, p]) => {
     pending.set(k, p.pid);
     if (VERIFY_DELAY_MS) await sleep(VERIFY_DELAY_MS); // 測試用：拉長驗證時間，確認驗證完成前的停止請求會等
@@ -2312,12 +2320,12 @@ async function verifyProcs() {
     if (pending.get(k) !== p.pid) return; // 已因逾時移除
     pending.delete(k);
     if (state.procs[k]?.pid !== p.pid) return;
-    if (!now) drop(k, '查不到啟動時間，無法確認身分', true);
+    if (!now) drop(k, '查不到啟動時間，無法確認身分');
     else if (pidReused(p, now)) drop(k, '已不是當初啟動的程序');
   })).catch((e) => console.error('驗證服務程序失敗：', e));
   try { await Promise.race([check, sleep(VERIFY_TIMEOUT_MS)]); }
   finally {
-    for (const [k, pid] of pending) if (state.procs[k]?.pid === pid) drop(k, '驗證逾時，無法確認身分', true);
+    for (const [k, pid] of pending) if (state.procs[k]?.pid === pid) drop(k, '驗證逾時，無法確認身分');
     pending.clear(); procsVerified = true; verifiedDone();
   }
 }
@@ -2326,6 +2334,7 @@ async function onServerStart() {
   const boot = bootTime(), rebooted = rebootedSince(state.bootAt, boot), cfg = loadConfig(), restore = restoreOnBootOf(cfg);
   // 確認重開機過就全清：開機前 60 秒內啟動的落在容許誤差內，只看啟動時間會漏掉
   for (const [k, p] of Object.entries(state.procs)) if (rebooted || fromBeforeBoot(p, boot)) delete state.procs[k];
+  if (rebooted) state.unverified = {}; // 重開機後舊程序都不在了，上次的未驗證標記作廢
   // 同一次開機內服務被結束後，pid 也可能被別的程式重用：只看 pid 存活會把它當成服務在執行，恢復就會略過它，停止時甚至會砍到別的程式
   await verifyProcs();
   if (rebooted && !restore) state.desired = {}; // 沒恢復＝上次狀態到此為止，之後才開啟設定也不會把更早的服務叫起來
