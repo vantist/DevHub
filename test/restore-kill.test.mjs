@@ -238,6 +238,8 @@ test('驗證逾時且程序正監聽服務 port：普通停止拒絕依 port 送
   const portOf = (await svc('web')).port;
   const other = await reuseScenario(() => {}, { listen: portOf });
   writeState((st) => { delete st.procs.web.identity; st.procs.web.startedAt = Date.now(); });
+  const keep = { desired: readState().desired.web, selected: readState().selected.web };
+  assert.equal(keep.desired.worktree, feat, '初始就有 desired（含 worktree）');
   await boot({ DEVHUB_VERIFY_DELAY_MS: '6000', DEVHUB_VERIFY_TIMEOUT_MS: '1000' });
   await waitFor(async () => { const s = await svc('web'); return s.status === 'occupied' && s; }, { what: 'web 顯示被占用' });
   assert.equal((await svc('web')).unverified, true, '標成身分未確認');
@@ -246,7 +248,8 @@ test('驗證逾時且程序正監聽服務 port：普通停止拒絕依 port 送
   assert.equal(refused.json.code, 'unverified');
   assert.match(refused.json.error, /takeover/);
   assert.doesNotThrow(() => process.kill(other.pid, 0), '沒有對監聽 port 的程序送訊號');
-  assert.ok(readState().desired.web, '被拒絕的停止不清掉 desired');
+  assert.deepEqual(readState().desired.web, keep.desired, '被拒絕的停止不清掉 desired，worktree 原樣保留');
+  assert.equal(readState().selected.web, keep.selected, 'worktree 選擇不變');
   assert.equal((await call('POST', '/api/services/web/restart', { worktree: feat })).status, 409, '重啟同樣不能依 port 停止');
   assert.doesNotThrow(() => process.kill(other.pid, 0));
   assert.ok(readState().unverified.web, '標記寫進狀態檔');
@@ -259,6 +262,37 @@ test('驗證逾時且程序正監聽服務 port：普通停止拒絕依 port 送
   await waitFor(() => { try { process.kill(other.pid, 0); return false; } catch { return true; } }, { what: '占 port 的程序被停止' });
   pids.delete(other.pid);
   assert.equal((await svc('web')).unverified, undefined, '接管後標記清除');
+  assert.equal((await call('POST', '/api/services/web/start', { worktree: feat })).status, 200);
+  await running('web');
+});
+
+test('帶未驗證標記、port 空閒：停止直接返回且標記保留；之後有程序開始監聽（含兩次探測之間）不會被送訊號，只有明確接管才停止', async () => {
+  const portOf = (await svc('web')).port;
+  const other = await reuseScenario(() => {});
+  writeState((st) => { delete st.procs.web.identity; st.procs.web.startedAt = Date.now(); });
+  await boot({ DEVHUB_VERIFY_DELAY_MS: '6000', DEVHUB_VERIFY_TIMEOUT_MS: '1000' });
+  const listener = { pid: 0 };
+  const stopping = call('POST', '/api/services/web/stop', {}); // 驗證逾時後只檢查一次 port（空閒）就返回
+  await waitFor(() => readState().unverified?.web, { what: '驗證逾時，標記寫入' });
+  await new Promise((r) => setTimeout(r, 300)); // 讓檢查先探測完（此時 port 空閒）
+  const l = spawn(process.execPath, ['-e', `require('net').createServer().listen(${portOf}, '127.0.0.1')`], { detached: true, stdio: 'ignore' });
+  listener.pid = l.pid; pids.add(l.pid);
+  await waitFor(() => new Promise((r) => { const c = net.connect(portOf, '127.0.0.1'); c.once('connect', () => { c.destroy(); r(true); }); c.once('error', () => r(false)); }), { what: '新的監聽者出現' });
+  const res = await stopping;
+  assert.equal(res.status, 200, '檢查時 port 空閒：直接返回');
+  assert.doesNotThrow(() => process.kill(listener.pid, 0), '檢查之後才出現的監聽者沒被送訊號');
+  assert.ok(readState().unverified.web, '標記保留到明確接管或正常啟動');
+  await shutdown(); await boot(); // 標記也要撐過 devhub 重啟
+  const refused = await call('POST', '/api/services/web/stop', {});
+  assert.equal(refused.status, 409, 'port 被占用：拒絕');
+  assert.equal(refused.json.code, 'unverified');
+  assert.equal((await call('POST', '/api/services/web/restart', { worktree: feat })).status, 409);
+  assert.doesNotThrow(() => process.kill(listener.pid, 0));
+  assert.equal((await call('POST', '/api/services/web/stop', { takeover: true })).status, 200, '明確接管才停止');
+  await waitFor(() => { try { process.kill(listener.pid, 0); return false; } catch { return true; } }, { what: '占 port 的程序被停止' });
+  pids.delete(listener.pid);
+  assert.equal(readState().unverified?.web, undefined, '接管後標記清除');
+  killTree(other.pid); pids.delete(other.pid);
   assert.equal((await call('POST', '/api/services/web/start', { worktree: feat })).status, 200);
   await running('web');
 });
@@ -279,6 +313,28 @@ test('驗證確定 pid 被重用（身分不符）且該程序占著服務 port�
   pids.delete(other.pid);
   assert.equal((await call('POST', '/api/services/web/start', { worktree: feat })).status, 200);
   await running('web');
+});
+
+test('服務正忙（重啟中）時普通停止回「正在處理中」409：desired 與 worktree 紀錄仍在', async () => {
+  const cfgFile = path.join(tmp, 'services.json');
+  const p2 = await freePort();
+  const cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+  cfg.services.busy = { port: p2, repo: 'app', cwd: '.', cmd: `node "${FAKESVC}" slow ${p2} "3"` }; // 收到 SIGTERM 後 3 秒才退出：重啟的停止階段會占著服務鎖
+  fs.writeFileSync(cfgFile, JSON.stringify(cfg));
+  assert.equal((await call('POST', '/api/services/busy/start', { worktree: feat })).status, 200);
+  await running('busy');
+  const before = readState().desired.busy;
+  assert.equal(before.worktree, feat, '啟動後就有 desired');
+  const restarting = call('POST', '/api/services/busy/restart', { worktree: feat });
+  await waitFor(async () => (await svc('busy')).busy, { what: 'busy 服務被鎖住' });
+  const refused = await call('POST', '/api/services/busy/stop', {});
+  assert.equal(refused.status, 409);
+  assert.match(refused.json.error, /正在處理中/);
+  assert.deepEqual(readState().desired.busy, before, '忙碌的 409 不清掉 desired');
+  assert.equal((await restarting).status, 200);
+  await running('busy');
+  assert.equal((await call('POST', '/api/services/busy/stop', {})).status, 200);
+  assert.equal(readState().desired.busy, undefined, '正常停止才清 desired');
 });
 
 test('恢復途中被使用者停止：排隊中的服務不啟動，也不列入結果（不誤報成已恢復）', async () => {

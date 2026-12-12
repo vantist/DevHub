@@ -497,28 +497,30 @@ const unverified = {
 };
 
 /**
- * 普通停止／重啟遇到 unverified 的服務、且 port 仍被監聽：拒絕（409，code unverified），訊息說明如何明確接管。
- * 已有新的程序紀錄（服務被正常重新啟動）或 port 已空就清除標記；takeover = true（使用者明確接管）放行，標記由 stopService 結束時清除。
+ * 普通停止／重啟遇到 unverified 的服務：port 被監聽就拒絕（409，code unverified）；port 空閒回傳 'free'，呼叫端直接返回、不可再探測 port
+ * （再探測時若剛好有別的程式開始監聽，會被當成服務本身送訊號）；其餘情況（沒有標記、已有新的程序紀錄、明確接管）回傳 'ok'。
+ * 一次停止流程只檢查一次：呼叫端把結果交給 stopService（verdict），stopService 不會重查。標記不因 port 空閒而清除，
+ * 要到明確接管或服務正常啟動才清；已有新的程序紀錄（服務被正常重新啟動）清除標記。
  */
 async function guardUnverified(key, takeover) {
-  if (!unverified.has(key)) return;
-  if (liveProc(key)) { unverified.delete(key); return; }
+  if (!unverified.has(key)) return 'ok';
+  if (liveProc(key)) { unverified.delete(key); return 'ok'; }
+  if (takeover) return 'ok';
   const route = loadRoutes(loadConfig()).find((r) => r.key === key);
-  if (!route || !(await routeUp(route))) { unverified.delete(key); return; }
-  if (takeover) return;
+  if (!route || !(await routeUp(route))) return 'free';
   throw new HttpError(409, `${key} 的程序身分無法確認（devhub 啟動時驗證沒通過：逾時、查不到身分，或 pid 已被別的程式重用），port ${route.port} 上的程式可能不是服務本身，已拒絕依 port 停止；確定要停止請明確接管（介面按「接管」、CLI 加 --takeover、MCP 帶 takeover）`, { code: 'unverified', params: { key, port: String(route.port) }, key });
 }
 
 /** 單一總期限停止：SIGTERM 後等群組與 port 都清空，逾時或按「強制停止」就 SIGKILL。 */
-async function stopService(key, { takeover = false } = {}) {
+async function stopService(key, { takeover = false, verdict } = {}) {
   const cfg = loadConfig();
   const route = loadRoutes(cfg).find((r) => r.key === key);
   if (!route) throw new HttpError(404, `未知服務：${key}`, { code: 'svcUnknown', params: { key } });
   if (isRouteKind(cfg.services[key])) throw new HttpError(400, '只轉送的路由沒有程序可操作');
   if (isContainerKind(cfg.services[key])) return stopContainerService(key, cfg.services[key]);
   const p = liveProc(key);
-  await guardUnverified(key, takeover);
-  if (!p && !(await routeUp(route))) return;
+  if ((verdict ?? await guardUnverified(key, takeover)) === 'free') return; // 帶標記且 port 空閒：沒東西可停，也不再探測（路由層已檢查過就用它的結果，不重查）
+  if (!p && !(await routeUp(route))) { if (takeover) unverified.delete(key); return; } // 明確接管但 port 已空：標記到此結束
   const timeoutSec = cfg.services[key].stopTimeoutSec ?? STOP_GRACE_MS / 1000;
   const ctl = { force: false };
   stopping.set(key, { since: Date.now(), timeoutSec, ctl });
@@ -2159,12 +2161,26 @@ async function apiRoutes(req, res, url, op) {
     const st = stopping.get(key); if (!st) throw new HttpError(409, `${key} 不在停止中`); enforceClaims(op, [{ key, action: 'stop' }]); noteOp([key], 'forcestop', op); st.ctl.force = true; return json({ ok: true });
   }
   if (post && a === 'services' && b && c === 'stop') { const key = knownService(b), body = await readJson(req); enforceClaims(op, [{ key, action: 'stop' }]);
-    // 先 forget 再檢查：檢查要連 port，期間恢復流程不可搶先把這個服務啟動；被拒絕就把 desired 還回去
-    { const prev = state.desired[key]; forget([key]); try { await guardUnverified(key, body.takeover === true); } catch (e) { if (prev) { state.desired[key] = prev; saveState(); } throw e; } }
-    noteOp([key], 'stop', op);
-    { const p = liveProc(key); if (p && missingWorktreeOf(loadConfig().services[key]?.repo, p.worktree, p.startedAt)) op.params = { reason: 'worktreeMissing', from: p.worktree }; }
-    if (buildCtl.has(key)) { buildCtl.get(key).abort(); return json({ ok: true, cancelledBuild: true }); } // 建置中按「停止」＝取消建置（啟動流程隨即失敗、不啟動容器）
-    await exclusive(key, () => stopService(key, { takeover: body.takeover === true })); return json({ ok: true }); }
+    const takeover = body.takeover === true;
+    // 建置中按「停止」＝取消建置（啟動流程隨即失敗、不啟動容器）：獨立路徑，不經服務鎖
+    if (buildCtl.has(key)) { noteOp([key], 'stop', op); forget([key]); buildCtl.get(key).abort(); return json({ ok: true, cancelledBuild: true }); }
+    // 拿到服務鎖才 forget（鎖被占用的 409 不會動到 desired）；任何拒絕（身分未確認、系統程序占 port 等 HttpError）都把 desired 還回去。
+    // forget 在檢查 port 之前：檢查要連 port，期間恢復流程不可搶先把這個服務啟動。整個停止流程只做一次未驗證檢查（結果交給 stopService）
+    await exclusive(key, async () => {
+      const prev = state.desired[key];
+      forget([key]);
+      try {
+        const verdict = await guardUnverified(key, takeover);
+        noteOp([key], 'stop', op);
+        const p = liveProc(key);
+        if (p && missingWorktreeOf(loadConfig().services[key]?.repo, p.worktree, p.startedAt)) op.params = { reason: 'worktreeMissing', from: p.worktree };
+        await stopService(key, { takeover, verdict });
+      } catch (e) {
+        if (prev && e instanceof HttpError) { state.desired[key] = prev; saveState(); }
+        throw e;
+      }
+    });
+    return json({ ok: true }); }
   if (post && a === 'services' && b && c === 'takeover' && isContainerKind(loadConfig().services[knownService(b)])) throw new HttpError(400, '容器服務沒有接管，請直接啟動');
   if (post && a === 'services' && b && ['start', 'restart', 'takeover'].includes(c)) {
     const key = knownService(b), body = await readJson(req), cfg = loadConfig(), svc = cfg.services[key];
