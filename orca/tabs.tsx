@@ -1,7 +1,7 @@
 // Proxy、活動、系統三個分頁。
 import { Stack, Row, Text, Badge, Card, Collapsible, KeyValue, Callout, EmptyState, RelativeTime, Spinner, Separator } from 'orca';
 import { fill } from './i18n.mjs';
-import { Ask } from './ui.tsx';
+import { Ask, Run } from './ui.tsx';
 
 export function Proxy({ t, p }: any) {
   return (
@@ -79,7 +79,7 @@ export function System({ t, d }: any) {
     <Stack gap="sm">
       <KeyValue items={[{ label: t.version, value: d.version }, ...(d.latest ? [{ label: t.latest, value: d.latest }] : [])]} />
       <Row gap="sm" wrap>
-        <Ask t={t} action="checkUpdate" label="aCheckUpdate" />
+        <Run t={t} action="checkUpdate" label="aCheckUpdate" />
         {d.latest ? <Ask t={t} action="update" label="aUpdate" /> : null}
       </Row>
       <Separator />
