@@ -2,6 +2,12 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.43.0 — 2026-12-13
+
+This release does **not require restarting the devhub server**. Orca plugin users get it on update, with no new permissions to approve.
+
+- **Start, stop and restart services and check for devhub updates right from the Orca sidebar**: these low-risk actions run when you press the button, with no agent session needed; progress and the result (with the reason on failure) appear at the top of the sidebar. Every other button (settings, claims, stacks, proxy, TLS and so on) is unchanged: it types the request into the agent input box for you to confirm. The plugin accepts only these actions and existing service names, and the audit log shows the actor `orca-panel`. The CLI and MCP are unaffected. (#86)
+
 ## 0.42.0 — 2026-12-12
 
 This release **requires restarting the devhub server** (your services are not affected).

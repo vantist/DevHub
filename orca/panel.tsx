@@ -1,10 +1,12 @@
-// 側欄 panel：以瀏覽為主。按鈕只把指令填進 agent 的輸入框（不送出），panel 本身不改任何東西。
+// 側欄 panel：以瀏覽為主。啟動、停止、重啟服務與檢查更新由 worker 直接執行（白名單，見 jobs.mjs）；其他按鈕只把指令填進 agent 的輸入框（不送出）。
 import { atom, read, set, update, env, plugin, Stack, Row, Text, Button, IconButton, Badge, Card, Tabs, Tab, Collapsible, KeyValue, CodeView, Callout, EmptyState, Spinner, RelativeTime } from 'orca';
 import { strings, fill } from './i18n.mjs';
-import { notice, send, Ask } from './ui.tsx';
+import { notice, send, Ask, Run, jobs, loadJobs } from './ui.tsx';
 import { Proxy, Activity, System } from './tabs.tsx';
 
 const REFRESH_MS = 5000;
+/** 有工作在跑時多久讀一次進度。 */
+const JOB_MS = 1500;
 const TONE = { running: 'success', starting: 'accent', building: 'accent', stopping: 'accent', partial: 'warning', occupied: 'warning', unhealthy: 'danger', failed: 'danger', stopped: 'neutral' };
 
 const data = atom<any>(null);
@@ -31,9 +33,38 @@ async function showLog(key: string) {
 }
 
 export function setup(ctx: any) {
-  load();
-  const timer = setInterval(() => { if (read(ctx.visible)) load(); }, REFRESH_MS);
-  return () => clearInterval(timer);
+  let timer: any, stopped = false, wasRunning = false;
+  const tick = async () => {
+    if (read(ctx.visible)) {
+      await loadJobs();
+      const running = read(jobs).some((j: any) => j.state === 'running');
+      // 進行中只輪詢進度；結束後第一輪就重讀服務狀態
+      if (!running || !read(data)) await load();
+      wasRunning = running;
+    }
+    if (!stopped) timer = setTimeout(tick, wasRunning ? JOB_MS : REFRESH_MS);
+  };
+  tick();
+  return () => { stopped = true; clearTimeout(timer); };
+}
+
+/** 直接執行中的動作與結果：進行中轉圈、成功短暫顯示、失敗顯示原因直到關掉。 */
+function Jobs({ t }: any) {
+  const list = read(jobs);
+  if (!list.length) return null;
+  const title = (j: any) => `${t[j.action === 'checkUpdate' ? 'aCheckUpdate' : `a${j.action[0].toUpperCase()}${j.action.slice(1)}`]}${j.name ? ` ${j.name}` : ''}`;
+  return (
+    <Stack gap="xs">
+      {list.map((j: any) => (
+        <Callout key={j.id} tone={j.state === 'running' ? 'accent' : j.state === 'ok' ? 'success' : 'danger'} title={title(j)}>
+          {j.state === 'running' ? <Spinner label={t.working} /> : null}
+          {j.state === 'failed' ? <CodeView code={j.output} maxHeight="sm" wrap /> : null}
+          {j.state === 'ok' && j.result ? <Text size="sm">{fill(j.result.skipped ? t.cloneNote : j.result.updateAvailable ? t.hasNew : t.upToDate, { v: j.result.remote, l: j.result.local })}</Text> : null}
+          {j.state === 'running' ? null : <Row><Button size="xs" variant="ghost" onPress={async () => { await plugin.request('dismiss', { id: j.id }).catch(() => null); loadJobs(); }}>{t.dismiss}</Button></Row>}
+        </Callout>
+      ))}
+    </Stack>
+  );
 }
 
 function Attention({ t, items }: any) {
@@ -46,7 +77,7 @@ function Attention({ t, items }: any) {
           {a.error ? <Text size="sm">{a.error}</Text> : null}
           <Row gap="sm" wrap>
             <Ask t={t} action="debug" name={a.key} label="aDebug" />
-            <Ask t={t} action="restart" name={a.key} label="aRestart" />
+            <Run t={t} action="restart" name={a.key} label="aRestart" />
           </Row>
         </Callout>
       ) : a.type === 'proxy' ? (
@@ -84,8 +115,8 @@ function Service({ t, s }: any) {
         {s.env ? <CodeView label={t.env} code={s.env} maxHeight="sm" /> : null}
         {log === undefined ? <Row><Button size="xs" variant="ghost" onPress={() => showLog(s.key)}>{t.showLog}</Button></Row> : <CodeView label={t.log} code={log} maxHeight="md" wrap />}
         <Row gap="sm" wrap>
-          {s.up ? <Ask t={t} action="restart" name={s.key} label="aRestart" /> : <Ask t={t} action="start" name={s.key} label="aStart" />}
-          {s.up ? <Ask t={t} action="stop" name={s.key} label="aStop" /> : null}
+          {s.up ? <Run t={t} action="restart" name={s.key} label="aRestart" /> : <Run t={t} action="start" name={s.key} label="aStart" />}
+          {s.up ? <Run t={t} action="stop" name={s.key} label="aStop" /> : null}
           {s.rebuild ? <Ask t={t} action="rebuild" name={s.key} label="aRebuild" /> : null}
           {s.kind === 'process' ? <Ask t={t} action="switch" name={s.key} label="aSwitch" /> : null}
           {s.claim ? <Ask t={t} action="release" name={s.key} label="aRelease" /> : <Ask t={t} action="claim" name={s.key} label="aClaim" />}
@@ -126,6 +157,7 @@ export default function Panel() {
           {d.running ? <Button size="xs" variant="outline" icon="open-external" onPress={() => send('open', {})}>{t.openFull}</Button> : null}
         </Row>
       </Row>
+      <Jobs t={t} />
       {said ? <Callout tone={said.ok ? 'success' : 'warning'}><Text size="sm">{said.message}</Text></Callout> : null}
       {!d.running ? (
         <EmptyState title={t.stoppedTitle} description={d.error}>

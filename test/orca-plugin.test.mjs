@@ -6,9 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { createPlugin, pickLang, parseEnv, externalOpener, writeMcpShim, mcpShimPath } from '../orca/worker.mjs';
+import { createPlugin, failReason, pickLang, parseEnv, externalOpener, writeMcpShim, mcpShimPath } from '../orca/worker.mjs';
 import { overview, oneLine, auditView, systemView } from '../orca/model.mjs';
 import { createAsker } from '../orca/agent.mjs';
+import { createJobs, ACTIONS } from '../orca/jobs.mjs';
 import { STRINGS } from '../orca/i18n.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -214,4 +215,59 @@ test('通知時間軸：輪詢比對出服務意外停止；第一次輪詢不�
   await s.plugin.poll();
   const { notices } = await s.plugin.requests.activity({ locale: 'en' });
   assert.deepEqual(notices.map((n) => n.key), ['api']);
+});
+
+/** 直接執行的動作：等背景工作結束。 */
+const settle = () => new Promise((r) => setTimeout(r, 10));
+
+test('直接執行：只有白名單動作與現有服務 key；指令列由 worker 組出，帶操作者', async () => {
+  assert.deepEqual(Object.keys(ACTIONS), ['start', 'stop', 'restart', 'checkUpdate']);
+  const s = setup({ up: true, get: async () => ({ status: 200, json: { services: [{ key: 'acme-api' }, { key: '-x' }] } }) });
+  const ex = (input) => s.plugin.requests.exec(input);
+  for (const bad of [{ action: 'rm' }, { action: 'delete', name: 'acme-api' }, { action: 'restart' }, { action: 'restart', name: 'nope' }, { action: 'restart', name: '-x' }, { action: 'restart', name: ['acme-api'] }, { action: '__proto__', name: 'acme-api' }, null, undefined]) {
+    assert.deepEqual(await ex(bad), { ok: false, reason: 'unknown' }, JSON.stringify(bad));
+  }
+  assert.deepEqual(s.calls, []);
+  assert.equal((await ex({ action: 'restart', name: 'acme-api', cmd: 'rm -rf /' })).ok, true);
+  await settle();
+  assert.deepEqual(s.calls, ['restart acme-api --actor orca-panel']);
+});
+
+test('直接執行：進行中不重複、成功短暫保留、失敗留到關閉並帶原因', async () => {
+  let release, fail = false;
+  const s = setup({ up: true, get: async () => ({ status: 200, json: { services: [{ key: 'api' }] } }), cli: (_n, _e, args) => (fail ? Promise.reject(new Error('api：port 5411 被占用')) : new Promise((r) => { release = () => r({ ok: true }); })) });
+  const a = await s.plugin.requests.exec({ action: 'start', name: 'api' });
+  assert.deepEqual((await s.plugin.requests.exec({ action: 'start', name: 'api' })).id, a.id); // 同一目標不重複
+  assert.deepEqual((await s.plugin.requests.jobs()).jobs.map((j) => [j.action, j.name, j.state]), [['start', 'api', 'running']]);
+  release();
+  await settle();
+  assert.deepEqual((await s.plugin.requests.jobs()).jobs.map((j) => j.state), ['ok']);
+  fail = true;
+  await s.plugin.requests.exec({ action: 'stop', name: 'api' });
+  await settle();
+  const [failed] = (await s.plugin.requests.jobs()).jobs;
+  assert.deepEqual([failed.state, failed.output], ['failed', 'api：port 5411 被占用']);
+  assert.deepEqual(await s.plugin.requests.dismiss({ id: failed.id }), { ok: true });
+  assert.deepEqual((await s.plugin.requests.jobs()).jobs.map((j) => j.state), ['ok']);
+});
+
+test('直接執行：成功的結果過一陣子消失；同時進行有上限；檢查更新帶回版本資訊', async () => {
+  let t = 0;
+  const pending = [];
+  const jobs = createJobs({ run: (argv) => (argv[0] === 'plugin' ? Promise.resolve({ ok: true, local: '1.0.0', remote: '1.1.0', updateAvailable: true }) : new Promise((r) => pending.push(r))), keys: async () => ['a', 'b', 'c', 'd', 'e'], now: () => t });
+  for (const k of ['a', 'b', 'c', 'd']) assert.equal((await jobs.start({ action: 'start', name: k })).ok, true);
+  assert.deepEqual(await jobs.start({ action: 'start', name: 'e' }), { ok: false, reason: 'busy' });
+  pending.forEach((r) => r({ ok: true }));
+  await settle();
+  assert.equal((await jobs.start({ action: 'checkUpdate', name: 'ignored' })).job.name, '');
+  await settle();
+  assert.deepEqual(jobs.list().find((j) => j.action === 'checkUpdate').result, { ok: true, local: '1.0.0', remote: '1.1.0', updateAvailable: true });
+  t = 60_000;
+  assert.deepEqual(jobs.list(), []);
+});
+
+test('CLI 失敗的原因：error，或服務操作裡第一個失敗的服務與 Log 尾端', () => {
+  assert.equal(failReason({ ok: false, error: '無法連到 devhub' }), '無法連到 devhub');
+  assert.equal(failReason({ ok: false, results: [{ service: 'a', ok: true }, { service: 'b', ok: false, error: '逾時', logTail: ['boom'] }] }), 'b：逾時\nboom');
+  assert.equal(failReason(null), '');
 });
