@@ -10,7 +10,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { ROOT } from '../shared/paths.mjs';
 import { decideRebuildRestart, staticResponse, ADMIN_ASSETS } from '../shared/lib.mjs';
 import { terminate } from './stop.mjs';
-import { bootTime, rebootedSince, fromBeforeBoot, restoreOnBootOf } from './restore.mjs';
+import { bootTime, rebootedSince, fromBeforeBoot, restoreOnBootOf, pidReused } from './restore.mjs';
 import { plat } from '../shared/platform.mjs';
 import { gitWorktrees, normalizeRepos, worktreeGone, createGitCache, mergeWorktrees, uniqueRepoName, worktreeDetails } from './worktrees.mjs';
 import { createSwr, expandStack, planStart, runStart, planRestart, runRestart, planStop, runStop, stackConcurrency, projectNameFromRemote, serviceLabel, fetchGitlabName, resolveProjectName, compareServices, groupServices, createSnapshotter, createListenerCache, createBackoff, applyStackEdit, deleteStack, writeJsonAtomic, selectLogLines } from '../shared/lib.mjs';
@@ -2268,6 +2268,8 @@ async function onServerStart() {
   const boot = bootTime(), rebooted = rebootedSince(state.bootAt, boot), cfg = loadConfig(), restore = restoreOnBootOf(cfg);
   // 確認重開機過就全清：開機前 60 秒內啟動的落在容許誤差內，只看啟動時間會漏掉
   for (const [k, p] of Object.entries(state.procs)) if (rebooted || fromBeforeBoot(p, boot)) delete state.procs[k];
+  // 同一次開機內服務被結束後，pid 也可能被別的程式重用：只看 pid 存活會把它當成服務在執行，恢復就會略過它，停止時甚至會砍到別的程式
+  await Promise.all(Object.entries(state.procs).filter(([, p]) => pidAlive(p.pid)).map(async ([k, p]) => { if (pidReused(p, await plat.processStartMs(p.pid))) delete state.procs[k]; })); // 平行查：Windows 每次要開一個 PowerShell
   if (rebooted && !restore) state.desired = {}; // 沒恢復＝上次狀態到此為止，之後才開啟設定也不會把更早的服務叫起來
   state.bootAt = boot;
   if (!rebooted) {
@@ -2315,8 +2317,8 @@ async function restoreServices(cfg, trigger) {
     stop: () => {},
     waitUp: async (k) => { if (wanted(k)) await waitUp(k, cfg.stackTimeoutSec); },
   });
-  // 原本就在執行的不列入結果：devhub 只是重啟時，沒掛掉的服務不需要一行行寫「原本就在執行」
-  restoreReport = { ...restoreReport, state: 'done', results: r.results.filter((x) => x.action !== 'skip').map(({ key, ok, error }) => ({ key, ok, ...(error ? { error, ...codes[key] } : {}) })) };
+  // 不列入結果：原本就在執行的（devhub 只是重啟時，沒掛掉的服務不需要一行行寫），以及恢復途中被使用者停止的（已不在 desired；runStart 仍把它算成功）
+  restoreReport = { ...restoreReport, state: 'done', results: r.results.filter((x) => x.action !== 'skip' && wanted(x.key)).map(({ key, ok, error }) => ({ key, ok, ...(error ? { error, ...codes[key] } : {}) })) };
   for (const x of restoreReport.results.filter((x) => !x.ok)) { appendSvcLog(x.key, cfg.services[x.key], `啟動時恢復失敗：${x.error}`); console.error(`啟動時恢復 ${x.key} 失敗：${x.error}`); }
   SNAP.invalidate();
 }

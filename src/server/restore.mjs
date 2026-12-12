@@ -15,3 +15,12 @@ export const fromBeforeBoot = (proc, boot) => proc.startedAt < boot - BOOT_TOLER
 
 /** @param {object} raw services.json 解析後的內容 */
 export const restoreOnBootOf = (raw) => raw?.server?.restoreOnBoot === true;
+
+/** 程序啟動時間與紀錄的啟動時間容許的誤差：ps 只到秒，紀錄是 spawn 之後才取的時間。 */
+export const START_TOLERANCE_MS = 10_000;
+
+/**
+ * pid 還活著，但那個程序是在服務啟動之後才出現的＝原本的服務已經結束、pid 被別的程式重用，不能當成服務在執行。
+ * 查不到啟動時間（startMs 為 null）時保守視為沒重用，維持原本的判斷。
+ */
+export const pidReused = (proc, startMs) => Number.isFinite(startMs) && startMs > proc.startedAt + START_TOLERANCE_MS;

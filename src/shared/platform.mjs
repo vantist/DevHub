@@ -194,6 +194,22 @@ export function createPlatform({
     return (await run('ps', ['-p', String(pid), '-o', 'command='], { timeout: 5000 })).stdout.trim();
   }
 
+  /**
+   * PID 的程序啟動時間（毫秒）；程序不存在或查不到回傳 null。POSIX 用 ps 的 lstart（秒為單位，固定 C locale 才解析得出來）；
+   * Windows 用 PowerShell 的 Get-Process。用來分辨「記下的 pid 還活著」是原本的服務，還是 pid 被別的程式重用。
+   */
+  async function processStartMs(pid) {
+    try {
+      if (isWin) {
+        const script = `[Console]::Out.Write(([DateTimeOffset](Get-Process -Id ${Number(pid)} -ErrorAction Stop).StartTime).ToUnixTimeMilliseconds())`;
+        const { stdout } = await run('powershell', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], { timeout: 15_000 });
+        return Number(stdout.trim()) || null;
+      }
+      const { stdout } = await run('ps', ['-p', String(pid), '-o', 'lstart='], { timeout: 5000, env: { ...env, LC_ALL: 'C' } });
+      return Date.parse(stdout.trim()) || null;
+    } catch { return null; }
+  }
+
   /** PID 的工作目錄（POSIX 用 lsof；Windows 沒有不需額外權限的查法，回傳空字串）。只用於顯示外部佔用者在哪個目錄啟動。 */
   async function processCwd(pid) {
     if (isWin) return '';
@@ -352,7 +368,7 @@ export function createPlatform({
     return null;
   }
 
-  return { platform, isWin, decode, startDocker, path: P, run, cmdSpec, listenerPids, listenerMap, processName, processCommand, processCwd, protectedHolder, spawnShell, signalGroup, signalPid, signalProcess, pidAlive, groupAlive, svcEnv, configDir, userPath, expandHome, pathKey, samePath, isUnder, nativePath, longPath, launchBreakaway, chmod, bindHost, bindError };
+  return { platform, isWin, decode, startDocker, path: P, run, cmdSpec, listenerPids, listenerMap, processName, processCommand, processCwd, processStartMs, protectedHolder, spawnShell, signalGroup, signalPid, signalProcess, pidAlive, groupAlive, svcEnv, configDir, userPath, expandHome, pathKey, samePath, isUnder, nativePath, longPath, launchBreakaway, chmod, bindHost, bindError };
 }
 
 export const plat = createPlatform();

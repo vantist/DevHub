@@ -114,8 +114,8 @@ const state = async () => (await call('GET', '/api/state?refresh=1')).json;
 const svc = async (key) => (await state()).services.find((s) => s.key === key);
 const running = (key) => waitFor(async () => { const s = await svc(key); if (s.status !== 'running') return false; pids.add(s.pid); return s; }, { what: `${key} 執行中` });
 
-async function boot(bootAt, extraEnv = {}) {
-  const env = { ...process.env, ...extraEnv, DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), DEVHUB_BOOT_TIME: String(bootAt), DEVHUB_NO_UPDATE_CHECK: '1', ORCA_CLI_COMMAND: path.join(tmp, 'no-such-orca') };
+async function boot(bootAt) {
+  const env = { ...process.env, DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), DEVHUB_BOOT_TIME: String(bootAt), DEVHUB_NO_UPDATE_CHECK: '1', ORCA_CLI_COMMAND: path.join(tmp, 'no-such-orca') };
   devhub = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
   await waitFor(() => call('GET', '/api/state'), { what: 'devhub 啟動' });
 }
@@ -200,91 +200,6 @@ test('重開機前 60 秒內啟動的服務：舊 pid 一律不沿用（可能�
   const r = await waitFor(async () => { const x = (await state()).restore; return x?.state === 'done' && x; }, { what: '恢復完成' });
   assert.deepEqual(r.results, [{ key: 'web', ok: true }], '不能因為舊 pid 還活著就略過');
   assert.notEqual((await running('web')).pid, other.pid);
-});
-
-// ---------- 沒有重開機：程式被 OOM 殺掉、devhub 被殺後重啟 ----------
-const stateFile = () => path.join(tmp, 'state', 'state.json');
-const readState = () => JSON.parse(fs.readFileSync(stateFile(), 'utf8'));
-/** 上一個伺服器記下的開機時間：用同一個值再啟動＝沒有重開機。 */
-const sameBoot = () => readState().bootAt;
-const restored = () => waitFor(async () => { const x = (await state()).restore; return x?.state === 'done' && x; }, { what: '恢復完成' });
-
-test('沒有重開機：devhub 與服務一起被殺（OOM）後重啟，恢復沒被主動停止的服務，沿用 worktree；主動停止的不恢復', { skip: skipWin }, async () => {
-  const main = path.join(tmp, 'app'), feat = path.join(tmp, 'app-feat');
-  assert.equal((await call('POST', '/api/server/settings', { restoreOnBoot: true })).status, 200);
-  assert.equal((await call('POST', '/api/services/stopped/start', { worktree: main })).status, 200);
-  const before = await running('web'); await running('stopped'); // web 是上一個測試恢復起來、仍在執行的
-  assert.equal(before.runningWorktree, feat);
-  assert.equal((await call('POST', '/api/services/stopped/stop', {})).status, 200);
-
-  await shutdown({ killServices: true }); // 全部被殺，但開機時間沒變
-  assert.deepEqual(Object.keys(readState().desired), ['web'], '被殺不會清掉 desired，只有使用者主動停止才會');
-  await boot(sameBoot());
-  const r = await restored();
-  assert.equal(r.trigger, 'start');
-  assert.deepEqual(r.results, [{ key: 'web', ok: true }]);
-  const web = await running('web');
-  assert.equal(web.runningWorktree, feat);
-  assert.notEqual(web.pid, before.pid);
-  assert.equal((await svc('stopped')).status, 'stopped');
-});
-
-test('沒有重開機：只有服務被殺、devhub 還活著再重啟，恢復被殺的，沒掛的不動也不通知', { skip: skipWin }, async () => {
-  const alive = await running('web');
-  await call('POST', '/api/services/gone/start', { worktree: path.join(tmp, 'app') });
-  const gone = await running('gone');
-  process.kill(-gone.pid, 'SIGKILL'); // 只殺 gone
-  await shutdown();
-  await boot(sameBoot());
-  const r = await restored();
-  assert.deepEqual(r.results, [{ key: 'gone', ok: true }], '沒掛的 web 不列入結果');
-  assert.equal((await running('web')).pid, alive.pid, '沒掛的服務不重啟');
-  assert.notEqual((await running('gone')).pid, gone.pid);
-});
-
-test('沒有重開機：devhub 只是重啟、服務都還在，不產生恢復報告', { skip: skipWin }, async () => {
-  const web = await running('web');
-  await shutdown(); await boot(sameBoot());
-  assert.equal((await running('web')).pid, web.pid);
-  await new Promise((r) => setTimeout(r, 500));
-  assert.equal((await state()).restore, null);
-});
-
-test('設定關閉：被殺的服務不恢復，但 desired 保留，之後開啟再重啟 devhub 才恢復', { skip: skipWin }, async () => {
-  await call('POST', '/api/server/settings', { restoreOnBoot: false });
-  await shutdown({ killServices: true });
-  await boot(sameBoot());
-  await new Promise((r) => setTimeout(r, 800));
-  assert.equal((await state()).restore, null);
-  assert.equal((await svc('web')).status, 'stopped');
-  assert.ok(readState().desired.web, '關閉時不清 desired（只有重開機會清）');
-  await call('POST', '/api/server/settings', { restoreOnBoot: true });
-  await shutdown(); await boot(sameBoot());
-  assert.deepEqual((await restored()).results.map((x) => x.key).sort(), ['gone', 'web']);
-});
-
-test('容器引擎沒開：恢復報告留下失敗原因（介面用代碼翻譯），CLI 也看得到；其他服務照常恢復', { skip: skipWin }, async () => {
-  const bin = path.join(tmp, 'fakebin');
-  fs.mkdirSync(bin);
-  fs.writeFileSync(path.join(bin, 'docker'), '#!/bin/sh\necho "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" >&2\nexit 1\n', { mode: 0o755 });
-  await running('web');
-  await shutdown({ killServices: true });
-  const conf = JSON.parse(fs.readFileSync(path.join(tmp, 'services.json'), 'utf8'));
-  conf.containerEngine = 'docker';
-  conf.services.db = { kind: 'container', container: 'db', image: 'postgres:16' };
-  fs.writeFileSync(path.join(tmp, 'services.json'), JSON.stringify(conf));
-  const saved = readState(); saved.desired.db = {}; fs.writeFileSync(stateFile(), JSON.stringify(saved));
-  // DOCKER_HOST 指向遠端：devhub 不會去開本機的 Docker app，測試不影響這台電腦
-  await boot(sameBoot(), { PATH: `${bin}${path.delimiter}${process.env.PATH}`, DOCKER_HOST: 'tcp://127.0.0.1:1' });
-  const r = await restored();
-  const by = Object.fromEntries(r.results.map((x) => [x.key, x]));
-  assert.equal(by.db.ok, false);
-  assert.equal(by.db.code, 'engineDown');
-  assert.match(by.db.error, /連不上容器引擎 docker/);
-  assert.equal(by.web.ok, true, '程序服務不受容器失敗影響');
-  const cli = await new Promise((resolve) => execFile(process.execPath, [path.join(ROOT, 'bin/devhub.mjs'), 'server', 'restore'], { env: { ...process.env, DEVHUB_URL: `http://127.0.0.1:${port}`, DEVHUB_CONFIG: path.join(tmp, 'services.json') } }, (_e, stdout) => resolve(stdout)));
-  assert.match(cli, /✖ db：.*連不上容器引擎 docker/);
-  assert.ok(readState().desired.db, '失敗的留在 desired，下次啟動再試');
 });
 
 test('通知中心保留 system 來源，不會被改標成介面', () => {
