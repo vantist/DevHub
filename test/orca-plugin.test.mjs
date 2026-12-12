@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { createPlugin, failReason, pickLang, parseEnv, externalOpener, writeMcpShim, mcpShimPath } from '../orca/worker.mjs';
 import { overview, oneLine, auditView, systemView } from '../orca/model.mjs';
 import { createAsker } from '../orca/agent.mjs';
-import { createJobs, ACTIONS } from '../orca/jobs.mjs';
+import { createJobs, ACTIONS, KEEP, pollPlan, REFRESH_MS, JOB_MS } from '../orca/jobs.mjs';
 import { STRINGS } from '../orca/i18n.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -264,6 +264,32 @@ test('直接執行：成功的結果過一陣子消失；同時進行有上限�
   assert.deepEqual(jobs.list().find((j) => j.action === 'checkUpdate').result, { ok: true, local: '1.0.0', remote: '1.1.0', updateAvailable: true });
   t = 60_000;
   assert.deepEqual(jobs.list(), []);
+});
+
+test('失敗紀錄超過上限也不會被丟掉，成功的才會；關閉後才移除', async () => {
+  const jobs = createJobs({ run: (argv) => (argv[1] === 'ok' ? Promise.resolve({ ok: true }) : Promise.reject(new Error(`boom ${argv[1]}`))), keys: async () => ['ok', 'bad'] });
+  await jobs.start({ action: 'stop', name: 'bad' });
+  await settle();
+  const first = jobs.list()[0];
+  for (let i = 0; i < KEEP + 2; i++) { await jobs.start({ action: 'start', name: 'bad' }); await settle(); }
+  for (let i = 0; i < 5; i++) { await jobs.start({ action: 'start', name: 'ok' }); await settle(); }
+  const all = jobs.list();
+  assert.equal(all.filter((j) => j.state === 'failed').length, KEEP + 3);
+  assert.equal(all.some((j) => j.id === first.id && j.output.includes('boom bad')), true);
+  assert.equal(all.some((j) => j.state === 'ok'), false);
+  assert.equal(jobs.dismiss(first.id), true);
+  assert.equal(jobs.list().some((j) => j.id === first.id), false);
+});
+
+test('輪詢：進度一律讀；服務狀態定時重讀，兩項工作並行時其中一項結束也馬上重讀', () => {
+  const base = { hasData: true, running: true, done: 0, lastDone: 0, sinceLoad: 0 };
+  assert.deepEqual(pollPlan(base), { loadServices: false, delay: JOB_MS });
+  // 停止服務與檢查更新並行：檢查更新還在跑，但停止已結束 → 不等 REFRESH_MS 就重讀
+  assert.deepEqual(pollPlan({ ...base, done: 1 }), { loadServices: true, delay: JOB_MS });
+  // 檢查更新跑很久：仍每 REFRESH_MS 重讀服務，不會一直停在舊狀態
+  assert.equal(pollPlan({ ...base, done: 1, lastDone: 1, sinceLoad: REFRESH_MS }).loadServices, true);
+  assert.equal(pollPlan({ ...base, done: 1, lastDone: 1, sinceLoad: REFRESH_MS - 1 }).loadServices, false);
+  assert.deepEqual(pollPlan({ ...base, running: false, hasData: false }), { loadServices: true, delay: REFRESH_MS });
 });
 
 test('CLI 失敗的原因：error，或服務操作裡第一個失敗的服務與 Log 尾端', () => {

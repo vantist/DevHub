@@ -2,11 +2,9 @@
 import { atom, read, set, update, env, plugin, Stack, Row, Text, Button, IconButton, Badge, Card, Tabs, Tab, Collapsible, KeyValue, CodeView, Callout, EmptyState, Spinner, RelativeTime } from 'orca';
 import { strings, fill } from './i18n.mjs';
 import { notice, send, Ask, Run, jobs, loadJobs } from './ui.tsx';
+import { pollPlan } from './jobs.mjs';
 import { Proxy, Activity, System } from './tabs.tsx';
 
-const REFRESH_MS = 5000;
-/** 有工作在跑時多久讀一次進度。 */
-const JOB_MS = 1500;
 const TONE = { running: 'success', starting: 'accent', building: 'accent', stopping: 'accent', partial: 'warning', occupied: 'warning', unhealthy: 'danger', failed: 'danger', stopped: 'neutral' };
 
 const data = atom<any>(null);
@@ -33,16 +31,18 @@ async function showLog(key: string) {
 }
 
 export function setup(ctx: any) {
-  let timer: any, stopped = false, wasRunning = false;
+  let timer: any, stopped = false, lastDone = -1, loadedAt = 0, delay = 5000;
   const tick = async () => {
     if (read(ctx.visible)) {
       await loadJobs();
-      const running = read(jobs).some((j: any) => j.state === 'running');
-      // 進行中只輪詢進度；結束後第一輪就重讀服務狀態
-      if (!running || !read(data)) await load();
-      wasRunning = running;
+      const list = read(jobs);
+      const done = list.filter((j: any) => j.state !== 'running').length;
+      const plan = pollPlan({ hasData: !!read(data), running: done < list.length, done, lastDone, sinceLoad: Date.now() - loadedAt });
+      lastDone = done;
+      if (plan.loadServices) { loadedAt = Date.now(); await load(); }
+      delay = plan.delay;
     }
-    if (!stopped) timer = setTimeout(tick, wasRunning ? JOB_MS : REFRESH_MS);
+    if (!stopped) timer = setTimeout(tick, delay);
   };
   tick();
   return () => { stopped = true; clearTimeout(timer); };
