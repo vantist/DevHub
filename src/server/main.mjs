@@ -485,14 +485,34 @@ async function guardProtected(port) {
 
 const stopping = new Map(); // 服務 key → { since, timeoutSec, ctl }：正在停止中
 
+/**
+ * 這次伺服器啟動時，因身分驗證逾時或查不到身分而被移除程序紀錄的服務。只在記憶體：devhub 再次重啟就重新驗證，不會有紀錄可移除。
+ * 這些服務的 port 若還有程序在監聽，那個程序可能是被重用 pid 的無關程式，普通停止不可依 port 送訊號；要明確接管（takeover）才行。
+ */
+const unverified = new Set();
+
+/**
+ * 普通停止／重啟遇到 unverified 的服務、且 port 仍被監聽：拒絕（409，code unverified），訊息說明如何明確接管。
+ * 已有新的程序紀錄（服務被正常重新啟動）或 port 已空就清除標記；takeover = true（使用者明確接管）放行，標記由 stopService 結束時清除。
+ */
+async function guardUnverified(key, takeover) {
+  if (!unverified.has(key)) return;
+  if (liveProc(key)) { unverified.delete(key); return; }
+  const route = loadRoutes(loadConfig()).find((r) => r.key === key);
+  if (!route || !(await routeUp(route))) { unverified.delete(key); return; }
+  if (takeover) return;
+  throw new HttpError(409, `${key} 的程序身分無法確認（devhub 啟動時驗證逾時或查不到），port ${route.port} 上的程式可能不是服務本身，已拒絕依 port 停止；確定要停止請明確接管（介面按「接管」、CLI 加 --takeover、MCP 帶 takeover）`, { code: 'unverified', params: { key, port: String(route.port) }, key });
+}
+
 /** 單一總期限停止：SIGTERM 後等群組與 port 都清空，逾時或按「強制停止」就 SIGKILL。 */
-async function stopService(key) {
+async function stopService(key, { takeover = false } = {}) {
   const cfg = loadConfig();
   const route = loadRoutes(cfg).find((r) => r.key === key);
   if (!route) throw new HttpError(404, `未知服務：${key}`, { code: 'svcUnknown', params: { key } });
   if (isRouteKind(cfg.services[key])) throw new HttpError(400, '只轉送的路由沒有程序可操作');
   if (isContainerKind(cfg.services[key])) return stopContainerService(key, cfg.services[key]);
   const p = liveProc(key);
+  await guardUnverified(key, takeover);
   if (!p && !(await routeUp(route))) return;
   const timeoutSec = cfg.services[key].stopTimeoutSec ?? STOP_GRACE_MS / 1000;
   const ctl = { force: false };
@@ -506,6 +526,7 @@ async function stopService(key) {
     stopping.delete(key);
     if (p) { delete state.procs[key]; saveState(); }
   }
+  unverified.delete(key); // 明確接管並停止成功
 }
 
 /** 停止容器／compose：`stop -t <stopTimeoutSec>`，逾期或按「強制停止」改用 kill。 */
@@ -865,6 +886,7 @@ async function launchService(key, wtPath, { skipPrestart = false } = {}) {
       if (!stopping.has(key) && state.procs[key]?.pid === child.pid) startFails.set(key, { at: Date.now(), error: `程序結束（code=${code} signal=${sig}）` }); // 不是 devhub 停的
     });
     state.procs[key] = { pid: child.pid, worktree: wt.path, startedAt: Date.now() };
+    unverified.delete(key);
     state.selected[key] = wt.path;
     saveState();
     // 記下作業系統回報的程序啟動時間：之後 devhub 重啟時用同一個來源比對，才分得出 pid 被別的程式重用（查不到就不記，舊判斷照常）
@@ -1030,7 +1052,7 @@ async function serviceStatuses(cfg, routes) {
     return {
       health: proc ? h?.status : undefined, healthError: h?.status === 'healthy' ? undefined : h?.lastError, healthFailures: h?.failures,
       key: r.key, kind: 'process', path: r.path, port: r.port, repo: svc?.repo || '', configured: !!(svc?.cmd && svc.repo),
-      status, protectedBy, occupant, busy: busy.has(r.key), stoppingSince: stopping.get(r.key)?.since, stopTimeoutSec: stopping.get(r.key)?.timeoutSec, pid: proc?.pid, startedAt: proc?.startedAt,
+      status, protectedBy, occupant, unverified: status === 'occupied' && unverified.has(r.key) ? true : undefined, busy: busy.has(r.key), stoppingSince: stopping.get(r.key)?.since, stopTimeoutSec: stopping.get(r.key)?.timeoutSec, pid: proc?.pid, startedAt: proc?.startedAt,
       runningWorktree: proc?.worktree, selected: state.selected[r.key] || '',
       prestart: !!svc?.prestart?.length, building: building.get(r.key) || null, lastOp: state.lastOp?.[r.key] || null, claim: publicClaim(CLAIMS.get(r.key)), conf: svc,
     };
@@ -2131,10 +2153,10 @@ async function apiRoutes(req, res, url, op) {
     const key = knownService(b); await readJson(req);
     const st = stopping.get(key); if (!st) throw new HttpError(409, `${key} 不在停止中`); enforceClaims(op, [{ key, action: 'stop' }]); noteOp([key], 'forcestop', op); st.ctl.force = true; return json({ ok: true });
   }
-  if (post && a === 'services' && b && c === 'stop') { const key = knownService(b); await readJson(req); enforceClaims(op, [{ key, action: 'stop' }]); noteOp([key], 'stop', op); forget([key]);
+  if (post && a === 'services' && b && c === 'stop') { const key = knownService(b), body = await readJson(req); enforceClaims(op, [{ key, action: 'stop' }]); await guardUnverified(key, body.takeover === true); noteOp([key], 'stop', op); forget([key]);
     { const p = liveProc(key); if (p && missingWorktreeOf(loadConfig().services[key]?.repo, p.worktree, p.startedAt)) op.params = { reason: 'worktreeMissing', from: p.worktree }; }
     if (buildCtl.has(key)) { buildCtl.get(key).abort(); return json({ ok: true, cancelledBuild: true }); } // 建置中按「停止」＝取消建置（啟動流程隨即失敗、不啟動容器）
-    await exclusive(key, () => stopService(key)); return json({ ok: true }); }
+    await exclusive(key, () => stopService(key, { takeover: body.takeover === true })); return json({ ok: true }); }
   if (post && a === 'services' && b && c === 'takeover' && isContainerKind(loadConfig().services[knownService(b)])) throw new HttpError(400, '容器服務沒有接管，請直接啟動');
   if (post && a === 'services' && b && ['start', 'restart', 'takeover'].includes(c)) {
     const key = knownService(b), body = await readJson(req), cfg = loadConfig(), svc = cfg.services[key];
@@ -2149,7 +2171,7 @@ async function apiRoutes(req, res, url, op) {
     await exclusive(key, async () => {
       // restart / takeover 先停再起；start 遇占用會被 startService 拒絕
       if (c === 'restart' && svc.build) await prebuildContainer(key, svc, wt); // 先建置：失敗時舊容器維持執行，不會停了又起不來
-      if (c !== 'start') await stopService(key);
+      if (c !== 'start') await stopService(key, { takeover: c === 'takeover' });
       await startService(key, wt);
     });
     return json({ ok: true });
@@ -2281,7 +2303,8 @@ let restoreReport = null;
  */
 async function verifyProcs() {
   const pending = new Map();
-  const drop = (k, why) => { console.error(`${k} 的程序（pid ${state.procs[k]?.pid}）${why}，不當作服務自己`); delete state.procs[k]; };
+  // unknown = 逾時或查不到身分：port 上若還有程序，無法判斷它是不是服務本身，標成 unverified；確定 pid 已被重用的不標（維持原本的占用處理）
+  const drop = (k, why, unknown = false) => { console.error(`${k} 的程序（pid ${state.procs[k]?.pid}）${why}，不當作服務自己`); delete state.procs[k]; if (unknown) unverified.add(k); };
   const check = Promise.all(Object.entries(state.procs).filter(([, p]) => pidAlive(p.pid)).map(async ([k, p]) => {
     pending.set(k, p.pid);
     if (VERIFY_DELAY_MS) await sleep(VERIFY_DELAY_MS); // 測試用：拉長驗證時間，確認驗證完成前的停止請求會等
@@ -2289,12 +2312,12 @@ async function verifyProcs() {
     if (pending.get(k) !== p.pid) return; // 已因逾時移除
     pending.delete(k);
     if (state.procs[k]?.pid !== p.pid) return;
-    if (!now) drop(k, '查不到啟動時間，無法確認身分');
+    if (!now) drop(k, '查不到啟動時間，無法確認身分', true);
     else if (pidReused(p, now)) drop(k, '已不是當初啟動的程序');
   })).catch((e) => console.error('驗證服務程序失敗：', e));
   try { await Promise.race([check, sleep(VERIFY_TIMEOUT_MS)]); }
   finally {
-    for (const [k, pid] of pending) if (state.procs[k]?.pid === pid) drop(k, '驗證逾時，無法確認身分');
+    for (const [k, pid] of pending) if (state.procs[k]?.pid === pid) drop(k, '驗證逾時，無法確認身分', true);
     pending.clear(); procsVerified = true; verifiedDone();
   }
 }

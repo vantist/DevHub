@@ -371,7 +371,7 @@ async function serviceOps(ctx, op, names, st, tgt) {
     if (s.kind === 'route') { fail('只轉送的路由沒有程序可操作'); break; }
     if (!s.configured) { fail('未設定啟動方式'); break; }
     if (s.protectedBy) { fail(`port ${s.port} 被系統程序占用（${s.protectedBy}），不可操作`); break; }
-    if (s.status === 'occupied' && !o.takeover) { fail(`port ${s.port} 被 devhub 以外的程序占用；確定要${op === 'stop' ? '停止' : '接管'}請加 --takeover`); break; }
+    if (s.status === 'occupied' && !o.takeover) { fail(s.unverified ? `port ${s.port} 上的程式身分無法確認（devhub 啟動時驗證逾時或查不到），可能不是服務本身；確定要${op === 'stop' ? '停止' : '接管'}請加 --takeover` : `port ${s.port} 被 devhub 以外的程序占用；確定要${op === 'stop' ? '停止' : '接管'}請加 --takeover`); break; }
     const up = s.status === 'running' || s.status === 'starting';
     if (op === 'start' && up) {
       if (!tgt || isCtr(s) || s.runningWorktree === tgt.path) { Object.assign(res, { ok: true, action: 'skipped', reason: '已在執行', status: s.status, port: s.port, worktree: s.runningWorktree }); continue; }
@@ -379,7 +379,7 @@ async function serviceOps(ctx, op, names, st, tgt) {
     }
     try {
       if (o.rebuild && op !== 'stop' && s.prestart) await ctx.client.request('POST', `/api/services/${enc(name)}/rebuild`, { worktree: tgt?.path, restart: false });
-      if (op === 'stop') await ctx.client.request('POST', `/api/services/${enc(name)}/stop`, {});
+      if (op === 'stop') await ctx.client.request('POST', `/api/services/${enc(name)}/stop`, o.takeover ? { takeover: true } : {});
       else await ctx.client.request('POST', `/api/services/${enc(name)}/${o.takeover && s.status === 'occupied' && !isCtr(s) ? 'takeover' : op === 'start' && s.status === 'stopped' ? 'start' : 'restart'}`, { worktree: tgt?.path, guardStack: !(o.switch || o['force-switch']) });
     } catch (e) {
       if (e.code === EXIT.CLAIMED) throw e;

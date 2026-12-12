@@ -158,13 +158,13 @@ test('devhub 只是重啟、服務都還在：不產生恢復報告', async () =
   assert.equal((await state()).restore, null);
 });
 
-const reuseScenario = async (mutate) => {
+const reuseScenario = async (mutate, { listen } = {}) => {
   const web = await running('web');
   assert.equal(typeof readState().procs.web.identity, 'string', '啟動服務時記下作業系統回報的程序啟動時間');
   await shutdown();
   killTree(web.pid); // 服務被結束
   await new Promise((r) => setTimeout(r, 1200)); // ps 的啟動時間以秒計：無關程式要晚一秒以上出現，不然連同一個秒都會相同
-  const other = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' }); // 重用了舊 pid 的無關程式
+  const other = spawn(process.execPath, ['-e', listen ? `require('net').createServer().listen(${listen}, '127.0.0.1')` : 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' }); // 重用了舊 pid 的無關程式（listen：同時占著服務的 port）
   pids.add(other.pid);
   writeState((s) => { s.procs.web.pid = other.pid; mutate(s.procs.web); });
   return other;
@@ -230,6 +230,29 @@ test('驗證逾時（查不到身分）：停止請求放行後也不對該 pid 
   assert.equal(readState().procs.web, undefined, '逾時未確認身分的紀錄移除');
   killTree(other.pid); pids.delete(other.pid);
   await new Promise((r) => setTimeout(r, 6000)); // 等背景查詢跑完：遲到的結果不可再動紀錄
+  assert.equal((await call('POST', '/api/services/web/start', { worktree: feat })).status, 200);
+  await running('web');
+});
+
+test('驗證逾時且程序正監聽服務 port：普通停止拒絕依 port 送訊號；明確接管（takeover）才停止，之後可正常啟動', async () => {
+  const portOf = (await svc('web')).port;
+  const other = await reuseScenario(() => {}, { listen: portOf });
+  writeState((st) => { delete st.procs.web.identity; st.procs.web.startedAt = Date.now(); });
+  await boot({ DEVHUB_VERIFY_DELAY_MS: '6000', DEVHUB_VERIFY_TIMEOUT_MS: '1000' });
+  await waitFor(async () => { const s = await svc('web'); return s.status === 'occupied' && s; }, { what: 'web 顯示被占用' });
+  assert.equal((await svc('web')).unverified, true, '標成身分未確認');
+  const refused = await call('POST', '/api/services/web/stop', {});
+  assert.equal(refused.status, 409);
+  assert.equal(refused.json.code, 'unverified');
+  assert.match(refused.json.error, /takeover/);
+  assert.doesNotThrow(() => process.kill(other.pid, 0), '沒有對監聽 port 的程序送訊號');
+  assert.ok(readState().desired.web, '被拒絕的停止不清掉 desired');
+  assert.equal((await call('POST', '/api/services/web/restart', { worktree: feat })).status, 409, '重啟同樣不能依 port 停止');
+  assert.doesNotThrow(() => process.kill(other.pid, 0));
+  assert.equal((await call('POST', '/api/services/web/stop', { takeover: true })).status, 200, '明確接管才停止');
+  await waitFor(() => { try { process.kill(other.pid, 0); return false; } catch { return true; } }, { what: '占 port 的程序被停止' });
+  pids.delete(other.pid);
+  assert.equal((await svc('web')).unverified, undefined, '接管後標記清除');
   assert.equal((await call('POST', '/api/services/web/start', { worktree: feat })).status, 200);
   await running('web');
 });
