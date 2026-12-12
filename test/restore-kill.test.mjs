@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { waitFor } from './wait.mjs';
 import { writeFakeBin } from './platform-helpers.mjs';
 import { pidReused, START_TOLERANCE_MS } from '../src/server/restore.mjs';
+import { plat, parseLinuxStat, parsePsIdentity } from '../src/shared/platform.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FAKESVC = path.join(ROOT, 'test/testdata/fakesvc.mjs');
@@ -28,6 +29,27 @@ test('pid 重用判斷：有 identity 就比對原值（同一秒內重用也分
   assert.equal(pidReused({}, now('x', 1_000_000)), false, '舊狀態檔沒有 startedAt：維持原判斷');
   assert.equal(pidReused(withId, null), false);
   assert.equal(pidReused(legacy, now('x', NaN)), false);
+});
+
+test('同一秒內重用 pid：Linux 看 starttime 與 boot id，macOS 看 uid 與完整指令列；sh -c 包裝被 exec 取代不誤判', () => {
+  const lin = (start, boot = 'b1') => parseLinuxStat(`123 (my (app) x) S 1 123 123 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 ${start} 1000 100`, boot, 'cpu 1\nbtime 1700000000\n');
+  assert.equal(lin(5000).raw, 'linux:b1:5000');
+  assert.equal(lin(5000).ms, 1_700_000_000_000 + 50_000);
+  assert.equal(pidReused({ identity: lin(5000).raw }, lin(5001)), true, 'starttime 差 1 tick 就是不同程序');
+  assert.equal(pidReused({ identity: lin(5000).raw }, lin(5000, 'b2')), true, '跨開機一定不同');
+  assert.equal(pidReused({ identity: lin(5000).raw }, lin(5000)), false);
+  assert.equal(parseLinuxStat('garbage', 'b1'), null);
+
+  const ps = (cmd, uid = 501) => parsePsIdentity(`Sat Dec 12 23:40:22 2026   ${uid} ${cmd}`);
+  assert.equal(ps('node server.js').raw, 'Sat Dec 12 23:40:22 2026|501|node server.js');
+  assert.equal(parsePsIdentity('not a ps line'), null);
+  const rec = { identity: ps('node a.js').raw };
+  assert.equal(pidReused(rec, ps('node a.js')), false);
+  assert.equal(pidReused(rec, ps('node other.js')), true, '同一秒、同 uid，指令列不同＝不同程序');
+  assert.equal(pidReused(rec, ps('node a.js', 0)), true, 'uid 不同');
+  const sh = { identity: ps('/bin/sh -c node a.js').raw };
+  assert.equal(pidReused(sh, ps('node a.js')), false, 'sh 被 exec 成 node：同一個程序');
+  assert.equal(pidReused(sh, parsePsIdentity('Sat Dec 12 23:40:23 2026   501 node a.js')), true, 'exec 例外仍要求開始時間一致');
 });
 
 test('新 CLI 讀舊伺服器的恢復報告（沒有 trigger）：沿用重開機語意，保留「原本就在執行」', async () => {
@@ -179,6 +201,35 @@ test('驗證 pid 還沒完成時收到停止請求：等驗證完成，不會對
   assert.equal(readState().procs.web, undefined);
   killTree(other.pid); pids.delete(other.pid);
   // 停止請求把 web 的 desired 清了：補回，後面的測試才有東西可恢復
+  assert.equal((await call('POST', '/api/services/web/start', { worktree: feat })).status, 200);
+  await running('web');
+});
+
+test('同一秒內重用 pid（開始時間與 uid 都相同，只有指令列不同）：仍判成被重用', async () => {
+  const other = await reuseScenario(() => {});
+  const now = await plat.processStart(other.pid);
+  assert.ok(now, '查得到無關程式的身分');
+  // 把紀錄改成「同一秒、同 uid、不同指令列」：模擬 pid 在同一秒內被重用
+  const parts = now.raw.split('|');
+  if (parts.length >= 3) writeState((st) => { st.procs.web.identity = `${parts[0]}|${parts[1]}|node some-other-service.js`; });
+  else writeState((st) => { st.procs.web.identity = `${now.raw.slice(0, -1)}${(Number(now.raw.slice(-1)) + 1) % 10}`; }); // Windows／Linux：原值只差一個單位
+  await boot();
+  await reuseOutcome(other);
+});
+
+test('驗證逾時（查不到身分）：停止請求放行後也不對該 pid 送訊號，紀錄移除', async () => {
+  const other = await reuseScenario(() => {});
+  writeState((st) => { delete st.procs.web.identity; st.procs.web.startedAt = Date.now(); }); // 舊紀錄：若被當成同一個程序，stop 會對 other 送訊號
+  await boot({ DEVHUB_VERIFY_DELAY_MS: '6000', DEVHUB_VERIFY_TIMEOUT_MS: '1000' });
+  const t0 = Date.now();
+  const res = await call('POST', '/api/services/web/stop', {});
+  assert.equal(res.status, 200);
+  const waited = Date.now() - t0;
+  assert.ok(waited >= 500 && waited < 4500, `等到驗證逾時（約 1 秒）就放行，實際 ${waited}ms`);
+  assert.doesNotThrow(() => process.kill(other.pid, 0), '逾時未驗證的 pid 不會被送訊號');
+  assert.equal(readState().procs.web, undefined, '逾時未確認身分的紀錄移除');
+  killTree(other.pid); pids.delete(other.pid);
+  await new Promise((r) => setTimeout(r, 6000)); // 等背景查詢跑完：遲到的結果不可再動紀錄
   assert.equal((await call('POST', '/api/services/web/start', { worktree: feat })).status, 200);
   await running('web');
 });

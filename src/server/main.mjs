@@ -11,7 +11,7 @@ import { ROOT } from '../shared/paths.mjs';
 import { decideRebuildRestart, staticResponse, ADMIN_ASSETS } from '../shared/lib.mjs';
 import { terminate } from './stop.mjs';
 import { bootTime, rebootedSince, fromBeforeBoot, restoreOnBootOf, pidReused } from './restore.mjs';
-import { plat } from '../shared/platform.mjs';
+import { plat, PROCESS_QUERY_TIMEOUT_MS } from '../shared/platform.mjs';
 import { gitWorktrees, normalizeRepos, worktreeGone, createGitCache, mergeWorktrees, uniqueRepoName, worktreeDetails } from './worktrees.mjs';
 import { createSwr, expandStack, planStart, runStart, planRestart, runRestart, planStop, runStop, stackConcurrency, projectNameFromRemote, serviceLabel, fetchGitlabName, resolveProjectName, compareServices, groupServices, createSnapshotter, createListenerCache, createBackoff, applyStackEdit, deleteStack, writeJsonAtomic, selectLogLines } from '../shared/lib.mjs';
 import { expandEnvRefs, envReferrers, hasRefs } from './envref.mjs';
@@ -2258,11 +2258,12 @@ const SCHEDULER = createScheduler({
 });
 setInterval(() => Promise.resolve(startupGate()).then(() => SCHEDULER.tick()).catch((e) => console.error('定時重啟檢查失敗：', e)), 30_000).unref();
 
-// 啟動時驗證 state.procs 的 pid 還沒完成前，停止、重啟等會動到程序的請求要等：舊 pid 可能已被別的程式重用，停止會對它送訊號
-const VERIFY_TIMEOUT_MS = 10_000, VERIFY_DELAY_MS = Number(process.env.DEVHUB_VERIFY_DELAY_MS) || 0;
+// 啟動時驗證 state.procs 的 pid 還沒完成前，停止、重啟等會動到程序的請求要等：舊 pid 可能已被別的程式重用，停止會對它送訊號。
+// 驗證本身有上限（查詢逾時加一點餘裕），逾時或查不到身分的 pid 一律從 state.procs 移除（fail closed）：之後不會對它送訊號。
+const VERIFY_TIMEOUT_MS = Number(process.env.DEVHUB_VERIFY_TIMEOUT_MS) || PROCESS_QUERY_TIMEOUT_MS + 2_000, VERIFY_DELAY_MS = Number(process.env.DEVHUB_VERIFY_DELAY_MS) || 0;
 let procsVerified = false, verifiedDone;
 const verified = new Promise((r) => { verifiedDone = r; });
-const startupGate = () => (procsVerified ? undefined : Promise.race([verified, sleep(VERIFY_TIMEOUT_MS)]));
+const startupGate = () => (procsVerified ? undefined : verified);
 
 // ---------- 伺服器啟動時恢復（server.restoreOnBoot；設定名稱沿用舊的，行為已涵蓋重開機以外的情況） ----------
 /** 這次伺服器啟動的恢復進度與結果，隨 /api/state 回給介面與 CLI；沒有要恢復的為 null。只在記憶體。 */
@@ -2273,13 +2274,29 @@ let restoreReport = null;
  * 裡程序已經不在的恢復——不論是重開機、程式被 OOM 殺掉，或 devhub 自己被殺後重新啟動。
  * 沒有重開機時，把正在執行的容器補進清單（升級前就在跑的容器沒有紀錄；程序服務由狀態檔轉換 v3 補）。
  */
-/** 驗證 state.procs 的 pid 還是原本的服務（平行查：Windows 每次要開一個 PowerShell）；最多等 VERIFY_TIMEOUT_MS，逾時就先開放，背景繼續。 */
+/**
+ * 驗證 state.procs 的 pid 還是原本的服務（平行查：Windows 每次要開一個 PowerShell）。
+ * 身分不符、查不到、或超過 VERIFY_TIMEOUT_MS 還沒查完的，都不能當成服務自己：從 state.procs 移除，不再對它的 pid 送訊號
+ * （服務若真的還在，會顯示成「被占用」，由使用者決定接管）。
+ */
 async function verifyProcs() {
+  const pending = new Map();
+  const drop = (k, why) => { console.error(`${k} 的程序（pid ${state.procs[k]?.pid}）${why}，不當作服務自己`); delete state.procs[k]; };
   const check = Promise.all(Object.entries(state.procs).filter(([, p]) => pidAlive(p.pid)).map(async ([k, p]) => {
+    pending.set(k, p.pid);
     if (VERIFY_DELAY_MS) await sleep(VERIFY_DELAY_MS); // 測試用：拉長驗證時間，確認驗證完成前的停止請求會等
-    if (pidReused(p, await plat.processStart(p.pid)) && state.procs[k]?.pid === p.pid) delete state.procs[k];
+    const now = await plat.processStart(p.pid);
+    if (pending.get(k) !== p.pid) return; // 已因逾時移除
+    pending.delete(k);
+    if (state.procs[k]?.pid !== p.pid) return;
+    if (!now) drop(k, '查不到啟動時間，無法確認身分');
+    else if (pidReused(p, now)) drop(k, '已不是當初啟動的程序');
   })).catch((e) => console.error('驗證服務程序失敗：', e));
-  try { await Promise.race([check, sleep(VERIFY_TIMEOUT_MS)]); } finally { procsVerified = true; verifiedDone(); }
+  try { await Promise.race([check, sleep(VERIFY_TIMEOUT_MS)]); }
+  finally {
+    for (const [k, pid] of pending) if (state.procs[k]?.pid === pid) drop(k, '驗證逾時，無法確認身分');
+    pending.clear(); procsVerified = true; verifiedDone();
+  }
 }
 
 async function onServerStart() {

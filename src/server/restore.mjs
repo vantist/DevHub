@@ -19,6 +19,20 @@ export const restoreOnBootOf = (raw) => raw?.server?.restoreOnBoot === true;
 /** 舊狀態檔（沒有 identity）才用的容許誤差：ps 只到秒，紀錄是 spawn 之後才取的時間。 */
 export const START_TOLERANCE_MS = 10_000;
 
+const SH_WRAPPER = '/bin/sh -c ';
+const psParts = (s) => { const i = s.indexOf('|'), j = s.indexOf('|', i + 1); return i < 0 || j < 0 ? null : [s.slice(0, i), s.slice(i + 1, j), s.slice(j + 1)]; };
+
+/**
+ * 啟動時記下的身分 rec 與現在查到的 now 是否同一個程序：原值相同即是。
+ * 例外：POSIX 身分是 `lstart|uid|指令列`，服務是 `/bin/sh -c <cmd>` 啟動的，shell 可能 exec 成 <cmd> 本身而讓指令列變了
+ * （啟動後不久才查到的紀錄是 sh 的樣子）；這種只要開始時間與 uid 一致就視為同一個。代價：同一秒內被同 uid 的程式重用才會漏判（文件已註明）。
+ */
+const sameIdentity = (rec, now) => {
+  if (rec === now) return true;
+  const a = psParts(rec), b = psParts(now);
+  return !!a && !!b && a[0] === b[0] && a[1] === b[1] && a[2].startsWith(SH_WRAPPER);
+};
+
 /**
  * pid 還活著，但那個程序不是當初啟動的服務（pid 被別的程式重用），不能當成服務在執行。
  * now 是 plat.processStart 這時查到的 `{ raw, ms }`：紀錄有 identity（啟動時由同一個來源記下的原值）就直接比對原值；
@@ -26,6 +40,6 @@ export const START_TOLERANCE_MS = 10_000;
  */
 export const pidReused = (proc, now) => {
   if (!now) return false;
-  if (typeof proc.identity === 'string') return now.raw !== proc.identity;
+  if (typeof proc.identity === 'string') return !sameIdentity(proc.identity, now.raw);
   return Number.isFinite(now.ms) && Number.isFinite(proc.startedAt) && now.ms > proc.startedAt + START_TOLERANCE_MS;
 };

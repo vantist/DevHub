@@ -72,6 +72,7 @@ devhub server restore on    # off 關閉；不帶參數顯示設定與這次啟�
 - **失敗**：目錄已刪除、port 被占用、容器引擎起不來等，只影響該服務（與依賴它的服務），通知與 `devhub server restore` 列出原因；失敗的服務仍在清單上，下次 devhub 啟動會再試。
 - **容器**：podman machine 或 Docker 沒在執行會先啟動，見[容器引擎沒開時](containers.md#容器引擎沒開時)。Docker 開不起來（沒安裝、連到遠端的 Docker）或逾時，該容器標示失敗並說明原因，依賴它的服務跟著失敗，其他服務照常恢復。
 - **設定名稱**：設定檔欄位仍叫 `server.restoreOnBoot`（舊版開啟的設定照常有效），行為已涵蓋重開機以外的情況。
+- **確認是同一個程序**：devhub 啟動時會比對每個服務紀錄的程序身分（Linux 為啟動 tick 加 boot id、Windows 為啟動時間、macOS 為啟動時間加 uid 與指令列），不符或查不到（含逾時）的 pid 一律不當成服務自己，也不會對它送停止訊號；服務若真的還在，會顯示成「被占用」，由你決定接管。macOS 的啟動時間只到秒，所以同一秒內被同 uid 的程式重用、且指令列也一樣的 pid 無法分辨；用 `sh -c` 啟動的服務若 shell 被取代成實際指令，也只比對啟動時間與 uid。
 - **devhub 本身不會開機自動啟動，被殺後也不會自己回來**。恢復發生在有人啟動 devhub 時：執行 `devhub server start`，或開啟[自動啟動](agents.md#啟動伺服器與自動啟動)後開一個 agent session。
 
 ## 組合

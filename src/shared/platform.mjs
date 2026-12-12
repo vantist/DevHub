@@ -107,6 +107,28 @@ export function parseTasklistName(text) {
   return m ? m[1].replace(/\.exe$/i, '') : '';
 }
 
+/** processStart 與 verify 等待共用的逾時：查詢逾時就是「無法確認」，等待的一方不會比它早放行。 */
+export const PROCESS_QUERY_TIMEOUT_MS = 10_000;
+
+/**
+ * 解析 Linux 的 /proc/<pid>/stat（starttime 是第 22 欄，開機後的 clock tick；comm 可含空白與括號，所以從最後一個 `)` 往後切）。
+ * raw 帶 boot id，跨開機一定不同；ms 以 btime 加 starttime（假設 CLK_TCK = 100，Linux 上幾乎恆為此值）估算，只供舊狀態檔判斷。
+ */
+export function parseLinuxStat(stat, bootId, procStat = '') {
+  const rest = String(stat).slice(String(stat).lastIndexOf(')') + 2).split(' ');
+  const ticks = rest[19], boot = String(bootId).trim();
+  if (!/^\d+$/.test(ticks) || !boot) return null;
+  const btime = Number(/^btime (\d+)/m.exec(procStat)?.[1]);
+  return { raw: `linux:${boot}:${ticks}`, ms: Number.isFinite(btime) ? btime * 1000 + Number(ticks) * 10 : NaN };
+}
+
+/** 解析 `ps -o lstart= -o uid= -o command=` 的一列（LC_ALL=C）：raw = `lstart|uid|完整指令列`，同一秒內重用 pid 通常指令列不同。 */
+export function parsePsIdentity(line) {
+  const m = /^(\w{3} \w{3}\s+\d+ \d\d:\d\d:\d\d \d{4})\s+(\d+)\s+(.+)$/.exec(String(line).trim());
+  if (!m || !Date.parse(m[1])) return null;
+  return { raw: `${m[1]}|${m[2]}|${m[3]}`, ms: Date.parse(m[1]) };
+}
+
 /**
  * @param {object} [o] 全部可注入以便測試
  * @param {string} [o.platform]
@@ -195,20 +217,28 @@ export function createPlatform({
   }
 
   /**
-   * PID 的程序啟動時間，取自作業系統：`{ raw, ms }`（raw 是系統回報的原值，ms 是換算成毫秒的時間）；程序不存在或查不到回傳 null。
-   * POSIX 用 ps 的 lstart（固定 C locale 才解析得出來，單位是秒）；Windows 用 PowerShell 的 Get-Process StartTime（FileTime，100ns）。
-   * 啟動服務時記下 raw，之後用同一個來源再查、比對 raw：相同才是同一個程序，pid 被別的程式重用時一定不同。
+   * PID 的程序身分，取自作業系統：`{ raw, ms }`（raw 是身分原值，ms 是換算成毫秒的啟動時間，只供舊狀態檔退回判斷用）；
+   * 程序不存在、查不到或逾時（PROCESS_QUERY_TIMEOUT_MS）回傳 null，呼叫端要當成「無法確認」，不可當成同一個程序。
+   * Linux 讀 /proc/<pid>/stat 的 starttime（10ms 單位）加 boot id；Windows 用 PowerShell 的 Get-Process StartTime（FileTime，100ns）；
+   * 其他 POSIX（macOS）沒有比秒更細的欄位，用 ps 的 lstart 加 uid 與完整指令列組成。
+   * 啟動服務時記下 raw，之後用同一個來源再查、比對 raw（見 restore.mjs 的 pidReused）。
    */
   async function processStart(pid) {
     try {
       if (isWin) {
         const script = `[Console]::Out.Write((Get-Process -Id ${Number(pid)} -ErrorAction Stop).StartTime.ToFileTimeUtc())`;
-        const { stdout } = await run('powershell', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], { timeout: 15_000 });
+        const { stdout } = await run('powershell', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], { timeout: PROCESS_QUERY_TIMEOUT_MS });
         const raw = stdout.trim(), ms = Number(raw) / 10_000 - 11_644_473_600_000;
         return /^\d+$/.test(raw) ? { raw, ms } : null;
       }
-      const raw = (await run('ps', ['-p', String(pid), '-o', 'lstart='], { timeout: 5000, env: { ...env, LC_ALL: 'C' } })).stdout.trim();
-      return raw && Date.parse(raw) ? { raw, ms: Date.parse(raw) } : null;
+      if (platform === 'linux') {
+        try {
+          const id = parseLinuxStat(fs.readFileSync(`/proc/${Number(pid)}/stat`, 'utf8'), fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8'), fs.readFileSync('/proc/stat', 'utf8'));
+          if (id) return id;
+        } catch { /* 沒有 /proc（容器或精簡環境）：改用 ps */ }
+      }
+      const line = (await run('ps', ['-p', String(pid), '-o', 'lstart=', '-o', 'uid=', '-o', 'command='], { timeout: PROCESS_QUERY_TIMEOUT_MS, env: { ...env, LC_ALL: 'C' } })).stdout.trim();
+      return parsePsIdentity(line);
     } catch { return null; }
   }
 
