@@ -15,7 +15,7 @@ export const ACTOR = 'orca-panel';
 export const MAX_RUNNING = 4;
 /** 成功的結果留多久（失敗的留到使用者關掉）。 */
 export const OK_KEEP_MS = 15_000;
-/** 最多保留幾筆；超過時只丟最舊的成功紀錄，失敗的一律留到使用者關閉。 */
+/** 最多保留幾筆成功紀錄（另有 OK_KEEP_MS 時限）；失敗的不算在內，一律留到使用者關閉。 */
 export const KEEP = 10;
 /** 服務狀態多久重讀一次（不論有沒有工作在跑）。 */
 export const REFRESH_MS = 5000;
@@ -33,10 +33,21 @@ export function pollPlan({ hasData, running, done, lastDone, sinceLoad }) {
 }
 
 /**
- * @param {{run:(argv:string[])=>Promise<object>, keys:()=>Promise<string[]>, now?:()=>number}} deps
- *   run：執行 devhub CLI，成功回傳 JSON、失敗丟出原因；keys：目前有哪些服務。
+ * 要傳給 CLI 的服務參數；找不到服務回傳 null。CLI 把純數字當 port、斜線開頭當代理路徑，
+ * 手動設定成這種 key 的服務不能直接傳 key（會停到別的服務），改傳它獨有的 `:port`；沒有獨有的 port 就不執行。
  */
-export function createJobs({ run, keys, now = Date.now }) {
+export function cliTarget(services, key) {
+  const svc = services.find((s) => s.key === key);
+  if (!svc) return null;
+  if (!/^:?\d+$/.test(key) && !key.startsWith('/')) return key;
+  return svc.port && services.filter((s) => s.port === svc.port).length === 1 ? `:${svc.port}` : null;
+}
+
+/**
+ * @param {{run:(argv:string[])=>Promise<object>, services:()=>Promise<{key:string,port?:number}[]>, now?:()=>number}} deps
+ *   run：執行 devhub CLI，成功回傳 JSON、失敗丟出原因；services：目前有哪些服務（key 與 port）。
+ */
+export function createJobs({ run, services, now = Date.now }) {
   const jobs = [];
   let seq = 0;
 
@@ -44,16 +55,19 @@ export function createJobs({ run, keys, now = Date.now }) {
   async function start({ action, name } = {}) {
     if (typeof action !== 'string' || !Object.hasOwn(ACTIONS, action)) return { ok: false, reason: 'unknown' };
     const spec = ACTIONS[action];
+    let target = name;
     if (spec.service) {
       // 只認得目前存在的服務 key；開頭是 - 的會被 CLI 當成選項
-      if (typeof name !== 'string' || !name || name.startsWith('-') || !(await keys()).includes(name)) return { ok: false, reason: 'unknown' };
+      if (typeof name !== 'string' || !name || name.startsWith('-')) return { ok: false, reason: 'unknown' };
+      target = cliTarget(await services(), name);
+      if (!target) return { ok: false, reason: 'unknown' };
     } else name = '';
     const same = jobs.find((j) => j.state === 'running' && j.name === name && (spec.service || j.action === action));
     if (same) return { ok: true, job: same };
     if (jobs.filter((j) => j.state === 'running').length >= MAX_RUNNING) return { ok: false, reason: 'busy' };
     const job = { id: `j${++seq}`, action, name, state: 'running', startedAt: now(), endedAt: null, output: '', result: null };
     jobs.unshift(job);
-    run(spec.argv(name)).then(
+    run(spec.argv(target)).then(
       (json) => Object.assign(job, { state: 'ok', result: action === 'checkUpdate' ? json : null }),
       (e) => Object.assign(job, { state: 'failed', output: String(e?.message ?? e).slice(-4000) }),
     ).finally(() => { job.endedAt = now(); });
@@ -64,7 +78,7 @@ export function createJobs({ run, keys, now = Date.now }) {
   function list() {
     const t = now();
     for (let i = jobs.length - 1; i >= 0; i--) if (jobs[i].state === 'ok' && t - jobs[i].endedAt > OK_KEEP_MS) jobs.splice(i, 1);
-    while (jobs.length > KEEP) { const i = jobs.findLastIndex((j) => j.state === 'ok'); if (i < 0) break; jobs.splice(i, 1); }
+    while (jobs.filter((j) => j.state === 'ok').length > KEEP) jobs.splice(jobs.findLastIndex((j) => j.state === 'ok'), 1);
     return jobs.map((j) => ({ ...j }));
   }
 

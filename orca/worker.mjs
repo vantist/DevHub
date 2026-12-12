@@ -210,7 +210,7 @@ export function createPlugin(orca, deps = {}) {
       if (!node) throw new Error(t('noNode'));
       return cli(node, e, [...argv, '--actor', ACTOR]);
     },
-    keys: async () => ((await api('/api/state'))?.services ?? []).map((s) => s.key),
+    services: async () => ((await api('/api/state'))?.services ?? []).map((s) => ({ key: s.key, port: s.port })),
   }); // 結果由 panel 依語系顯示；這裡只有動作代碼、目標與 CLI 的原始輸出
 
   /** 讀管理 API；devhub 沒在執行回傳 null。 */
