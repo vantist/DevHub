@@ -269,6 +269,7 @@ devhub restart api --here --reason "測 PR #60 的登入流程"        # 只重�
 devhub restart 5411              # 服務也可用 port（5411 或 :5411）、代理路徑（/demoapi）、顯示名稱（"Demo API"）指定
 devhub start|stop <服務...>      # --takeover 接管被外部程序占用的 port
 devhub stop <服務> --force       # 強制結束「正在停止中」的服務（等同介面的強制停止）
+devhub stop <服務> --exact-key   # 參數當精確 key（不去除空白、不當 port／路徑／名稱，key 不存在就失敗）；給程式用，避免落到寫法相近的別的服務
 devhub rebuild api --restart     # 強制 prestart（容器服務為重建映像）；--rebuild 可加在 start／restart
 ```
 

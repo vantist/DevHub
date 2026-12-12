@@ -9,7 +9,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { findWorktree, actorHeader, conflictLines, defaultSession, detectAgent, worktreeRoot, parseTtl, parseWaitClaim, resolveService } from '../src/cli/cli.mjs';
+import { findWorktree, actorHeader, conflictLines, defaultSession, detectAgent, worktreeRoot, parseTtl, parseWaitClaim, resolveService, resolveExactKey } from '../src/cli/cli.mjs';
 import { waitFor, hasWorktrees } from './wait.mjs';
 import { writeFakeBin, assertMode } from './platform-helpers.mjs';
 
@@ -652,6 +652,26 @@ test('resolveService：key、port、:port、路徑、名稱（不分大小寫）
   assert.equal(resolveService(SVCS, 'demo api'), 'demoapi');
   assert.equal(resolveService(SVCS, 'web · 後端'), 'bbApi');
   assert.equal(resolveService(SVCS, '5432'), 'ctr'); // 容器服務只有 port
+});
+
+test('resolveExactKey：只認精確 key，不去除空白、不當 port／路徑／名稱，不存在就丟錯', () => {
+  const svcs = [{ key: 'api ', port: 7001 }, { key: 'api', port: 7002 }, { key: '5411', port: 6000 }, { key: 'other', port: 5411 }];
+  assert.equal(resolveExactKey(svcs, 'api '), 'api ');
+  assert.equal(resolveService(svcs, 'api '), 'api'); // 一般寫法會先去除空白而落到另一個服務
+  assert.equal(resolveExactKey(svcs, '5411'), '5411');
+  assert.equal(resolveService(svcs, '5411'), 'other'); // 一般寫法的純數字是 port
+  // 驗證之後 port 被改配給別的服務、或 key 已被刪除：精確 key 不會落到別的服務
+  const moved = [{ key: '5411', port: 6001 }, { key: 'other', port: 5411 }];
+  assert.equal(resolveExactKey(moved, '5411'), '5411');
+  for (const bad of [' api', 'API', ':5411', '/x', 'gone']) assert.throws(() => resolveExactKey(svcs, bad), (e) => e.code === 1 && /精確 key/.test(e.message), bad);
+});
+
+test('--exact-key：真實 CLI 對不存在或寫法相近的 key 失敗，不動任何服務', async () => {
+  for (const bad of ['nope', 'API', ' api', String(ports[0])]) {
+    const r = await cj(['stop', bad, '--exact-key']);
+    assert.equal(r.code, 1, bad);
+    assert.match(r.stderr + JSON.stringify(r.json), /精確 key/, bad);
+  }
 });
 
 test('resolveService：模稜兩可與找不到都丟錯並列出候選（exit 1）', () => {

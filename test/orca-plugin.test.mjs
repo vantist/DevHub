@@ -230,7 +230,7 @@ test('直接執行：只有白名單動作與現有服務 key；指令列由 wor
   assert.deepEqual(s.calls, []);
   assert.equal((await ex({ action: 'restart', name: 'acme-api', cmd: 'rm -rf /' })).ok, true);
   await settle();
-  assert.deepEqual(s.calls, ['restart acme-api --actor orca-panel']);
+  assert.deepEqual(s.calls, ['restart acme-api --exact-key --actor orca-panel']);
 });
 
 test('直接執行：進行中不重複、成功短暫保留、失敗留到關閉並帶原因', async () => {
@@ -254,7 +254,7 @@ test('直接執行：進行中不重複、成功短暫保留、失敗留到關�
 test('直接執行：成功的結果過一陣子消失；同時進行有上限；檢查更新帶回版本資訊', async () => {
   let t = 0;
   const pending = [];
-  const jobs = createJobs({ run: (argv) => (argv[0] === 'plugin' ? Promise.resolve({ ok: true, local: '1.0.0', remote: '1.1.0', updateAvailable: true }) : new Promise((r) => pending.push(r))), services: async () => ['a', 'b', 'c', 'd', 'e'].map((key) => ({ key })), now: () => t });
+  const jobs = createJobs({ run: (argv) => (argv[0] === 'plugin' ? Promise.resolve({ ok: true, local: '1.0.0', remote: '1.1.0', updateAvailable: true }) : new Promise((r) => pending.push(r))), keys: async () => ['a', 'b', 'c', 'd', 'e'], now: () => t });
   for (const k of ['a', 'b', 'c', 'd']) assert.equal((await jobs.start({ action: 'start', name: k })).ok, true);
   assert.deepEqual(await jobs.start({ action: 'start', name: 'e' }), { ok: false, reason: 'busy' });
   pending.forEach((r) => r({ ok: true }));
@@ -267,7 +267,7 @@ test('直接執行：成功的結果過一陣子消失；同時進行有上限�
 });
 
 test('失敗紀錄超過上限也不會被丟掉，成功的才會；關閉後才移除', async () => {
-  const jobs = createJobs({ run: (argv) => (argv[1] === 'ok' ? Promise.resolve({ ok: true }) : Promise.reject(new Error(`boom ${argv[1]}`))), services: async () => [{ key: 'ok' }, { key: 'bad' }] });
+  const jobs = createJobs({ run: (argv) => (argv[1] === 'ok' ? Promise.resolve({ ok: true }) : Promise.reject(new Error(`boom ${argv[1]}`))), keys: async () => ['ok', 'bad'] });
   await jobs.start({ action: 'stop', name: 'bad' });
   await settle();
   const first = jobs.list()[0];
@@ -284,22 +284,19 @@ test('失敗紀錄超過上限也不會被丟掉，成功的才會；關閉後�
 });
 
 test('成功結果最多留 KEEP 筆，只丟最舊的成功', async () => {
-  const jobs = createJobs({ run: () => Promise.resolve({ ok: true }), services: async () => [{ key: 'a' }] });
+  const jobs = createJobs({ run: () => Promise.resolve({ ok: true }), keys: async () => ['a'] });
   const ids = [];
   for (let i = 0; i < KEEP + 3; i++) { ids.push((await jobs.start({ action: 'start', name: 'a' })).job.id); await settle(); }
   assert.deepEqual(jobs.list().map((j) => j.id), ids.slice(3).reverse());
 });
 
-test('直接執行：純數字或斜線開頭的 key 不會被 CLI 當成 port／路徑而停到別的服務', async () => {
-  const services = [{ key: '5411', port: 6000 }, { key: 'other', port: 5411 }, { key: '/x', port: 7000 }, { key: '9', port: 7100 }, { key: 'dup', port: 7100 }, { key: '8' }, { key: 'plain', port: 7200 }];
-  const s = setup({ up: true, get: async () => ({ status: 200, json: { services } }) });
-  const ex = (name) => s.plugin.requests.exec({ action: 'stop', name });
-  assert.equal((await ex('5411')).ok, true); // 傳它自己的 :6000，不是 5411（那是 other 的 port）
-  assert.equal((await ex('/x')).ok, true);
-  assert.equal((await ex('plain')).ok, true);
-  for (const name of ['9', '8']) assert.deepEqual(await ex(name), { ok: false, reason: 'unknown' }, name); // port 與別的服務共用、或沒有 port：無法精確指定，不執行
+test('直接執行：以精確 key 指定（--exact-key）；帶空白、純數字的 key 原樣傳給 CLI', async () => {
+  const keys = ['api ', 'api', '5411', '/x'];
+  const s = setup({ up: true, get: async () => ({ status: 200, json: { services: keys.map((key) => ({ key })) } }) });
+  for (const name of keys) assert.equal((await s.plugin.requests.exec({ action: 'stop', name })).ok, true, name);
+  assert.deepEqual(await s.plugin.requests.exec({ action: 'stop', name: ' api' }), { ok: false, reason: 'unknown' }); // 空白不一樣就是不存在
   await settle();
-  assert.deepEqual(s.calls.sort(), ['stop :6000 --actor orca-panel', 'stop :7000 --actor orca-panel', 'stop plain --actor orca-panel']);
+  assert.deepEqual(s.calls.sort(), keys.map((k) => `stop ${k} --exact-key --actor orca-panel`).sort());
 });
 
 test('輪詢：進度一律讀；服務狀態定時重讀，兩項工作並行時其中一項結束也馬上重讀', () => {

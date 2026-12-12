@@ -123,6 +123,16 @@ export function resolveService(services, token) {
   throw new CliError(`找不到服務：${t}。已設定的服務：\n${list(services)}`);
 }
 
+/**
+ * `--exact-key`：服務參數一律當精確 key，不去除空白、不當 port／路徑／名稱解析；key 不存在直接丟 CliError。
+ * 給程式（如 Orca 側欄）用：它們已經知道 key，不能因設定改動或寫法相近而落到別的服務。
+ */
+export function resolveExactKey(services, key) {
+  if (!services.some((s) => s.key === key)) throw new CliError(`找不到服務（精確 key）：${JSON.stringify(key)}`);
+  return key;
+}
+const resolveNames = (ctx, services, names) => names.map((n) => (ctx.opts['exact-key'] ? resolveExactKey(services, n) : resolveService(services, n)));
+
 // ---------- HTTP ----------
 /** 只連本機的 http client；非 2xx 轉成 CliError（409 且含 conflicts → CONFLICT），連不上 → DOWN。 */
 export function createClient({ url, actor, session, origin, env = process.env, waitClaimMs = 0, onClaimWait = () => {}, claimPollMs = 3000, signal }) {
@@ -230,7 +240,7 @@ const OPTIONS = {
   wait: { type: 'boolean', default: true }, timeout: { type: 'string' }, rebuild: { type: 'boolean' }, takeover: { type: 'boolean' },
   'force-switch': { type: 'boolean' }, 'force-older': { type: 'boolean' }, restart: { type: 'boolean' }, tail: { type: 'string' }, follow: { type: 'boolean' }, since: { type: 'string' },
   file: { type: 'string' }, session: { type: 'string' }, ttl: { type: 'string' }, 'wait-claim': { type: 'string' }, reason: { type: 'string' }, claim: { type: 'boolean', default: true }, repo: { type: 'string' }, service: { type: 'string' }, limit: { type: 'string' }, help: { type: 'boolean' }, copy: { type: 'boolean', default: true },
-  lang: { type: 'string' }, 'dry-run': { type: 'boolean' }, 'read-only': { type: 'boolean' }, yes: { type: 'boolean' }, force: { type: 'boolean' }, override: { type: 'boolean' }, set: { type: 'string', multiple: true }, unset: { type: 'string', multiple: true }, 'token-stdin': { type: 'boolean' }, reveal: { type: 'boolean' }, 'token-file': { type: 'string' }, 'clear-token': { type: 'boolean' }, reissue: { type: 'boolean' }, 'set-ip': { type: 'boolean' },
+  lang: { type: 'string' }, 'dry-run': { type: 'boolean' }, 'read-only': { type: 'boolean' }, yes: { type: 'boolean' }, force: { type: 'boolean' }, 'exact-key': { type: 'boolean' }, override: { type: 'boolean' }, set: { type: 'string', multiple: true }, unset: { type: 'string', multiple: true }, 'token-stdin': { type: 'boolean' }, reveal: { type: 'boolean' }, 'token-file': { type: 'string' }, 'clear-token': { type: 'boolean' }, reissue: { type: 'boolean' }, 'set-ip': { type: 'boolean' },
   agent: { type: 'string' }, stack: { type: 'string' }, proxy: { type: 'boolean' }, history: { type: 'string' },
   all: { type: 'boolean' }, remove: { type: 'boolean' }, overwrite: { type: 'boolean' }, members: { type: 'string' }, 'from-running': { type: 'boolean' }, 'keep-existing': { type: 'boolean' }, switch: { type: 'boolean' }, refresh: { type: 'boolean' }, details: { type: 'boolean' }, key: { type: 'string' }, name: { type: 'string' },
 };
@@ -461,7 +471,7 @@ async function cmdClaims(ctx) {
 async function forceStop(ctx, names) {
   if (!names.length) throw usage('用法：devhub stop <服務...> --force');
   const st = await getState(ctx), results = [];
-  for (const n of names.map((x) => resolveService(st.services, x))) {
+  for (const n of resolveNames(ctx, st.services, names)) {
     try { await ctx.client.request('POST', `/api/services/${enc(n)}/forcestop`, {}); results.push({ service: n, ok: true, action: 'forcestop' }); }
     catch (e) { if (e.code === EXIT.CLAIMED) throw e; results.push({ service: n, ok: false, error: e.message }); break; }
   }
@@ -478,7 +488,7 @@ async function cmdOp(ctx, op, names) {
     const claimed = ctx.opts.here && op !== 'stop' && ctx.opts.claim ? await claimServices(ctx, [], st, tgt) : null;
     return withClaim(await groupOp(ctx, op, st, tgt), claimed);
   }
-  names = names.map((n) => resolveService(st.services, n));
+  names = resolveNames(ctx, st.services, names);
   for (const n of names) {
     const s = svcOf(st, n);
     if (tgt?.repo && s.repo !== tgt.repo) throw new CliError(`服務 ${n} 屬於 repo ${s.repo}，不是 ${tgt.repo}（${tgt.path}）`);

@@ -269,6 +269,7 @@ devhub restart api --here --reason "testing PR #60"        # restart only the gi
 devhub restart 5411              # a service can also be given by port (5411 or :5411), proxy path (/demoapi) or display name ("Demo API")
 devhub start|stop <service...>   # --takeover takes over a port held by an external process
 devhub stop <service> --force    # force-end a service that is "stopping" (same as the UI's force stop)
+devhub stop <service> --exact-key  # treat the argument as an exact key (no trimming, no port/path/name lookup; fails if the key is gone); for programs, so it can never land on a look-alike service
 devhub rebuild api --restart     # forces prestart (for container services, rebuilds the image); --rebuild can be added to start／restart
 ```
 

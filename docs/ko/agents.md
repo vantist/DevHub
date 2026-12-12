@@ -269,6 +269,7 @@ devhub restart api --here --reason "PR #60 확인"        # 지정한 서비스�
 devhub restart 5411              # 서비스는 port(5411 또는 :5411), 프록시 경로(/demoapi), 표시 이름("Demo API")으로도 지정할 수 있습니다
 devhub start|stop <서비스...>    # --takeover는 외부 프로세스가 점유한 port를 인수합니다
 devhub stop <서비스> --force     # "중지 중"인 서비스를 강제로 종료합니다(UI의 강제 중지와 같음)
+devhub stop <서비스> --exact-key  # 인자를 정확한 key로 취급(공백 제거·port/경로/이름 조회 없음, key가 없으면 실패). 프로그램용으로, 비슷한 다른 서비스에 적용되지 않음
 devhub rebuild api --restart     # prestart를 강제 실행합니다(컨테이너 서비스는 이미지를 다시 빌드). --rebuild는 start／restart에 붙일 수 있습니다
 ```
 

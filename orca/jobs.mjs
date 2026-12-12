@@ -1,11 +1,14 @@
 // 側欄按鈕可以直接執行的動作（白名單）與背景工作清單。其他動作一律只填進 agent 輸入框（見 agent.mjs）。
 // panel 只能指定「動作代碼＋服務 key」，指令列由這裡組出來，不接受任何自訂指令或參數。
 
+/** 服務一律以精確 key 指定：CLI 不去除空白、不把純數字當 port，key 已不存在就拒絕執行。 */
+const EXACT = '--exact-key';
+
 /** 動作代碼 → devhub CLI 的參數；只放低風險、可重來的動作（沒有刪除、改設定、核准、tls、proxy）。 */
 export const ACTIONS = {
-  start: { service: true, argv: (name) => ['start', name] },
-  stop: { service: true, argv: (name) => ['stop', name] },
-  restart: { service: true, argv: (name) => ['restart', name] },
+  start: { service: true, argv: (name) => ['start', name, EXACT] },
+  stop: { service: true, argv: (name) => ['stop', name, EXACT] },
+  restart: { service: true, argv: (name) => ['restart', name, EXACT] },
   checkUpdate: { service: false, argv: () => ['plugin', 'check'] },
 };
 
@@ -33,21 +36,10 @@ export function pollPlan({ hasData, running, done, lastDone, sinceLoad }) {
 }
 
 /**
- * 要傳給 CLI 的服務參數；找不到服務回傳 null。CLI 把純數字當 port、斜線開頭當代理路徑，
- * 手動設定成這種 key 的服務不能直接傳 key（會停到別的服務），改傳它獨有的 `:port`；沒有獨有的 port 就不執行。
+ * @param {{run:(argv:string[])=>Promise<object>, keys:()=>Promise<string[]>, now?:()=>number}} deps
+ *   run：執行 devhub CLI，成功回傳 JSON、失敗丟出原因；keys：目前有哪些服務。
  */
-export function cliTarget(services, key) {
-  const svc = services.find((s) => s.key === key);
-  if (!svc) return null;
-  if (!/^:?\d+$/.test(key) && !key.startsWith('/')) return key;
-  return svc.port && services.filter((s) => s.port === svc.port).length === 1 ? `:${svc.port}` : null;
-}
-
-/**
- * @param {{run:(argv:string[])=>Promise<object>, services:()=>Promise<{key:string,port?:number}[]>, now?:()=>number}} deps
- *   run：執行 devhub CLI，成功回傳 JSON、失敗丟出原因；services：目前有哪些服務（key 與 port）。
- */
-export function createJobs({ run, services, now = Date.now }) {
+export function createJobs({ run, keys, now = Date.now }) {
   const jobs = [];
   let seq = 0;
 
@@ -55,19 +47,16 @@ export function createJobs({ run, services, now = Date.now }) {
   async function start({ action, name } = {}) {
     if (typeof action !== 'string' || !Object.hasOwn(ACTIONS, action)) return { ok: false, reason: 'unknown' };
     const spec = ACTIONS[action];
-    let target = name;
     if (spec.service) {
       // 只認得目前存在的服務 key；開頭是 - 的會被 CLI 當成選項
-      if (typeof name !== 'string' || !name || name.startsWith('-')) return { ok: false, reason: 'unknown' };
-      target = cliTarget(await services(), name);
-      if (!target) return { ok: false, reason: 'unknown' };
+      if (typeof name !== 'string' || !name || name.startsWith('-') || !(await keys()).includes(name)) return { ok: false, reason: 'unknown' };
     } else name = '';
     const same = jobs.find((j) => j.state === 'running' && j.name === name && (spec.service || j.action === action));
     if (same) return { ok: true, job: same };
     if (jobs.filter((j) => j.state === 'running').length >= MAX_RUNNING) return { ok: false, reason: 'busy' };
     const job = { id: `j${++seq}`, action, name, state: 'running', startedAt: now(), endedAt: null, output: '', result: null };
     jobs.unshift(job);
-    run(spec.argv(target)).then(
+    run(spec.argv(name)).then(
       (json) => Object.assign(job, { state: 'ok', result: action === 'checkUpdate' ? json : null }),
       (e) => Object.assign(job, { state: 'failed', output: String(e?.message ?? e).slice(-4000) }),
     ).finally(() => { job.endedAt = now(); });

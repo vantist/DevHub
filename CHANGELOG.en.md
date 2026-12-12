@@ -7,6 +7,7 @@ Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; thi
 This release does **not require restarting the devhub server**. Orca plugin users get it on update, with no new permissions to approve.
 
 - **Start, stop and restart services and check for devhub updates right from the Orca sidebar**: these low-risk actions run when you press the button, with no agent session needed; progress and the result (with the reason on failure) appear at the top of the sidebar. Every other button (settings, claims, stacks, proxy, TLS and so on) is unchanged: it types the request into the agent input box for you to confirm. The plugin accepts only these actions and existing service names, and the audit log shows the actor `orca-panel`. The CLI and MCP are unaffected. (#86)
+- New `--exact-key` for `start`/`stop`/`restart`: the service argument is treated as an exact key (no trimming, no port/path/name lookup) and fails if the key is gone. The Orca panel uses it, so a key with spaces, an all-digit key, or a reassigned port can no longer hit another service. Normal usage is unchanged. (#86)
 
 ## 0.42.0 — 2026-12-12
 
