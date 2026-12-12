@@ -238,6 +238,8 @@ test('驗證逾時且程序正監聽服務 port：普通停止拒絕依 port 送
   const portOf = (await svc('web')).port;
   const other = await reuseScenario(() => {}, { listen: portOf });
   writeState((st) => { delete st.procs.web.identity; st.procs.web.startedAt = Date.now(); });
+  const keep = { desired: readState().desired.web, selected: readState().selected.web };
+  assert.equal(keep.desired.worktree, feat, '初始就有 desired（含 worktree）');
   await boot({ DEVHUB_VERIFY_DELAY_MS: '6000', DEVHUB_VERIFY_TIMEOUT_MS: '1000' });
   await waitFor(async () => { const s = await svc('web'); return s.status === 'occupied' && s; }, { what: 'web 顯示被占用' });
   assert.equal((await svc('web')).unverified, true, '標成身分未確認');
@@ -246,7 +248,8 @@ test('驗證逾時且程序正監聽服務 port：普通停止拒絕依 port 送
   assert.equal(refused.json.code, 'unverified');
   assert.match(refused.json.error, /takeover/);
   assert.doesNotThrow(() => process.kill(other.pid, 0), '沒有對監聽 port 的程序送訊號');
-  assert.ok(readState().desired.web, '被拒絕的停止不清掉 desired');
+  assert.deepEqual(readState().desired.web, keep.desired, '被拒絕的停止不清掉 desired，worktree 原樣保留');
+  assert.equal(readState().selected.web, keep.selected, 'worktree 選擇不變');
   assert.equal((await call('POST', '/api/services/web/restart', { worktree: feat })).status, 409, '重啟同樣不能依 port 停止');
   assert.doesNotThrow(() => process.kill(other.pid, 0));
   assert.ok(readState().unverified.web, '標記寫進狀態檔');
@@ -267,9 +270,9 @@ test('帶未驗證標記、port 空閒：停止直接返回且標記保留；之
   const portOf = (await svc('web')).port;
   const other = await reuseScenario(() => {});
   writeState((st) => { delete st.procs.web.identity; st.procs.web.startedAt = Date.now(); });
-  await boot({ DEVHUB_VERIFY_DELAY_MS: '6000', DEVHUB_VERIFY_TIMEOUT_MS: '1000', DEVHUB_STOP_GUARD_DELAY_MS: '2500' });
+  await boot({ DEVHUB_VERIFY_DELAY_MS: '6000', DEVHUB_VERIFY_TIMEOUT_MS: '1000' });
   const listener = { pid: 0 };
-  const stopping = call('POST', '/api/services/web/stop', {}); // 驗證逾時後檢查 port（空閒），再停 2.5 秒才進入後續流程
+  const stopping = call('POST', '/api/services/web/stop', {}); // 驗證逾時後只檢查一次 port（空閒）就返回
   await waitFor(() => readState().unverified?.web, { what: '驗證逾時，標記寫入' });
   await new Promise((r) => setTimeout(r, 300)); // 讓檢查先探測完（此時 port 空閒）
   const l = spawn(process.execPath, ['-e', `require('net').createServer().listen(${portOf}, '127.0.0.1')`], { detached: true, stdio: 'ignore' });
@@ -277,7 +280,7 @@ test('帶未驗證標記、port 空閒：停止直接返回且標記保留；之
   await waitFor(() => new Promise((r) => { const c = net.connect(portOf, '127.0.0.1'); c.once('connect', () => { c.destroy(); r(true); }); c.once('error', () => r(false)); }), { what: '新的監聽者出現' });
   const res = await stopping;
   assert.equal(res.status, 200, '檢查時 port 空閒：直接返回');
-  assert.doesNotThrow(() => process.kill(listener.pid, 0), '兩次探測之間才出現的監聽者沒被送訊號');
+  assert.doesNotThrow(() => process.kill(listener.pid, 0), '檢查之後才出現的監聽者沒被送訊號');
   assert.ok(readState().unverified.web, '標記保留到明確接管或正常啟動');
   await shutdown(); await boot(); // 標記也要撐過 devhub 重啟
   const refused = await call('POST', '/api/services/web/stop', {});
