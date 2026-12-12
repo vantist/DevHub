@@ -2,6 +2,13 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.42.0 — 2026-12-12
+
+This release **requires restarting the devhub server** (your services are not affected).
+
+- **Restore services whenever devhub starts, not only after a reboot**: with "Restore running services when devhub starts" on, every devhub server start brings back the services that nobody (you or an agent) stopped but whose process is gone. It covers a reboot, the system killing programs when memory runs out, and a restart after devhub itself was killed; restarting only devhub while the services are still up does nothing and shows no notification. The setting is still `server.restoreOnBoot`, and one turned on in an older version keeps working. (#85)
+- Why a restore failed (including a container engine that would not start) now shows in the notification and in `devhub server restore`; a failed service stays on the list and is tried again at the next devhub start. The notification no longer lists services that were already running. (#85)
+
 ## 0.41.0 — 2026-12-11
 
 This release **requires restarting the devhub server** (your services are not affected).

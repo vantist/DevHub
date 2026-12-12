@@ -10,8 +10,8 @@ import { StringDecoder } from 'node:string_decoder';
 import { ROOT } from '../shared/paths.mjs';
 import { decideRebuildRestart, staticResponse, ADMIN_ASSETS } from '../shared/lib.mjs';
 import { terminate } from './stop.mjs';
-import { bootTime, rebootedSince, fromBeforeBoot, restoreOnBootOf } from './restore.mjs';
-import { plat } from '../shared/platform.mjs';
+import { bootTime, rebootedSince, fromBeforeBoot, restoreOnBootOf, pidReused } from './restore.mjs';
+import { plat, PROCESS_QUERY_TIMEOUT_MS } from '../shared/platform.mjs';
 import { gitWorktrees, normalizeRepos, worktreeGone, createGitCache, mergeWorktrees, uniqueRepoName, worktreeDetails } from './worktrees.mjs';
 import { createSwr, expandStack, planStart, runStart, planRestart, runRestart, planStop, runStop, stackConcurrency, projectNameFromRemote, serviceLabel, fetchGitlabName, resolveProjectName, compareServices, groupServices, createSnapshotter, createListenerCache, createBackoff, applyStackEdit, deleteStack, writeJsonAtomic, selectLogLines } from '../shared/lib.mjs';
 import { expandEnvRefs, envReferrers, hasRefs } from './envref.mjs';
@@ -151,7 +151,7 @@ function schedOf(cfg) {
   return { limit: stackConcurrency(cfg), dependsOn: (k) => { try { return depsOf(cfg.services, k).map((d) => d.service); } catch { return []; } } };
 }
 
-let state = { selected: {}, procs: {}, activeStacks: {}, prestart: {}, lastOp: {}, worktreeInit: {}, desired: {} };
+let state = { selected: {}, procs: {}, activeStacks: {}, prestart: {}, lastOp: {}, worktreeInit: {}, desired: {}, unverified: {} };
 migrateOnDisk('state', STATE_FILE, '狀態檔');
 try { state = { ...state, ...readVersioned('state', STATE_FILE)?.data }; }
 catch (e) { if (e.code !== 'ENOENT') throw e; }
@@ -164,7 +164,7 @@ function noteOp(keys, name, { actor, session, origin }, job = false) {
   for (const k of keys) state.lastOp[k] = { actor, op: name, at: Date.now(), ...(session ? { session } : {}), ...(origin ? { origin } : {}), ...(job ? { job: true } : {}) };
   saveState();
 }
-/** 使用者（介面、CLI、MCP）主動停止的服務：重開機後不恢復。重啟、定時重啟、程序自己結束不算。 */
+/** 使用者（介面、CLI、MCP）主動停止的服務：之後不恢復。重啟、定時重啟、程序自己結束不算。 */
 function forget(keys) {
   for (const k of keys) delete state.desired[k];
   saveState();
@@ -485,14 +485,39 @@ async function guardProtected(port) {
 
 const stopping = new Map(); // 服務 key → { since, timeoutSec, ctl }：正在停止中
 
+/**
+ * 啟動時身分驗證沒過（逾時、查不到、或確定 pid 已被別的程式重用）而被移除程序紀錄的服務，存在 state.unverified（舊狀態檔沒有此欄位照舊）。
+ * 這些服務的 port 若還有程序在監聽，那個程序可能是無關程式，普通停止不可依 port 送訊號；要明確接管（takeover）才行。
+ * 持久化：devhub 再重啟時已沒有程序紀錄可驗證，標記必須留著；清除時機見 guardUnverified、stopService、啟動服務與重開機。
+ */
+const unverified = {
+  has: (k) => !!state.unverified?.[k],
+  add: (k) => { (state.unverified ??= {})[k] = Date.now(); saveState(); },
+  delete: (k) => { if (state.unverified?.[k]) { delete state.unverified[k]; saveState(); } },
+};
+
+/**
+ * 普通停止／重啟遇到 unverified 的服務、且 port 仍被監聽：拒絕（409，code unverified），訊息說明如何明確接管。
+ * 已有新的程序紀錄（服務被正常重新啟動）或 port 已空就清除標記；takeover = true（使用者明確接管）放行，標記由 stopService 結束時清除。
+ */
+async function guardUnverified(key, takeover) {
+  if (!unverified.has(key)) return;
+  if (liveProc(key)) { unverified.delete(key); return; }
+  const route = loadRoutes(loadConfig()).find((r) => r.key === key);
+  if (!route || !(await routeUp(route))) { unverified.delete(key); return; }
+  if (takeover) return;
+  throw new HttpError(409, `${key} 的程序身分無法確認（devhub 啟動時驗證沒通過：逾時、查不到身分，或 pid 已被別的程式重用），port ${route.port} 上的程式可能不是服務本身，已拒絕依 port 停止；確定要停止請明確接管（介面按「接管」、CLI 加 --takeover、MCP 帶 takeover）`, { code: 'unverified', params: { key, port: String(route.port) }, key });
+}
+
 /** 單一總期限停止：SIGTERM 後等群組與 port 都清空，逾時或按「強制停止」就 SIGKILL。 */
-async function stopService(key) {
+async function stopService(key, { takeover = false } = {}) {
   const cfg = loadConfig();
   const route = loadRoutes(cfg).find((r) => r.key === key);
   if (!route) throw new HttpError(404, `未知服務：${key}`, { code: 'svcUnknown', params: { key } });
   if (isRouteKind(cfg.services[key])) throw new HttpError(400, '只轉送的路由沒有程序可操作');
   if (isContainerKind(cfg.services[key])) return stopContainerService(key, cfg.services[key]);
   const p = liveProc(key);
+  await guardUnverified(key, takeover);
   if (!p && !(await routeUp(route))) return;
   const timeoutSec = cfg.services[key].stopTimeoutSec ?? STOP_GRACE_MS / 1000;
   const ctl = { force: false };
@@ -506,6 +531,7 @@ async function stopService(key) {
     stopping.delete(key);
     if (p) { delete state.procs[key]; saveState(); }
   }
+  unverified.delete(key); // 明確接管並停止成功
 }
 
 /** 停止容器／compose：`stop -t <stopTimeoutSec>`，逾期或按「強制停止」改用 kill。 */
@@ -865,8 +891,12 @@ async function launchService(key, wtPath, { skipPrestart = false } = {}) {
       if (!stopping.has(key) && state.procs[key]?.pid === child.pid) startFails.set(key, { at: Date.now(), error: `程序結束（code=${code} signal=${sig}）` }); // 不是 devhub 停的
     });
     state.procs[key] = { pid: child.pid, worktree: wt.path, startedAt: Date.now() };
+    unverified.delete(key);
     state.selected[key] = wt.path;
     saveState();
+    // 記下作業系統回報的程序啟動時間：之後 devhub 重啟時用同一個來源比對，才分得出 pid 被別的程式重用（查不到就不記，舊判斷照常）
+    const started = await plat.processStart(child.pid);
+    if (started && state.procs[key]?.pid === child.pid) { state.procs[key].identity = started.raw; saveState(); }
   } finally { fs.closeSync(fd); }
 }
 
@@ -1027,7 +1057,7 @@ async function serviceStatuses(cfg, routes) {
     return {
       health: proc ? h?.status : undefined, healthError: h?.status === 'healthy' ? undefined : h?.lastError, healthFailures: h?.failures,
       key: r.key, kind: 'process', path: r.path, port: r.port, repo: svc?.repo || '', configured: !!(svc?.cmd && svc.repo),
-      status, protectedBy, occupant, busy: busy.has(r.key), stoppingSince: stopping.get(r.key)?.since, stopTimeoutSec: stopping.get(r.key)?.timeoutSec, pid: proc?.pid, startedAt: proc?.startedAt,
+      status, protectedBy, occupant, unverified: status === 'occupied' && unverified.has(r.key) ? true : undefined, busy: busy.has(r.key), stoppingSince: stopping.get(r.key)?.since, stopTimeoutSec: stopping.get(r.key)?.timeoutSec, pid: proc?.pid, startedAt: proc?.startedAt,
       runningWorktree: proc?.worktree, selected: state.selected[r.key] || '',
       prestart: !!svc?.prestart?.length, building: building.get(r.key) || null, lastOp: state.lastOp?.[r.key] || null, claim: publicClaim(CLAIMS.get(r.key)), conf: svc,
     };
@@ -2128,10 +2158,13 @@ async function apiRoutes(req, res, url, op) {
     const key = knownService(b); await readJson(req);
     const st = stopping.get(key); if (!st) throw new HttpError(409, `${key} 不在停止中`); enforceClaims(op, [{ key, action: 'stop' }]); noteOp([key], 'forcestop', op); st.ctl.force = true; return json({ ok: true });
   }
-  if (post && a === 'services' && b && c === 'stop') { const key = knownService(b); await readJson(req); enforceClaims(op, [{ key, action: 'stop' }]); noteOp([key], 'stop', op); forget([key]);
+  if (post && a === 'services' && b && c === 'stop') { const key = knownService(b), body = await readJson(req); enforceClaims(op, [{ key, action: 'stop' }]);
+    // 先 forget 再檢查：檢查要連 port，期間恢復流程不可搶先把這個服務啟動；被拒絕就把 desired 還回去
+    { const prev = state.desired[key]; forget([key]); try { await guardUnverified(key, body.takeover === true); } catch (e) { if (prev) { state.desired[key] = prev; saveState(); } throw e; } }
+    noteOp([key], 'stop', op);
     { const p = liveProc(key); if (p && missingWorktreeOf(loadConfig().services[key]?.repo, p.worktree, p.startedAt)) op.params = { reason: 'worktreeMissing', from: p.worktree }; }
     if (buildCtl.has(key)) { buildCtl.get(key).abort(); return json({ ok: true, cancelledBuild: true }); } // 建置中按「停止」＝取消建置（啟動流程隨即失敗、不啟動容器）
-    await exclusive(key, () => stopService(key)); return json({ ok: true }); }
+    await exclusive(key, () => stopService(key, { takeover: body.takeover === true })); return json({ ok: true }); }
   if (post && a === 'services' && b && c === 'takeover' && isContainerKind(loadConfig().services[knownService(b)])) throw new HttpError(400, '容器服務沒有接管，請直接啟動');
   if (post && a === 'services' && b && ['start', 'restart', 'takeover'].includes(c)) {
     const key = knownService(b), body = await readJson(req), cfg = loadConfig(), svc = cfg.services[key];
@@ -2146,7 +2179,7 @@ async function apiRoutes(req, res, url, op) {
     await exclusive(key, async () => {
       // restart / takeover 先停再起；start 遇占用會被 startService 拒絕
       if (c === 'restart' && svc.build) await prebuildContainer(key, svc, wt); // 先建置：失敗時舊容器維持執行，不會停了又起不來
-      if (c !== 'start') await stopService(key);
+      if (c !== 'start') await stopService(key, { takeover: c === 'takeover' });
       await startService(key, wt);
     });
     return json({ ok: true });
@@ -2206,7 +2239,7 @@ async function admin(req, res, viaProxy = false) {
     if (requireTokenOf(settings) && !passToken(req, res, url, viaProxy)) return;
     const gate = url.pathname.startsWith('/api/') ? apiGate(req.headers) : null; // 舊到不被接受的 CLI：回清楚的 426，不是難懂的錯誤
     if (gate) throw new HttpError(gate.status, gate.message, { apiVersion: API_VERSION, minCliApi: MIN_CLI_API });
-    if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    if (url.pathname.startsWith('/api/')) { if (req.method !== 'GET' && req.method !== 'HEAD') await startupGate(); return await api(req, res, url); }
     const asset = ADMIN_ASSETS[url.pathname];
     const file = asset ? asset : url.pathname === '/' ? ['src/ui/index.html', 'text/html; charset=utf-8'] : null;
     if (req.method === 'GET' && file) {
@@ -2253,37 +2286,80 @@ const SCHEDULER = createScheduler({
     LISTENERS.invalidate(); SNAP.invalidate();
   },
 });
-setInterval(() => SCHEDULER.tick().catch((e) => console.error('定時重啟檢查失敗：', e)), 30_000).unref();
+setInterval(() => Promise.resolve(startupGate()).then(() => SCHEDULER.tick()).catch((e) => console.error('定時重啟檢查失敗：', e)), 30_000).unref();
 
-// ---------- 重開機後恢復（server.restoreOnBoot） ----------
-/** 這次開機的恢復進度與結果，隨 /api/state 回給介面與 CLI；沒有恢復過為 null。只在記憶體。 */
+// 啟動時驗證 state.procs 的 pid 還沒完成前，停止、重啟等會動到程序的請求要等：舊 pid 可能已被別的程式重用，停止會對它送訊號。
+// 驗證本身有上限（查詢逾時加一點餘裕），逾時或查不到身分的 pid 一律從 state.procs 移除（fail closed）：之後不會對它送訊號。
+const VERIFY_TIMEOUT_MS = Number(process.env.DEVHUB_VERIFY_TIMEOUT_MS) || PROCESS_QUERY_TIMEOUT_MS + 2_000, VERIFY_DELAY_MS = Number(process.env.DEVHUB_VERIFY_DELAY_MS) || 0;
+let procsVerified = false, verifiedDone;
+const verified = new Promise((r) => { verifiedDone = r; });
+const startupGate = () => (procsVerified ? undefined : verified);
+
+// ---------- 伺服器啟動時恢復（server.restoreOnBoot；設定名稱沿用舊的，行為已涵蓋重開機以外的情況） ----------
+/** 這次伺服器啟動的恢復進度與結果，隨 /api/state 回給介面與 CLI；沒有要恢復的為 null。只在記憶體。 */
 let restoreReport = null;
 
 /**
- * 伺服器啟動後的狀態整理：開機前的程序紀錄作廢（pid 可能被重用）；重開機後第一次啟動且設定開啟時恢復上次執行中的服務，
- * 否則不是重開機時把正在執行的容器補進清單（升級前就在跑的容器沒有紀錄）。
+ * 伺服器啟動後的狀態整理：開機前的程序紀錄作廢（pid 可能被重用）；設定開啟時，把 state.desired（使用者沒有主動停止的服務）
+ * 裡程序已經不在的恢復——不論是重開機、程式被 OOM 殺掉，或 devhub 自己被殺後重新啟動。
+ * 沒有重開機時，把正在執行的容器補進清單（升級前就在跑的容器沒有紀錄；程序服務由狀態檔轉換 v3 補）。
  */
-async function onServerStart() {
-  const boot = bootTime(), rebooted = rebootedSince(state.bootAt, boot), cfg = loadConfig();
-  // 確認重開機過就全清：開機前 60 秒內啟動的落在容許誤差內，只看啟動時間會漏掉
-  for (const [k, p] of Object.entries(state.procs)) if (rebooted || fromBeforeBoot(p, boot)) delete state.procs[k];
-  if (rebooted && !restoreOnBootOf(cfg)) state.desired = {}; // 沒恢復＝上次狀態到此為止，之後才開啟設定也不會把更早的服務叫起來
-  state.bootAt = boot;
-  saveState();
-  if (rebooted) return restoreOnBootOf(cfg) ? restoreServices(cfg) : undefined;
-  for (const [key, svc] of Object.entries(cfg.services)) {
-    if (isContainerKind(svc) && !state.desired[key] && (await ctr.statusOf(svc)).status === 'running') state.desired[key] = state.selected[key] ? { worktree: state.selected[key] } : {};
+/**
+ * 驗證 state.procs 的 pid 還是原本的服務（平行查：Windows 每次要開一個 PowerShell）。
+ * 身分不符、查不到、或超過 VERIFY_TIMEOUT_MS 還沒查完的，都不能當成服務自己：從 state.procs 移除，不再對它的 pid 送訊號
+ * （服務若真的還在，會顯示成「被占用」，由使用者決定接管）。
+ */
+async function verifyProcs() {
+  const pending = new Map();
+  // 一律標成 unverified：逾時或查不到身分，或確定 pid 已被重用，port 上若還有程序都不能當成服務本身
+  const drop = (k, why) => { console.error(`${k} 的程序（pid ${state.procs[k]?.pid}）${why}，不當作服務自己`); delete state.procs[k]; unverified.add(k); };
+  const check = Promise.all(Object.entries(state.procs).filter(([, p]) => pidAlive(p.pid)).map(async ([k, p]) => {
+    pending.set(k, p.pid);
+    if (VERIFY_DELAY_MS) await sleep(VERIFY_DELAY_MS); // 測試用：拉長驗證時間，確認驗證完成前的停止請求會等
+    const now = await plat.processStart(p.pid);
+    if (pending.get(k) !== p.pid) return; // 已因逾時移除
+    pending.delete(k);
+    if (state.procs[k]?.pid !== p.pid) return;
+    if (!now) drop(k, '查不到啟動時間，無法確認身分');
+    else if (pidReused(p, now)) drop(k, '已不是當初啟動的程序');
+  })).catch((e) => console.error('驗證服務程序失敗：', e));
+  try { await Promise.race([check, sleep(VERIFY_TIMEOUT_MS)]); }
+  finally {
+    for (const [k, pid] of pending) if (state.procs[k]?.pid === pid) drop(k, '驗證逾時，無法確認身分');
+    pending.clear(); procsVerified = true; verifiedDone();
   }
-  saveState();
 }
 
-/** 依 dependsOn 順序啟動 state.desired 的服務（用當時的 worktree）；已在執行的略過，個別失敗不影響其他服務。 */
-async function restoreServices(cfg) {
+async function onServerStart() {
+  const boot = bootTime(), rebooted = rebootedSince(state.bootAt, boot), cfg = loadConfig(), restore = restoreOnBootOf(cfg);
+  // 確認重開機過就全清：開機前 60 秒內啟動的落在容許誤差內，只看啟動時間會漏掉
+  for (const [k, p] of Object.entries(state.procs)) if (rebooted || fromBeforeBoot(p, boot)) delete state.procs[k];
+  if (rebooted) state.unverified = {}; // 重開機後舊程序都不在了，上次的未驗證標記作廢
+  // 同一次開機內服務被結束後，pid 也可能被別的程式重用：只看 pid 存活會把它當成服務在執行，恢復就會略過它，停止時甚至會砍到別的程式
+  await verifyProcs();
+  if (rebooted && !restore) state.desired = {}; // 沒恢復＝上次狀態到此為止，之後才開啟設定也不會把更早的服務叫起來
+  state.bootAt = boot;
+  if (!rebooted) {
+    for (const [key, svc] of Object.entries(cfg.services)) {
+      if (isContainerKind(svc) && !state.desired[key] && (await ctr.statusOf(svc)).status === 'running') state.desired[key] = state.selected[key] ? { worktree: state.selected[key] } : {};
+    }
+  }
+  saveState();
+  if (restore) return restoreServices(cfg, rebooted ? 'boot' : 'start');
+}
+
+/**
+ * 依 dependsOn 順序啟動 state.desired 中程序已不在的服務（用當時的 worktree）；已在執行的略過，個別失敗不影響其他服務，
+ * 失敗留在 desired（下次啟動再試）。全部都在執行（只是重啟 devhub）就不建立報告。
+ */
+async function restoreServices(cfg, trigger) {
   const keys = Object.keys(state.desired).filter((k) => cfg.services[k] && !isRouteKind(cfg.services[k]));
   if (!keys.length) return;
-  restoreReport = { at: Date.now(), state: 'running', keys, results: [] };
   const statuses = await serviceStatuses(cfg, loadRoutes(cfg));
   const up = new Set(statuses.filter((s) => ['running', 'starting'].includes(s.status)).map((s) => s.key));
+  const missing = keys.filter((k) => !up.has(k));
+  if (!missing.length) return;
+  restoreReport = { at: Date.now(), state: 'running', trigger, keys: missing, results: [] };
   const wanted = (k) => !!state.desired[k]; // 恢復途中被使用者停止就不再啟動
   const { limit, dependsOn } = schedOf(cfg), codes = {}; // 錯誤代碼讓介面能用自己的語言顯示原因
   const r = await runStart({ steps: keys.map((key) => ({ key, action: up.has(key) ? 'skip' : 'start' })) }, {
@@ -2294,7 +2370,7 @@ async function restoreServices(cfg) {
       if (!wanted(k)) return;
       const { worktree } = state.desired[k];
       noteOp([k], 'start', { actor: 'system' }, true);
-      const t0 = Date.now(), entry = { ts: new Date().toISOString(), actor: 'system', source: 'server', action: 'restore.start', target: k, worktree, params: {} };
+      const t0 = Date.now(), entry = { ts: new Date().toISOString(), actor: 'system', source: 'server', action: 'restore.start', target: k, worktree, params: { trigger } };
       try {
         if (worktree && !fs.existsSync(worktree)) throw Object.assign(new Error(`目錄已不存在：${worktree}`), { extra: { code: 'dirMissing', params: { path: worktree } } });
         await startService(k, worktree);
@@ -2308,8 +2384,9 @@ async function restoreServices(cfg) {
     stop: () => {},
     waitUp: async (k) => { if (wanted(k)) await waitUp(k, cfg.stackTimeoutSec); },
   });
-  restoreReport = { ...restoreReport, state: 'done', results: r.results.map(({ key, action, ok, error }) => ({ key, ok, ...(action === 'skip' ? { skipped: true } : {}), ...(error ? { error, ...codes[key] } : {}) })) };
-  for (const x of restoreReport.results.filter((x) => !x.ok)) { appendSvcLog(x.key, cfg.services[x.key], `重開機後恢復失敗：${x.error}`); console.error(`重開機後恢復 ${x.key} 失敗：${x.error}`); }
+  // 不列入結果：原本就在執行的（devhub 只是重啟時，沒掛掉的服務不需要一行行寫），以及恢復途中被使用者停止的（已不在 desired；runStart 仍把它算成功）
+  restoreReport = { ...restoreReport, state: 'done', results: r.results.filter((x) => x.action !== 'skip' && wanted(x.key)).map(({ key, ok, error }) => ({ key, ok, ...(error ? { error, ...codes[key] } : {}) })) };
+  for (const x of restoreReport.results.filter((x) => !x.ok)) { appendSvcLog(x.key, cfg.services[x.key], `啟動時恢復失敗：${x.error}`); console.error(`啟動時恢復 ${x.key} 失敗：${x.error}`); }
   SNAP.invalidate();
 }
 
@@ -2329,5 +2406,5 @@ server.listen(PORT, HOST, () => {
   console.log(`設定檔：${SERVICES_FILE}${CONFIG_CREATED ? '（首次啟動，已從 services.example.json 建立）' : ''}`);
   // 背景更新專案名稱；先用快取／路徑名顯示，不阻塞啟動
   loadWorktrees().catch((e) => console.error('更新 GitLab 專案名稱失敗：', e.message));
-  onServerStart().catch((e) => console.error('恢復上次執行中的服務失敗：', e)); // 在 listen 之後：port 被占（已有一個 devhub）時不動狀態檔
+  onServerStart().catch((e) => console.error('恢復上次執行中的服務失敗：', e)).finally(() => { procsVerified = true; verifiedDone(); }); // 在 listen 之後：port 被占（已有一個 devhub）時不動狀態檔
 });
