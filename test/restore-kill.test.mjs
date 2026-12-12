@@ -23,6 +23,22 @@ test('pid 重用判斷：程序在服務啟動之後才出現才算重用；查�
   assert.equal(pidReused(proc, 1_000_000 + START_TOLERANCE_MS + 1), true, '服務結束後才啟動的別的程式');
   assert.equal(pidReused(proc, null), false);
   assert.equal(pidReused(proc, NaN), false);
+  assert.equal(pidReused({}, 1_000_000), false, '舊狀態檔沒有 startedAt：缺身分資料時維持原判斷');
+});
+
+test('新 CLI 讀舊伺服器的恢復報告（沒有 trigger）：沿用重開機語意，保留「原本就在執行」', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-restore-cli-'));
+  fs.writeFileSync(path.join(dir, 'services.json'), JSON.stringify({ services: {} }));
+  const old = { at: 1, state: 'done', keys: ['a', 'b'], results: [{ key: 'a', ok: true, skipped: true }, { key: 'b', ok: true }] };
+  const fake = http.createServer((req, res) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(req.url.startsWith('/api/state') ? { restore: old } : {})); });
+  await new Promise((r) => fake.listen(0, '127.0.0.1', r));
+  try {
+    const out = await new Promise((resolve) => execFile(process.execPath, [path.join(ROOT, 'bin/devhub.mjs'), 'server', 'restore'], { env: { ...process.env, DEVHUB_URL: `http://127.0.0.1:${fake.address().port}`, DEVHUB_CONFIG: path.join(dir, 'services.json') } }, (_e, stdout) => resolve(stdout)));
+    assert.match(out, /（重開機）/);
+    assert.doesNotMatch(out, /程序已不在/);
+    assert.match(out, /✔ a（原本就在執行）/);
+    assert.match(out, /✔ b$/m);
+  } finally { fake.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 const freePort = () => new Promise((res) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });

@@ -239,7 +239,7 @@ console.log('done ' + a);
   writeFakeBin(path.join(bin, 'claude'), script);
   const port = await freePort();
   const cfg = path.join(home, 'services.json'); fs.writeFileSync(cfg, JSON.stringify({ services: {} }));
-  const env = { ...process.env, HOME: home, USERPROFILE: home, DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: cfg, DEVHUB_STATE_DIR: path.join(home, 'state'), DEVHUB_SOURCE_ROOT: c7, DEVHUB_NO_UPDATE_CHECK: '1', ORCA_CLI_COMMAND: 'false' };
+  const env = { ...process.env, HOME: home, USERPROFILE: home, DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: cfg, DEVHUB_STATE_DIR: path.join(home, 'state'), DEVHUB_SOURCE_ROOT: c7, DEVHUB_NO_UPDATE_CHECK: '1', ORCA_CLI_COMMAND: 'false', ORCA_USER_DATA_PATH: path.join(home, 'no-orca') }; // 不讀這台機器上 Orca 已安裝的 plugin
   delete env.CLAUDE_CONFIG_DIR; delete env.CODEX_HOME;
   const pk = Object.keys(env).find((k) => k.toLowerCase() === 'path') ?? 'PATH'; // Windows 的鍵是 Path
   env[pk] = `${bin}${path.delimiter}${env[pk] ?? ''}`;
