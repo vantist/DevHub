@@ -10,7 +10,7 @@ title: "Using the UI"
 
 > The admin UI is available in Traditional Chinese, English, Japanese and Korean (see the language menu in the header). Button and label names in this page use the English UI.
 
-Contents: [Service matrix](#service-matrix)・[Stop deadline and force stop](#stop-deadline-and-force-stop)・[worktree](#worktree)・[Restoring services after a reboot](#restoring-services-after-a-reboot)・[Stacks](#stacks)・[Managing stacks and services](#managing-stacks-and-services)・[prestart and rebuild](#prestart-and-rebuild)・[Logs](#logs)・[Header](#header)・[AI suggestions](#ai-suggestions)・[Activity log](#activity-log)・[Changes made outside the UI](#changes-made-outside-the-ui)・[Notification center](#notification-center)・[Refreshing after an update](#refreshing-after-an-update)
+Contents: [Service matrix](#service-matrix)・[Stop deadline and force stop](#stop-deadline-and-force-stop)・[worktree](#worktree)・[Restoring services when devhub starts](#restoring-services-when-devhub-starts)・[Stacks](#stacks)・[Managing stacks and services](#managing-stacks-and-services)・[prestart and rebuild](#prestart-and-rebuild)・[Logs](#logs)・[Header](#header)・[AI suggestions](#ai-suggestions)・[Activity log](#activity-log)・[Changes made outside the UI](#changes-made-outside-the-ui)・[Notification center](#notification-center)・[Refreshing after an update](#refreshing-after-an-update)
 
 ## Service matrix
 
@@ -56,25 +56,25 @@ For a service with `healthcheck`, the state column shows `starting`／`healthy`�
 
 ![Health state](../images/en/health-status.png)
 
-## Restoring services after a reboot
+## Restoring services when devhub starts
 
-A reboot ends every service. With "Restore running services after a reboot" turned on, devhub starts them again **the first time its server starts after the reboot**. Off by default.
+A reboot, or the system killing programs when memory runs out (OOM), makes services disappear. With "Restore running services when devhub starts" turned on, **every time the devhub server starts** it starts again the services that nobody (you or an agent) stopped but whose process is gone. Off by default.
 
 Tick it in "Settings" in the header, or run:
 
 ```sh
-devhub server restore on    # off to disable; no argument shows the setting and this boot's results
+devhub server restore on    # off to disable; no argument shows the setting and the last start's results
 ```
 
-![Restore notification after a reboot: the services that started, and one that failed because its directory was deleted](../images/en/restore-after-reboot.png)
+![Restore notification on start: the services that started, and one that failed because its directory was deleted](../images/en/restore-after-reboot.png)
 
-- **What is restored**: services devhub started before the reboot that nobody (you or an agent) stopped afterwards, including ones that crashed. Services you stopped stay stopped.
-- **How**: in the same worktree, in `dependsOn` order; anything already running is skipped.
-- **Failures**: a deleted directory, a busy port or an engine that won't come up only affects that service (and the ones depending on it); the notification says why.
-- **Containers**: a stopped podman machine or Docker is started first, see [When the container engine is not running](containers.md#when-the-container-engine-is-not-running).
-- **Restarting only the devhub server** (`devhub server restart`) needs no restore: services keep running and devhub picks them up again.
-- **devhub does not start at OS boot.** Restore happens when something starts devhub: `devhub server start`, or an agent session with [autostart](agents.md#starting-the-server-and-autostart) on.
-- On Windows with Fast Startup, "Shut down" followed by power on may not count as a reboot; "Restart" does.
+- **What is restored**: services devhub started that nobody (you or an agent) stopped afterwards, including ones that crashed or were killed by the system. Services you stopped stay stopped; anything still running is left alone, with no notification.
+- **When**: every server start: the first start after a reboot, a restart after devhub and the services were killed together, or a restart of devhub after only some services were killed. Restarting only devhub while all services are still up has nothing to restore and shows no notification.
+- **How**: in the same worktree, in `dependsOn` order.
+- **Failures**: a deleted directory, a busy port or an engine that won't come up only affects that service (and the ones depending on it); the notification and `devhub server restore` say why. A failed service stays on the list, so the next devhub start tries again.
+- **Containers**: a stopped podman machine or Docker is started first, see [When the container engine is not running](containers.md#when-the-container-engine-is-not-running). If Docker cannot be started (not installed, or pointing at a remote Docker) or does not become ready in time, that container is marked failed with the reason, services depending on it fail with it, and the rest are restored as usual.
+- **Setting name**: the config field is still `server.restoreOnBoot` (a setting turned on in an older version keeps working); it now covers more than reboots.
+- **devhub does not start at OS boot, and does not come back by itself after being killed.** Restore happens when something starts devhub: `devhub server start`, or an agent session with [autostart](agents.md#starting-the-server-and-autostart) on.
 
 ## Stacks
 

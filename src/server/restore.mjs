@@ -1,4 +1,4 @@
-// 重開機後恢復上次執行中的服務（server.restoreOnBoot，預設關閉）：開機時間判斷與設定讀取。實際啟動流程在 main.mjs。
+// 伺服器啟動時恢復沒被主動停止、程序卻已不在的服務（server.restoreOnBoot，預設關閉；名稱沿用舊版）：開機時間判斷與設定讀取。實際流程在 main.mjs。
 import os from 'node:os';
 
 /** 開機時間推算值的容許誤差：uptime 只到秒、系統校時會讓推算值小幅漂移；兩次真正的開機不會這麼近。 */

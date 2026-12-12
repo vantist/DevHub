@@ -164,7 +164,7 @@ function noteOp(keys, name, { actor, session, origin }, job = false) {
   for (const k of keys) state.lastOp[k] = { actor, op: name, at: Date.now(), ...(session ? { session } : {}), ...(origin ? { origin } : {}), ...(job ? { job: true } : {}) };
   saveState();
 }
-/** 使用者（介面、CLI、MCP）主動停止的服務：重開機後不恢復。重啟、定時重啟、程序自己結束不算。 */
+/** 使用者（介面、CLI、MCP）主動停止的服務：之後不恢復。重啟、定時重啟、程序自己結束不算。 */
 function forget(keys) {
   for (const k of keys) delete state.desired[k];
   saveState();
@@ -2255,35 +2255,42 @@ const SCHEDULER = createScheduler({
 });
 setInterval(() => SCHEDULER.tick().catch((e) => console.error('定時重啟檢查失敗：', e)), 30_000).unref();
 
-// ---------- 重開機後恢復（server.restoreOnBoot） ----------
-/** 這次開機的恢復進度與結果，隨 /api/state 回給介面與 CLI；沒有恢復過為 null。只在記憶體。 */
+// ---------- 伺服器啟動時恢復（server.restoreOnBoot；設定名稱沿用舊的，行為已涵蓋重開機以外的情況） ----------
+/** 這次伺服器啟動的恢復進度與結果，隨 /api/state 回給介面與 CLI；沒有要恢復的為 null。只在記憶體。 */
 let restoreReport = null;
 
 /**
- * 伺服器啟動後的狀態整理：開機前的程序紀錄作廢（pid 可能被重用）；重開機後第一次啟動且設定開啟時恢復上次執行中的服務，
- * 否則不是重開機時把正在執行的容器補進清單（升級前就在跑的容器沒有紀錄）。
+ * 伺服器啟動後的狀態整理：開機前的程序紀錄作廢（pid 可能被重用）；設定開啟時，把 state.desired（使用者沒有主動停止的服務）
+ * 裡程序已經不在的恢復——不論是重開機、程式被 OOM 殺掉，或 devhub 自己被殺後重新啟動。
+ * 沒有重開機時，把正在執行的容器補進清單（升級前就在跑的容器沒有紀錄；程序服務由狀態檔轉換 v3 補）。
  */
 async function onServerStart() {
-  const boot = bootTime(), rebooted = rebootedSince(state.bootAt, boot), cfg = loadConfig();
+  const boot = bootTime(), rebooted = rebootedSince(state.bootAt, boot), cfg = loadConfig(), restore = restoreOnBootOf(cfg);
   // 確認重開機過就全清：開機前 60 秒內啟動的落在容許誤差內，只看啟動時間會漏掉
   for (const [k, p] of Object.entries(state.procs)) if (rebooted || fromBeforeBoot(p, boot)) delete state.procs[k];
-  if (rebooted && !restoreOnBootOf(cfg)) state.desired = {}; // 沒恢復＝上次狀態到此為止，之後才開啟設定也不會把更早的服務叫起來
+  if (rebooted && !restore) state.desired = {}; // 沒恢復＝上次狀態到此為止，之後才開啟設定也不會把更早的服務叫起來
   state.bootAt = boot;
-  saveState();
-  if (rebooted) return restoreOnBootOf(cfg) ? restoreServices(cfg) : undefined;
-  for (const [key, svc] of Object.entries(cfg.services)) {
-    if (isContainerKind(svc) && !state.desired[key] && (await ctr.statusOf(svc)).status === 'running') state.desired[key] = state.selected[key] ? { worktree: state.selected[key] } : {};
+  if (!rebooted) {
+    for (const [key, svc] of Object.entries(cfg.services)) {
+      if (isContainerKind(svc) && !state.desired[key] && (await ctr.statusOf(svc)).status === 'running') state.desired[key] = state.selected[key] ? { worktree: state.selected[key] } : {};
+    }
   }
   saveState();
+  if (restore) return restoreServices(cfg, rebooted ? 'boot' : 'start');
 }
 
-/** 依 dependsOn 順序啟動 state.desired 的服務（用當時的 worktree）；已在執行的略過，個別失敗不影響其他服務。 */
-async function restoreServices(cfg) {
+/**
+ * 依 dependsOn 順序啟動 state.desired 中程序已不在的服務（用當時的 worktree）；已在執行的略過，個別失敗不影響其他服務，
+ * 失敗留在 desired（下次啟動再試）。全部都在執行（只是重啟 devhub）就不建立報告。
+ */
+async function restoreServices(cfg, trigger) {
   const keys = Object.keys(state.desired).filter((k) => cfg.services[k] && !isRouteKind(cfg.services[k]));
   if (!keys.length) return;
-  restoreReport = { at: Date.now(), state: 'running', keys, results: [] };
   const statuses = await serviceStatuses(cfg, loadRoutes(cfg));
   const up = new Set(statuses.filter((s) => ['running', 'starting'].includes(s.status)).map((s) => s.key));
+  const missing = keys.filter((k) => !up.has(k));
+  if (!missing.length) return;
+  restoreReport = { at: Date.now(), state: 'running', trigger, keys: missing, results: [] };
   const wanted = (k) => !!state.desired[k]; // 恢復途中被使用者停止就不再啟動
   const { limit, dependsOn } = schedOf(cfg), codes = {}; // 錯誤代碼讓介面能用自己的語言顯示原因
   const r = await runStart({ steps: keys.map((key) => ({ key, action: up.has(key) ? 'skip' : 'start' })) }, {
@@ -2294,7 +2301,7 @@ async function restoreServices(cfg) {
       if (!wanted(k)) return;
       const { worktree } = state.desired[k];
       noteOp([k], 'start', { actor: 'system' }, true);
-      const t0 = Date.now(), entry = { ts: new Date().toISOString(), actor: 'system', source: 'server', action: 'restore.start', target: k, worktree, params: {} };
+      const t0 = Date.now(), entry = { ts: new Date().toISOString(), actor: 'system', source: 'server', action: 'restore.start', target: k, worktree, params: { trigger } };
       try {
         if (worktree && !fs.existsSync(worktree)) throw Object.assign(new Error(`目錄已不存在：${worktree}`), { extra: { code: 'dirMissing', params: { path: worktree } } });
         await startService(k, worktree);
@@ -2308,8 +2315,9 @@ async function restoreServices(cfg) {
     stop: () => {},
     waitUp: async (k) => { if (wanted(k)) await waitUp(k, cfg.stackTimeoutSec); },
   });
-  restoreReport = { ...restoreReport, state: 'done', results: r.results.map(({ key, action, ok, error }) => ({ key, ok, ...(action === 'skip' ? { skipped: true } : {}), ...(error ? { error, ...codes[key] } : {}) })) };
-  for (const x of restoreReport.results.filter((x) => !x.ok)) { appendSvcLog(x.key, cfg.services[x.key], `重開機後恢復失敗：${x.error}`); console.error(`重開機後恢復 ${x.key} 失敗：${x.error}`); }
+  // 原本就在執行的不列入結果：devhub 只是重啟時，沒掛掉的服務不需要一行行寫「原本就在執行」
+  restoreReport = { ...restoreReport, state: 'done', results: r.results.filter((x) => x.action !== 'skip').map(({ key, ok, error }) => ({ key, ok, ...(error ? { error, ...codes[key] } : {}) })) };
+  for (const x of restoreReport.results.filter((x) => !x.ok)) { appendSvcLog(x.key, cfg.services[x.key], `啟動時恢復失敗：${x.error}`); console.error(`啟動時恢復 ${x.key} 失敗：${x.error}`); }
   SNAP.invalidate();
 }
 

@@ -3,7 +3,7 @@
 const zh = {
   activity: '活動', system: '系統', proxyOff: 'Proxy 未啟用', domains: '網域與憑證', listeners: '監聽', routes: '路由', noRoutes: '還沒有路由', daysLeft: '剩 {n} 天', listening: '監聽中', notListening: '未監聽', proxyProblem: 'Proxy 異常',
   notices: '通知', noNotices: '這次開啟 Orca 以來沒有通知', audit: '稽核紀錄', noAudit: '還沒有紀錄', ok: '成功', fail: '失敗',
-  version: '版本', latest: '最新版', engine: '容器引擎', noEngine: '沒有容器服務', containers: '{n} 個容器', autoStart: '自動啟動', restore: '重開機後恢復服務', ai: 'AI 建議', on: '開', off: '關', repos: 'Repo', worktrees: '{n} 個 worktree', wtInit: 'Worktree 初始化',
+  version: '版本', latest: '最新版', engine: '容器引擎', noEngine: '沒有容器服務', containers: '{n} 個容器', autoStart: '自動啟動', restore: '啟動時恢復服務', ai: 'AI 建議', on: '開', off: '關', repos: 'Repo', worktrees: '{n} 個 worktree', wtInit: 'Worktree 初始化',
   aAddRoute: '新增路由', aAddDomain: '新增網域', aRenew: '續期憑證', aTls: 'TLS 設定', aLocalCa: '本機 CA', aInvestigate: '請 agent 排查', aCheckUpdate: '檢查更新', aEngineStart: '啟動引擎', aWtInit: '設定', aRepoAdd: '加入目前的 repo', aTurnOn: '開啟', aTurnOff: '關閉',
   openFull: '完整介面', refresh: '重新整理', loading: '讀取中', attention: '要處理', services: '服務', stacks: '組合', projects: '專案',
   stoppedTitle: 'devhub 未執行', noServices: '還沒有服務', noStacks: '還沒有組合',
@@ -29,7 +29,7 @@ const zh = {
 const en = {
   activity: 'Activity', system: 'System', proxyOff: 'Proxy is off', domains: 'Domains and certificates', listeners: 'Listeners', routes: 'Routes', noRoutes: 'No routes yet', daysLeft: '{n} days left', listening: 'Listening', notListening: 'Not listening', proxyProblem: 'Proxy problem',
   notices: 'Notifications', noNotices: 'No notifications since Orca started', audit: 'Audit log', noAudit: 'Nothing recorded yet', ok: 'OK', fail: 'Failed',
-  version: 'Version', latest: 'Latest', engine: 'Container engine', noEngine: 'No container services', containers: '{n} containers', autoStart: 'Autostart', restore: 'Restore services after reboot', ai: 'AI suggestions', on: 'On', off: 'Off', repos: 'Repos', worktrees: '{n} worktrees', wtInit: 'Worktree setup',
+  version: 'Version', latest: 'Latest', engine: 'Container engine', noEngine: 'No container services', containers: '{n} containers', autoStart: 'Autostart', restore: 'Restore services on start', ai: 'AI suggestions', on: 'On', off: 'Off', repos: 'Repos', worktrees: '{n} worktrees', wtInit: 'Worktree setup',
   aAddRoute: 'Add route', aAddDomain: 'Add domain', aRenew: 'Renew certificate', aTls: 'TLS settings', aLocalCa: 'Local CA', aInvestigate: 'Ask agent to look', aCheckUpdate: 'Check for updates', aEngineStart: 'Start engine', aWtInit: 'Configure', aRepoAdd: 'Add this repo', aTurnOn: 'Turn on', aTurnOff: 'Turn off',
   openFull: 'Full UI', refresh: 'Refresh', loading: 'Loading', attention: 'Needs attention', services: 'Services', stacks: 'Stacks', projects: 'Projects',
   stoppedTitle: 'devhub is not running', noServices: 'No services yet', noStacks: 'No stacks yet',
@@ -55,7 +55,7 @@ const en = {
 const ja = {
   activity: 'アクティビティ', system: 'システム', proxyOff: 'Proxy は無効です', domains: 'ドメインと証明書', listeners: '待ち受け', routes: 'ルート', noRoutes: 'ルートはまだありません', daysLeft: '残り {n} 日', listening: '待ち受け中', notListening: '停止', proxyProblem: 'Proxy の異常',
   notices: '通知', noNotices: 'Orca の起動後、通知はありません', audit: '監査ログ', noAudit: '記録はまだありません', ok: '成功', fail: '失敗',
-  version: 'バージョン', latest: '最新版', engine: 'コンテナエンジン', noEngine: 'コンテナのサービスはありません', containers: 'コンテナ {n} 個', autoStart: '自動起動', restore: '再起動後にサービスを復元', ai: 'AI 提案', on: 'オン', off: 'オフ', repos: 'リポジトリ', worktrees: 'worktree {n} 個', wtInit: 'Worktree の初期化',
+  version: 'バージョン', latest: '最新版', engine: 'コンテナエンジン', noEngine: 'コンテナのサービスはありません', containers: 'コンテナ {n} 個', autoStart: '自動起動', restore: '起動時にサービスを復元', ai: 'AI 提案', on: 'オン', off: 'オフ', repos: 'リポジトリ', worktrees: 'worktree {n} 個', wtInit: 'Worktree の初期化',
   aAddRoute: 'ルートを追加', aAddDomain: 'ドメインを追加', aRenew: '証明書を更新', aTls: 'TLS 設定', aLocalCa: 'ローカル CA', aInvestigate: 'agent に調査を依頼', aCheckUpdate: '更新を確認', aEngineStart: 'エンジンを起動', aWtInit: '設定', aRepoAdd: 'このリポジトリを追加', aTurnOn: 'オンにする', aTurnOff: 'オフにする',
   openFull: '全画面 UI', refresh: '再読み込み', loading: '読み込み中', attention: '要対応', services: 'サービス', stacks: 'スタック', projects: 'プロジェクト',
   stoppedTitle: 'devhub は停止中です', noServices: 'サービスはまだありません', noStacks: 'スタックはまだありません',
@@ -81,7 +81,7 @@ const ja = {
 const ko = {
   activity: '활동', system: '시스템', proxyOff: 'Proxy가 꺼져 있습니다', domains: '도메인과 인증서', listeners: '수신 대기', routes: '라우트', noRoutes: '아직 라우트가 없습니다', daysLeft: '{n}일 남음', listening: '수신 중', notListening: '수신 안 함', proxyProblem: 'Proxy 문제',
   notices: '알림', noNotices: 'Orca를 시작한 이후 알림이 없습니다', audit: '감사 기록', noAudit: '아직 기록이 없습니다', ok: '성공', fail: '실패',
-  version: '버전', latest: '최신 버전', engine: '컨테이너 엔진', noEngine: '컨테이너 서비스가 없습니다', containers: '컨테이너 {n}개', autoStart: '자동 시작', restore: '재부팅 후 서비스 복원', ai: 'AI 제안', on: '켬', off: '끔', repos: '저장소', worktrees: 'worktree {n}개', wtInit: 'Worktree 초기화',
+  version: '버전', latest: '최신 버전', engine: '컨테이너 엔진', noEngine: '컨테이너 서비스가 없습니다', containers: '컨테이너 {n}개', autoStart: '자동 시작', restore: '시작 시 서비스 복원', ai: 'AI 제안', on: '켬', off: '끔', repos: '저장소', worktrees: 'worktree {n}개', wtInit: 'Worktree 초기화',
   aAddRoute: '라우트 추가', aAddDomain: '도메인 추가', aRenew: '인증서 갱신', aTls: 'TLS 설정', aLocalCa: '로컬 CA', aInvestigate: 'agent에게 확인 요청', aCheckUpdate: '업데이트 확인', aEngineStart: '엔진 시작', aWtInit: '설정', aRepoAdd: '이 저장소 추가', aTurnOn: '켜기', aTurnOff: '끄기',
   openFull: '전체 UI', refresh: '새로 고침', loading: '불러오는 중', attention: '처리 필요', services: '서비스', stacks: '스택', projects: '프로젝트',
   stoppedTitle: 'devhub가 꺼져 있습니다', noServices: '아직 서비스가 없습니다', noStacks: '아직 스택이 없습니다',

@@ -981,18 +981,18 @@ async function serverProxyAdmin(ctx, [v]) {
   return { ok: true, json: { ok: true, adminViaProxy: v === 'on' }, text: v === 'on' ? '✔ 代理網域的 /devhub/ 管理入口已開啟' : '✔ 代理網域的 /devhub/ 管理入口已關閉（回 404）；請用 http://127.0.0.1:4999 開啟管理介面' };
 }
 
-/** server restore：重開機後第一次啟動時恢復上次執行中的服務（server.restoreOnBoot，預設 off）；查詢時附上這次開機的恢復結果。 */
+/** server restore：devhub 伺服器啟動時恢復「沒被主動停止、程序卻已不在」的服務（重開機、被 OOM 殺掉都算；設定名稱 server.restoreOnBoot 沿用舊名，預設 off）；查詢時附上這次啟動的恢復結果。 */
 async function serverRestore(ctx, [v]) {
   const { paths, port } = serverCtx(ctx);
   if (v === undefined) {
     const on = readServerSetting(paths.config, 'restoreOnBoot') === true;
     const last = await httpGetJson(port, '/api/state', 3000, ctx.env).then((r) => r.json?.restore ?? null, () => null); // 伺服器沒在執行就只回設定
-    const lines = last ? [last.state === 'running' ? `本次開機後恢復中：${last.keys.join('、')}` : `本次開機後的恢復結果：`, ...last.results.map((x) => `  ${x.ok ? '✔' : '✖'} ${x.key}${x.skipped ? '（原本就在執行）' : ''}${x.error ? `：${x.error}` : ''}`)] : [];
+    const lines = last ? [last.state === 'running' ? `本次啟動後恢復中：${last.keys.join('、')}` : `本次啟動後的恢復結果（${last.trigger === 'boot' ? '重開機' : '程序已不在'}）：`, ...last.results.map((x) => `  ${x.ok ? '✔' : '✖'} ${x.key}${x.error ? `：${x.error}` : ''}`)] : [];
     return { ok: true, json: { ok: true, restoreOnBoot: on, lastRestore: last }, text: [`restore ${on ? 'on' : 'off'}`, ...lines].join('\n') };
   }
   if (!['on', 'off'].includes(v)) throw usage('用法：devhub server restore [on|off]');
   try { setServerSetting(paths.config, 'restoreOnBoot', v === 'on'); } catch (e) { throw serverErr(e); }
-  return { ok: true, json: { ok: true, restoreOnBoot: v === 'on' }, text: v === 'on' ? '✔ 已開啟：電腦重開機後，devhub 第一次啟動時恢復上次執行中的服務（devhub 本身不會開機自動啟動）' : '✔ 已關閉：重開機後不自動啟動任何服務' };
+  return { ok: true, json: { ok: true, restoreOnBoot: v === 'on' }, text: v === 'on' ? '✔ 已開啟：devhub 啟動時，恢復沒被主動停止、程序卻已不在的服務（重開機、被系統結束都適用；devhub 本身不會開機自動啟動）' : '✔ 已關閉：devhub 啟動時不自動恢復任何服務' };
 }
 
 async function cmdServer(ctx, [sub, ...rest]) {

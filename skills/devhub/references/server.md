@@ -8,12 +8,12 @@ devhub server status     # running, pid, sourceRoot, runtimeRoot, version, uptim
 devhub server restart    # stop, then start from THIS CLI's directory (picks up a plugin update)
 devhub server stop       # stops devhub only; managed services keep running
 devhub server autostart [on|off]   # start on session start (default off); change only when the user asks
-devhub server restore [on|off]     # restore running services after a reboot (default off); change only when the user asks
+devhub server restore [on|off]     # restore services whose process is gone, on server start (default off); change only when the user asks
 ```
 
-## Restore after reboot
+## Restore on start
 
-With `restore on`, the first server start after a computer reboot starts the services that were running before it, in `dependsOn` order, each in the worktree it ran in. Services someone stopped stay stopped; already-running ones are left alone. Restarting only the devhub server never needs this (services keep running). devhub does not start at OS boot by itself: restore happens when something starts the server (`server start`, or autostart at an agent session). `devhub server restore` (no argument) shows the setting and this boot's results; tell the user about failures instead of retrying blindly.
+With `restore on`, every server start (after a reboot, an OOM kill of devhub and its services, or a devhub restart after only some services died) starts the services that someone did not stop but whose process is gone, in `dependsOn` order, each in the worktree it ran in. Services someone stopped stay stopped; running ones are left alone, so restarting only the devhub server restores nothing. A stopped container engine is started first; if that fails the container is reported failed with the reason. devhub does not start at OS boot by itself and does not come back after being killed: restore happens when something starts the server (`server start`, or autostart at an agent session). `devhub server restore` (no argument) shows the setting and the last start's results; tell the user about failures instead of retrying blindly. The config key is still `server.restoreOnBoot`.
 
 ## No `node`, `devhub` or `claude` on PATH
 

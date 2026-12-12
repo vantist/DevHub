@@ -432,7 +432,7 @@ function announceOps() {
     if (!first && !o.job && isAgentActor(o.actor)) toast(t('op.byActor', { actor: actorLabel(o.actor), op: actText(o.op), name: s.label }), true, null, { src: sourceOfActor(o.actor) });
   }
 }
-// 重開機後的恢復：開始與結束各通知一次。頁面通常在恢復之後才打開，所以載入時已有的結果也要通知；看過的記在這個瀏覽器
+// 啟動時的恢復（重開機、程式被結束後）：開始與結束各通知一次。頁面通常在恢復之後才打開，所以載入時已有的結果也要通知；看過的記在這個瀏覽器
 const RESTORE_SEEN = 'devhub.restoreSeen';
 let restoreSeen = (() => { try { return localStorage.getItem(RESTORE_SEEN); } catch { return null; } })();
 function announceRestore() {
@@ -443,7 +443,7 @@ function announceRestore() {
   const labelOf = (k) => S.services.find((s) => s.key === k)?.label || k;
   if (r.state === 'running') return toast(t('restore.running', { n: r.keys.length }), true, null, { src: 'system' });
   const bad = r.results.filter((x) => !x.ok);
-  const lines = r.results.map((x) => ({ kind: x.ok ? (x.skipped ? 'skipped' : 'started') : 'failed', label: labelOf(x.key), text: x.ok ? t(x.skipped ? 'restore.already' : 'restore.started') : errText(x) }));
+  const lines = r.results.map((x) => ({ kind: x.ok ? 'started' : 'failed', label: labelOf(x.key), text: x.ok ? t('restore.started') : errText(x) }));
   toast(bad.length ? t('restore.failed', { failed: bad.map((x) => labelOf(x.key)).join(t('sep')) }) : t('restore.done', { n: r.results.length }), !bad.length, lines, { src: 'system' });
   if (bad.length) notifyNow({ kind: 'startFail', key: 'restore', title: t('restore.failed', { failed: bad.map((x) => labelOf(x.key)).join(t('sep')) }), body: errText(bad[0]) });
 }
