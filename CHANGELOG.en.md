@@ -2,6 +2,12 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.42.1 — 2026-12-13
+
+This release **requires restarting the devhub server** (your services are not affected).
+
+- **A service with an unconfirmed identity can no longer lead to stopping another program**: when a service was marked "identity unconfirmed" because verification failed at devhub start, a plain stop now returns right away if its port is free instead of probing the port a second time (a program that started listening between the two probes was mistaken for the service and signalled); if the port is occupied it refuses with a 409. The mark stays until you explicitly take over or the service starts normally. (#88)
+
 ## 0.42.0 — 2026-12-12
 
 This release **requires restarting the devhub server** (your services are not affected).
