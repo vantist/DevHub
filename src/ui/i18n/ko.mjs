@@ -19,7 +19,7 @@ export default {
   'pop.cert': '인증서', 'pop.machine': '컨테이너 엔진', 'pop.update': '업데이트',
   'more.refresh': 'worktree 새로고침', 'more.checkUpdate': '새 버전 확인',
   'sec.stacks': '스택', 'sec.services': '서비스', 'svc.new': '서비스 추가',
-  'col.name': '이름', 'col.path': '경로', 'col.status': '상태', 'col.actions': '작업',
+  'col.name': '이름', 'col.status': '상태', 'col.actions': '작업',
   'pill.aria': '{text}, 자세히 보기',
   'pillt.proxyOff': 'Proxy 꺼짐', 'pillt.proxyBad': 'Proxy 오류', 'pillt.proxyStarting': 'Proxy 시작 중', 'pillt.proxyIdle': 'Proxy 대기 안 함',
   'pillt.certBad': '인증서 오류', 'pillt.certExpired': '인증서 만료', 'pillt.certDays': '인증서 {n}일',

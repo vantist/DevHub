@@ -25,6 +25,14 @@
   --code-ink: #e6e9f0;
   --code-mute: #8f98ab;
   --focus: var(--accent);
+
+  /* 分支色票（worktree 分支色條；非文字，對卡片底色 ≥ 3:1，淺深兩組） */
+  --wt-0: #3347d6;
+  --wt-1: #0f7f86;
+  --wt-2: #b4307f;
+  --wt-3: #8a6d00;
+  --wt-4: #c2410c;
+  --wt-5: #3f7d1f;
   /* 通知來源（CLI／MCP／API／設定檔）；介面自己的操作用 --ink-3 */
   --src-cli: #3347d6;
   --src-mcp: #7a3fc4;
@@ -121,6 +129,12 @@
     --src-api: #5fd3e0;
     --src-file: #f2b45a;
     --code-bg: #0a0c10;
+    --wt-0: #8fa0ff;
+    --wt-1: #4fc3c9;
+    --wt-2: #e58bd0;
+    --wt-3: #d4bb4f;
+    --wt-4: #f59e5b;
+    --wt-5: #8fd46a;
     --edge-top: inset 0 1px 0 rgb(255 255 255 / .06);
     --shadow-1: 0 1px 2px rgb(0 0 0 / .4);
     --shadow-2: 0 2px 4px rgb(0 0 0 / .3), 0 12px 28px -8px rgb(0 0 0 / .6);
@@ -147,6 +161,12 @@
   --src-api: #5fd3e0;
   --src-file: #f2b45a;
   --code-bg: #0a0c10;
+  --wt-0: #8fa0ff;
+  --wt-1: #4fc3c9;
+  --wt-2: #e58bd0;
+  --wt-3: #d4bb4f;
+  --wt-4: #f59e5b;
+  --wt-5: #8fd46a;
   --edge-top: inset 0 1px 0 rgb(255 255 255 / .06);
   --shadow-1: 0 1px 2px rgb(0 0 0 / .4);
   --shadow-2: 0 2px 4px rgb(0 0 0 / .3), 0 12px 28px -8px rgb(0 0 0 / .6);
