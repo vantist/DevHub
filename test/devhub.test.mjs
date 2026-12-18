@@ -370,6 +370,8 @@ test('分支色條：專用 class 不與 Log 停靠列的 .bar 衝突；色票�
   assert.doesNotMatch(h, /\n\.bar\{/); // 全域 .bar 會擠壓 Log／活動紀錄工具列（class="bar"）
   assert.match(h, /S = await call\('GET', '\/api\/state'[^;]*\); slots = branchSlots\(/); // 重繪暫停（搜尋框有焦點）時選單也拿得到新分支的顏色
   assert.doesNotMatch(h.slice(h.indexOf('function render()'), h.indexOf('// ---------- 瀏覽器通知')), /branchSlots/);
+  assert.match(h, /slots = branchSlots\([^;]*\); repaintBars\(\);/); // 重繪暫停時表格的色條也就地更新，與選單同一份色票
+  assert.match(h, /function repaintBars\(\) \{[^}]*querySelectorAll\('\.wbar\[data-b\]'\)/);
   assert.match(h, /\.pp\{[^}]*white-space:nowrap/); // 路徑與 port 不拆行
 });
 test('Log 把手防止文字選取', () => {

@@ -506,7 +506,14 @@ const selectedWt = (s) => s.selected || s.runningWorktree || S.worktrees[s.repo]
  */
 let slots = new Map(); // 分支名稱 → 色票編號，每次載入狀態（load）依目前所有 worktree 重算：選單與表格共用同一份，搜尋框有焦點、重繪暫停時也不會與清單脫節
 /** 分支色條：色票編號沒有（混合、已刪除）時回傳中性色條；aria-hidden，辨識以分支文字為準。 */
-const branchBar = (branch) => `<i class="wbar" aria-hidden="true"${slots.has(branch) ? ` style="--wt:var(--wt-${slots.get(branch)})"` : ''}></i>`;
+const branchBar = (branch) => `<i class="wbar" aria-hidden="true"${branch ? ` data-b="${esc(branch)}"` : ''}${slots.has(branch) ? ` style="--wt:var(--wt-${slots.get(branch)})"` : ''}></i>`;
+/** 色票重算後就地更新畫面上已有的色條：搜尋框有焦點時表格暫停重繪，選單與表格仍要用同一份色票。 */
+function repaintBars() {
+  for (const el of document.querySelectorAll('.wbar[data-b]')) {
+    const i = slots.get(el.dataset.b);
+    if (i === undefined) el.style.removeProperty('--wt'); else el.style.setProperty('--wt', `var(--wt-${i})`);
+  }
+}
 function wtBtn(ctx, repo, cur, name, warn = false) {
   const list = S.worktrees[repo] || []; if (!list.length) return '';
   const w = list.find((x) => x.path === cur), gone = cur && !w;
@@ -1065,7 +1072,7 @@ $('#ntf').addEventListener('click', async (e) => {
 window.addEventListener('focus', renderNotify);
 $('#ntf').addEventListener('toggle', (e) => { if (e.target.id === 'ntfKinds') ntfOpen = e.target.open; }, true);
 
-async function load(refresh) { try { S = await call('GET', '/api/state' + (refresh ? '?refresh=1' : '')); slots = branchSlots(Object.values(S.worktrees).flat().map((w) => w.branch)); if (PAGE_ASSETS && S.assets && S.assets !== PAGE_ASSETS && !uiStale) { uiStale = true; renderUpdate(); toast(t('ui.updated'), true); } announceJobs(); announceOps(); announceChanges(); announceRestore(); render(); notifyTick(); handleLaunch(); } catch (e) { toast(e.message); } }
+async function load(refresh) { try { S = await call('GET', '/api/state' + (refresh ? '?refresh=1' : '')); slots = branchSlots(Object.values(S.worktrees).flat().map((w) => w.branch)); repaintBars(); if (PAGE_ASSETS && S.assets && S.assets !== PAGE_ASSETS && !uiStale) { uiStale = true; renderUpdate(); toast(t('ui.updated'), true); } announceJobs(); announceOps(); announceChanges(); announceRestore(); render(); notifyTick(); handleLaunch(); } catch (e) { toast(e.message); } }
 
 // ---------- 事件 ----------
 function groupAction(b, tr) {
