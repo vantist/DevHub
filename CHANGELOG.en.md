@@ -2,6 +2,13 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.44.0 — 2026-12-19
+
+This release does **not require restarting the devhub server**; just refresh the admin UI.
+
+- **The service table is now two lines and three columns**: the path and port follow the name (first line) and the branch sits underneath (second line), so the table has only name, state and actions, with more room for state and actions. (#90)
+- **A colour bar in front of each branch name**: the same branch has the same colour in the service table, the stack cards and the worktree switcher, so you can see at a glance which services are on one branch. The bar is only a hint, the branch is still shown in full as text, and colours repeat beyond six branches. (#90)
+
 ## 0.43.1 — 2026-12-13
 
 This release **requires restarting the devhub server** (your services are not affected).

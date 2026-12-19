@@ -184,3 +184,26 @@ export const claimLines = (c, { actor, worktree, time }) => [
   t('claim.expiresAt', { at: time(c.expiresAt) }),
   t('claim.howRelease'),
 ].filter(Boolean);
+
+/** 分支色票數量（tokens.css 的 --wt-0 … --wt-5）。 */
+export const BRANCH_COLORS = 6;
+
+/**
+ * 分支名稱 → 色票編號：服務表格、組合卡片與切換選單共用，同名分支同色。以名稱雜湊決定起點，被占用就往後找空位，
+ * 所以同一組分支名稱每次結果相同，分支數不超過色票數時不會撞色；超過才開始重複（分支名稱一律以文字呈現，顏色只是輔助）。
+ * @param {string[]} names 目前所有分支名稱（可重複、順序不拘）
+ * @param {number} [n] 色票數量
+ * @returns {Map<string, number>}
+ */
+export function branchSlots(names, n = BRANCH_COLORS) {
+  const out = new Map(); let used = new Set();
+  for (const name of [...new Set(names)].sort()) {
+    let h = 0;
+    for (const c of name) h = (h * 31 + c.codePointAt(0)) >>> 0;
+    let i = h % n;
+    for (let k = 0; k < n && used.has(i); k++) i = (i + 1) % n;
+    used.add(i); if (used.size >= n) used = new Set();
+    out.set(name, i);
+  }
+  return out;
+}

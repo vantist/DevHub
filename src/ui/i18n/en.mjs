@@ -19,7 +19,7 @@ export default {
   'pop.cert': 'Certificate', 'pop.machine': 'Container engine', 'pop.update': 'Updates',
   'more.refresh': 'Refresh worktrees', 'more.checkUpdate': 'Check for updates',
   'sec.stacks': 'Stacks', 'sec.services': 'Services', 'svc.new': 'Add service',
-  'col.name': 'Name', 'col.path': 'Path', 'col.status': 'Status', 'col.actions': 'Actions',
+  'col.name': 'Name', 'col.status': 'Status', 'col.actions': 'Actions',
   'pill.aria': '{text}, details',
   'pillt.proxyOff': 'Proxy off', 'pillt.proxyBad': 'Proxy error', 'pillt.proxyStarting': 'Proxy starting', 'pillt.proxyIdle': 'Proxy not listening',
   'pillt.certBad': 'Certificate error', 'pillt.certExpired': 'Certificate expired', 'pillt.certDays': 'Cert {n}d', 'pillt.certDays.one': 'Cert {n}d',

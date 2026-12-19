@@ -100,3 +100,16 @@ test('介面：服務列與組合 chip 的解除保留都走同一個 unclaim()�
   assert.match(html, /if \(a === 'unclaim'\) return unclaim\(key\);/);
   assert.match(html, /button\[data-unclaim\]'\); if \(u\) return unclaim\(u\.dataset\.unclaim\)/);
 });
+
+import { branchSlots } from '../src/ui/stackstate.mjs';
+
+test('branchSlots：同名同色、結果與順序無關、不超過色票數時不撞色', () => {
+  const names = ['main', 'develop', 'feature/a', 'feature/b', 'feature/c', 'fix/x'];
+  const a = branchSlots(names), b = branchSlots([...names].reverse().concat('main'));
+  assert.deepEqual([...a].sort(), [...b].sort());
+  assert.equal(new Set(a.values()).size, 6);
+  for (const v of a.values()) assert.ok(v >= 0 && v < 6);
+  const many = branchSlots(Array.from({ length: 9 }, (_, i) => `b${i}`));
+  assert.equal(many.size, 9);
+  assert.equal(new Set([...many.values()].slice(0, 6)).size, 6);
+});

@@ -18,7 +18,7 @@
 
 | 類別 | Token |
 |---|---|
-| 色彩 | `--bg` `--surface` `--surface-2` `--ink` `--ink-2` `--ink-3` `--line` `--line-strong` `--accent` `--accent-ink` `--accent-soft` `--ok` `--warn` `--danger` `--code-bg` `--code-ink` `--code-mute` `--focus` |
+| 色彩 | `--bg` `--surface` `--surface-2` `--ink` `--ink-2` `--ink-3` `--line` `--line-strong` `--accent` `--accent-ink` `--accent-soft` `--ok` `--warn` `--danger` `--code-bg` `--code-ink` `--code-mute` `--focus` `--wt-0`…`--wt-5`（分支色票：色條用，不是文字色；淺色、`prefers-color-scheme: dark`、`data-theme="dark"` 三處各一組，對卡片底色 ≥ 3:1） |
 | 材質 | `--glass` `--glass-blur` `--edge-top` `--shadow-1/2/3` |
 | 字體 | `--font-sans` `--font-display` `--font-mono`；`--text-xs…hero`；`--track-display/title/body/small`；`--lead-display/title/body/dense` |
 | 間距 | `--space-1…9`（4px 基底）`--gutter` `--measure` |

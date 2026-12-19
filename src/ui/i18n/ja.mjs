@@ -19,7 +19,7 @@ export default {
   'pop.cert': '証明書', 'pop.machine': 'コンテナエンジン', 'pop.update': 'アップデート',
   'more.refresh': 'worktree を更新', 'more.checkUpdate': '更新を確認',
   'sec.stacks': 'スタック', 'sec.services': 'サービス', 'svc.new': 'サービスを追加',
-  'col.name': '名前', 'col.path': 'パス', 'col.status': '状態', 'col.actions': '操作',
+  'col.name': '名前', 'col.status': '状態', 'col.actions': '操作',
   'pill.aria': '{text}、詳細',
   'pillt.proxyOff': 'Proxy 無効', 'pillt.proxyBad': 'Proxy 異常', 'pillt.proxyStarting': 'Proxy 起動中', 'pillt.proxyIdle': 'Proxy 未待ち受け',
   'pillt.certBad': '証明書異常', 'pillt.certExpired': '証明書期限切れ', 'pillt.certDays': '証明書 残り{n}日',

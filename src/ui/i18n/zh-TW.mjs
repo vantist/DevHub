@@ -22,7 +22,7 @@ export default {
   'pop.cert': '憑證', 'pop.machine': '容器引擎', 'pop.update': '版本更新',
   'more.refresh': '重新整理 worktree', 'more.checkUpdate': '檢查新版',
   'sec.stacks': '組合', 'sec.services': '服務', 'svc.new': '新增服務',
-  'col.name': '名稱', 'col.path': '路徑', 'col.status': '狀態', 'col.actions': '動作',
+  'col.name': '名稱', 'col.status': '狀態', 'col.actions': '動作',
   'pill.aria': '{text}，詳細資訊',
   'pillt.proxyOff': 'Proxy 停用', 'pillt.proxyBad': 'Proxy 異常', 'pillt.proxyStarting': 'Proxy 啟動中', 'pillt.proxyIdle': 'Proxy 未監聽',
   'pillt.certBad': '憑證異常', 'pillt.certExpired': '憑證已過期', 'pillt.certDays': '憑證 {n} 天',
