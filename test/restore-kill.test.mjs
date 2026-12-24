@@ -87,7 +87,11 @@ const BOOT = Date.now() - 48 * 3_600_000;
 const pids = new Set(); // 測試自己開的外部程序
 const killTree = (pid) => {
   if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
-  else { try { process.kill(-pid, 'SIGKILL'); } catch { /* 已結束 */ } }
+  else {
+    try { process.kill(-pid, 'SIGKILL'); }
+    // Linux 的 /bin/sh（dash）不 exec：依 port 找到的是子程序，不是群組 leader
+    catch { try { process.kill(pid, 'SIGKILL'); } catch { /* 已結束 */ } }
+  }
 };
 const call = (method, p, body) => new Promise((resolve, reject) => {
   const data = body === undefined ? null : JSON.stringify(body);
