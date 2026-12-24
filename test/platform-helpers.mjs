@@ -1,6 +1,7 @@
 // 測試用的假外部指令（orca 等）：POSIX 寫成 shebang 的可執行檔；Windows 沒有 shebang，改寫 .js 加上 .cmd 包裝（devhub 對非 .exe 的指令本來就經 cmd.exe，與 npm 安裝的 .cmd shim 同路徑）。
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,4 +29,19 @@ export function assertMode(actual, expected) {
 export function dumpEnvThen(out, cmd) {
   const dump = `node "${path.join(ROOT, 'test/testdata/dumpenv.mjs')}" "${out}"`;
   return process.platform === 'win32' ? `${dump} && ${cmd}` : `${dump}; exec ${cmd}`;
+}
+
+/**
+ * 取 n 個互不相同、目前可綁定的 port。刻意避開臨時 port 範圍（Linux 32768 起、macOS／Windows 49152 起）：
+ * listen(0) 拿到的號碼放掉後，可能又發給並行測試的 listener 或對外連線。
+ * @param {number} n
+ * @returns {Promise<number[]>}
+ */
+export async function freePorts(n) {
+  const ports = new Set();
+  while (ports.size < n) {
+    const p = 20_000 + Math.floor(Math.random() * 12_000);
+    if (await new Promise((r) => { const s = net.createServer().once('error', () => r(false)).listen(p, '127.0.0.1', () => s.close(() => r(true))); })) ports.add(p);
+  }
+  return [...ports];
 }

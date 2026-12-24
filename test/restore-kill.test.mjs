@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { waitFor } from './wait.mjs';
 import { writeFakeBin } from './platform-helpers.mjs';
 import { pidReused, START_TOLERANCE_MS } from '../src/server/restore.mjs';
-import { plat, parseLinuxStat, parsePsIdentity } from '../src/shared/platform.mjs';
+import { plat, createPlatform, parseLinuxStat, parsePsIdentity } from '../src/shared/platform.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FAKESVC = path.join(ROOT, 'test/testdata/fakesvc.mjs');
@@ -43,6 +43,7 @@ test('同一秒內重用 pid：Linux 看 starttime 與 boot id，macOS 看 uid �
   const ps = (cmd, uid = 501) => parsePsIdentity(`Sat Dec 12 23:40:22 2026   ${uid} ${cmd}`);
   assert.equal(ps('node server.js').raw, 'Sat Dec 12 23:40:22 2026|501|node server.js');
   assert.equal(parsePsIdentity('not a ps line'), null);
+  assert.equal(ps('(bash)'), null, 'exec 途中讀不到指令列：不當成身分');
   const rec = { identity: ps('node a.js').raw };
   assert.equal(pidReused(rec, ps('node a.js')), false);
   assert.equal(pidReused(rec, ps('node other.js')), true, '同一秒、同 uid，指令列不同＝不同程序');
@@ -67,10 +68,17 @@ test('新 CLI 讀舊伺服器的恢復報告（沒有 trigger）：沿用重開�
   } finally { fake.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('macOS 在 exec 途中 ps 只回 (bash)：重查到完整指令列；一直讀不到就回 null', async () => {
+  const outputs = ['(bash)', '(sh)', 'node a.js'];
+  const of = (next) => createPlatform({ platform: 'darwin', execFile: (_c, _a, _o, cb) => cb(null, `Sat Dec 12 23:40:22 2026   501 ${next()}\n`, '') });
+  assert.match((await of(() => outputs.shift()).processStart(1)).raw, /\|501\|node a\.js$/);
+  assert.equal(await of(() => '(bash)').processStart(1), null);
+});
+
 const freePort = () => new Promise((res) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
 let tmp, port, devhub, main, feat, gateFile;
 const BOOT = Date.now() - 48 * 3_600_000;
-const pids = new Set();
+const pids = new Set(); // 測試自己開的外部程序
 const killTree = (pid) => {
   if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
   else { try { process.kill(-pid, 'SIGKILL'); } catch { /* 已結束 */ } }
@@ -82,12 +90,24 @@ const call = (method, p, body) => new Promise((resolve, reject) => {
 });
 const state = async () => (await call('GET', '/api/state?refresh=1')).json;
 const svc = async (key) => (await state()).services.find((s) => s.key === key);
-const running = (key) => waitFor(async () => { const s = await svc(key); if (s.status !== 'running') return false; pids.add(s.pid); return s; }, { what: `${key} 執行中` });
+const running = (key) => waitFor(async () => { const s = await svc(key); if (s.status !== 'running') return false; if (!services.has(s.pid)) services.set(s.pid, (await plat.processStart(s.pid))?.raw ?? ''); return s; }, { what: `${key} 執行中` });
 const stateFile = () => path.join(tmp, 'state', 'state.json');
 const readState = () => JSON.parse(fs.readFileSync(stateFile(), 'utf8'));
 const writeState = (fn) => { const s = readState(); fn(s); fs.writeFileSync(stateFile(), JSON.stringify(s)); };
 /** 上一個伺服器記下的開機時間：用同一個值再啟動＝沒有重開機。 */
 const sameBoot = () => readState().bootAt;
+const services = new Map(); // 看過的服務 pid → 當下的身分
+/**
+ * 結束測試啟動過、現在還是同一個程序的服務。Windows 很快重用 pid，對早已結束的舊 pid 跑 taskkill /T 會砍掉並行測試的程序。
+ * 身分自己記，不讀 state.json：有些情境會刻意改寫或讓 devhub 丟掉它。
+ */
+async function killOwnedServices() {
+  for (const [pid, identity] of services) {
+    const now = await plat.processStart(pid);
+    if (now && !pidReused({ identity }, now)) killTree(pid);
+    services.delete(pid);
+  }
+}
 const restored = () => waitFor(async () => { const x = (await state()).restore; return x?.state === 'done' && x; }, { what: '恢復完成' });
 const keysOf = (r) => r.results.map((x) => x.key).sort();
 
@@ -99,9 +119,9 @@ async function boot(extraEnv = {}) {
 async function shutdown({ killServices = false } = {}) {
   const exited = new Promise((r) => devhub.once('exit', r));
   devhub.kill('SIGKILL'); await exited;
-  if (killServices) for (const pid of pids) killTree(pid);
+  if (killServices) await killOwnedServices();
 }
-after(() => { devhub?.kill('SIGKILL'); for (const pid of pids) killTree(pid); });
+after(async () => { devhub?.kill('SIGKILL'); await killOwnedServices(); for (const pid of pids) killTree(pid); });
 
 test('準備：四個服務（web、stopped、gate、b 依賴 gate），開啟恢復，全部啟動', async () => {
   tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-restore-kill-')));

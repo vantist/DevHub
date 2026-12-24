@@ -30,6 +30,12 @@ const req = (method, p, body) => new Promise((resolve, reject) => {
 const state = async () => (await req('GET', '/api/state?refresh=1')).json;
 const cli = (args, input) => new Promise((resolve) => { const c = spawn(process.execPath, [BIN, ...args], { env, cwd: tmp }); let o = '', e = ''; c.stdout.on('data', (d) => { o += d; }); c.stderr.on('data', (d) => { e += d; }); c.on('close', (code) => resolve({ code, out: o, err: e })); if (input !== undefined) c.stdin.end(input); else c.stdin.end(); });
 const logOf = async (k) => (await req('GET', `/api/logs/${k}/text?tail=200`)).json.lines.join('\n');
+// 逾時時附上最後的服務狀態與 Log：CI（Windows）偶發失敗只看「逾時」分不出程序死了還是沒監聽
+const running = async (what) => {
+  let last;
+  try { await waitFor(async () => (last = (await state()).services.find((s) => s.key === 'app')).status === 'running', { what }); }
+  catch (e) { throw new Error(`${e.message}\nstatus=${last?.status} pid=${last?.pid}\n${await logOf('app')}`, { cause: e }); }
+};
 const setCfg = (mut) => { const j = JSON.parse(fs.readFileSync(cfgFile, 'utf8')); mut(j); fs.writeFileSync(cfgFile, JSON.stringify(j)); };
 const startApp = (wt) => req('POST', '/api/services/app/start', { worktree: wt });
 const stopApp = async () => { await req('POST', '/api/services/app/stop', {}); await waitFor(async () => !(await state()).services.find((s) => s.key === 'app').pid, { what: 'app 停止' }); };
@@ -64,7 +70,7 @@ after(async () => {
 
 test('在主 checkout 啟動：不做任何初始化（沒有紀錄、不連結）', async () => {
   assert.equal((await startApp(MAIN)).status, 200);
-  await waitFor(async () => (await state()).services.find((s) => s.key === 'app').status === 'running', { what: 'app 執行中' });
+  await running('app 執行中');
   assert.ok(!(await logOf('app')).includes('worktree 初始化'));
   assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, 'state/state.json'), 'utf8')).worktreeInit?.[MAIN], undefined);
   await stopApp();
@@ -72,7 +78,7 @@ test('在主 checkout 啟動：不做任何初始化（沒有紀錄、不連結�
 
 test('第一次在 worktree 啟動：複製被忽略的設定檔、node_modules 連結到主 checkout；Log 只記路徑；之後再啟動冪等', { skip: !canLink && '需要建立目錄連結的權限' }, async () => {
   assert.equal((await startApp(WT)).status, 200);
-  await waitFor(async () => (await state()).services.find((s) => s.key === 'app').status === 'running', { what: 'app 執行中' });
+  await running('app 執行中');
   assert.equal(fs.readFileSync(path.join(WT, '.env'), 'utf8'), 'SECRET=hunter2');
   assert.equal(fs.readFileSync(path.join(WT, '.env.local'), 'utf8'), 'L=1');
   assert.ok(fs.lstatSync(path.join(WT, 'node_modules')).isSymbolicLink());
@@ -86,7 +92,7 @@ test('第一次在 worktree 啟動：複製被忽略的設定檔、node_modules 
   await stopApp();
   fs.writeFileSync(path.join(WT, '.env'), 'edited');
   assert.equal((await startApp(WT)).status, 200);
-  await waitFor(async () => (await state()).services.find((s) => s.key === 'app').status === 'running', { what: 'app 再次執行' });
+  await running('app 再次執行');
   assert.equal(fs.readFileSync(path.join(WT, '.env'), 'utf8'), 'edited', '不覆蓋');
   assert.ok(!(await logOf('app')).includes('複製'), '第二次不再複製');
   await stopApp();
@@ -95,7 +101,7 @@ test('第一次在 worktree 啟動：複製被忽略的設定檔、node_modules 
 test('切換分支（lockfile 與主 checkout 不同）：先移除連結再安裝，主 checkout 的 node_modules 不被動到；改回相同又轉回連結', { skip: !canLink && '需要建立目錄連結的權限' }, async () => {
   w(WT, 'package-lock.json', 'lock-B');
   assert.equal((await startApp(WT)).status, 200);
-  await waitFor(async () => (await state()).services.find((s) => s.key === 'app').status === 'running', { what: 'app 執行中' });
+  await running('app 執行中');
   assert.equal(fs.lstatSync(path.join(WT, 'node_modules')).isSymbolicLink(), false);
   assert.ok(fs.existsSync(path.join(WT, 'node_modules/installed')));
   assert.deepEqual(fs.readdirSync(path.join(MAIN, 'node_modules')), ['pkg'], '主 checkout 不被動到');
@@ -103,7 +109,7 @@ test('切換分支（lockfile 與主 checkout 不同）：先移除連結再安�
   await stopApp();
   w(WT, 'package-lock.json', 'lock-A');
   assert.equal((await startApp(WT)).status, 200);
-  await waitFor(async () => (await state()).services.find((s) => s.key === 'app').status === 'running', { what: 'app 執行中' });
+  await running('app 執行中');
   assert.ok(fs.lstatSync(path.join(WT, 'node_modules')).isSymbolicLink());
   await stopApp();
 });
@@ -121,7 +127,7 @@ test('安裝失敗：服務不啟動（500、prestartFailed），Log 說明；�
   assert.match(await logOf('app'), /worktree 初始化失敗/);
   setCfg((j) => { delete j.services.app.env; });
   assert.equal((await startApp(WT)).status, 200);
-  await waitFor(async () => (await state()).services.find((s) => s.key === 'app').status === 'running', { what: 'app 執行中' });
+  await running('app 執行中');
   assert.ok(fs.existsSync(path.join(WT, 'node_modules/installed')));
   await stopApp();
 });
@@ -221,7 +227,7 @@ test('必填的 envFile 靠複製補上：新 worktree 第一次啟動不會在�
   setCfg((j) => { j.services.app.envFile = ['.env']; j.worktreeInit.repo.copy = ['.env*', '/.env']; j.worktreeInit.repo.deps = [{ path: '', mode: 'off' }]; }); // 樣式變了 → 會重新複製
   const r = await startApp(WT);
   assert.equal(r.status, 200, JSON.stringify(r.json));
-  await waitFor(async () => (await state()).services.find((s) => s.key === 'app').status === 'running', { what: 'app 執行中' });
+  await running('app 執行中');
   assert.equal(fs.readFileSync(path.join(WT, '.env'), 'utf8'), 'SECRET=hunter2');
   await stopApp();
 });
@@ -275,7 +281,7 @@ test('只有服務層設定（專案層沒設）：第一次在 worktree 啟動�
     setCfg((j) => { delete j.worktreeInit; j.services.app.worktreeInit = { copy: ['/.env.local'], deps: 'off' }; delete j.services.app.envFile; });
     const r = await startApp(WT);
     assert.equal(r.status, 200, JSON.stringify(r.json));
-    await waitFor(async () => (await state()).services.find((s) => s.key === 'app').status === 'running', { what: 'app 執行中' });
+    await running('app 執行中');
     assert.equal(fs.readFileSync(path.join(WT, '.env.local'), 'utf8'), 'L=1');
     assert.ok(!fs.existsSync(path.join(WT, '.env')), '服務層沒列的檔案不複製');
     await stopApp();
@@ -329,13 +335,13 @@ fs.appendFileSync(wt + '/run-count.txt', repo + ';' + process.cwd() + '\\n');\n`
     assert.equal(fs.readFileSync(path.join(WT, 'local.cfg'), 'utf8'), 'git-version', '失敗時沒有補上');
     setCfg((j) => { delete j.services.app.env; });
     { const rr = await startApp(WT); assert.equal(rr.status, 200, JSON.stringify(rr.json)); } // 下次啟動重試
-    await waitFor(async () => (await state()).services.find((s) => s.key === 'app').status === 'running', { what: 'app 執行中' });
+    await running('app 執行中');
     assert.equal(fs.readFileSync(path.join(WT, 'local.cfg'), 'utf8'), 'local-version');
     assert.match(sh(WT, 'ls-files', '-v', 'local.cfg').toString(), /^S /, 'worktree 內也被 skip-worktree 隱藏');
     assert.equal(fs.readFileSync(path.join(WT, 'run-count.txt'), 'utf8'), `repo;${WT}\n`, '專案層在 worktree 根目錄執行，且只跑一次');
     await stopApp();
     assert.equal((await startApp(WT)).status, 200); // 再啟動不重跑
-    await waitFor(async () => (await state()).services.find((s) => s.key === 'app').status === 'running', { what: 'app 執行中' });
+    await running('app 執行中');
     assert.equal(fs.readFileSync(path.join(WT, 'run-count.txt'), 'utf8').trim().split('\n').length, 1);
     await stopApp();
     const ap = await req('POST', '/api/worktree-init/repo/apply', { worktree: WT, force: true });
