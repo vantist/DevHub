@@ -10,7 +10,7 @@ import http from 'node:http';
 import { spawn, spawnSync, execFileSync, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './wait.mjs';
-import { writeFakeBin } from './platform-helpers.mjs';
+import { writeFakeBin, freePorts } from './platform-helpers.mjs';
 import { pidReused, START_TOLERANCE_MS } from '../src/server/restore.mjs';
 import { plat, createPlatform, parseLinuxStat, parsePsIdentity } from '../src/shared/platform.mjs';
 
@@ -43,6 +43,11 @@ test('同一秒內重用 pid：Linux 看 starttime 與 boot id，macOS 看 uid �
   const ps = (cmd, uid = 501) => parsePsIdentity(`Sat Dec 12 23:40:22 2026   ${uid} ${cmd}`);
   assert.equal(ps('node server.js').raw, 'Sat Dec 12 23:40:22 2026|501|node server.js');
   assert.equal(parsePsIdentity('not a ps line'), null);
+  for (const comm of ['(bash)', '(sh)']) {
+    const stale = { identity: `Sat Dec 12 23:40:22 2026|501|${comm}`, startedAt: Date.parse('Sat Dec 12 23:40:22 2026') };
+    assert.equal(pidReused(stale, ps('node a.js')), false, '舊狀態檔記到括號名稱：退回啟動時間比對');
+    assert.equal(pidReused({ ...stale, startedAt: stale.startedAt - 3_600_000 }, ps('node a.js')), true, '退回後仍分得出重用');
+  }
   assert.equal(ps('(bash)'), null, 'exec 途中讀不到指令列：不當成身分');
   const rec = { identity: ps('node a.js').raw };
   assert.equal(pidReused(rec, ps('node a.js')), false);
@@ -77,6 +82,7 @@ test('macOS 在 exec 途中 ps 只回 (bash)：重查到完整指令列；一直
 
 const freePort = () => new Promise((res) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
 let tmp, port, devhub, main, feat, gateFile;
+let svcPorts = [];
 const BOOT = Date.now() - 48 * 3_600_000;
 const pids = new Set(); // 測試自己開的外部程序
 const killTree = (pid) => {
@@ -90,24 +96,22 @@ const call = (method, p, body) => new Promise((resolve, reject) => {
 });
 const state = async () => (await call('GET', '/api/state?refresh=1')).json;
 const svc = async (key) => (await state()).services.find((s) => s.key === key);
-const running = (key) => waitFor(async () => { const s = await svc(key); if (s.status !== 'running') return false; if (!services.has(s.pid)) services.set(s.pid, (await plat.processStart(s.pid))?.raw ?? ''); return s; }, { what: `${key} 執行中` });
+const running = (key) => waitFor(async () => { const s = await svc(key); if (s.status !== 'running') return false; return s; }, { what: `${key} 執行中` });
 const stateFile = () => path.join(tmp, 'state', 'state.json');
 const readState = () => JSON.parse(fs.readFileSync(stateFile(), 'utf8'));
 const writeState = (fn) => { const s = readState(); fn(s); fs.writeFileSync(stateFile(), JSON.stringify(s)); };
 /** 上一個伺服器記下的開機時間：用同一個值再啟動＝沒有重開機。 */
 const sameBoot = () => readState().bootAt;
-const services = new Map(); // 看過的服務 pid → 當下的身分
 /**
- * 結束測試啟動過、現在還是同一個程序的服務。Windows 很快重用 pid，對早已結束的舊 pid 跑 taskkill /T 會砍掉並行測試的程序。
- * 身分自己記，不讀 state.json：有些情境會刻意改寫或讓 devhub 丟掉它。
+ * 此刻屬於本測試的服務 pid：devhub 管理中的，加上還在監聽服務 port 但 devhub 已放棄追蹤的（有些情境會如此）。要在結束 devhub 之前取。
+ * 不累積看過的 pid：Windows 很快重用 pid，對早已結束的舊 pid 跑 taskkill /T 會砍掉並行測試的程序。
  */
-async function killOwnedServices() {
-  for (const [pid, identity] of services) {
-    const now = await plat.processStart(pid);
-    if (now && !pidReused({ identity }, now)) killTree(pid);
-    services.delete(pid);
-  }
-}
+const servicePids = async () => {
+  let managed = [];
+  try { managed = (await state()).services.map((s) => s.pid).filter(Boolean); } catch { /* devhub 沒在跑 */ }
+  const listening = await plat.listenerMap();
+  return [...new Set([...managed, ...svcPorts.flatMap((p) => listening.get(p) ?? [])])].filter((pid) => pid !== process.pid && pid !== devhub?.pid);
+};
 const restored = () => waitFor(async () => { const x = (await state()).restore; return x?.state === 'done' && x; }, { what: '恢復完成' });
 const keysOf = (r) => r.results.map((x) => x.key).sort();
 
@@ -117,11 +121,12 @@ async function boot(extraEnv = {}) {
   await waitFor(() => call('GET', '/api/state'), { what: 'devhub 啟動' });
 }
 async function shutdown({ killServices = false } = {}) {
+  const live = killServices ? await servicePids() : [];
   const exited = new Promise((r) => devhub.once('exit', r));
   devhub.kill('SIGKILL'); await exited;
-  if (killServices) await killOwnedServices();
+  live.forEach(killTree);
 }
-after(async () => { devhub?.kill('SIGKILL'); await killOwnedServices(); for (const pid of pids) killTree(pid); });
+after(async () => { const live = await servicePids(); devhub?.kill('SIGKILL'); for (const pid of [...live, ...pids]) killTree(pid); });
 
 test('準備：四個服務（web、stopped、gate、b 依賴 gate），開啟恢復，全部啟動', async () => {
   tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-restore-kill-')));
@@ -130,7 +135,9 @@ test('準備：四個服務（web、stopped、gate、b 依賴 gate），開啟�
   fs.mkdirSync(main);
   git('init', '-b', 'main'); git('commit', '--allow-empty', '-m', 'init'); git('worktree', 'add', '-b', 'feat', feat);
   port = await freePort();
-  const mk = async (mode, arg = '0', extra = {}) => { const p = await freePort(); return { port: p, repo: 'app', cwd: '.', cmd: `node "${FAKESVC}" ${mode} ${p} "${arg}"`, ...extra }; };
+  svcPorts = await freePorts(4); // 不用 listen(0)：結束服務時依 port 找程序，port 不能與並行測試相撞
+  const free = [...svcPorts];
+  const mk = async (mode, arg = '0', extra = {}) => { const p = free.pop(); return { port: p, repo: 'app', cwd: '.', cmd: `node "${FAKESVC}" ${mode} ${p} "${arg}"`, ...extra }; };
   const services = { web: await mk('slow'), stopped: await mk('slow'), gate: await mk('late', gateFile) };
   services.b = await mk('slow', '0', { dependsOn: ['gate'] });
   fs.writeFileSync(path.join(tmp, 'services.json'), JSON.stringify({ repos: { app: main }, services, stacks: {} }));

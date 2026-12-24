@@ -2,6 +2,12 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.44.1 — 2026-12-24
+
+This release **requires restarting the devhub server** (your services are not affected).
+
+- **Fixed running services showing as occupied after restarting devhub on macOS**: devhub occasionally recorded the wrong process identity right after starting a service, then failed to recognize it after a restart. (#96)
+
 ## 0.44.0 — 2026-12-19
 
 This release does **not require restarting the devhub server**; just refresh the admin UI.

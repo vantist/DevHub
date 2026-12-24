@@ -40,6 +40,7 @@ const sameIdentity = (rec, now) => {
  */
 export const pidReused = (proc, now) => {
   if (!now) return false;
-  if (typeof proc.identity === 'string') return !sameIdentity(proc.identity, now.raw);
+  // 舊版可能記下 exec 途中的 `lstart|uid|(bash)`，那種比對不出結果，當成沒有身分紀錄
+  if (typeof proc.identity === 'string' && !/\|\([^)|]*\)$/.test(proc.identity)) return !sameIdentity(proc.identity, now.raw);
   return Number.isFinite(now.ms) && Number.isFinite(proc.startedAt) && now.ms > proc.startedAt + START_TOLERANCE_MS;
 };
