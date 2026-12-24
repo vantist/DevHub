@@ -7,6 +7,8 @@ import fs from 'node:fs';
 const [, , mode, port, delay = '5'] = process.argv;
 if (mode === 'late') while (!fs.existsSync(delay)) await new Promise((r) => setTimeout(r, 100));
 let code = 200;
+// 有 FAKESVC_OWNER 時，連線回覆「標記 pid」：測試要終止服務前用它確認 port 上的是自己啟動的程序。
+const owner = process.env.FAKESVC_OWNER;
 const srv = mode === 'http'
   ? http.createServer((req, res) => {
     // 讀到改寫中的空檔案時沿用上次的狀態碼：writeHead(0) 會丟例外讓假服務整個結束。
@@ -14,7 +16,7 @@ const srv = mode === 'http'
     res.statusCode = req.url === '/health' ? code : 404;
     res.end('x');
   }).listen(Number(port), '127.0.0.1')
-  : net.createServer((s) => s.end()).listen(Number(port), '127.0.0.1');
+  : net.createServer((s) => { s.on('error', () => {}); s.end(owner ? `${owner} ${process.pid}` : undefined); }).listen(Number(port), '127.0.0.1');
 if (mode === 'ignore') process.on('SIGTERM', () => {});
 else if (mode === 'http' || mode === 'late') process.on('SIGTERM', () => { srv.close(); process.exit(0); });
 else process.on('SIGTERM', () => setTimeout(() => { srv.close(); process.exit(0); }, Number(delay) * 1000));

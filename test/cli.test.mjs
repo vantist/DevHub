@@ -11,7 +11,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { findWorktree, actorHeader, conflictLines, defaultSession, detectAgent, worktreeRoot, parseTtl, parseWaitClaim, resolveService, resolveExactKey } from '../src/cli/cli.mjs';
 import { waitFor, hasWorktrees } from './wait.mjs';
-import { writeFakeBin, assertMode } from './platform-helpers.mjs';
+import { writeFakeBin, assertMode, freePorts } from './platform-helpers.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BIN = path.join(ROOT, 'bin/devhub.mjs');
@@ -87,7 +87,7 @@ const svc = async (k) => (await state()).services.find((s) => s.key === k);
 before(async () => {
   tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-cli-')));
   port = await freePort();
-  ports = [await freePort(), await freePort(), await freePort(), await freePort(), await freePort()];
+  ports = await freePorts(6);
   wt = { main: path.join(tmp, 'repoA'), feat: path.join(tmp, 'repoA-feat'), other: path.join(tmp, 'repoB') };
   for (const d of Object.values(wt)) fs.mkdirSync(d);
   fs.mkdirSync(path.join(wt.feat, 'src/deep'), { recursive: true });
@@ -328,7 +328,7 @@ test('service add／update／delete：以 stdin／--file 輸入 JSON，驗證與
   assert.equal(add.code, 0, add.stdout);
   const shown = await cj(['service', 'show', 'extra']);
   assert.equal(shown.json.conf.cmd, 'echo hi');
-  const bad = await cj(['service', 'add'], { input: JSON.stringify({ ...body, key: 'extra2', path: '/extra2', port: ports[4] + 1, cmd: '' }) });
+  const bad = await cj(['service', 'add'], { input: JSON.stringify({ ...body, key: 'extra2', path: '/extra2', port: ports[5], cmd: '' }) });
   assert.equal(bad.code, 1);
   assert.match(bad.json.error, /cmd 不可空白/);
   assert.equal((await cj(['service', 'add'], { input: 'not json' })).code, 2);
