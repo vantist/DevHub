@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { needsRenewal, parseEnvFile, loadCloudflareToken, cloudflareDns, ensureCert, issueWithAcme, certDir, ensurePrivateDir, sniCallback, ensureDomainCerts } from '../src/server/certs.mjs';
 import { createRootCa, issueLeaf } from '../src/server/localca.mjs';
 import { applyTlsChange, currentSettings, resolveRuntime } from '../src/server/tlspanel.mjs';
-import { assertMode } from './platform-helpers.mjs';
+import { assertMode, freePorts } from './platform-helpers.mjs';
 
 const DAY = 86_400_000;
 const now = new Date('2026-11-26T00:00:00Z');
@@ -197,9 +197,8 @@ test('status shape', async (t) => {
   const net = await import('node:net');
   const http = await import('node:http');
   const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-  const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
   const dir = fs.realpathSync(tmp());
-  const [api, hs, hp, busy, ok] = [await freePort(), await freePort(), await freePort(), await freePort(), await freePort()];
+  const [api, hs, hp, busy, ok] = await freePorts(5);
   const blocker = net.createServer();
   await new Promise((r) => blocker.listen(busy, '127.0.0.1', r));
   const cfg = path.join(dir, 'services.json');

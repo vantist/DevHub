@@ -10,9 +10,9 @@ import http from 'node:http';
 import { spawn, spawnSync, execFileSync, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './wait.mjs';
-import { writeFakeBin } from './platform-helpers.mjs';
+import { writeFakeBin, freePorts } from './platform-helpers.mjs';
 import { pidReused, START_TOLERANCE_MS } from '../src/server/restore.mjs';
-import { plat, parseLinuxStat, parsePsIdentity } from '../src/shared/platform.mjs';
+import { plat, createPlatform, parseLinuxStat, parsePsIdentity } from '../src/shared/platform.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FAKESVC = path.join(ROOT, 'test/testdata/fakesvc.mjs');
@@ -43,6 +43,12 @@ test('同一秒內重用 pid：Linux 看 starttime 與 boot id，macOS 看 uid �
   const ps = (cmd, uid = 501) => parsePsIdentity(`Sat Dec 12 23:40:22 2026   ${uid} ${cmd}`);
   assert.equal(ps('node server.js').raw, 'Sat Dec 12 23:40:22 2026|501|node server.js');
   assert.equal(parsePsIdentity('not a ps line'), null);
+  for (const comm of ['(bash)', '(sh)']) {
+    const stale = { identity: `Sat Dec 12 23:40:22 2026|501|${comm}`, startedAt: Date.parse('Sat Dec 12 23:40:22 2026') };
+    assert.equal(pidReused(stale, ps('node a.js')), false, '舊狀態檔記到括號名稱：退回啟動時間比對');
+    assert.equal(pidReused({ ...stale, startedAt: stale.startedAt - 3_600_000 }, ps('node a.js')), true, '退回後仍分得出重用');
+  }
+  assert.equal(ps('(bash)'), null, 'exec 途中讀不到指令列：不當成身分');
   const rec = { identity: ps('node a.js').raw };
   assert.equal(pidReused(rec, ps('node a.js')), false);
   assert.equal(pidReused(rec, ps('node other.js')), true, '同一秒、同 uid，指令列不同＝不同程序');
@@ -67,13 +73,25 @@ test('新 CLI 讀舊伺服器的恢復報告（沒有 trigger）：沿用重開�
   } finally { fake.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('macOS 在 exec 途中 ps 只回 (bash)：重查到完整指令列；一直讀不到就回 null', async () => {
+  const outputs = ['(bash)', '(sh)', 'node a.js'];
+  const of = (next) => createPlatform({ platform: 'darwin', execFile: (_c, _a, _o, cb) => cb(null, `Sat Dec 12 23:40:22 2026   501 ${next()}\n`, '') });
+  assert.match((await of(() => outputs.shift()).processStart(1)).raw, /\|501\|node a\.js$/);
+  assert.equal(await of(() => '(bash)').processStart(1), null);
+});
+
 const freePort = () => new Promise((res) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
 let tmp, port, devhub, main, feat, gateFile;
+let svcPorts = [];
 const BOOT = Date.now() - 48 * 3_600_000;
-const pids = new Set();
+const pids = new Set(); // 測試自己開的外部程序
 const killTree = (pid) => {
   if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
-  else { try { process.kill(-pid, 'SIGKILL'); } catch { /* 已結束 */ } }
+  else {
+    try { process.kill(-pid, 'SIGKILL'); }
+    // Linux 的 /bin/sh（dash）不 exec：依 port 找到的是子程序，不是群組 leader
+    catch { try { process.kill(pid, 'SIGKILL'); } catch { /* 已結束 */ } }
+  }
 };
 const call = (method, p, body) => new Promise((resolve, reject) => {
   const data = body === undefined ? null : JSON.stringify(body);
@@ -82,26 +100,72 @@ const call = (method, p, body) => new Promise((resolve, reject) => {
 });
 const state = async () => (await call('GET', '/api/state?refresh=1')).json;
 const svc = async (key) => (await state()).services.find((s) => s.key === key);
-const running = (key) => waitFor(async () => { const s = await svc(key); if (s.status !== 'running') return false; pids.add(s.pid); return s; }, { what: `${key} 執行中` });
+const running = (key) => waitFor(async () => { const s = await svc(key); if (s.status !== 'running') return false; return s; }, { what: `${key} 執行中` });
 const stateFile = () => path.join(tmp, 'state', 'state.json');
 const readState = () => JSON.parse(fs.readFileSync(stateFile(), 'utf8'));
 const writeState = (fn) => { const s = readState(); fn(s); fs.writeFileSync(stateFile(), JSON.stringify(s)); };
 /** 上一個伺服器記下的開機時間：用同一個值再啟動＝沒有重開機。 */
 const sameBoot = () => readState().bootAt;
+/** 本次執行的標記：假服務繼承它，被連線時連同自己的 pid 回覆。 */
+const OWNER = `restore-kill-${process.pid}-${Date.now()}`;
+/** port 上的程序若回覆本次標記就回傳它的 pid，否則 null（沒人監聽、別人的程序、不回話的程序）。 */
+const ownedPid = (p) => new Promise((resolve) => {
+  let data = '';
+  const s = net.connect(p, '127.0.0.1');
+  const done = () => { s.destroy(); const [owner, pid] = data.split(' '); resolve(owner === OWNER ? Number(pid) : null); };
+  s.setTimeout(1000, done);
+  s.on('data', (d) => { data += d; });
+  s.on('end', done);
+  s.on('error', done);
+});
+/** 終止這些 port 上屬於本測試的服務。port 只用來找候選：它放掉後可能被別的程序接手，不能只憑 port 或記下的舊 pid 就終止。 */
+const killOwned = async (ports) => {
+  const found = (await Promise.all(ports.map(ownedPid))).filter(Boolean);
+  found.forEach(killTree);
+  return found;
+};
+/** devhub 記的服務 pid（含包在外層的 shell），只用來等它們結束、不用來終止；要在結束 devhub 之前取。 */
+const managedPids = async () => { try { return (await state()).services.map((s) => s.pid).filter(Boolean); } catch { return []; /* devhub 沒在跑 */ } };
+const killAllOwned = (managed) => waitFor(async () => { await killOwned(svcPorts); return !managed.some((pid) => plat.pidAlive(pid)); }, { what: '服務結束' });
 const restored = () => waitFor(async () => { const x = (await state()).restore; return x?.state === 'done' && x; }, { what: '恢復完成' });
 const keysOf = (r) => r.results.map((x) => x.key).sort();
 
 async function boot(extraEnv = {}) {
-  const env = { ...process.env, ...extraEnv, DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), DEVHUB_BOOT_TIME: String(fs.existsSync(stateFile()) ? sameBoot() : BOOT), DEVHUB_NO_UPDATE_CHECK: '1', ORCA_CLI_COMMAND: path.join(tmp, 'no-such-orca') };
+  const env = { ...process.env, ...extraEnv, DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), DEVHUB_BOOT_TIME: String(fs.existsSync(stateFile()) ? sameBoot() : BOOT), DEVHUB_NO_UPDATE_CHECK: '1', ORCA_CLI_COMMAND: path.join(tmp, 'no-such-orca'), FAKESVC_OWNER: OWNER };
   devhub = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
   await waitFor(() => call('GET', '/api/state'), { what: 'devhub 啟動' });
 }
 async function shutdown({ killServices = false } = {}) {
+  const managed = killServices ? await managedPids() : null;
   const exited = new Promise((r) => devhub.once('exit', r));
   devhub.kill('SIGKILL'); await exited;
-  if (killServices) for (const pid of pids) killTree(pid);
+  if (managed) await killAllOwned(managed);
 }
-after(() => { devhub?.kill('SIGKILL'); for (const pid of pids) killTree(pid); });
+after(async () => {
+  const managed = await managedPids();
+  devhub?.kill('SIGKILL');
+  for (const pid of pids) killTree(pid);
+  // 中途失敗時可能還有 late 模式的服務在等這個檔案、還沒監聽，先放行才找得到
+  if (gateFile) { fs.writeFileSync(gateFile, ''); await new Promise((r) => setTimeout(r, 500)); }
+  await killAllOwned(managed);
+});
+
+test('清理服務：port 被別的程序接手時不終止它，只終止帶本次標記的假服務', async () => {
+  const [mine, silent, other] = await freePorts(3);
+  const spawnNode = (args, env = {}) => spawn(process.execPath, args, { env: { ...process.env, ...env }, detached: true, stdio: 'ignore' });
+  const listen = (p, onConn) => spawnNode(['-e', `require('net').createServer(${onConn}).listen(${p}, '127.0.0.1')`]);
+  const svcProc = spawnNode([FAKESVC, 'slow', String(mine), '0'], { FAKESVC_OWNER: OWNER });
+  // 兩種接手者：完全不回話，以及另一次執行的假服務（標記不同）
+  const strangers = [listen(silent, '() => {}'), spawnNode([FAKESVC, 'slow', String(other), '0'], { FAKESVC_OWNER: `${OWNER}-other` })];
+  try {
+    for (const p of [mine, silent, other]) await waitFor(() => new Promise((r) => { const c = net.connect(p, '127.0.0.1'); c.once('connect', () => { c.destroy(); r(true); }); c.once('error', () => r(false)); }), { what: `port ${p} 監聽` });
+    const exited = new Promise((r) => svcProc.once('exit', r));
+    assert.deepEqual(await killOwned([mine, silent, other]), [svcProc.pid]);
+    await exited;
+    for (const s of strangers) assert.equal(s.exitCode ?? s.signalCode, null);
+    for (const s of strangers) assert.doesNotThrow(() => process.kill(s.pid, 0), '接手 port 的程序沒被終止');
+  } finally { for (const c of [svcProc, ...strangers]) if (c.exitCode === null && c.signalCode === null) c.kill('SIGKILL'); }
+});
 
 test('準備：四個服務（web、stopped、gate、b 依賴 gate），開啟恢復，全部啟動', async () => {
   tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-restore-kill-')));
@@ -110,7 +174,9 @@ test('準備：四個服務（web、stopped、gate、b 依賴 gate），開啟�
   fs.mkdirSync(main);
   git('init', '-b', 'main'); git('commit', '--allow-empty', '-m', 'init'); git('worktree', 'add', '-b', 'feat', feat);
   port = await freePort();
-  const mk = async (mode, arg = '0', extra = {}) => { const p = await freePort(); return { port: p, repo: 'app', cwd: '.', cmd: `node "${FAKESVC}" ${mode} ${p} "${arg}"`, ...extra }; };
+  svcPorts = await freePorts(4); // 不用 listen(0)：結束服務時依 port 找程序，port 不能與並行測試相撞
+  const free = [...svcPorts];
+  const mk = async (mode, arg = '0', extra = {}) => { const p = free.pop(); return { port: p, repo: 'app', cwd: '.', cmd: `node "${FAKESVC}" ${mode} ${p} "${arg}"`, ...extra }; };
   const services = { web: await mk('slow'), stopped: await mk('slow'), gate: await mk('late', gateFile) };
   services.b = await mk('slow', '0', { dependsOn: ['gate'] });
   fs.writeFileSync(path.join(tmp, 'services.json'), JSON.stringify({ repos: { app: main }, services, stacks: {} }));
