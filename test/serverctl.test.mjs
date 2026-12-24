@@ -100,7 +100,8 @@ const fast = { budgetMs: 60, retryMs: 5 };
 test('probe：逾時或連線重設會重試，之後成功就是 devhub；一直失敗是 unknown（不是 other）', async () => {
   let n = 0;
   const flaky = getMock({ ...devhubApi(), '/api/server': () => (++n < 3 ? (n === 1 ? timedOut() : Object.assign(new Error('reset'), { code: 'ECONNRESET' })) : { status: 200, json: { devhub: true, ...INFO } }) });
-  assert.deepEqual(await probe(1, flaky, fast), { kind: 'devhub', info: PROBED });
+  // 這裡要驗「重試後成功」：Windows 的 sleep(5) 實際約 15ms 以上，預算不能緊到重試次數看運氣
+  assert.deepEqual(await probe(1, flaky, { budgetMs: 5000, retryMs: 5 }), { kind: 'devhub', info: PROBED });
   assert.equal(n, 3);
   assert.deepEqual(await probe(1, getMock({ '/api/server': timedOut }), fast), { kind: 'unknown' });
   assert.deepEqual(await probe(1, getMock({ '/api/server': { status: 404, json: {} }, '/api/state': timedOut }), fast), { kind: 'unknown' });

@@ -125,7 +125,8 @@ export function parseLinuxStat(stat, bootId, procStat = '') {
 /** 解析 `ps -o lstart= -o uid= -o command=` 的一列（LC_ALL=C）：raw = `lstart|uid|完整指令列`，同一秒內重用 pid 通常指令列不同。 */
 export function parsePsIdentity(line) {
   const m = /^(\w{3} \w{3}\s+\d+ \d\d:\d\d:\d\d \d{4})\s+(\d+)\s+(.+)$/.exec(String(line).trim());
-  if (!m || !Date.parse(m[1])) return null;
+  // 指令列讀不到時 ps 回 `(bash)` 這種括號名稱（macOS 在 exec 途中就會）：記下來之後一定對不上，當成查不到
+  if (!m || !Date.parse(m[1]) || /^\([^)]*\)$/.test(m[3])) return null;
   return { raw: `${m[1]}|${m[2]}|${m[3]}`, ms: Date.parse(m[1]) };
 }
 
@@ -237,8 +238,13 @@ export function createPlatform({
           if (id) return id;
         } catch { /* 沒有 /proc（容器或精簡環境）：改用 ps */ }
       }
-      const line = (await run('ps', ['-p', String(pid), '-o', 'lstart=', '-o', 'uid=', '-o', 'command='], { timeout: PROCESS_QUERY_TIMEOUT_MS, env: { ...env, LC_ALL: 'C' } })).stdout.trim();
-      return parsePsIdentity(line);
+      // exec 只佔一瞬間，稍等重查就拿得到指令列
+      for (let attempt = 0; ; attempt++) {
+        const line = (await run('ps', ['-p', String(pid), '-o', 'lstart=', '-o', 'uid=', '-o', 'command='], { timeout: PROCESS_QUERY_TIMEOUT_MS, env: { ...env, LC_ALL: 'C' } })).stdout.trim();
+        const id = parsePsIdentity(line);
+        if (id || attempt >= 4) return id;
+        await new Promise((r) => setTimeout(r, 20));
+      }
     } catch { return null; }
   }
 
