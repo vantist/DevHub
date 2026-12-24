@@ -106,31 +106,66 @@ const readState = () => JSON.parse(fs.readFileSync(stateFile(), 'utf8'));
 const writeState = (fn) => { const s = readState(); fn(s); fs.writeFileSync(stateFile(), JSON.stringify(s)); };
 /** 上一個伺服器記下的開機時間：用同一個值再啟動＝沒有重開機。 */
 const sameBoot = () => readState().bootAt;
-/**
- * 此刻屬於本測試的服務 pid：devhub 管理中的，加上還在監聽服務 port 但 devhub 已放棄追蹤的（有些情境會如此）。要在結束 devhub 之前取。
- * 不累積看過的 pid：Windows 很快重用 pid，對早已結束的舊 pid 跑 taskkill /T 會砍掉並行測試的程序。
- */
-const servicePids = async () => {
-  let managed = [];
-  try { managed = (await state()).services.map((s) => s.pid).filter(Boolean); } catch { /* devhub 沒在跑 */ }
-  const listening = await plat.listenerMap();
-  return [...new Set([...managed, ...svcPorts.flatMap((p) => listening.get(p) ?? [])])].filter((pid) => pid !== process.pid && pid !== devhub?.pid);
+/** 本次執行的標記：假服務繼承它，被連線時連同自己的 pid 回覆。 */
+const OWNER = `restore-kill-${process.pid}-${Date.now()}`;
+/** port 上的程序若回覆本次標記就回傳它的 pid，否則 null（沒人監聽、別人的程序、不回話的程序）。 */
+const ownedPid = (p) => new Promise((resolve) => {
+  let data = '';
+  const s = net.connect(p, '127.0.0.1');
+  const done = () => { s.destroy(); const [owner, pid] = data.split(' '); resolve(owner === OWNER ? Number(pid) : null); };
+  s.setTimeout(1000, done);
+  s.on('data', (d) => { data += d; });
+  s.on('end', done);
+  s.on('error', done);
+});
+/** 終止這些 port 上屬於本測試的服務。port 只用來找候選：它放掉後可能被別的程序接手，不能只憑 port 或記下的舊 pid 就終止。 */
+const killOwned = async (ports) => {
+  const found = (await Promise.all(ports.map(ownedPid))).filter(Boolean);
+  found.forEach(killTree);
+  return found;
 };
+/** devhub 記的服務 pid（含包在外層的 shell），只用來等它們結束、不用來終止；要在結束 devhub 之前取。 */
+const managedPids = async () => { try { return (await state()).services.map((s) => s.pid).filter(Boolean); } catch { return []; /* devhub 沒在跑 */ } };
+const killAllOwned = (managed) => waitFor(async () => { await killOwned(svcPorts); return !managed.some((pid) => plat.pidAlive(pid)); }, { what: '服務結束' });
 const restored = () => waitFor(async () => { const x = (await state()).restore; return x?.state === 'done' && x; }, { what: '恢復完成' });
 const keysOf = (r) => r.results.map((x) => x.key).sort();
 
 async function boot(extraEnv = {}) {
-  const env = { ...process.env, ...extraEnv, DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), DEVHUB_BOOT_TIME: String(fs.existsSync(stateFile()) ? sameBoot() : BOOT), DEVHUB_NO_UPDATE_CHECK: '1', ORCA_CLI_COMMAND: path.join(tmp, 'no-such-orca') };
+  const env = { ...process.env, ...extraEnv, DEVHUB_PORT: String(port), DEVHUB_PROXY: 'off', DEVHUB_CONFIG: path.join(tmp, 'services.json'), DEVHUB_STATE_DIR: path.join(tmp, 'state'), DEVHUB_BOOT_TIME: String(fs.existsSync(stateFile()) ? sameBoot() : BOOT), DEVHUB_NO_UPDATE_CHECK: '1', ORCA_CLI_COMMAND: path.join(tmp, 'no-such-orca'), FAKESVC_OWNER: OWNER };
   devhub = spawn(process.execPath, [path.join(ROOT, 'devhub.mjs')], { env, stdio: 'ignore' });
   await waitFor(() => call('GET', '/api/state'), { what: 'devhub 啟動' });
 }
 async function shutdown({ killServices = false } = {}) {
-  const live = killServices ? await servicePids() : [];
+  const managed = killServices ? await managedPids() : null;
   const exited = new Promise((r) => devhub.once('exit', r));
   devhub.kill('SIGKILL'); await exited;
-  live.forEach(killTree);
+  if (managed) await killAllOwned(managed);
 }
-after(async () => { const live = await servicePids(); devhub?.kill('SIGKILL'); for (const pid of [...live, ...pids]) killTree(pid); });
+after(async () => {
+  const managed = await managedPids();
+  devhub?.kill('SIGKILL');
+  for (const pid of pids) killTree(pid);
+  // 中途失敗時可能還有 late 模式的服務在等這個檔案、還沒監聽，先放行才找得到
+  if (gateFile) { fs.writeFileSync(gateFile, ''); await new Promise((r) => setTimeout(r, 500)); }
+  await killAllOwned(managed);
+});
+
+test('清理服務：port 被別的程序接手時不終止它，只終止帶本次標記的假服務', async () => {
+  const [mine, silent, other] = await freePorts(3);
+  const spawnNode = (args, env = {}) => spawn(process.execPath, args, { env: { ...process.env, ...env }, detached: true, stdio: 'ignore' });
+  const listen = (p, onConn) => spawnNode(['-e', `require('net').createServer(${onConn}).listen(${p}, '127.0.0.1')`]);
+  const svcProc = spawnNode([FAKESVC, 'slow', String(mine), '0'], { FAKESVC_OWNER: OWNER });
+  // 兩種接手者：完全不回話，以及另一次執行的假服務（標記不同）
+  const strangers = [listen(silent, '() => {}'), spawnNode([FAKESVC, 'slow', String(other), '0'], { FAKESVC_OWNER: `${OWNER}-other` })];
+  try {
+    for (const p of [mine, silent, other]) await waitFor(() => new Promise((r) => { const c = net.connect(p, '127.0.0.1'); c.once('connect', () => { c.destroy(); r(true); }); c.once('error', () => r(false)); }), { what: `port ${p} 監聽` });
+    const exited = new Promise((r) => svcProc.once('exit', r));
+    assert.deepEqual(await killOwned([mine, silent, other]), [svcProc.pid]);
+    await exited;
+    for (const s of strangers) assert.equal(s.exitCode ?? s.signalCode, null);
+    for (const s of strangers) assert.doesNotThrow(() => process.kill(s.pid, 0), '接手 port 的程序沒被終止');
+  } finally { for (const c of [svcProc, ...strangers]) if (c.exitCode === null && c.signalCode === null) c.kill('SIGKILL'); }
+});
 
 test('準備：四個服務（web、stopped、gate、b 依賴 gate），開啟恢復，全部啟動', async () => {
   tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-restore-kill-')));
