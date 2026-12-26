@@ -1,7 +1,10 @@
 // 平台層測試：以注入的 platform／execFile／spawn／kill mock 驗證 Windows 分支（本機是 macOS／Linux，無法真的跑 Windows）。
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPlatform, decodeOutput, parseNetstatListeners, parseTasklistName, plat as real } from '../src/shared/platform.mjs';
+import { appendSystemPaths, createPlatform, decodeOutput, parseNetstatListeners, parseTasklistName, plat as real } from '../src/shared/platform.mjs';
 import { parseWorktreePorcelain, gitWorktrees, normalizeRepos, stripCredentials } from '../src/server/worktrees.mjs';
 import { terminate } from '../src/server/stop.mjs';
 import { findWorktree } from '../src/cli/cli.mjs';
@@ -288,4 +291,23 @@ test('Windows run：cmd /c 找不到指令只回 exit 1 時，改看訊息文字
   await assert.rejects(withChcp(65001, fail('session expired')).run('orca', ['worktree', 'list']), (e) => !e.notFound && /失敗：session expired/.test(e.message));
   // .exe 直接 execFile（不經 shell）時，輸出裡碰巧有這段文字不算找不到指令
   await assert.rejects(withChcp(65001, fail("is not recognized as an internal or external command")).run('git', ['x']), (e) => !e.notFound);
+});
+
+test('appendSystemPaths：缺少的系統路徑附加在尾端、去重、略過相對路徑與讀不到的檔案；Windows 不動', () => {
+  const etc = fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-etc-'));
+  fs.mkdirSync(path.join(etc, 'paths.d', 'unreadable'), { recursive: true }); // 目錄：讀取失敗
+  fs.writeFileSync(path.join(etc, 'paths'), '/usr/bin\n/bin\n');
+  fs.writeFileSync(path.join(etc, 'paths.d', 'podman-pkg'), '/opt/podman/bin'); // 沒有結尾換行
+  fs.writeFileSync(path.join(etc, 'paths.d', 'z'), '\nrelative/bin\n/opt/podman/bin\n/a:/b\n');
+  const env = { PATH: '/first:/bin' };
+  appendSystemPaths(env, { platform: 'darwin', etc });
+  assert.equal(env.PATH, '/first:/bin:/usr/bin:/opt/podman/bin');
+  const empty = {};
+  appendSystemPaths(empty, { platform: 'linux', etc });
+  assert.equal(empty.PATH, '/usr/bin:/bin:/opt/podman/bin');
+  const none = { PATH: '/x' };
+  appendSystemPaths(none, { platform: 'darwin', etc: path.join(etc, 'missing') });
+  appendSystemPaths(none, { platform: 'win32', etc });
+  assert.equal(none.PATH, '/x');
+  fs.rmSync(etc, { recursive: true, force: true });
 });
