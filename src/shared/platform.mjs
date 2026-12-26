@@ -131,6 +131,21 @@ export function parsePsIdentity(line) {
 }
 
 /**
+ * 非 Windows：把 /etc/paths、/etc/paths.d/* 裡缺少的目錄附加到 env.PATH 尾端（就地修改，既有順序與優先權不變）。
+ * GUI 程式啟動的伺服器沒經過登入 shell 的 path_helper，否則找不到只登記在那裡的指令（例如官方 pkg 安裝的 podman）。
+ */
+export function appendSystemPaths(env = process.env, { platform = process.platform, etc = '/etc' } = {}) {
+  if (platform === 'win32') return;
+  const lines = (f) => { try { return fs.readFileSync(f, 'utf8').split('\n'); } catch { return []; } };
+  let names = [];
+  try { names = fs.readdirSync(path.join(etc, 'paths.d')).sort(); } catch { /* 沒有 paths.d */ }
+  const have = env.PATH ? env.PATH.split(':') : ['/usr/bin', '/bin']; // 未設定時 spawn 會找這兩個預設目錄，附加後不可弄丟
+  const add = [path.join(etc, 'paths'), ...names.map((n) => path.join(etc, 'paths.d', n))]
+    .flatMap(lines).map((l) => l.trim()).filter((l) => l.startsWith('/') && !l.includes(':') && !have.includes(l)); // 相對路徑不可進 PATH
+  if (add.length) env.PATH = [...have, ...new Set(add)].join(':');
+}
+
+/**
  * @param {object} [o] 全部可注入以便測試
  * @param {string} [o.platform]
  */

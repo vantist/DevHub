@@ -11,7 +11,7 @@ import { ROOT } from '../shared/paths.mjs';
 import { decideRebuildRestart, staticResponse, ADMIN_ASSETS } from '../shared/lib.mjs';
 import { terminate } from './stop.mjs';
 import { bootTime, rebootedSince, fromBeforeBoot, restoreOnBootOf, pidReused } from './restore.mjs';
-import { plat, PROCESS_QUERY_TIMEOUT_MS } from '../shared/platform.mjs';
+import { plat, appendSystemPaths, PROCESS_QUERY_TIMEOUT_MS } from '../shared/platform.mjs';
 import { gitWorktrees, normalizeRepos, worktreeGone, createGitCache, mergeWorktrees, uniqueRepoName, worktreeDetails } from './worktrees.mjs';
 import { createSwr, expandStack, planStart, runStart, planRestart, runRestart, planStop, runStop, stackConcurrency, projectNameFromRemote, serviceLabel, fetchGitlabName, resolveProjectName, compareServices, groupServices, createSnapshotter, createListenerCache, createBackoff, applyStackEdit, deleteStack, writeJsonAtomic, selectLogLines } from '../shared/lib.mjs';
 import { expandEnvRefs, envReferrers, hasRefs } from './envref.mjs';
@@ -47,6 +47,7 @@ import { tokenGuide } from './tokenguide.mjs';
 import { resolveRuntime, currentSettings, tokenStatus, testConnection, applyTlsChange, defaultPaths, checkEnvFilePath, checkHomePath, PanelError } from './tlspanel.mjs';
 import { pickFile, pickFolder, pickInRoot, revealPath, OutsideRoot, DialogUnavailable } from './pathpick.mjs';
 
+appendSystemPaths(); // 要在任何外部指令（含啟動恢復）之前
 const PORT = Number(process.env.DEVHUB_PORT || 4999);
 const VERSION = readVersion(ROOT);
 const STARTED_AT = Date.now();

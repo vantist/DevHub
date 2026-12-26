@@ -2,6 +2,12 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.44.2 — 2026-12-26
+
+This release **requires restarting the devhub server** (your services are not affected).
+
+- **Fixed podman not being found on macOS**: a devhub server launched from a GUI app had an incomplete PATH, so podman installed with the official installer showed as not found and restoring containers at boot failed. ([`bd7dc6f`](https://github.com/vantist/DevHub/commit/bd7dc6f))
+
 ## 0.44.1 — 2026-12-24
 
 This release **requires restarting the devhub server** (your services are not affected).
