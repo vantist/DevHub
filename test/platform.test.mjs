@@ -309,5 +309,11 @@ test('appendSystemPaths：缺少的系統路徑附加在尾端、去重、略過
   appendSystemPaths(none, { platform: 'darwin', etc: path.join(etc, 'missing') });
   appendSystemPaths(none, { platform: 'win32', etc });
   assert.equal(none.PATH, '/x');
+  const only = path.join(etc, 'only');
+  fs.mkdirSync(path.join(only, 'paths.d'), { recursive: true });
+  fs.writeFileSync(path.join(only, 'paths.d', 'podman-pkg'), '/opt/podman/bin\n');
+  const unset = {};
+  appendSystemPaths(unset, { platform: 'darwin', etc: only });
+  assert.equal(unset.PATH, '/usr/bin:/bin:/opt/podman/bin');
   fs.rmSync(etc, { recursive: true, force: true });
 });

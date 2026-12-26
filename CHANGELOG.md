@@ -6,7 +6,7 @@
 
 **需要重啟 devhub 伺服器**（服務不受影響）。
 
-- **修正 macOS 上找不到 podman**：從 GUI 程式啟動的 devhub 伺服器沒有完整的 PATH，以官方安裝程式安裝的 podman 會顯示「找不到 podman 指令」，開機恢復容器也會失敗。 (#97)
+- **修正 macOS 上找不到 podman**：從 GUI 程式啟動的 devhub 伺服器沒有完整的 PATH，以官方安裝程式安裝的 podman 會顯示「找不到 podman 指令」，開機恢復容器也會失敗。 ([`bd7dc6f`](https://github.com/vantist/DevHub/commit/bd7dc6f))
 
 ## 0.44.1 — 2026-12-24
 

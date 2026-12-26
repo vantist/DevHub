@@ -139,7 +139,7 @@ export function appendSystemPaths(env = process.env, { platform = process.platfo
   const lines = (f) => { try { return fs.readFileSync(f, 'utf8').split('\n'); } catch { return []; } };
   let names = [];
   try { names = fs.readdirSync(path.join(etc, 'paths.d')).sort(); } catch { /* 沒有 paths.d */ }
-  const have = env.PATH ? env.PATH.split(':') : [];
+  const have = env.PATH ? env.PATH.split(':') : ['/usr/bin', '/bin']; // 未設定時 spawn 會找這兩個預設目錄，附加後不可弄丟
   const add = [path.join(etc, 'paths'), ...names.map((n) => path.join(etc, 'paths.d', n))]
     .flatMap(lines).map((l) => l.trim()).filter((l) => l.startsWith('/') && !l.includes(':') && !have.includes(l)); // 相對路徑不可進 PATH
   if (add.length) env.PATH = [...have, ...new Set(add)].join(':');

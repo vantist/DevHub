@@ -6,7 +6,7 @@
 
 **devhub 서버를 재시작해야 합니다**(서비스는 영향을 받지 않습니다).
 
-- **macOS에서 podman을 찾지 못하던 문제 수정**: GUI 앱에서 시작한 devhub 서버는 PATH가 불완전해, 공식 설치 프로그램으로 설치한 podman을 찾을 수 없다고 표시되고 시작 시 컨테이너 복원도 실패했습니다. (#97)
+- **macOS에서 podman을 찾지 못하던 문제 수정**: GUI 앱에서 시작한 devhub 서버는 PATH가 불완전해, 공식 설치 프로그램으로 설치한 podman을 찾을 수 없다고 표시되고 시작 시 컨테이너 복원도 실패했습니다. ([`bd7dc6f`](https://github.com/vantist/DevHub/commit/bd7dc6f))
 
 ## 0.44.1 — 2026-12-24
 
