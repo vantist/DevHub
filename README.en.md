@@ -16,6 +16,7 @@ Home page: <https://devhub.vantist.dev/en/> (Traditional Chinese: <https://devhu
 
 - After an agent changes code, it restarts the service and switches to the right worktree itself; you don't switch windows or type commands.
 - Claim a service with a required reason so other agents can't switch it away until it expires, and can see what it is for and when it ends; every operation leaves an audit log.
+- Workspace locks: lock the worktrees you depend on (`git worktree lock`) so cleanup does not delete them; lock and query from the UI, CLI or MCP, with warnings for paths hardcoded in service scripts.
 - All services share one development domain through the built-in HTTPS reverse proxy; the web UI shows what the agent did and lets you operate things yourself.
 
 ## Installation

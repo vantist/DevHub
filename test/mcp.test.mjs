@@ -154,9 +154,9 @@ test('actorOf：mcp:<client>，只留安全字元、最長 40、沒名稱用 unk
   assert.equal(actorOf('x'.repeat(100)).length, 'mcp:'.length + 40);
 });
 
-test('toolList：16 個分組 tool 各有 action enum、schema 與唯讀／破壞性標註；舊名不列出但可呼叫', () => {
+test('toolList：17 個分組 tool 各有 action enum、schema 與唯讀／破壞性標註；舊名不列出但可呼叫', () => {
   const list = toolList();
-  assert.deepEqual(list.map((t) => t.name), ['devhub_ops', 'devhub_observe', 'devhub_claim', 'devhub_project', 'devhub_repo', 'devhub_stack', 'devhub_service', 'devhub_worktree_init', 'devhub_proxy', 'devhub_tls', 'devhub_ca', 'devhub_machine', 'devhub_server', 'devhub_ai', 'devhub_config', 'devhub_plugin']);
+  assert.deepEqual(list.map((t) => t.name), ['devhub_ops', 'devhub_observe', 'devhub_claim', 'devhub_lock', 'devhub_project', 'devhub_repo', 'devhub_stack', 'devhub_service', 'devhub_worktree_init', 'devhub_proxy', 'devhub_tls', 'devhub_ca', 'devhub_machine', 'devhub_server', 'devhub_ai', 'devhub_config', 'devhub_plugin']);
   for (const t of list) {
     assert.equal(t.inputSchema.type, 'object'); assert.equal(t.inputSchema.additionalProperties, false);
     assert.equal(typeof t.annotations.readOnlyHint, 'boolean');
@@ -165,7 +165,7 @@ test('toolList：16 個分組 tool 各有 action enum、schema 與唯讀／破�
   }
   const by = (n) => list.find((t) => t.name === n);
   for (const n of ['devhub_observe', 'devhub_ca', 'devhub_config']) assert.deepEqual([by(n).annotations.readOnlyHint, by(n).annotations.destructiveHint], [true, false]);
-  for (const n of ['devhub_ops', 'devhub_claim', 'devhub_project', 'devhub_stack', 'devhub_service', 'devhub_worktree_init', 'devhub_proxy', 'devhub_tls', 'devhub_machine', 'devhub_server']) assert.deepEqual([by(n).annotations.readOnlyHint, by(n).annotations.destructiveHint], [false, true]);
+  for (const n of ['devhub_ops', 'devhub_claim', 'devhub_lock', 'devhub_project', 'devhub_stack', 'devhub_service', 'devhub_worktree_init', 'devhub_proxy', 'devhub_tls', 'devhub_machine', 'devhub_server']) assert.deepEqual([by(n).annotations.readOnlyHint, by(n).annotations.destructiveHint], [false, true]);
   assert.deepEqual(by('devhub_plugin').annotations.destructiveHint, false);
   assert.deepEqual(by('devhub_ops').inputSchema.required, ['action']);
   assert.deepEqual(by('devhub_claim').inputSchema.required, []); // 舊版相容：省略 action＝claim
@@ -250,11 +250,11 @@ after(async () => {
   devhub?.kill('SIGKILL');
 });
 
-test('initialize／tools/list：server 資訊與 16 個分組 tool', async () => {
+test('initialize／tools/list：server 資訊與 17 個分組 tool', async () => {
   assert.equal(client.getServerVersion().name, 'devhub');
   assert.match(client.getInstructions(), /instead of starting a server yourself.*devhub_ops restart/s, 'initialize 的 instructions 經官方 SDK client 取得');
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 16);
+  assert.equal(tools.length, 17);
   assert.ok(tools.every((t) => t.name.startsWith('devhub_') && t.description && t.inputSchema.type === 'object'));
 });
 

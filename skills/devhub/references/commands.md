@@ -14,6 +14,7 @@
 | worktree init | `devhub worktree-init suggest\|set\|show\|apply` (see [worktree-init.md](worktree-init.md)) |
 | observe | `devhub status` (per service `port`, `url` to open in the browser, `worktreeBranch`, `ready`), `devhub logs <service> [--tail N] [--follow]`, `devhub worktrees [--refresh]`, `devhub audit`, `devhub env <service>` (snapshot of cwd, environment variables, tool versions; secrets masked) |
 | claims | `devhub claim --reason "<why>"` (also required by `start`/`restart --here`), `devhub claim renew`, `devhub release`, `devhub claims` |
+| workspace locks | `devhub lock <path> --reason "<why>"`, `devhub unlock <path> [--override]`, `devhub locks` |
 | proxy and certificates | `devhub proxy status\|rebind\|renew\|logs`, `devhub tls show\|test\|apply`, `devhub ca path\|trust` (see [proxy-and-certs.md](proxy-and-certs.md)) |
 | container engine | `devhub machine status\|start\|stop` |
 | devhub itself | `devhub agents-hint [--here]` (note for the project's AGENTS.md; see [onboarding.md](onboarding.md)), `devhub server ...` (see [server.md](server.md)), `devhub config path\|export`, `devhub mcp` (stdio MCP server, registered by the plugin; see [mcp.md](mcp.md)), `devhub plugin check\|list\|autoupdate [on\|off]`, `devhub plugin update <claude\|codex\|antigravity\|clone ...>\|--all --yes` (needs the owner's consent; see SKILL.md), `devhub ai status\|enable\|disable\|revoke\|ask` (off by default; see [ai.md](ai.md)) |

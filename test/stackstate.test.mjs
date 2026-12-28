@@ -78,7 +78,7 @@ test('claimLines：持有者、session、原因、保留與到期時刻、分支
   const time = (ms) => `T${ms}`;
   const c = { actor: 'agent', session: 's-1', reason: 'PR 1', createdAt: 1, expiresAt: 2 };
   assert.deepEqual(claimLines(c, { actor: 'agent', worktree: 'feat (/w/feat)', time }), [
-    'agent', 'Session：s-1', '保留的分支：feat (/w/feat)', '原因：PR 1', '保留於 T1', '到期 T2（到時自動解除）', '解除：服務列或組合卡片的鎖頭點兩次，或持有者執行 devhub release',
+    'agent', 'Session：s-1', '保留的分支：feat (/w/feat)', '原因：PR 1', '保留於 T1', '到期 T2（到時自動解除）', '解除：服務列或組合卡片的書籤圖示點兩次，或持有者執行 devhub release',
   ]);
   const old = claimLines({ actor: 'agent', createdAt: 1, expiresAt: 2 }, { actor: 'agent', worktree: 'main', time });
   assert.ok(old.includes('未提供原因') && old.includes('到期 T2（到時自動解除）'));

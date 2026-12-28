@@ -16,7 +16,7 @@ title: "제한 사항"
 <dt>도구 버전</dt>
 <dd>재현 가능한 환경은 <code>envFile</code>과 도구 버전 <em>확인</em>만 다룹니다. 설치, 버전 전환, 툴체인 고정은 하지 않습니다(그런 용도로는 devenv, mise, asdf를 쓰세요). 버전은 devhub 시작 시점의 <code>PATH</code>에서 가져오므로 전환한 뒤에는 devhub를 재시작하세요. <code>envFile</code>은 변수 확장을 하지 않고 프로세스 서비스만 지원합니다. 자동 감지한 버전 파일은 경고만 하며, <code>global.json</code>의 rollForward는 "같은 메이저이고 그보다 낮지 않음"으로 근사합니다.</dd>
 <dt>MCP</dt>
-<dd>MCP 서버는 그룹화된 16개 도구입니다(서비스, 스택, 설정, 프록시, TLS 등을 포함). token 쓰기, <code>logs --follow</code>, <code>service show --reveal</code>(MCP는 항상 비밀을 마스킹)은 의도적으로 뺐고, 동의가 필요한 작업에는 <code>confirm</code>이 필요합니다. Claude Code, Codex, Antigravity plugin 모두 자동으로 등록하며, 약 0.147.0 이전 Codex만 설정을 직접 추가해야 합니다.</dd>
+<dd>MCP 서버는 그룹화된 17개 도구입니다(서비스, 스택, 설정, 프록시, TLS 등을 포함). token 쓰기, <code>logs --follow</code>, <code>service show --reveal</code>(MCP는 항상 비밀을 마스킹)은 의도적으로 뺐고, 동의가 필요한 작업에는 <code>confirm</code>이 필요합니다. Claude Code, Codex, Antigravity plugin 모두 자동으로 등록하며, 약 0.147.0 이전 Codex만 설정을 직접 추가해야 합니다.</dd>
 <dt>AI 제안</dt>
 <dd>Codex는 <code>--ignore-user-config</code>로 실행해 <code>config.toml</code>을 읽지 않습니다(모델, provider 등은 Codex 기본값). Antigravity는 임시 설정 디렉터리로 실행해 사용자의 <code>settings.json</code>, <code>mcp_config.json</code>, plugin을 읽지 않습니다(모델은 Antigravity 기본값). 이는 Antigravity 도움말에 없는 <code>--gemini_dir</code> 매개변수에 기대므로 감지할 때 실제로 시험하며, 이후 버전에서 지원하지 않으면 "MCP를 격리할 수 없음"으로 표시하고 사용을 거부합니다. 로그의 비밀 마스킹은 흔한 형식만 잡습니다.</dd>
 <dt>브라우저 알림</dt>
@@ -35,4 +35,6 @@ title: "제한 사항"
 <dd>서브도메인 라우트에는 <code>*.호스트이름</code>을 포함하는 인증서가 필요합니다. 로컬 CA는 포함하지만, Let's Encrypt 모드에서 devhub는 단일 호스트 이름의 인증서만 신청하고 와일드카드는 다루지 않습니다. 서브도메인을 쓰려면 로컬 CA로 바꾸거나 직접 준비한 와일드카드 인증서를 쓰세요.</dd>
 <dt>로컬 CA</dt>
 <dd>로컬 CA는 단일 <code>proxy.host</code>와 그 서브도메인에 대해서만 발급합니다. 루트 CA의 신뢰는 직접 설치해야 하고(devhub는 명령만 보여 주며 권한을 올리지 않습니다), 폐기나 교체는 없습니다. Let's Encrypt 모드는 Cloudflare와 DuckDNS만 지원합니다.</dd>
+<dt>워크스페이스 잠금은 접근 제어가 아닙니다</dt>
+<dd><code>git worktree lock</code> 그대로입니다. <code>rm -rf</code>와 <code>git worktree remove -f -f</code>는 막지 못하며 누구나 <code>git worktree unlock</code>을 실행할 수 있습니다. 고정 경로 검사는 문자열 비교이며 서비스 설정과 거기서 직접 호출하는 스크립트만 봅니다.</dd>
 </dl>

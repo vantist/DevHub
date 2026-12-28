@@ -50,6 +50,23 @@ Each service picks which worktree to run from; after changing it, press "Restart
 - **Commands after initialization (`run`)**: the worktree initialization page (project level, runs in the worktree root) and the worktree initialization section of the service editor (service level, runs in the service `cwd`) each have a run field, one command per line; it runs once per worktree at initialization to supply local-only setup that can't be copied (for example a tracked file whose edits are hidden with `skip-worktree`); for the rules and environment variables see [configuration.md](configuration.md#worktree-initialization).
 - A new worktree lacks git-ignored config files and `node_modules`: when the project has `worktreeInit`, the first time a service starts in that worktree it is filled in from the main checkout automatically (config files copied, `node_modules` linked or installed), see [configuration.md](configuration.md#worktree-initialization); the log shows what was done (paths only).
 
+## Workspace locks
+
+A locked worktree is not removed when you clean up workspaces. A lock is not an agent claim (bookmark icon): a claim keeps a service from being switched away for a while and expires; a lock means "do not delete this worktree" and never expires.
+
+Every worktree other than the main checkout has a padlock next to it: open when unlocked, "Locked" when locked. Click it (or the padlock button in the header) to open the lock panel: it lists all locked worktrees (reason, creator, time), unlocks them (click twice) and locks a path with a reason.
+
+![Workspace locks panel: hardcoded path warnings, locked worktrees and the lock form](../images/en/locks-panel.png)
+
+The top of the panel lists **hardcoded path warnings**: devhub scans each service's `cmd`, `prestart`, `env`, `cwd`, `worktreeInit.run` and the scripts they call directly (one level):
+
+- A path that does not exist is an error (also in `errors` of `devhub env <service>`); it does not block starting.
+- A path in an unlocked worktree suggests locking it; devhub never locks by itself.
+
+The scan is plain text matching: it misses paths built from variables, scripts called by scripts, and unquoted paths containing spaces; temp folders, and hidden folders referenced inside scripts, are not reported as missing.
+
+Locks are stored with `git worktree lock`, so git, Orca, Miru and other tools see them. They stop `git worktree remove` (including a single `--force`), `move` and `prune`, but **not `rm -rf` or `git worktree remove -f -f`**. The main checkout and non-git folders cannot be locked. For CLI and MCP see [agents.md](agents.md#workspace-locks).
+
 ## Health state
 
 For a service with `healthcheck`, the state column shows `starting`／`healthy`／`unhealthy` after "Running" (unhealthy is orange; hover for the last error). The service editor's "Dependencies" and "Readiness probe" fields correspond to [configuration.md](configuration.md#dependencies-and-health-checks); processes and containers share one [readiness model](configuration.md#readiness-model). `ready` in `devhub status --json` is the unified readiness flag.

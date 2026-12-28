@@ -1,6 +1,27 @@
 // 繁體中文（台灣用語）：介面字串的基準語系，其他語系的 key 必須與它完全一致（test/i18n-ui.test.mjs）。術語見 GLOSSARY.md。
 // {name} 是參數；`xxx.one` 是英文單數形（其他語言不需要）。
 export default {
+  // 工作區鎖定
+  'lk.title': '工作區鎖定',
+  'lk.locked': '已鎖定',
+  'lk.lockThis': '鎖定這個工作區',
+  'lk.lock': '鎖定',
+  'lk.unlock': '解鎖',
+  'lk.confirm': '再按一次解鎖',
+  'lk.path': '工作區路徑',
+  'lk.reason': '為什麼不能刪',
+  'lk.none': '沒有鎖定的工作區',
+  'lk.external': '其他工具上的鎖',
+  'lk.gone': '目錄已不存在',
+  'lk.missing': '{service}：路徑不存在',
+  'lk.unlocked': '{service}：用到沒上鎖的工作區',
+  'lk.via': '寫在 {file}',
+  'lk.done': '已鎖定',
+  'lk.released': '已解鎖',
+  'err.lockNotGit': '不是 git 工作區，無法鎖定：{path}',
+  'err.lockMain': '主 checkout 無法鎖定（git 本來就不讓 worktree remove 刪它）：{path}',
+  'act.lock.add': '鎖定工作區',
+  'act.lock.release': '解鎖工作區',
   // 共用
   'sep': '、', 'colon': '：', 'cancelled': '已取消',
   'lang.label': '語言',
@@ -91,7 +112,7 @@ export default {
   'claim.proceed': '仍要操作', 'claim.blockedTitle': '操作被保留擋下', 'claim.heldItem': '{actor} 保留了 {service}', 'claim.backToPage': '，回到頁面確認',
   'claim.heldBy': '此服務被 {actor} 保留至 {time}：{service}', 'claim.proceedAsk': '仍要操作？（操作後該保留失效）',
   'claim.reason': '原因：{reason}', 'claim.noReason': '未提供原因',
-  'claim.left': '剩 {t}', 'claim.worktree': '保留的分支：{wt}', 'claim.expiresAt': '到期 {at}（到時自動解除）', 'claim.howRelease': '解除：服務列或組合卡片的鎖頭點兩次，或持有者執行 devhub release',
+  'claim.left': '剩 {t}', 'claim.worktree': '保留的分支：{wt}', 'claim.expiresAt': '到期 {at}（到時自動解除）', 'claim.howRelease': '解除：服務列或組合卡片的書籤圖示點兩次，或持有者執行 devhub release',
   'claim.released': '已解除保留', 'claim.unclaimConfirm': '再按一次解除保留',
   // 狀態與作業
   'status.running': '執行中', 'status.starting': '啟動中', 'status.building': '建置中', 'status.occupied': '佔用', 'status.stopping': '停止中', 'status.stopped': '停止', 'status.partial': '部分執行',

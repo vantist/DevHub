@@ -485,7 +485,23 @@ When several agents each work in their own worktree, a claim prevents them from 
 - Nothing is held while waiting, so Ctrl+C simply ends it; don't write your own retry loop, and don't grab the claim. In non-JSON mode stderr shows the holder and expiry; `--json` prints a single JSON at the end with an extra `waitedMs` (also on failure).
 - The option is `--wait-claim` because `--wait`／`--no-wait` already mean "wait until the service is ready". The MCP parameter is `waitClaim`, capped at 5 minutes (MCP clients often have a call timeout: keep it ≤ 120 seconds and below the client's timeout; when the client cancels the call (`notifications/cancelled`) or disconnects, the wait stops at once: the original action is not run and no claim is left behind).
 
-To manually release someone else's claim: click the 🔒 on the service row, or on a service chip of a stack card, in the UI twice, and in the CLI use `devhub release <service> --override --yes` (written to the audit log, marking the holder that was released). Manual actions in the UI aren't restricted but first ask for confirmation in the page, "This service is claimed by agent: X until hh:mm; operate anyway?", and after you confirm the claim becomes invalid and is written to the audit log. The service row and the service chips on stack cards show a lock icon with an expiry countdown, and clicking it twice releases it manually (both use the same release API and two-step confirmation). A claim ends only by expiring or being released, whether or not the agent session is still alive. Service rows, the service chips on stack cards and the worktree switcher show the time left; hovering the lock, a service chip on a stack card or the claim in the worktree switcher shows the same full details (holder, session, branch, reason, claimed and expiry times, how to release).
+To manually release someone else's claim: click the 🔖 on the service row, or on a service chip of a stack card, in the UI twice, and in the CLI use `devhub release <service> --override --yes` (written to the audit log, marking the holder that was released). Manual actions in the UI aren't restricted but first ask for confirmation in the page, "This service is claimed by agent: X until hh:mm; operate anyway?", and after you confirm the claim becomes invalid and is written to the audit log. The service row and the service chips on stack cards show a bookmark icon with an expiry countdown, and clicking it twice releases it manually (both use the same release API and two-step confirmation). A claim ends only by expiring or being released, whether or not the agent session is still alive. Service rows, the service chips on stack cards and the worktree switcher show the time left; hovering the lock, a service chip on a stack card or the claim in the worktree switcher shows the same full details (holder, session, branch, reason, claimed and expiry times, how to release).
+
+## Workspace locks
+
+Lock the worktrees that services or scripts depend on so cleanup does not delete them. Stored with `git worktree lock`, separate from claims, never expires.
+
+```bash
+devhub lock <path> --reason "devhub prestart scripts use this kit"   # or --here, --worktree <path>; --reason required
+devhub locks                                                        # locked worktrees plus hardcoded path warnings
+devhub unlock <path> [--override]
+```
+
+Over MCP: `devhub_lock` (`lock`/`unlock`/`list`).
+
+**Unlock rules**: a lock made by the same session is removed directly. Someone else's lock (including ones made in the UI or by other tools) first returns exit 5 with its reason, creator and time (`lock` in JSON). The agent decides from that message whether it is safe to remove (for example, the work named in the reason is finished); **if it cannot tell, it asks the user**. Only then add `--override` (MCP `override: true`); overrides are written to the audit log.
+
+This is not access control: agents can still run git directly. `rm -rf` and `git worktree remove -f -f` are not stopped; do not use them on a locked worktree.
 
 ## DNS provider tokens (for agents)
 
@@ -544,7 +560,7 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:name] [--service <key>] [--since 
 
 ## MCP server
 
-`devhub mcp` is a stdio MCP server: it groups the CLI's operations by category into 16 tools, each with an `action` parameter that selects the sub-operation, for clients that support MCP to call directly. Each action just builds CLI arguments and calls `main` of the same `src/cli/cli.mjs` (`--json`), so behavior, exit codes and claim rules are exactly those of the CLI, with no separate logic. For the item-by-item mapping between the CLI and MCP see [cli-parity.md](cli-parity.md) (enforced by tests).
+`devhub mcp` is a stdio MCP server: it groups the CLI's operations by category into 17 tools, each with an `action` parameter that selects the sub-operation, for clients that support MCP to call directly. Each action just builds CLI arguments and calls `main` of the same `src/cli/cli.mjs` (`--json`), so behavior, exit codes and claim rules are exactly those of the CLI, with no separate logic. For the item-by-item mapping between the CLI and MCP see [cli-parity.md](cli-parity.md) (enforced by tests).
 
 | tool | actions | Corresponding CLI | Notes |
 |---|---|---|---|

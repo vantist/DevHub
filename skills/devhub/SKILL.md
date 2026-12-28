@@ -55,12 +55,12 @@ The session-start hint says so for a web project with no registered service. Run
 | 2 | usage error | check `devhub <command> --help` |
 | 3 | conflict: a running stack uses the service from another worktree | stop and report to the user; add `--force-switch` only if the user agrees |
 | 4 | devhub server unreachable (the session-start hint "not running" is the same case) | when you need a server, ask the user whether to start devhub; run `devhub server start` only after a yes (details in [references/server.md](references/server.md)) |
-| 5 | service claimed by another session (`claims` in the JSON names the holder, expiry and `reason`) | do not take it over; wait with `--wait-claim 5m` (MCP: `waitClaim`, max 5 minutes), still 5 then report to the user |
+| 5 | service claimed by another session (`claims` in the JSON names the holder, expiry and `reason`); for `unlock`/`lock`, the lock is someone else's (`lock` in the JSON, see Workspace locks) | do not take it over; wait with `--wait-claim 5m` (MCP: `waitClaim`, max 5 minutes), still 5 then report to the user |
 | 6 | management port (default 4999) held by a non-devhub process | stop and report the port and pid; leave that process alone |
 | 7 | cannot tell whether the port is devhub (timeout) | retry once later; still 7 then report. Treat it as neither occupied nor stopped |
 | 8 | consent flag missing (`--yes`; MCP `confirm`) | ask the user, see below |
 
-With 3 or 5, never loop on retries and never `stop` a claimed service; `--force-switch` has no effect on 5.
+With 3 or 5, never loop on retries and never `stop` a claimed service; `--force-switch` has no effect on 5. Never delete a locked worktree (no `rm -rf`, no `git worktree remove -f -f`); before `devhub lock`, `unlock` or `locks`, read [references/locks.md](references/locks.md).
 
 ## Ask the user first
 

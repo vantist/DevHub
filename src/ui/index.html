@@ -217,6 +217,8 @@ button.wtb[aria-expanded=true]{box-shadow:inset 0 0 0 1px var(--accent)}button.w
 .wbar{display:inline-block;flex:none;width:4px;height:14px;border-radius:2px;margin-right:6px;vertical-align:-2px;background:var(--wt,var(--line-strong))}
 .pj{padding:6px 0;border-top:1px solid var(--line)}.pj .chips{margin:4px 0 0}.pjh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:13px}.pjh b{font-weight:600}
 .chip .lkc{color:var(--warn)}.chip .lkc .ic{width:12px;height:12px;margin-right:3px}.chip button.lkc{border:0;background:none;box-shadow:none;padding:0;min-height:0;font:inherit;cursor:pointer}.chip button.lkc:hover:not(:disabled){color:var(--accent);box-shadow:none}.chip button.lkc.sure{color:var(--danger);font-weight:600}
+.wlk{border:0;background:none;box-shadow:none;padding:0 4px;min-height:24px;font:inherit;font-size:11px;color:var(--ink-3);cursor:pointer;vertical-align:middle}.wlk.on{color:var(--accent);font-weight:600}.wlk .ic,.wpk li .lkd .ic{width:12px;height:12px;margin-right:2px}.wpk li .lkd{display:block;color:var(--accent)}
+.lkl{list-style:none;margin:0 0 12px;padding:0}.lkl li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}.lkl li>div{min-width:0;overflow-wrap:anywhere}.lkl .c{font-size:12px;color:var(--ink-3)}.lkl .bad{color:var(--danger)}.lkl .warn{color:var(--warn)}#lkForm{display:flex;flex-wrap:wrap;gap:8px}#lkForm input{flex:1 1 220px;font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg);color:var(--ink)}
 .wpk{position:fixed;z-index:65;width:min(440px,calc(100vw - 32px));display:flex;flex-direction:column;padding:8px;background:var(--surface);border-radius:var(--radius-md);box-shadow:var(--shadow-3),inset 0 0 0 1px var(--line)}.wpk[hidden]{display:none}
 .wpk input{font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--bg);color:var(--ink)}
 .wpk ul{list-style:none;margin:6px 0 0;padding:0;overflow:auto;overscroll-behavior:contain}
@@ -240,6 +242,7 @@ button.wtb[aria-expanded=true]{box-shadow:inset 0 0 0 1px var(--accent)}button.w
     <button class="ib" data-audit data-i18n-attr="aria-label:hdr.audit,data-tip:hdr.audit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg></button>
     <button class="ib" data-px="settings" id="pxSettings" data-i18n-attr="aria-label:hdr.settings,data-tip:hdr.settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
     <button class="ib" id="wtiOpen" data-i18n-attr="aria-label:wti.title,data-tip:wti.title"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11c0 4-6 3-11.3 6"/></svg></button>
+    <button class="ib" id="lkOpen" data-i18n-attr="aria-label:lk.title,data-tip:lk.title"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span class="bd" id="lkBadge" hidden></span></button>
     <button class="ib" id="ncBtn" aria-expanded="false" aria-controls="nc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 1 1 12 0v6l1.5 2h-15zM10 21h4"/></svg><span class="bd" id="ncBadge" hidden></span></button>
     <span class="pa"><button class="ib" id="pillMore" data-pop="More" aria-expanded="false" aria-haspopup="dialog" aria-controls="popMore" data-i18n-attr="aria-label:hdr.more,data-tip:hdr.more"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button><div class="pop r" id="popMore" role="dialog" data-i18n-attr="aria-label:hdr.more" tabindex="-1" hidden><div class="acts"><button id="refresh" data-i18n="more.refresh"></button><button id="reposOpen" data-i18n="repo.title"></button><button id="chkUpdate" data-i18n="more.checkUpdate" hidden></button></div><div class="ntf" id="ntf"></div></div></span>
   </div>
@@ -261,6 +264,7 @@ button.wtb[aria-expanded=true]{box-shadow:inset 0 0 0 1px var(--accent)}button.w
 <div id="drawer"><div id="grip" data-i18n-attr="title:log.drag"></div><div class="bar"><b id="logTitle"></b><span id="auditFilters" hidden><select id="auActor" data-i18n-attr="aria-label:au.actor"><option value="" data-i18n="au.all"></option><option value="ui" data-i18n="au.ui"></option><option value="agent">agent</option></select><select id="auSvc" data-i18n-attr="aria-label:au.service"></select></span><span class="spacer"></span><button id="clearLog" data-i18n="log.clear"></button><button id="closeLog" data-i18n="btn.close"></button></div><pre id="log" tabindex="-1"></pre><div id="audit" tabindex="-1" hidden></div></div>
 <div class="modal" id="editor"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="edTitle"><h3 id="edTitle"></h3><div id="edBody"></div></div></div>
 <div class="modal" id="sedit"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="seTitle"><h3 id="seTitle"></h3><div id="seBody"></div></div></div>
+<div class="modal" id="locks"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="lkTitle"><h3 id="lkTitle" data-i18n="lk.title"></h3><div id="lkList"></div><form id="lkForm"><input id="lkPath" required data-i18n-attr="placeholder:lk.path,aria-label:lk.path" spellcheck="false"><input id="lkReason" required maxlength="200" data-i18n-attr="placeholder:lk.reason,aria-label:lk.reason"><button class="p" data-i18n="lk.lock"></button></form><div class="foot"><button id="lkClose" data-i18n="btn.close"></button></div></div></div>
 <div class="modal" id="claimDlg"><div class="dlg" role="alertdialog" aria-modal="true"><div id="cdMsg"></div><div class="foot"><button id="cdNo" data-i18n="btn.cancel"></button><button class="p d" id="cdYes" data-i18n="claim.proceed"></button></div></div></div>
 <div class="wpk" id="wtPick" role="dialog" hidden><input id="wpkQ" type="search" role="combobox" aria-expanded="true" aria-controls="wpkList" aria-autocomplete="list" autocomplete="off" spellcheck="false" data-i18n-attr="placeholder:wpk.search,aria-label:wpk.search"><ul id="wpkList" role="listbox"></ul></div>
 <div class="toasts" id="toasts" aria-live="polite" aria-relevant="additions"></div>
@@ -518,7 +522,14 @@ function wtBtn(ctx, repo, cur, name, warn = false) {
   const list = S.worktrees[repo] || []; if (!list.length) return '';
   const w = list.find((x) => x.path === cur), gone = cur && !w;
   const branch = !cur ? t('grp.mixed') : gone ? t('wt.gone', { name: cur.split(/[\\/]/).pop() }) : w.branch;
-  return `<button class="wtb${warn || gone ? ' wm' : ''}" data-wtp="${ctx}" data-repo="${esc(repo)}" data-val="${esc(cur)}" data-name="${esc(name)}" aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(t('wpk.btn', { name, branch }))}">${branchBar(w?.branch)}<span class="bn">${esc(branch)}</span>${w?.isMain ? `<span class="mn">${t('wpk.main')}</span>` : ''}<span class="cv" aria-hidden="true">▾</span></button>`;
+  return `<button class="wtb${warn || gone ? ' wm' : ''}" data-wtp="${ctx}" data-repo="${esc(repo)}" data-val="${esc(cur)}" data-name="${esc(name)}" aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(t('wpk.btn', { name, branch }))}">${branchBar(w?.branch)}<span class="bn">${esc(branch)}</span>${w?.isMain ? `<span class="mn">${t('wpk.main')}</span>` : ''}<span class="cv" aria-hidden="true">▾</span></button>${w && !w.isMain ? lockBtn(w.path) : ''}`;
+}
+const lockOf = (p) => (S.locks || []).find((l) => l.path === p);
+const lockTip = (l) => [l.source === 'external' ? t('lk.external') : `${actorLabel(l.by)} · ${new Date(l.at).toLocaleString(locale())}`, l.reason ? t('claim.reason', { reason: l.reason }) : t('claim.noReason')].join('\n');
+/** worktree 旁的鎖頭：已鎖定顯示文字，未鎖定只有圖示；兩者都打開鎖定面板（鎖定與解鎖在同一處）。 */
+function lockBtn(p) {
+  const l = lockOf(p), label = l ? `${t('lk.locked')}\n${lockTip(l)}` : t('lk.lockThis');
+  return `<button class="wlk${l ? ' on' : ''}" data-lockwt="${esc(p)}" title="${esc(label)}" aria-label="${esc(label)}">${l ? `${ICON.lock}${t('lk.locked')}` : ICON.unlock}</button>`;
 }
 
 /** 首次啟動從範例建立設定時的提示（可關閉，記在 localStorage）。 */
@@ -825,6 +836,8 @@ const statusText = (s) => t(`status.${s}`);
 const ICON = {
   box: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>',
   lock: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  unlock: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg>',
+  claim: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4z"/></svg>',
 };
 const isCtr = (s) => s.kind === 'container' || s.kind === 'compose';
 let collapsed = new Set();
@@ -853,7 +866,7 @@ function opLines(s) {
   const when = o && `<button data-a="auditsvc" title="${esc(`${whoTip(o)}\n${t('op.auditTip')}`)}">${agoHtml(o.at)}</button>`;
   const c = s.claim;
   const tip = c ? esc(claimInfo(c, s.repo).join('\n')) : '';
-  const lock = c ? `<button class="lk ${ui.unclaim[s.key] ? 'sure' : ''}" data-a="unclaim" title="${tip}">${ui.unclaim[s.key] ? t('claim.unclaimConfirm') : `${ICON.lock}${esc(whoText(c, c.worktree))} · ${claimLeft(c.expiresAt)}`}</button>` : '';
+  const lock = c ? `<button class="lk ${ui.unclaim[s.key] ? 'sure' : ''}" data-a="unclaim" title="${tip}">${ui.unclaim[s.key] ? t('claim.unclaimConfirm') : `${ICON.claim}${esc(whoText(c, c.worktree))} · ${claimLeft(c.expiresAt)}`}</button>` : '';
   // 保留原因：一行截斷，hover 看完整說明；沒提供原因只放在鎖頭的 hover 說明，列上不多佔一行
   const why = c?.reason ? `<div class="op cr" title="${tip}">${esc(c.reason)}</div>` : '';
   if (same) return `${occ}<div class="op">${lock} · ${when}</div>${why}`; // 保留者就是最近操作者：合成一行
@@ -963,7 +976,7 @@ function renderStacks() {
     const chip = (m) => {
       const tip = [mis.has(m.key) && t('stack.chipDiff', { cur: wtLabel(m.repo, mis.get(m.key)), want: wtLabel(m.repo, wantOf(m)) }), m.claim && claimInfo(m.claim, m.repo).join('\n')].filter(Boolean).join('\n');
       const sure = ui.unclaim[m.key];
-      const lock = m.claim ? ` <button class="lkc${sure ? ' sure' : ''}" data-unclaim="${esc(m.key)}">${sure ? t('claim.unclaimConfirm') : `${ICON.lock}${claimLeft(m.claim.expiresAt)}`}</button>` : '';
+      const lock = m.claim ? ` <button class="lkc${sure ? ' sure' : ''}" data-unclaim="${esc(m.key)}">${sure ? t('claim.unclaimConfirm') : `${ICON.claim}${claimLeft(m.claim.expiresAt)}`}</button>` : '';
       return `<span class="chip${mis.has(m.key) ? ' diff' : ''}"${tip ? ` title="${esc(tip)}"` : ''}><span class="dot ${m.status}"></span>${esc(m.label)}${m.status === 'occupied' ? ` · ${t('status.occupied')}` : ''}${lock}</span>`;
     };
     // 依專案分段：標題列是專案名稱＋分支（點了切換），下面是該專案服務的狀態；不需 worktree 的成員放最後
@@ -996,7 +1009,7 @@ function render() {
   if (!render.force && ae && (ae.tagName === 'SELECT' || ae.tagName === 'INPUT')) return;
   last = sig; render.force = false;
   const keep = ae?.dataset?.wtp ? wpkSelOf(ae) : null; // 鍵盤焦點在 worktree 切換按鈕上：重繪後還給同一顆
-  renderConfigNote(); renderWtNote(); renderProxyNote(); renderHeader(); renderRows(); renderStacks(); markLogRow();
+  renderConfigNote(); renderWtNote(); renderProxyNote(); renderHeader(); renderRows(); renderStacks(); markLogRow(); renderLocks();
   if (keep) document.querySelector(keep)?.focus();
 }
 
@@ -1100,6 +1113,7 @@ $('#rows').addEventListener('click', (e) => {
   if (row && shouldToggleRow(e.target, getSelection().toString())) return groupAction({ dataset: { ga: 'toggle' } }, row);
   const b = e.target.closest('button'); if (!b || b.dataset.aiOpen) return; // ✦ 由 AI 建議區塊處理
   if (b.dataset.wtp) return openWtPick(b);
+  if (b.dataset.lockwt) return openLocks(b.dataset.lockwt);
   const tr = b.closest('tr');
   if (b.dataset.ga) return groupAction(b, tr);
   const key = tr.dataset.k, a = b.dataset.a;
@@ -1145,7 +1159,7 @@ function renderWtPick() {
   wpk.active = Math.min(Math.max(wpk.active, 0), wpk.items.length - 1);
   $('#wpkList').innerHTML = wpk.items.length ? wpk.items.map((x, i) => `<li role="option" id="wpk-${i}" data-i="${i}" aria-selected="${x.current}"${x.missing ? ' aria-disabled="true"' : ''} class="${i === wpk.active ? 'act' : ''}">
     <span class="ck" aria-hidden="true">${x.current ? '✓' : ''}</span>
-    <span>${branchBar(x.branch)}<span class="bn">${esc(x.branch)}</span>${x.isMain ? `<span class="mn">${t('wpk.main')}</span>` : ''}<span class="sub">${esc(x.path)}${x.dirty ? ` · <span class="dt">${t('wpk.dirty')}</span>` : ''}</span>${x.claims.map((c) => `<span class="cl" title="${esc(c.tips.join('\n\n'))}">${ICON.lock}${esc(actorLabel(c.actor))} · ${claimLeft(c.expiresAt)}${c.reason ? ` · ${esc(c.reason)}` : ''}</span>`).join('')}</span>
+    <span>${branchBar(x.branch)}<span class="bn">${esc(x.branch)}</span>${x.isMain ? `<span class="mn">${t('wpk.main')}</span>` : ''}${lockOf(x.path) ? `<span class="lkd" title="${esc(lockTip(lockOf(x.path)))}">${ICON.lock}${t('lk.locked')}</span>` : ''}<span class="sub">${esc(x.path)}${x.dirty ? ` · <span class="dt">${t('wpk.dirty')}</span>` : ''}</span>${x.claims.map((c) => `<span class="cl" title="${esc(c.tips.join('\n\n'))}">${ICON.claim}${esc(actorLabel(c.actor))} · ${claimLeft(c.expiresAt)}${c.reason ? ` · ${esc(c.reason)}` : ''}</span>`).join('')}</span>
     <span class="tm"${x.lastCommitAt ? ` title="${esc(t('wpk.lastCommit', { at: new Date(x.lastCommitAt).toLocaleString(locale()) }))}"` : ''}>${x.current ? t('wpk.inUse') : x.lastCommitAt ? esc(relTime(x.lastCommitAt)) : ''}</span></li>`).join('') : `<li class="na" role="presentation">${t('wpk.empty')}</li>`;
   const q2 = $('#wpkQ');
   if (wpk.items.length) q2.setAttribute('aria-activedescendant', `wpk-${wpk.active}`); else q2.removeAttribute('aria-activedescendant');
@@ -2219,6 +2233,35 @@ $('#rpBody').addEventListener('click', (e) => {
   if (a === 'rm') return repoAct(() => call('DELETE', `/api/repos/${enc(btn.dataset.n)}`), (r) => t('repo.removed', { name: r.name }));
 });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && rp && !rp.busy) closeRepos(); });
+
+// ---------- 工作區鎖定 ----------
+function renderLocks() {
+  const refs = S?.pathRefs || [], badge = $('#lkBadge');
+  badge.textContent = refs.length; badge.hidden = !refs.length;
+  if (!$('#locks').classList.contains('open') || !S) return;
+  const locks = (S.locks || []).map((l) => `<li><div><b>${esc(l.repo)} · ${esc(l.branch)}</b><div class="c">${esc(l.path)}${l.missing ? ` · <span class="bad">${t('lk.gone')}</span>` : ''}</div><div class="c">${esc(lockTip(l)).replace(/\n/g, '<br>')}</div></div><button class="d" data-unlock="${esc(l.path)}">${ui.unlock === l.path ? t('lk.confirm') : t('lk.unlock')}</button></li>`);
+  const warn = refs.map((r) => `<li><div><b class="${r.status === 'missing' ? 'bad' : 'warn'}">${esc(t(`lk.${r.status}`, { service: S.services.find((s) => s.key === r.service)?.label || r.service }))}</b><div class="c">${esc(r.path)}${r.via ? ` · ${esc(t('lk.via', { file: r.via }))}` : ''}</div></div>${r.status === 'unlocked' ? `<button data-lockfill="${esc(r.worktree)}">${t('lk.lock')}</button>` : ''}</li>`);
+  $('#lkList').innerHTML = `${warn.length ? `<ul class="lkl">${warn.join('')}</ul>` : ''}<ul class="lkl">${locks.join('') || `<li class="na">${t('lk.none')}</li>`}</ul>`;
+}
+/** 開鎖定面板；帶路徑時填入表單（已鎖定的只捲到清單）。 */
+function openLocks(p) {
+  ui.unlock = null; $('#lkForm').reset(); $('#locks').classList.add('open'); renderLocks();
+  if (p && !lockOf(p)) { $('#lkPath').value = p; $('#lkReason').focus(); } else $('#lkClose').focus();
+}
+const closeLocks = () => $('#locks').classList.remove('open');
+/** 鎖定或解鎖後重新取狀態並重畫。 */
+const lockCall = (url, body, msg) => guard(async () => { await call('POST', url, body); toast(msg, true); render.force = true; })();
+$('#lkOpen').addEventListener('click', () => openLocks());
+$('#lkClose').addEventListener('click', closeLocks);
+$('#lkForm').addEventListener('submit', (e) => { e.preventDefault(); lockCall('/api/locks', { path: $('#lkPath').value.trim(), reason: $('#lkReason').value }, t('lk.done')).then(() => { $('#lkForm').reset(); $('#lkClose').focus(); }); });
+$('#lkList').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.lockfill) { $('#lkPath').value = b.dataset.lockfill; return $('#lkReason').focus(); }
+  const p = b.dataset.unlock;
+  if (ui.unlock !== p) { ui.unlock = p; return renderLocks(); }
+  ui.unlock = null; lockCall('/api/locks/release', { path: p }, t('lk.released'));
+});
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#locks').classList.contains('open')) closeLocks(); });
 
 // ---------- worktree 初始化（專案層設定頁） ----------
 // 每個專案可檢視與編輯專案層設定（複製清單、相依性策略），看到哪些服務覆蓋了它與合併後實際生效的結果；「帶入建議」依各服務 cwd／envFile 推敲，

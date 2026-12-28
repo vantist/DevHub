@@ -46,6 +46,11 @@ export function describeOp(method, [a, b, c], body = {}) {
     }
     return null;
   }
+  if (a === 'locks' && method === 'POST') {
+    const p = typeof body.path === 'string' ? body.path : undefined;
+    if (!b) return { action: 'lock.add', worktree: p, params: { lockReason: auditReason(body.reason) } };
+    if (b === 'release') return { action: 'lock.release', worktree: p };
+  }
   if (a === 'claims' && method === 'POST') {
     if (!b) return { action: 'claim', worktree: wt, services: Array.isArray(body.services) ? body.services : undefined, params: { ttlSec: body.ttlSec, claimReason: auditReason(body.reason) } };
     if (c === 'renew') return { action: 'claim.renew', target: b, params: { ttlSec: body.ttlSec, claimReason: auditReason(body.reason) } };

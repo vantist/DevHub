@@ -130,6 +130,12 @@ export const TOOLS = [
       release: A('Release your claim; override drops someone else\'s', ['services', ...TGT, 'override', 'confirm'], { cmd: ['release'], names: 'services', consent: (a) => (a.override ? '--override 會解除其他 session 的保留（寫入稽核紀錄），擁有者或其他 agent 的工作可能被切走' : null) }),
       list: A('All claims, their holders and reasons', [], { cmd: ['claims'] }),
     } },
+  { name: 'devhub_lock', destructive: true, summary: 'Lock a git worktree so it is not cleaned up or deleted (git worktree lock; independent of claims, never expires). Lock worktrees that services or scripts depend on; list also reports hardcoded paths in service configs and scripts that are missing or in an unlocked worktree. Unlocking a lock that is not yours is refused first and shows its reason, creator and time: read them and decide whether it is safe to remove; if you cannot tell, ask the user. Only then retry with override. rm -rf and git worktree remove -f -f bypass locks: never use them on a locked worktree.',
+    actions: {
+      lock: A('Lock the worktree at path, or your own with here (reason required: why it must not be deleted)', ['path', ...TGT, 'reason'], { cmd: ['lock'], pos: ['path'], needsReason: () => true }),
+      unlock: A('Unlock; override only after reading the refused lock message and judging it safe, otherwise ask the user', ['path', ...TGT, 'override'], { cmd: ['unlock'], pos: ['path'] }),
+      list: A('Locked worktrees with reason and creator, plus hardcoded paths that are missing or unlocked', [], { cmd: ['locks'] }),
+    } },
   { name: 'devhub_project', destructive: true, summary: 'Act on all services of one project (repo) at once. switch needs confirm.',
     actions: {
       list: A('List projects', [], { cmd: ['project', 'list'] }),
