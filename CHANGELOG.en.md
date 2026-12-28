@@ -2,6 +2,13 @@
 
 Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; this file mirrors it. Each version heading carries its release date, and every entry ends with a link to its commit.
 
+## 0.45.0 — 2026-12-28
+
+This release **requires restarting the devhub server** (your services are not affected, and no settings are converted).
+
+- **Added workspace locks**: lock a worktree something depends on so it does not get cleaned up. Available in the management UI, the CLI (`devhub lock` / `unlock` / `locks`) and MCP; removing someone else's lock shows the reason first and needs an explicit override. Deleting the folder directly or removing it with a double `--force` is still not prevented. (#98)
+- **Added hard-coded path warnings**: devhub suggests locking when a service’s settings or the scripts it runs point into an unlocked worktree, and reports an error when they point to a path that does not exist. (#98)
+
 ## 0.44.2 — 2026-12-26
 
 This release **requires restarting the devhub server** (your services are not affected).
