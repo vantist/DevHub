@@ -9,6 +9,7 @@ Each tool covers one category; the `action` argument picks the operation. Parame
 | `devhub_ops` | start, stop, restart, rebuild |
 | `devhub_observe` | status, logs, env, worktrees, audit |
 | `devhub_claim` | claim, renew, release, list |
+| `devhub_lock` | lock, unlock, list (unlock with `override` only after judging the lock message; otherwise ask the user) |
 | `devhub_project` | list, start, restart, stop |
 | `devhub_repo` | list, add, remove |
 | `devhub_stack` | list, show, create, update, rename, delete, start, restart, stop |

@@ -16,7 +16,7 @@ title: "Limitations"
 <dt>Tool versions</dt>
 <dd>The reproducible environment covers only <code>envFile</code> and tool version <em>checks</em>: it doesn’t install, switch versions or pin the toolchain (use devenv, mise or asdf for that). Versions come from the <code>PATH</code> at devhub startup, so restart devhub after switching; <code>envFile</code> does no variable expansion and supports process services only; auto-detected version files only warn, and <code>global.json</code>’s rollForward is approximated as “same major, not lower”.</dd>
 <dt>MCP</dt>
-<dd>The MCP server is 16 grouped tools (services, stacks, config, proxy, TLS and more are covered); it deliberately omits writing tokens, <code>logs --follow</code> and <code>service show --reveal</code> (MCP always masks secrets), and operations that need your consent require <code>confirm</code>. The Claude Code, Codex and Antigravity plugins all register it automatically; only Codex versions before about 0.147.0 need a manual config entry.</dd>
+<dd>The MCP server is 17 grouped tools (services, stacks, config, proxy, TLS and more are covered); it deliberately omits writing tokens, <code>logs --follow</code> and <code>service show --reveal</code> (MCP always masks secrets), and operations that need your consent require <code>confirm</code>. The Claude Code, Codex and Antigravity plugins all register it automatically; only Codex versions before about 0.147.0 need a manual config entry.</dd>
 <dt>AI suggestions</dt>
 <dd>Codex runs with <code>--ignore-user-config</code> and skips <code>config.toml</code> (model, provider and the rest use Codex defaults). Antigravity runs with a temporary config directory and skips your <code>settings.json</code>, <code>mcp_config.json</code> and plugins (the model is the Antigravity default); this relies on Antigravity's undocumented <code>--gemini_dir</code> flag, which detection tests for real, so a future version without it is marked "cannot isolate MCP" and refused. Secret masking in logs only catches common patterns.</dd>
 <dt>Browser notifications</dt>
@@ -35,4 +35,6 @@ title: "Limitations"
 <dd>Subdomain routes need a certificate that covers <code>*.hostname</code>: the local CA includes it, but in Let's Encrypt mode devhub only requests a certificate for the single host name, with no wildcard. To use subdomains, switch to the local CA or bring your own wildcard certificate.</dd>
 <dt>Local CA</dt>
 <dd>The local CA issues only for a single <code>proxy.host</code> and its subdomains. You install trust for the root CA yourself (devhub only prints the commands and never elevates privileges), and there is no revocation or rotation. Let's Encrypt mode supports only Cloudflare and DuckDNS.</dd>
+<dt>Workspace locks are not access control</dt>
+<dd>they are just <code>git worktree lock</code>. They do not stop <code>rm -rf</code> or <code>git worktree remove -f -f</code>, and anyone can run <code>git worktree unlock</code>. The hardcoded path scan is text matching over service settings and the scripts they call directly.</dd>
 </dl>

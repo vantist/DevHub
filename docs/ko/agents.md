@@ -477,7 +477,23 @@ MCP(`devhub_service`. `op`와 `times`는 `restart-at`에만 적용됩니다):
 - 기다리는 동안에는 아무것도 보유하지 않으므로 Ctrl+C로 그냥 끝내면 됩니다. 직접 재시도 루프를 만들지 마세요. claim을 빼앗지도 마세요. JSON이 아닌 모드에서는 stderr에 보유자와 만료 시각이 표시됩니다. `--json`은 마지막에 JSON 하나를 출력하며 `waitedMs`가 추가됩니다(실패 시에도).
 - 이 옵션이 `--wait-claim`인 것은 `--wait`／`--no-wait`가 이미 "서비스가 준비될 때까지 기다림"을 뜻하기 때문입니다. MCP 매개변수는 `waitClaim`이며 상한은 5분입니다(MCP 클라이언트에는 호출 타임아웃이 있는 경우가 많으므로 120초 이하이면서 클라이언트의 타임아웃보다 작게 하세요. 클라이언트가 호출을 취소(`notifications/cancelled`)하거나 연결이 끊기면 대기가 즉시 중단되며 원래 작업은 실행되지 않고 claim도 남지 않습니다).
 
-다른 사람의 claim을 수동으로 해제하려면 UI에서 서비스 행 또는 스택 카드 서비스 칩의 🔒를 두 번 클릭하고, CLI에서는 `devhub release <서비스> --override --yes`를 씁니다(감사 로그에 기록되며 해제된 보유자가 표시됩니다). UI에서의 사람의 조작은 제한되지 않지만 먼저 페이지 안에서 "이 서비스는 agent: X가 hh:mm까지 claim했습니다. 그래도 조작하시겠습니까?"라고 확인하며, 확인하면 그 claim이 무효가 되고 감사 로그에 기록됩니다. 서비스 행과 스택 카드의 서비스 칩에는 자물쇠 아이콘과 만료까지의 카운트다운이 표시되며 두 번 클릭하면 수동으로 해제할 수 있습니다(둘 다 같은 해제 API와 2단계 확인을 사용합니다). claim은 만료되거나 해제될 때만 끝나며 agent 세션이 살아 있는지와 무관합니다. 서비스 행, 스택 카드의 서비스 칩, worktree 전환 메뉴에는 남은 시간이 표시됩니다. 자물쇠, 스택 카드의 서비스 칩, worktree 전환 메뉴의 claim에 마우스를 올리면 같은 상세 정보(보유자, 세션, 브랜치, 이유, 예약·만료 시각, 해제 방법)가 보입니다.
+다른 사람의 claim을 수동으로 해제하려면 UI에서 서비스 행 또는 스택 카드 서비스 칩의 🔖를 두 번 클릭하고, CLI에서는 `devhub release <서비스> --override --yes`를 씁니다(감사 로그에 기록되며 해제된 보유자가 표시됩니다). UI에서의 사람의 조작은 제한되지 않지만 먼저 페이지 안에서 "이 서비스는 agent: X가 hh:mm까지 claim했습니다. 그래도 조작하시겠습니까?"라고 확인하며, 확인하면 그 claim이 무효가 되고 감사 로그에 기록됩니다. 서비스 행과 스택 카드의 서비스 칩에는 책갈피 아이콘 아이콘과 만료까지의 카운트다운이 표시되며 두 번 클릭하면 수동으로 해제할 수 있습니다(둘 다 같은 해제 API와 2단계 확인을 사용합니다). claim은 만료되거나 해제될 때만 끝나며 agent 세션이 살아 있는지와 무관합니다. 서비스 행, 스택 카드의 서비스 칩, worktree 전환 메뉴에는 남은 시간이 표시됩니다. 책갈피 아이콘, 스택 카드의 서비스 칩, worktree 전환 메뉴의 claim에 마우스를 올리면 같은 상세 정보(보유자, 세션, 브랜치, 이유, 예약·만료 시각, 해제 방법)가 보입니다.
+
+## 워크스페이스 잠금
+
+서비스나 스크립트가 의존하는 worktree는 잠가서 정리할 때 삭제되지 않게 합니다. `git worktree lock`으로 저장하며 claim과 별개이고 만료되지 않습니다.
+
+```bash
+devhub lock <path> --reason "prestart가 이 kit를 사용"   # --here, --worktree <path>
+devhub locks
+devhub unlock <path> [--override]
+```
+
+MCP는 `devhub_lock`(`lock`/`unlock`/`list`)입니다.
+
+**해제 규칙**: 같은 session의 잠금은 바로 해제합니다. 다른 주체의 잠금(UI나 다른 도구의 잠금 포함)은 먼저 exit 5가 되고 이유, 만든 주체, 시각이 반환됩니다(JSON의 `lock`). agent는 그 내용을 보고 해제해도 되는지 판단하며, **판단할 수 없으면 사용자에게 묻습니다**. 해제하기로 한 경우에만 `--override`(MCP `override: true`)를 붙입니다. 덮어쓰기는 감사 로그에 남습니다.
+
+접근 제어가 아닙니다. `rm -rf`와 `git worktree remove -f -f`는 막지 못하므로 잠긴 worktree에 사용하지 마세요.
 
 ## DNS 공급자 token(agent용)
 
@@ -536,7 +552,7 @@ CLI: `devhub audit [--actor ui|agent|mcp|agent:이름] [--service <key>] [--sinc
 
 ## MCP 서버
 
-`devhub mcp`는 stdio MCP 서버입니다. CLI의 작업을 범주별로 16개의 도구로 묶으며 각 도구는 `action` 매개변수로 하위 작업을 구분합니다. MCP를 지원하는 클라이언트가 직접 호출할 수 있습니다. 각 action은 CLI 인자를 만들어 같은 `src/cli/cli.mjs`의 `main`을 호출할 뿐(`--json`)이므로 동작, 종료 코드, claim 규칙이 CLI와 완전히 같으며 별도의 로직은 없습니다. CLI와 MCP의 항목별 대응은 [cli-parity.md](cli-parity.md)를 참고하세요(테스트로 강제됩니다).
+`devhub mcp`는 stdio MCP 서버입니다. CLI의 작업을 범주별로 17개의 도구로 묶으며 각 도구는 `action` 매개변수로 하위 작업을 구분합니다. MCP를 지원하는 클라이언트가 직접 호출할 수 있습니다. 각 action은 CLI 인자를 만들어 같은 `src/cli/cli.mjs`의 `main`을 호출할 뿐(`--json`)이므로 동작, 종료 코드, claim 규칙이 CLI와 완전히 같으며 별도의 로직은 없습니다. CLI와 MCP의 항목별 대응은 [cli-parity.md](cli-parity.md)를 참고하세요(테스트로 강제됩니다).
 
 | 도구 | 액션 | 대응하는 CLI | 비고 |
 |---|---|---|---|

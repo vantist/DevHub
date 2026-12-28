@@ -12,6 +12,8 @@ import { decideRebuildRestart, staticResponse, ADMIN_ASSETS } from '../shared/li
 import { terminate } from './stop.mjs';
 import { bootTime, rebootedSince, fromBeforeBoot, restoreOnBootOf, pidReused } from './restore.mjs';
 import { plat, appendSystemPaths, PROCESS_QUERY_TIMEOUT_MS } from '../shared/platform.mjs';
+import { describeLock, formatLockReason, lockAt, repoLocks, worktreeAt } from './locks.mjs';
+import { scanPathRefs } from './pathrefs.mjs';
 import { gitWorktrees, normalizeRepos, worktreeGone, createGitCache, mergeWorktrees, uniqueRepoName, worktreeDetails } from './worktrees.mjs';
 import { createSwr, expandStack, planStart, runStart, planRestart, runRestart, planStop, runStop, stackConcurrency, projectNameFromRemote, serviceLabel, fetchGitlabName, resolveProjectName, compareServices, groupServices, createSnapshotter, createListenerCache, createBackoff, applyStackEdit, deleteStack, writeJsonAtomic, selectLogLines } from '../shared/lib.mjs';
 import { expandEnvRefs, envReferrers, hasRefs } from './envref.mjs';
@@ -22,7 +24,7 @@ import { checkAdminRequest, parseActor, parseOrigin, ADMIN_SECURITY_HEADERS } fr
 import { configPath, ensureConfig, redactConfig, expandHome } from '../shared/config.mjs';
 import { createAudit, describeOp } from './audit.mjs';
 import { createChanges, describeChange, sourceOf, changedKeys } from './changes.mjs';
-import { createClaims, ClaimError, publicClaim, describeClaim, requireReason, CLAIM_DEFAULT_TTL_MS } from './claims.mjs';
+import { createClaims, ClaimError, publicClaim, describeClaim, cleanReason, requireReason, CLAIM_DEFAULT_TTL_MS } from './claims.mjs';
 import { buildTable, createProxy, createFront, httpsRedirectLocation, cleanIp, onMain } from './proxy.mjs';
 import { certDir, ensureCert, ensureDomainCerts, sniCallback, issueWithAcme, ensurePrivateDir, DIRECTORY } from './certs.mjs';
 import { createDnsProvider, validateTls } from './dnsproviders.mjs';
@@ -1029,6 +1031,11 @@ async function envSnapshot(key, wtParam) {
     out.envFiles = (normalizeEnvFile(svc.envFile) ?? []).map((f) => ({ ...f, exists: fs.existsSync(path.join(wt.path, f.path)) }));
   } catch (e) { out.errors.push(e.message); }
   try { const r = await checkSvcRequires(svc, wt.path, cwd); out.requires = r.checks; out.errors.push(...r.errors); out.warnings.push(...r.warnings); } catch (e) { out.errors.push(e.message); }
+  for (const r of scanPathRefs({ [key]: svc })) {
+    const where = r.via ? `（寫在 ${r.via}）` : '';
+    if (r.status === 'missing') out.errors.push(`設定指到不存在的路徑：${r.path}${where}`);
+    else out.warnings.push(`用到沒上鎖的工作區，建議鎖定：${r.worktree}${where}（devhub lock ${r.worktree} --reason "<原因>"）`);
+  }
   return out;
 }
 
@@ -1127,7 +1134,8 @@ async function computeState(refresh) {
     try { stacks[name] = { raw: cfg.stacks[name], members: expandStack(cfg.stacks, name), active: name in liveStacks(cfg, running) }; }
     catch (e) { stacks[name] = { raw: cfg.stacks[name], error: e.message, members: [], active: false }; }
   }
-  return { services, groups: groupServices(services), worktrees, repos: Object.keys(worktrees).sort(), config: { file: SERVICES_FILE, createdFromExample: CONFIG_CREATED }, orcaError, orcaMissing, orcaStale, worktreeSource, repoErrors, projects, proxy: proxyStatus(), machine: await timed('machineInfo', machineInfo(cfg)), stacks, jobs, restore: restoreReport };
+  const locks = listLocks(worktrees).map(publicLock);
+  return { services, locks, pathRefs: pathRefs(cfg), groups: groupServices(services), worktrees, repos: Object.keys(worktrees).sort(), config: { file: SERVICES_FILE, createdFromExample: CONFIG_CREATED }, orcaError, orcaMissing, orcaStale, worktreeSource, repoErrors, projects, proxy: proxyStatus(), machine: await timed('machineInfo', machineInfo(cfg)), stacks, jobs, restore: restoreReport };
 }
 
 // 狀態快照：背景每 2.5 秒更新一份（無人讀取 15 秒後暫停），GET /api/state 直接回傳，不在請求中計算
@@ -1189,6 +1197,75 @@ async function stopGroup(project, op) {
   noteOp(stop, 'stop', op); op.services = stop;
   forget(keys);
   return runStop({ stop }, { ...schedOf(cfg), stop: (k) => exclusive(k, () => stopService(k)) });
+}
+
+// ---------- 工作區鎖定（見 locks.mjs） ----------
+/** 對外樣子（介面與 API 回應用）。 */
+const publicLock = (l) => ({ path: l.path, source: l.source, reason: l.reason, by: l.by, session: l.session, at: l.at, ...(l.repo ? { repo: l.repo, branch: l.branch, missing: l.missing } : {}) });
+
+/** 所有已知 repo 上鎖中的工作區。直接讀 git 的管理目錄，外部解鎖立刻看得到。 */
+function listLocks(groups) {
+  const out = new Map();
+  for (const [repo, list] of Object.entries(groups)) {
+    const main = list.find((w) => w.isMain);
+    if (!main) continue;
+    try {
+      for (const l of repoLocks(main.path).map((x) => ({ ...x, path: plat.nativePath(x.path) }))) if (!out.has(l.adminDir)) out.set(l.adminDir, { ...l, repo, branch: list.find((w) => plat.samePath(w.path, l.path))?.branch ?? path.basename(l.path) });
+    } catch (e) { console.error('讀取 %s 的鎖定失敗：%s', repo, e.message); }
+  }
+  return [...out.values()].sort((a, b) => a.repo.localeCompare(b.repo) || a.path.localeCompare(b.path));
+}
+
+let refsCache = { at: 0, refs: [] };
+/** 寫死路徑的掃描結果；要讀腳本，快取 10 秒。 */
+function pathRefs(cfg, fresh = false) {
+  if (fresh || Date.now() - refsCache.at > 10_000) refsCache = { at: Date.now(), refs: scanPathRefs(cfg.services) };
+  return refsCache.refs;
+}
+
+/**
+ * 鎖定／解鎖的目標工作區。目錄已被刪掉（仍上鎖）時從各 repo 的鎖定清單找。
+ * 主 checkout 與非 git 資料夾不能鎖（git 的限制）。
+ */
+async function lockTarget(input) {
+  if (typeof input !== 'string' || !path.isAbsolute(input)) throw new HttpError(400, 'path 必須是絕對路徑');
+  if (fs.existsSync(input)) {
+    const w = worktreeAt(input);
+    if (!w) throw new HttpError(400, `不是 git 工作區，無法鎖定：${input}`, { code: 'lockNotGit', params: { path: input } });
+    if (w.main) throw new HttpError(400, `主 checkout 無法鎖定（git 本來就不讓 worktree remove 刪它）：${w.root}`, { code: 'lockMain', params: { path: w.root } });
+    return { path: w.root, commonDir: w.commonDir, lock: lockAt(w.adminDir) };
+  }
+  const hit = listLocks(await loadWorktrees()).find((l) => plat.samePath(l.path, input));
+  if (!hit) throw new HttpError(404, `找不到工作區：${input}`);
+  return { path: hit.path, commonDir: hit.commonDir, lock: hit };
+}
+
+const gitLock = (t, args) => run('git', ['-C', t.commonDir, 'worktree', ...args, t.path], { timeout: 10_000 });
+const ownsLock = (lock, op) => (op.actor === 'ui' ? lock.by === 'ui' : !!lock.session && lock.session === op.session);
+const lockedError = (lock, how) => new HttpError(409, `此工作區已鎖定。${describeLock(lock)}。${how}`, { lockBlocked: true, lock: publicLock(lock) });
+
+async function lockWorktree(body, op) {
+  const reason = cleanReason(body.reason);
+  if (!reason) throw new HttpError(400, '鎖定需要 reason（原因）：一句話說明為什麼不能刪（CLI：--reason "<文字>"；MCP：reason）');
+  const t = await lockTarget(body.path);
+  op.worktree = t.path;
+  if (t.lock && !ownsLock(t.lock, op)) throw lockedError(t.lock, '要改原因請先解鎖');
+  if (t.lock) await gitLock(t, ['unlock']); // 自己的鎖：改寫原因
+  await gitLock(t, ['lock', '--reason', formatLockReason(reason, { actor: op.actor, session: op.session, at: new Date().toISOString() })]);
+  try { await discoverRepo(t.path); } catch (e) { console.error('登記 %s 的 repo 失敗：%s', t.path, e.message); } // 沒有服務用到的 repo 也要列得出來
+  return { lock: publicLock({ path: t.path, ...lockAt(worktreeAt(t.path).adminDir) }) };
+}
+
+/** 解鎖：不是自己的鎖要帶 override，先把鎖定訊息給呼叫端判斷；介面是使用者本人，直接解。 */
+async function unlockWorktree(body, op) {
+  const t = await lockTarget(body.path);
+  op.worktree = t.path;
+  if (!t.lock) return { ok: true, released: false };
+  const other = op.actor !== 'ui' && !ownsLock(t.lock, op);
+  if (other && body.override !== true) throw lockedError(t.lock, '先看原因、建立者與時間判斷能不能解除；判斷不了就問使用者。確定要解除時加 override（CLI：--override；MCP：override）');
+  await gitLock(t, ['unlock']);
+  if (other) op.params = { override: true, heldBy: t.lock.by ?? 'external', lockReason: t.lock.reason.slice(0, 200) };
+  return { ok: true, released: true, lock: publicLock({ ...t.lock, path: t.path }) };
 }
 
 /** 移除到期的保留並寫稽核。 */
@@ -2038,6 +2115,9 @@ async function apiRoutes(req, res, url, op) {
     writeConfig(given.reduce((raw, k) => withServerSetting(raw, k, body[k]), readRawConfig()));
     return json({ ok: true, ...Object.fromEntries(given.map((k) => [k, body[k]])) });
   }
+  if (req.method === 'GET' && a === 'locks' && !b) return json({ locks: listLocks(await loadWorktrees(true)).map(publicLock), pathRefs: pathRefs(loadConfig(), true) });
+  if (post && a === 'locks' && !b) { const r = await lockWorktree(await readJson(req), op); refsCache.at = 0; return json(r, 201); }
+  if (post && a === 'locks' && b === 'release' && !c) { const r = await unlockWorktree(await readJson(req), op); refsCache.at = 0; return json(r); }
   if (req.method === 'GET' && a === 'claims') { sweepClaims(); return json({ claims: CLAIMS.list().map(publicClaim) }); }
   if (post && a === 'claims' && !b) {
     const body = await readJson(req);

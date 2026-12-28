@@ -16,7 +16,7 @@ title: "制限"
 <dt>ツールバージョン</dt>
 <dd>再現できる環境は <code>envFile</code> とツールバージョンの<em>確認</em>だけです。インストール、バージョンの切り替え、ツールチェーンの固定は行いません（それには devenv、mise、asdf を使ってください）。バージョンは devhub 起動時の <code>PATH</code> から取得するため、切り替えたら devhub を再起動してください。<code>envFile</code> は変数展開をせず、プロセスのサービスにだけ対応します。自動検出したバージョンファイルは警告だけで、<code>global.json</code> の rollForward は「同じメジャーで、それより低くない」と近似しています。</dd>
 <dt>MCP</dt>
-<dd>MCP サーバーはグループ化された 16 のツールです（サービス、スタック、設定、プロキシ、TLS などをカバー）。token の書き込み、<code>logs --follow</code>、<code>service show --reveal</code>（MCP は常に秘密をマスク）は意図的に省いており、同意が必要な操作には <code>confirm</code> が必要です。Claude Code、Codex、Antigravity の plugin はいずれも自動で登録し、約 0.147.0 より前の Codex だけが設定を手動で追加する必要があります。</dd>
+<dd>MCP サーバーはグループ化された 17 のツールです（サービス、スタック、設定、プロキシ、TLS などをカバー）。token の書き込み、<code>logs --follow</code>、<code>service show --reveal</code>（MCP は常に秘密をマスク）は意図的に省いており、同意が必要な操作には <code>confirm</code> が必要です。Claude Code、Codex、Antigravity の plugin はいずれも自動で登録し、約 0.147.0 より前の Codex だけが設定を手動で追加する必要があります。</dd>
 <dt>AI 提案</dt>
 <dd>Codex は <code>--ignore-user-config</code> で実行し、<code>config.toml</code> を読みません（モデルや provider などは Codex の既定値）。Antigravity は一時的な設定ディレクトリで実行し、あなたの <code>settings.json</code>、<code>mcp_config.json</code>、plugin を読みません（モデルは Antigravity の既定値）。これは Antigravity のヘルプに載っていない <code>--gemini_dir</code> パラメーターに頼っているため検出時に実際に試し、将来のバージョンで使えなくなったら「MCP を分離できません」と表示して使用を拒否します。ログの秘密のマスクはよくある書き方だけが対象です。</dd>
 <dt>ブラウザー通知</dt>
@@ -35,4 +35,6 @@ title: "制限"
 <dd>サブドメインのルートには <code>*.ホスト名</code> をカバーする証明書が必要です。ローカル CA は含みますが、Let's Encrypt モードでは devhub は単一のホスト名の証明書だけを申請し、ワイルドカードは扱いません。サブドメインを使うには、ローカル CA に切り替えるか、自前のワイルドカード証明書を使ってください。</dd>
 <dt>ローカル CA</dt>
 <dd>ローカル CA は単一の <code>proxy.host</code> とそのサブドメインだけに発行します。ルート CA の信頼は自分でインストールし（devhub はコマンドを表示するだけで、権限を昇格させません）、失効やローテーションはありません。Let's Encrypt モードが対応するのは Cloudflare と DuckDNS だけです。</dd>
+<dt>ワークスペースのロックはアクセス制御ではありません</dt>
+<dd><code>git worktree lock</code> そのものです。<code>rm -rf</code> と <code>git worktree remove -f -f</code> は止められず、誰でも <code>git worktree unlock</code> できます。固定パスの調査は文字列の照合で、サービス設定とそこから直接呼ぶスクリプトだけを見ます。</dd>
 </dl>

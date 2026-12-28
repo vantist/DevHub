@@ -1,7 +1,7 @@
 // CLI 說明文字（純資料）：`devhub --help` 依類別分組，`devhub <指令> --help` 顯示該指令的子說明。
 // subs 同時是 test/cli-parity.test.mjs 驗證「對照表的 CLI 指令真的存在」的依據。
 
-export const GROUPS = ['服務操作', '專案與組合', '服務設定', 'worktree 初始化', '觀察', '保留（claim）', '代理與憑證', '容器引擎', 'devhub 本身'];
+export const GROUPS = ['服務操作', '專案與組合', '服務設定', 'worktree 初始化', '觀察', '保留（claim）', '工作區鎖定', '代理與憑證', '容器引擎', 'devhub 本身'];
 
 /** @type {Record<string,{group:string, summary:string, usage:string[], notes?:string[], subs?:string[]}>} */
 export const COMMAND_DOCS = {
@@ -22,6 +22,9 @@ export const COMMAND_DOCS = {
   claim: { group: '保留（claim）', summary: '保留服務，避免其他 session 切走', usage: ['claim <服務...|--here> --reason <文字> [--ttl 30m] [--wait-claim <時間>] [--worktree <路徑>]', 'claim renew <服務...> [--ttl 30m] [--reason <文字>]'], notes: ['預設 30 分鐘，上限 4 小時。', '--reason：保留原因，一句話說明在做什麼、哪個 PR／分支（例：測 PR #60 的登入流程），最多 200 字；其他 session 被擋下時、status、claims 與介面都會顯示。必填：claim 與 start／restart --here 的自動保留沒帶或只有空白會拒絕（exit 2；--no-claim 不保留就不必帶），claim renew 可省略。', '--wait-claim：被其他 session 保留時等待（格式同 --ttl：90、30m；上限 30 分鐘），持有者 release 或保留到期後取得並繼續；逾時仍 exit 5。start／stop／restart（含 --here 自動保留）、project、stack 同樣支援。不加時被保留立即 exit 5。輪詢取得（數秒間隔），多個等待者誰先拿到不保證；等待期間不持有保留，Ctrl+C 可直接中斷。JSON 輸出多 waitedMs。'] },
   release: { group: '保留（claim）', summary: '解除自己的保留；--override 解除他人的', usage: ['release [服務...|--here]', 'release <服務...> --override --yes'], notes: ['--override：人工解除其他 session 的保留（等同介面的解除），需要 --yes，並寫入稽核紀錄。只在使用者明說時使用。'] },
   claims: { group: '保留（claim）', summary: '目前所有保留', usage: ['claims'] },
+  lock: { group: '工作區鎖定', summary: '鎖定工作區，避免被清理或刪除', usage: ['lock <路徑|--here|--worktree <路徑>> --reason <文字>'], notes: ['用 git worktree lock 存；不會過期，和保留（claim）互不影響。主 checkout 與非 git 資料夾不能鎖。', '擋得住 git worktree remove（含一次 --force）、move、prune；擋不住 rm -rf 與 git worktree remove -f -f。'] },
+  unlock: { group: '工作區鎖定', summary: '解鎖工作區', usage: ['unlock <路徑|--here|--worktree <路徑>> [--override]'], notes: ['自己（同一 session）上的鎖直接解除。別人的鎖（含介面與其他工具上的）先顯示原因、建立者、時間並拒絕（exit 5）：看訊息判斷能不能解，判斷不了就問使用者，確定要解才加 --override。'] },
+  locks: { group: '工作區鎖定', summary: '已鎖定的工作區，以及服務設定／腳本寫死的路徑（不存在或未上鎖）', usage: ['locks'] },
   proxy: { group: '代理與憑證', summary: '內建 HTTPS 代理：狀態、重新綁定、憑證續期、Log', subs: ['status', 'rebind', 'renew', 'logs'], usage: ['proxy status', 'proxy rebind', 'proxy renew --yes', 'proxy logs [--tail N] [--since <ISO>] [--follow]'], notes: ['status 另列 certs（每個網域的憑證到期日或錯誤）與 listeners（443/80 主 listener 與每個 listen port：監聽中、port 被占用或錯誤）；rebind 重綁全部 listener。', 'renew 會向 Let\'s Encrypt 申請憑證，有次數限制（每週 5 張重複憑證），必須 --yes。'] },
   tls: { group: '代理與憑證', summary: '代理與憑證設定面板：查看、測試連線、套用', subs: ['show', 'test', 'apply'], usage: ['tls show', 'tls test [--set key=value ...] [--set-ip --yes] [--token-stdin | --token-file <路徑>]', 'tls apply --yes [--set key=value ...] [--token-stdin | --token-file <路徑> | --clear-token] [--reissue]'], notes: ['可設欄位：host、mode（letsencrypt｜local-ca｜custom）、certFile、keyFile（custom 用）、dnsProvider、cfEnvFile、duckdnsEnvFile、certDir、duckdnsSetIp、txtResolvers（JSON）、domains（其他網域，JSON 陣列，例 --set \'domains=["share.example.dev"]\'；[] 清空；各自持有憑證並以 SNI 選擇，只服務宣告該 host 的服務；Let\'s Encrypt 模式新增網域會申請憑證，需加 --reissue）。', 'DNS 供應商 token 以使用者在管理介面輸入為主（右上角「設定」→ Let\'s Encrypt → DNS 供應商 → token 欄位）。--token-stdin／--token-file／--clear-token 是給使用者自己在終端機使用的替代方式：agent 不要代為執行，也不要向使用者索取 token；沒有 token 時請使用者到介面輸入。token 不接受命令列參數、不會輸出；show 只顯示「已設定／未設定」。--clear-token 清除目前供應商的 token。', 'tls test 的「主機名稱解析」失敗時會用公開 DoH 分辨原因：公開 DNS 沒有（或不是 127.0.0.1 的）A 紀錄，或公開 DNS 已是 127.0.0.1 但本機解析不到：直接問本機 DNS，沒有答案且帶 SOA 是負面快取（提示剩餘時間與清快取指令），否則才是 DNS rebinding 防護；只有後者才建議改 hosts（Windows：C:\\Windows\\System32\\drivers\\etc\\hosts，需系統管理員；macOS、Linux：/etc/hosts，需 sudo）。DuckDNS 的 A 紀錄缺少或不對時，加 --set-ip --yes 由 devhub 設為 127.0.0.1 並等待生效（會變更對外 DNS，需使用者同意；只限 Let\'s Encrypt + DuckDNS）。','Let\'s Encrypt 模式下，主機名稱或 DNS 供應商變更會重新申請憑證：另加 --reissue 才執行，否則 exit 8。local-ca／custom 不對外申請，不需 --reissue；local-ca 不需要網域與 token。'] },
   ca: { group: '代理與憑證', summary: '本機根 CA（tls.mode=local-ca）：路徑與信任安裝指令', subs: ['path', 'trust'], usage: ['ca path', 'ca trust'], notes: ['trust 只印各平台（macOS、Linux、Windows）把根 CA 加入信任的指令，不自動執行也不提權；私鑰不會顯示。', '尚未啟用 local-ca 時會提示先 tls apply --set mode=local-ca。'] },
@@ -41,7 +44,7 @@ const INTRO = `devhub — 控制本機 devhub（預設 http://127.0.0.1:4999，�
 
 const OUTRO = `通用：--json 輸出單一 JSON（失敗為 {ok:false,error}）；--actor <名稱>（或 DEVHUB_ACTOR）標示呼叫者，預設 agent（認得出 Claude Code、Codex、Antigravity 時自動標成 agent:claude-code 等）。
 破壞性或對外的操作（刪除、續期、停止 machine、覆寫他人 claim、套用 TLS 設定）必須 --yes；非互動模式沒有 --yes 一律拒絕（exit 8）。
-exit code：0 成功、1 失敗、2 用法錯誤、3 衝突、4 連不到 devhub、5 被其他 session 保留（可用 --wait-claim 等待；仍不行就回報使用者，不要搶）、6 管理 API 的 port 被非 devhub 的程序占用、7 無法確認 port 上是不是 devhub（稍後重試）、8 需要確認（缺 --yes／--reissue）。
+exit code：0 成功、1 失敗、2 用法錯誤、3 衝突、4 連不到 devhub、5 被其他 session 保留或工作區鎖定屬於別人（可用 --wait-claim 等待；仍不行就回報使用者，不要搶）、6 管理 API 的 port 被非 devhub 的程序占用、7 無法確認 port 上是不是 devhub（稍後重試）、8 需要確認（缺 --yes／--reissue）。
 詳細說明：devhub <指令> --help`;
 
 /** `devhub --help`：依類別分組。 */

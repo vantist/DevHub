@@ -16,7 +16,7 @@ title: "限制"
 <dt>工具版本</dt>
 <dd>可重現環境只涵蓋 <code>envFile</code> 與工具版本「檢查」：不安裝、不切換版本、不鎖定工具鏈（要這些請用 devenv、mise 或 asdf）；版本取自 devhub 啟動時的 <code>PATH</code>，切換後要重啟 devhub；<code>envFile</code> 不做變數展開、只支援程序服務；自動偵測版本檔只警告，<code>global.json</code> 的 rollForward 以「同 major、不低於」近似。</dd>
 <dt>MCP</dt>
-<dd>MCP server 是 16 個分組 tool（服務、組合、設定、代理、TLS 等都涵蓋），刻意不提供寫入 token、<code>logs --follow</code> 與 <code>service show --reveal</code>（MCP 一律遮蔽秘密）；需要使用者同意的操作要帶 <code>confirm</code>。Claude Code、Codex、Antigravity 的 plugin 都會自動註冊，只有約 0.147.0 以前的舊版 Codex 需手動加入設定。</dd>
+<dd>MCP server 是 17 個分組 tool（服務、組合、設定、代理、TLS 等都涵蓋），刻意不提供寫入 token、<code>logs --follow</code> 與 <code>service show --reveal</code>（MCP 一律遮蔽秘密）；需要使用者同意的操作要帶 <code>confirm</code>。Claude Code、Codex、Antigravity 的 plugin 都會自動註冊，只有約 0.147.0 以前的舊版 Codex 需手動加入設定。</dd>
 <dt>AI 建議</dt>
 <dd>Codex 以 <code>--ignore-user-config</code> 執行，不讀 <code>config.toml</code>（模型、provider 等用 Codex 預設值）。Antigravity 以暫存的設定目錄執行，不讀你的 <code>settings.json</code>、<code>mcp_config.json</code> 與 plugin（模型用 Antigravity 預設值）；這靠的是 Antigravity 說明裡沒列出的 <code>--gemini_dir</code> 參數，偵測時會實測，日後版本不支援就標成「無法隔離 MCP」並拒絕使用。Log 的秘密遮蔽只擋常見寫法。</dd>
 <dt>瀏覽器通知</dt>
@@ -35,4 +35,6 @@ title: "限制"
 <dd>子網域路由要憑證涵蓋 <code>*.主機名稱</code>：本機 CA 已含；Let's Encrypt 模式 devhub 只申請單一主機名稱的憑證，不含萬用字元，要用子網域請改本機 CA 或自備萬用字元憑證。</dd>
 <dt>本機 CA</dt>
 <dd>本機 CA 只簽發給單一 <code>proxy.host</code> 與其子網域；根 CA 的信任要自己安裝（devhub 只印出指令，不自動提權），沒有撤銷與輪替功能。Let's Encrypt 模式只支援 Cloudflare 與 DuckDNS。</dd>
+<dt>工作區鎖定不是權限控管</dt>
+<dd>只是 <code>git worktree lock</code>。擋不住 <code>rm -rf</code>、<code>git worktree remove -f -f</code>，任何人也能直接 <code>git worktree unlock</code>。寫死路徑的掃描是文字比對，只看服務設定與它直接呼叫的腳本。</dd>
 </dl>

@@ -63,12 +63,15 @@ title: "CLI 與介面功能對照"
 | Proxy Log（持續追蹤） | 頁首 Proxy →「Log」 | `GET /api/proxy/logs` | `devhub proxy logs --follow` | 排除：MCP 無法串流；改用 `devhub_proxy logs` 的 `since` 參數輪詢 | 已對齊 |
 | 稽核紀錄查詢與篩選 | 頁首「活動紀錄」 | `GET /api/audit` | `devhub audit` | `devhub_observe audit` | 已對齊 |
 | 保留（claim）服務 | （只有 agent 能保留） | `POST /api/claims` | `devhub claim <服務>` | `devhub_claim claim` | 已對齊 |
-| 保留原因 | 服務列🔒下一行、被擋下時的確認對話框 | `POST /api/claims` 的 `reason`（必填） | `devhub claim <服務> --reason <文字>` | `devhub_claim claim` 的 `reason`（必填） | 已對齊 |
+| 保留原因 | 服務列🔖下一行、被擋下時的確認對話框 | `POST /api/claims` 的 `reason`（必填） | `devhub claim <服務> --reason <文字>` | `devhub_claim claim` 的 `reason`（必填） | 已對齊 |
 | 延長保留 | （只有 agent） | `POST /api/claims/:key/renew` | `devhub claim renew <服務>` | `devhub_claim renew` | 已對齊 |
-| 解除自己的保留 | 服務列🔒、組合卡片服務 chip 的🔒 | `POST /api/claims/:key/release` | `devhub release <服務>` | `devhub_claim release` | 已對齊 |
-| 列出保留 | 服務列🔒 | `GET /api/claims` | `devhub claims` | `devhub_claim list` | 已對齊 |
+| 解除自己的保留 | 服務列🔖、組合卡片服務 chip 的🔖 | `POST /api/claims/:key/release` | `devhub release <服務>` | `devhub_claim release` | 已對齊 |
+| 列出保留 | 服務列🔖 | `GET /api/claims` | `devhub claims` | `devhub_claim list` | 已對齊 |
 | 等待他人的保留 | （只有 agent；介面會提示「此服務被保留」） | `POST /api/claims`（CLI 輪詢重送，伺服器不需變更） | `devhub claim <服務> --wait-claim 5m` | `devhub_claim claim`（`waitClaim`，上限 5 分鐘） | 已對齊 |
-| 人工解除他人的保留 | 服務列🔒、組合卡片服務 chip 的🔒（點兩次） | `POST /api/claims/:key/release` | `devhub release <服務> --override --yes` | `devhub_claim release`（需 confirm） | 已對齊 |
+| 人工解除他人的保留 | 服務列🔖、組合卡片服務 chip 的🔖（點兩次） | `POST /api/claims/:key/release` | `devhub release <服務> --override --yes` | `devhub_claim release`（需 confirm） | 已對齊 |
+| 鎖定工作區 | worktree 旁的鎖頭、頁首「工作區鎖定」 | `POST /api/locks` | `devhub lock <路徑> --reason <文字>` | `devhub_lock lock` | 已對齊 |
+| 解鎖工作區（別人的鎖要覆寫） | 頁首「工作區鎖定」（點兩次） | `POST /api/locks/release` | `devhub unlock <路徑> [--override]` | `devhub_lock unlock` | 已對齊 |
+| 已鎖定工作區與寫死路徑的提醒 | 頁首「工作區鎖定」 | `GET /api/locks` | `devhub locks` | `devhub_lock list` | 已對齊 |
 | 選取設定面板的路徑（env 檔、自備憑證檔、憑證目錄） | 設定面板 env 檔、憑證檔、私鑰檔與憑證目錄欄位旁的「選取…」 | `POST /api/tls/pick-file` | — | — | 排除：開的是 devhub 伺服器所在電腦的原生選檔對話框，只有人坐在那台電腦前才有意義；agent 與 CLI 直接用 `devhub tls apply --set cfEnvFile=…`（或 `duckdnsEnvFile=…`），`devhub tls show` 會印出目前路徑 |
 | 選取專案內的路徑（資料夾或檔案） | 服務編輯器（工作目錄、envFile、copy、啟動前步驟、compose 檔、build context）與 worktree 初始化頁（copy、deps 目錄）欄位旁的「選取…」 | `POST /api/pick-path` | — | — | 排除：開的是 devhub 伺服器所在電腦的原生對話框，只有人坐在那台電腦前才有意義；起始於專案選定的 worktree（或主 checkout）根目錄，選到專案外會拒絕，結果依欄位語意轉成相對路徑；agent 與 CLI 直接寫路徑，用 `devhub service update --set cwd=…`、`devhub worktree-init set` 等 |
 | 在檔案管理員顯示 token 檔、憑證檔或憑證目錄 | 設定面板 token 標籤、自備憑證檔與憑證目錄的路徑連結 | `POST /api/tls/reveal` | — | — | 排除：在使用者的桌面開 Finder／檔案總管只有介面用得到；路徑本身 agent 用 `devhub tls show` 即可取得 |

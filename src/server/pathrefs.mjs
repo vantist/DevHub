@@ -1,0 +1,77 @@
+// 掃描服務設定與它呼叫的腳本裡寫死的路徑：指到不存在就報錯，指到沒上鎖的工作區就提醒鎖定（不自動上鎖）。
+// 只是文字比對的啟發式：變數組出來的路徑、第二層腳本不會看到。
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { lockAt, worktreeAt } from './locks.mjs';
+
+const SCRIPT_EXT = new Set(['.sh', '.bash', '.zsh', '.mjs', '.cjs', '.js', '.ts', '.py', '.ps1', '.cmd', '.bat']);
+const SCRIPT_MAX = 256 * 1024;
+const PREFIX = String.raw`(?:~|\$HOME|\$\{HOME\}|%USERPROFILE%)(?=[\\/])|[A-Za-z]:(?=[\\/])|(?=/)`;
+const QUOTED = new RegExp(String.raw`(["'])((?:${PREFIX})[^"'\n]*)\1`, 'g');
+const BARE = new RegExp(String.raw`(?<=^|[\s=(;|&<>])((?:${PREFIX})[\\/][^\s"'\`;|&<>()\[\],:=*?{}$]*)([*?{$])?`, 'gm');
+const HOME_PREFIX = /^(?:~|\$HOME|\$\{HOME\}|%USERPROFILE%)/;
+
+/** 文字裡看起來是絕對路徑的字串（含 `~`、`$HOME`）；含變數或萬用字元的略過。 */
+export function extractPaths(text, home = os.homedir()) {
+  const out = new Set();
+  const add = (p) => {
+    const full = path.normalize(p.replace(HOME_PREFIX, () => home)).replace(/(?<=.)[\\/]+$/, '');
+    if (!/[*?{}$]/.test(full)) out.add(full);
+  };
+  const rest = String(text).replace(QUOTED, (_, q, p) => { add(p); return ' '; });
+  for (const m of rest.matchAll(BARE)) if (!m[2]) add(m[1]);
+  return [...out];
+}
+
+const under = (p, dir) => p === dir || p.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
+/** 路徑的第一層存在才算檔案路徑：`/api/v1`、`/botBuilder` 之類的網址路徑不算。 */
+function looksLikeFile(p) {
+  const { root } = path.parse(p), parts = p.slice(root.length).split(path.sep).filter(Boolean);
+  return parts.length >= 2 && fs.existsSync(path.join(root, parts[0]));
+}
+const TEMP = ['/tmp', '/var', '/dev', '/private', os.tmpdir()];
+/** 腳本裡的路徑常是它自己要建立的輸出；只有家目錄下、不在隱藏資料夾的才當成「應該存在」。 */
+const expected = (p, home, inScript) => (inScript
+  ? under(p, home) && !path.relative(home, p).split(path.sep).some((s) => s.startsWith('.'))
+  : under(p, home) || !TEMP.some((d) => under(p, d)));
+
+function check(p, home, inScript) {
+  if (!looksLikeFile(p)) return null;
+  if (!fs.existsSync(p)) return expected(p, home, inScript) ? { status: 'missing' } : null;
+  const w = worktreeAt(p);
+  return w && !w.main && !lockAt(w.adminDir) ? { status: 'unlocked', worktree: w.root } : null;
+}
+
+/** 服務設定裡會被當成指令或路徑的字串。 */
+const configStrings = (svc) => [svc.cmd, svc.cwd, ...[svc.prestart ?? []].flat().map((x) => (typeof x === 'string' ? x : x?.cmd)), ...[svc.worktreeInit?.run ?? []].flat(), ...Object.values(svc.env ?? {})]
+  .filter((x) => typeof x === 'string' && !x.includes('${service:'));
+
+function scriptText(p) {
+  if (!SCRIPT_EXT.has(path.extname(p).toLowerCase())) return null;
+  try {
+    const st = fs.statSync(p);
+    return st.isFile() && st.size <= SCRIPT_MAX ? fs.readFileSync(p, 'utf8').replace(/^\s*(#|\/\/|REM\s|::).*$/gim, '') : null;
+  } catch { return null; }
+}
+
+/**
+ * @param {Record<string,object>} services 設定檔的 services
+ * @returns {{service:string, path:string, status:'missing'|'unlocked', worktree?:string, via?:string}[]} via 是寫著這個路徑的腳本
+ */
+export function scanPathRefs(services, { home = os.homedir() } = {}) {
+  const out = [];
+  for (const [service, svc] of Object.entries(services ?? {})) {
+    const seen = new Set();
+    const visit = (p, via) => {
+      if (seen.has(p)) return;
+      seen.add(p);
+      const hit = check(p, home, !!via);
+      if (hit) out.push({ service, path: p, ...hit, ...(via ? { via } : {}) });
+    };
+    const direct = configStrings(svc).flatMap((s) => extractPaths(s, home));
+    for (const p of direct) visit(p);
+    for (const p of direct) { const text = scriptText(p); if (text !== null) for (const q of extractPaths(text, home)) visit(q, p); }
+  }
+  return out;
+}

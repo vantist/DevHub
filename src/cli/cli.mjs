@@ -162,8 +162,8 @@ export function createClient({ url, actor, session, origin, env = process.env, w
           return reject(new CliError(`執行中的 devhub 伺服器版本較舊，不支援這個操作（${method} ${p.split('?')[0]}）。執行 devhub server restart 換成這份 CLI 的版本（它管理的服務不受影響）`, EXIT.FAIL, { status: 404, data: j }));
         }
         if (res.statusCode >= 400) {
-          const claimed = res.statusCode === 409 && j.claimBlocked;
-          return reject(new CliError(claimed ? `${j.error}。不要搶：請回報使用者，或等保留到期／持有者 release` : j.error || `HTTP ${res.statusCode}`, claimed ? EXIT.CLAIMED : res.statusCode === 409 && j.conflicts ? EXIT.CONFLICT : EXIT.FAIL, { status: res.statusCode, data: j, ...(claimed ? { claims: j.claims } : {}) }));
+          const claimed = res.statusCode === 409 && j.claimBlocked, locked = res.statusCode === 409 && j.lockBlocked;
+          return reject(new CliError(claimed ? `${j.error}。不要搶：請回報使用者，或等保留到期／持有者 release` : j.error || `HTTP ${res.statusCode}`, claimed || locked ? EXIT.CLAIMED : res.statusCode === 409 && j.conflicts ? EXIT.CONFLICT : EXIT.FAIL, { status: res.statusCode, data: j, ...(claimed ? { claims: j.claims } : {}) }));
         }
         resolve(j);
       });
@@ -196,7 +196,7 @@ export function createClient({ url, actor, session, origin, env = process.env, w
         }
         return r;
       } catch (e) {
-        if (!waitable || e.code !== EXIT.CLAIMED) throw e;
+        if (!waitable || e.code !== EXIT.CLAIMED || e.extra.data?.lockBlocked) throw e;
         blocked = true;
         const left = end - Date.now(), cs = e.extra.claims ?? [];
         if (left <= 0) {
@@ -465,6 +465,35 @@ async function cmdClaims(ctx) {
   const [{ claims }, st] = await Promise.all([ctx.client.get('/api/claims'), getState(ctx)]);
   const rows = claims.map((c) => ({ ...c, branch: branchOf(st, c.worktree), mine: c.session === ctx.session }));
   return { ok: true, json: { ok: true, session: ctx.session, claims: rows }, text: rows.length ? table(rows, [['服務', (r) => r.service], ['持有者', (r) => r.actor + (r.mine ? '（我）' : '')], ['worktree', (r) => r.branch], ['到期', (r) => `${hhmm(r.expiresAt)}（剩 ${formatElapsed(r.expiresAt - Date.now())}）`], ['原因', (r) => r.reason || '（未提供）']]) : '沒有任何保留' };
+}
+
+/** lock／unlock 的目標：路徑、--here（目前目錄）或 --worktree，三選一；伺服器會取到工作區根目錄。 */
+function lockPath(ctx, [arg, ...more], usageText) {
+  const o = ctx.opts, given = [arg, o.here ? '.' : undefined, o.worktree].filter((x) => x !== undefined);
+  if (given.length !== 1 || more.length) throw usage(usageText);
+  return path.resolve(ctx.cwd, given[0]);
+}
+const lockWho = (l) => (l.source === 'devhub' ? `${l.by}，${l.at}` : '其他工具');
+
+async function cmdLock(ctx, rest) {
+  const target = lockPath(ctx, rest, '用法：devhub lock <路徑|--here> --reason "<為什麼不能刪>"');
+  if (!ctx.opts.reason?.trim()) throw usage('鎖定需要 --reason "<一句話：為什麼這個工作區不能刪>"');
+  const { lock } = await ctx.client.request('POST', '/api/locks', { path: target, reason: ctx.opts.reason });
+  return { ok: true, json: { ok: true, lock }, text: `已鎖定 ${lock.path}` };
+}
+
+async function cmdUnlock(ctx, rest) {
+  const target = lockPath(ctx, rest, '用法：devhub unlock <路徑|--here> [--override]');
+  const r = await ctx.client.request('POST', '/api/locks/release', { path: target, ...(ctx.opts.override ? { override: true } : {}) });
+  return { ok: true, json: r, text: r.released ? `已解鎖 ${r.lock.path}（原鎖定原因：${r.lock.reason || '未提供'}；${lockWho(r.lock)}）` : '這個工作區沒有鎖定' };
+}
+
+async function cmdLocks(ctx) {
+  const { locks, pathRefs } = await ctx.client.get('/api/locks');
+  const rows = locks.map((l) => ({ ...l, mine: !!l.session && l.session === ctx.session }));
+  const text = [rows.length ? table(rows, [['repo', (r) => r.repo], ['分支', (r) => r.branch], ['路徑', (r) => r.path + (r.missing ? '（目錄已不存在）' : '')], ['建立者', (r) => lockWho(r) + (r.mine ? '（我）' : '')], ['原因', (r) => r.reason || '（未提供）']]) : '沒有鎖定的工作區',
+    ...pathRefs.map((p) => `${p.status === 'missing' ? '✘ 路徑不存在' : '⚠ 建議鎖定'}：${p.service} → ${p.path}${p.via ? `（寫在 ${p.via}）` : ''}`)].join('\n');
+  return { ok: true, json: { ok: true, session: ctx.session, locks: rows, pathRefs }, text };
 }
 
 /** stop --force：強制結束「正在停止中」的服務（等同介面的強制停止）。 */
@@ -867,7 +896,9 @@ async function cmdWorktrees(ctx) {
     const d = new Map((await ctx.client.get(`/api/worktree-details?repo=${encodeURIComponent(repo)}`)).worktrees.map((x) => [x.path, x]));
     wts[repo] = wts[repo].map((w) => ({ ...w, dirty: d.get(w.path)?.dirty ?? null, lastCommitAt: d.get(w.path)?.lastCommitAt ?? null }));
   }
-  const extra = (w) => [w.dirty && '有未提交變更', w.lastCommitAt && `最後 commit ${new Date(w.lastCommitAt).toLocaleString()}`].filter(Boolean).map((x) => `  ${x}`).join('');
+  const lockOf = new Map((st.locks ?? []).map((l) => [l.path, l]));
+  for (const r of Object.keys(wts)) wts[r] = wts[r].map((w) => (lockOf.has(w.path) ? { ...w, lock: lockOf.get(w.path) } : w));
+  const extra = (w) => [w.lock && `已鎖定：${w.lock.reason || '未提供原因'}`, w.dirty && '有未提交變更', w.lastCommitAt && `最後 commit ${new Date(w.lastCommitAt).toLocaleString()}`].filter(Boolean).map((x) => `  ${x}`).join('');
   return { ok: true, json: { ok: true, worktrees: wts, orcaError: st.orcaError, worktreeSource: st.worktreeSource }, text: Object.entries(wts).map(([r, l]) => `${r}\n${l.map((w) => `  ${w.branch}${w.isMain ? '（主）' : ''}  ${w.path}${extra(w)}`).join('\n')}`).join('\n') };
 }
 
@@ -1205,7 +1236,7 @@ async function cmdAi(ctx, [sub, ...rest]) {
 
 const COMMANDS = {
   ai: cmdAi, 'agents-hint': cmdAgentsHint,
-  status: cmdStatus, env: cmdEnv, claim: cmdClaim, release: cmdRelease, claims: cmdClaims, logs: cmdLogs, rebuild: cmdRebuild, stack: cmdStack, service: cmdService, worktrees: cmdWorktrees, repo: cmdRepo, proxy: cmdProxy, audit: cmdAudit, server: cmdServer, plugin: cmdPlugin, project: cmdProject, 'worktree-init': cmdWorktreeInit, tls: cmdTls, ca: cmdCa, machine: cmdMachine, config: cmdConfig,
+  status: cmdStatus, env: cmdEnv, claim: cmdClaim, release: cmdRelease, claims: cmdClaims, lock: cmdLock, unlock: cmdUnlock, locks: cmdLocks, logs: cmdLogs, rebuild: cmdRebuild, stack: cmdStack, service: cmdService, worktrees: cmdWorktrees, repo: cmdRepo, proxy: cmdProxy, audit: cmdAudit, server: cmdServer, plugin: cmdPlugin, project: cmdProject, 'worktree-init': cmdWorktreeInit, tls: cmdTls, ca: cmdCa, machine: cmdMachine, config: cmdConfig,
   start: (c, a) => cmdOp(c, 'start', a), stop: (c, a) => cmdOp(c, 'stop', a), restart: (c, a) => cmdOp(c, 'restart', a),
 };
 
@@ -1251,7 +1282,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), stdin
     return r.ok ? EXIT.OK : r.code ?? EXIT.FAIL;
   } catch (e) {
     const ce = e instanceof CliError ? e : new CliError(e.message);
-    if (json) stdout.write(JSON.stringify({ ok: false, error: ce.message, ...(ce.extra.conflicts ? { conflicts: ce.extra.conflicts } : {}), ...(ce.extra.claims ? { claims: ce.extra.claims } : {}), ...(ce.extra.waitedMs !== undefined ? { waitedMs: ce.extra.waitedMs } : {}), ...(ce.extra.logTail ? { logTail: ce.extra.logTail } : {}) }) + '\n');
+    if (json) stdout.write(JSON.stringify({ ok: false, error: ce.message, ...(ce.extra.conflicts ? { conflicts: ce.extra.conflicts } : {}), ...(ce.extra.claims ? { claims: ce.extra.claims } : {}), ...(ce.extra.data?.lock ? { lock: ce.extra.data.lock } : {}), ...(ce.extra.waitedMs !== undefined ? { waitedMs: ce.extra.waitedMs } : {}), ...(ce.extra.logTail ? { logTail: ce.extra.logTail } : {}) }) + '\n');
     else stderr.write(`錯誤：${ce.message}\n`);
     return ce.code;
   }

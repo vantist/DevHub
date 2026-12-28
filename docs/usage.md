@@ -48,6 +48,23 @@ title: "介面操作"
 - **初始化後執行指令（`run`）**：「worktree 初始化」設定頁（專案層，在 worktree 根目錄執行）與服務編輯器的 worktree 初始化區塊（服務層，在服務 `cwd` 執行）各有 run 欄位，每行一個指令；每個 worktree 初始化時只跑一次，用來補齊複製不了的本機專用設定（例如被 `skip-worktree` 隱藏修改的追蹤檔），規則與環境變數見 [configuration.md](configuration.md#worktree-初始化)。
 - 新 worktree 沒有被 git 忽略的設定檔與 `node_modules`：專案設定了 `worktreeInit` 時，第一次在該 worktree 啟動服務會自動從主 checkout 補齊（複製設定檔、`node_modules` 連結或安裝），見 [configuration.md](configuration.md#worktree-初始化)；Log 看得到做了什麼（只記路徑）。
 
+## 工作區鎖定
+
+清理工作區時，鎖定的 worktree 不會被刪掉。鎖定和 agent 的保留（claim，書籤圖示）是兩回事：保留是短時間別把服務切走，會到期；鎖定是這個工作區不要刪，不會到期。
+
+非主 checkout 的 worktree 旁有鎖頭：沒鎖是開著的鎖，已鎖定顯示「已鎖定」。按下去（或按頁首的鎖頭按鈕）開啟鎖定面板：列出所有鎖定中的工作區（原因、建立者、時間），可以解鎖（點兩次）、填路徑與原因上鎖。
+
+![工作區鎖定面板：寫死路徑的提醒、鎖定中的工作區與上鎖表單](locks-panel.png)
+
+面板上方是**寫死路徑的提醒**：devhub 掃描服務的 `cmd`、`prestart`、`env`、`cwd`、`worktreeInit.run`，以及它們直接呼叫的腳本（一層）：
+
+- 指到不存在的路徑：列為錯誤（`devhub env <服務>` 的 `errors` 也會列出），不擋啟動。
+- 指到沒上鎖的 worktree：提醒鎖定，不會自動上鎖。
+
+掃描只是文字比對：用變數組出來的路徑、腳本再呼叫的腳本、含空白又沒加引號的路徑看不到；暫存資料夾與腳本裡隱藏資料夾下的路徑不報「不存在」。
+
+鎖定用 `git worktree lock` 存，所以 git、Orca、Miru 等其他工具也看得到。它擋得住 `git worktree remove`（含一次 `--force`）、`move`、`prune`，**擋不住 `rm -rf` 與 `git worktree remove -f -f`**。主 checkout 與非 git 資料夾不能鎖。CLI 與 MCP 見 [agents.md](agents.md#工作區鎖定)。
+
 ## 健康狀態
 
 設了 `healthcheck` 的服務，狀態欄在「執行中」後顯示 `starting`／`healthy`／`unhealthy`（unhealthy 為橘色，滑過看最後錯誤）。服務編輯器的「依賴」與「就緒探測」欄位對應 [configuration.md](configuration.md#依賴與健康檢查)；程序與容器共用同一套[就緒模型](configuration.md#就緒模型)。`devhub status --json` 的 `ready` 是統一的就緒旗標。
@@ -82,7 +99,7 @@ devhub server restore on    # off 關閉；不帶參數顯示設定與這次啟�
 
 ![組合衝突面板](stack-conflict.png)
 
-卡片依專案分段：每段標題是專案名稱與它的分支（點了開啟同一個[切換選單](#worktree)，選擇只套用在這張卡片，按「啟動」或「重啟」時才生效），下面是該專案服務的狀態，被外部程序佔用的標「佔用」、被 agent 保留的有鎖頭與剩餘時間（滑過看是誰與原因，點兩次解除保留）；容器等不需要 worktree 的成員放在最後一段。個別成員要用不同 worktree 時，展開「逐列覆寫」。
+卡片依專案分段：每段標題是專案名稱與它的分支（點了開啟同一個[切換選單](#worktree)，選擇只套用在這張卡片，按「啟動」或「重啟」時才生效），下面是該專案服務的狀態，被外部程序佔用的標「佔用」、被 agent 保留的有書籤圖示與剩餘時間（滑過看是誰與原因，點兩次解除保留）；容器等不需要 worktree 的成員放在最後一段。個別成員要用不同 worktree 時，展開「逐列覆寫」。
 
 停止與重啟的停止階段依反向依賴（下游先停）平行進行，仍屬其他執行中組合的成員保留。「由執行中服務建立」可把目前跑著的服務存成組合。組合成員可以巢狀引用其他組合，欄位見 [configuration.md](configuration.md#組合-stacks)。
 
