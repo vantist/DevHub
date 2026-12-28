@@ -13,7 +13,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const git = (cwd, ...a) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { stdio: 'pipe' });
 
 test('整合：鎖定、清單、別人的鎖要先看訊息才能覆寫解鎖、主 checkout 拒絕、git 真的擋下刪除', async (t) => {
-  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-lockint-'))), main = path.join(tmp, 'repo'), wt = path.join(tmp, 'kit');
+  const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-lockint-'))), main = path.join(tmp, 'repo'), wt = path.join(tmp, 'kit');
   fs.mkdirSync(main);
   git(main, 'init', '-q');
   git(main, 'commit', '-q', '--allow-empty', '-m', 'i');

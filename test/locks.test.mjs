@@ -9,7 +9,7 @@ import { extractPaths, scanPathRefs } from '../src/server/pathrefs.mjs';
 
 const git = (cwd, ...a) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { stdio: 'pipe' });
 function repo() {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-locks-'))), main = path.join(root, 'main'), wt = path.join(root, 'wt');
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-locks-'))), main = path.join(root, 'main'), wt = path.join(root, 'wt');
   fs.mkdirSync(main);
   git(main, 'init', '-q');
   git(main, 'commit', '-q', '--allow-empty', '-m', 'i');
@@ -79,7 +79,7 @@ test('改寫鎖定原因：全程保持鎖定；寫入失敗時原鎖仍有效',
 });
 
 test('scanPathRefs：依實際 cwd 解析直接呼叫的相對腳本（cmd、cd、prestart）', (t) => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-rel-')));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-rel-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const app = path.join(root, 'app'), gone = (n) => path.join(root, n);
   for (const [file, n] of [['svc/scripts/start.sh', 'a'], ['svc/sub/next.sh', 'b'], ['tools/pre.sh', 'c']]) {
