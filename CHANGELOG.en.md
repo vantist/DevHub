@@ -6,8 +6,8 @@ Traditional Chinese ([`CHANGELOG.md`](CHANGELOG.md)) is the source of truth; thi
 
 This release **requires restarting the devhub server** (your services are not affected, and no settings are converted).
 
-- **Added workspace locks**: lock a worktree something depends on so it does not get cleaned up. Available in the management UI, the CLI (`devhub lock` / `unlock` / `locks`) and MCP; removing someone else's lock shows the reason first and needs an explicit override. Deleting the folder directly or removing it with a double `--force` is still not prevented. (#98)
-- **Added hard-coded path warnings**: devhub suggests locking when a service’s settings or the scripts it runs point into an unlocked worktree, and reports an error when they point to a path that does not exist. (#98)
+- **Added workspace locks**: lock a worktree something depends on so it does not get cleaned up. Available in the management UI, the CLI (`devhub lock` / `unlock` / `locks`) and MCP; removing someone else's lock shows the reason first and needs an explicit override. Deleting the folder directly or removing it with a double `--force` is still not prevented. ([`04e981b`](https://github.com/vantist/DevHub/commit/04e981b))
+- **Added hard-coded path warnings**: devhub suggests locking when a service’s settings or the scripts it runs point into an unlocked worktree, and reports an error when they point to a path that does not exist. ([`04e981b`](https://github.com/vantist/DevHub/commit/04e981b))
 
 ## 0.44.2 — 2026-12-26
 
