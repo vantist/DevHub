@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { formatLockReason, parseLockReason, repoLocks, worktreeAt, lockAt } from '../src/server/locks.mjs';
+import { formatLockReason, parseLockReason, repoLocks, worktreeAt, lockAt, rewriteLockReason } from '../src/server/locks.mjs';
 import { extractPaths, scanPathRefs } from '../src/server/pathrefs.mjs';
 
 const git = (cwd, ...a) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { stdio: 'pipe' });
@@ -60,4 +60,34 @@ test('scanPathRefs：腳本寫死的工作區未鎖定要提醒、鎖定後消�
   assert.deepEqual(scan(), [{ service: 'api', path: wt, status: 'unlocked', worktree: wt, via: script }, { service: 'api', path: gone, status: 'missing', via: script }]);
   git(main, 'worktree', 'lock', wt);
   assert.deepEqual(scan().map((r) => r.status), ['missing']);
+});
+
+test('改寫鎖定原因：全程保持鎖定；寫入失敗時原鎖仍有效', (t) => {
+  const { root, main, wt } = repo();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  git(main, 'worktree', 'lock', '--reason', '原本的原因', wt);
+  const { adminDir } = worktreeAt(wt);
+  const rename = t.mock.method(fs, 'renameSync', () => { throw new Error('disk full'); });
+  assert.throws(() => rewriteLockReason(adminDir, '新原因'), /disk full/);
+  rename.mock.restore();
+  assert.equal(lockAt(adminDir).reason, '原本的原因');
+  assert.throws(() => git(main, 'worktree', 'remove', wt), /locked/);
+  assert.deepEqual(fs.readdirSync(adminDir).filter((n) => n.startsWith('locked')), ['locked']);
+  rewriteLockReason(adminDir, '新原因');
+  assert.match(git(main, 'worktree', 'list', '--porcelain', '-z').toString(), /locked /);
+  assert.equal(lockAt(adminDir).reason, '新原因');
+});
+
+test('scanPathRefs：依實際 cwd 解析直接呼叫的相對腳本（cmd、cd、prestart）', (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-rel-')));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const app = path.join(root, 'app'), gone = (n) => path.join(root, n);
+  for (const [file, n] of [['svc/scripts/start.sh', 'a'], ['svc/sub/next.sh', 'b'], ['tools/pre.sh', 'c']]) {
+    fs.mkdirSync(path.dirname(path.join(app, file)), { recursive: true });
+    fs.writeFileSync(path.join(app, file), `X=${gone(n)}\n`);
+  }
+  const services = { api: { repo: 'x', cwd: 'svc', cmd: 'bash ./scripts/start.sh && cd sub && sh "next.sh"', prestart: [{ cmd: 'bash pre.sh', cwd: 'tools', when: 'always' }] } };
+  const got = scanPathRefs(services, { home: root, worktreeOf: () => app });
+  assert.deepEqual(got.map((r) => [r.path, path.relative(app, r.via)]), [['a', 'svc/scripts/start.sh'], ['b', 'svc/sub/next.sh'], ['c', 'tools/pre.sh']].map(([n, f]) => [gone(n), path.normalize(f)]));
+  assert.deepEqual(scanPathRefs(services, { home: root }), []);
 });

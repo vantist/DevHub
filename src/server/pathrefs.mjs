@@ -1,5 +1,5 @@
 // 掃描服務設定與它呼叫的腳本裡寫死的路徑：指到不存在就報錯，指到沒上鎖的工作區就提醒鎖定（不自動上鎖）。
-// 只是文字比對的啟發式：變數組出來的路徑、第二層腳本不會看到。
+// 相對路徑只認指令直接呼叫的腳本。只是文字比對的啟發式：變數組出來的路徑、第二層腳本不會看到。
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -43,6 +43,27 @@ function check(p, home, inScript) {
   return w && !w.main && !lockAt(w.adminDir) ? { status: 'unlocked', worktree: w.root } : null;
 }
 
+const TOKEN = /"([^"\n]*)"|'([^'\n]*)'|([^\s"';&|()<>=]+)/g;
+/** 指令與它實際執行的目錄（相對 worktree 根）：prestart 步驟有自己的 cwd，其餘跟著服務的 cwd。 */
+const commands = (svc) => [
+  { cmd: svc.cmd, cwd: svc.cwd },
+  ...[svc.prestart ?? []].flat().map((x) => (typeof x === 'string' ? { cmd: x } : { cmd: x?.cmd, cwd: x?.cwd })),
+  ...[svc.worktreeInit?.run ?? []].flat().map((cmd) => ({ cmd, cwd: svc.cwd })),
+].filter((c) => typeof c.cmd === 'string');
+
+/** 指令裡直接呼叫的相對腳本，回傳絕對路徑；跟著 `cd <目錄>` 走（不理會 subshell 範圍）。 */
+function relativeScripts(cmd, dir) {
+  const out = [];
+  let cd = false;
+  for (const m of cmd.matchAll(TOKEN)) {
+    const word = m[1] ?? m[2] ?? m[3];
+    if (cd) dir = path.resolve(dir, word);
+    else if (!path.isAbsolute(word) && !/^[-~]|[*?{}$%]/.test(word) && SCRIPT_EXT.has(path.extname(word).toLowerCase())) out.push(path.resolve(dir, word));
+    cd = !cd && word === 'cd';
+  }
+  return out;
+}
+
 /** 服務設定裡會被當成指令或路徑的字串。 */
 const configStrings = (svc) => [svc.cmd, svc.cwd, ...[svc.prestart ?? []].flat().map((x) => (typeof x === 'string' ? x : x?.cmd)), ...[svc.worktreeInit?.run ?? []].flat(), ...Object.values(svc.env ?? {})]
   .filter((x) => typeof x === 'string' && !x.includes('${service:'));
@@ -57,9 +78,10 @@ function scriptText(p) {
 
 /**
  * @param {Record<string,object>} services 設定檔的 services
+ * @param {{home?:string, worktreeOf?:(key:string, svc:object)=>string|undefined}} [opts] worktreeOf 是服務實際使用的工作區；沒有就不掃相對腳本
  * @returns {{service:string, path:string, status:'missing'|'unlocked', worktree?:string, via?:string}[]} via 是寫著這個路徑的腳本
  */
-export function scanPathRefs(services, { home = os.homedir() } = {}) {
+export function scanPathRefs(services, { home = os.homedir(), worktreeOf } = {}) {
   const out = [];
   for (const [service, svc] of Object.entries(services ?? {})) {
     const seen = new Set();
@@ -71,7 +93,9 @@ export function scanPathRefs(services, { home = os.homedir() } = {}) {
     };
     const direct = configStrings(svc).flatMap((s) => extractPaths(s, home));
     for (const p of direct) visit(p);
-    for (const p of direct) { const text = scriptText(p); if (text !== null) for (const q of extractPaths(text, home)) visit(q, p); }
+    const root = worktreeOf?.(service, svc);
+    const relative = root ? commands(svc).flatMap((c) => relativeScripts(c.cmd, path.join(root, c.cwd || ''))) : [];
+    for (const p of new Set([...direct, ...relative])) { const text = scriptText(p); if (text !== null) for (const q of extractPaths(text, home)) visit(q, p); }
   }
   return out;
 }

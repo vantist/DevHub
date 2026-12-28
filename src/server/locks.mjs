@@ -35,6 +35,18 @@ const commonDirOf = (gitDir) => { const c = readText(path.join(gitDir, 'commondi
 export const lockAt = (adminDir) => { const raw = readText(path.join(adminDir, 'locked')); return raw === null ? null : parseLockReason(raw); };
 
 /**
+ * 改寫已上鎖工作區的原因，全程保持鎖定。git 沒有改原因的指令，先 unlock 再 lock 會有空窗
+ * （清理工具可趁機刪除，第二步失敗原鎖也沒了），所以直接以 rename 原子替換 `locked` 檔。
+ */
+export function rewriteLockReason(adminDir, raw) {
+  const tmp = path.join(adminDir, `locked.devhub-${process.pid}`);
+  try {
+    fs.writeFileSync(tmp, raw);
+    fs.renameSync(tmp, path.join(adminDir, 'locked'));
+  } finally { fs.rmSync(tmp, { force: true }); }
+}
+
+/**
  * 路徑所在的 git 工作區：往上找第一個 `.git`。submodule（沒有 commondir）略過繼續往上。
  * @returns {null|{root:string, main:boolean, adminDir:string, commonDir:string}}
  */

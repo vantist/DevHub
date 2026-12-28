@@ -51,6 +51,9 @@ test('整合：鎖定、清單、別人的鎖要先看訊息才能覆寫解鎖�
   assert.match(refused.json.error, /原因：腳本用這份 kit；建立者：agent:a；時間：.*問使用者/);
   assert.equal(refused.json.lock.by, 'agent:a');
   assert.equal((await cli('b', 'lock', wt, '--reason', '蓋掉')).code, 5);
+  const renamed = await cli('a', 'lock', wt, '--reason', '新原因'); // 自己的鎖改原因
+  assert.deepEqual([renamed.code, renamed.json.lock.reason], [0, '新原因']);
+  assert.throws(() => git(main, 'worktree', 'remove', '--force', wt), /locked/);
   const forced = await cli('b', 'unlock', wt, '--override');
   assert.deepEqual([forced.code, forced.json.released], [0, true]);
   assert.equal((await cli('b', 'unlock', wt)).json.released, false);
