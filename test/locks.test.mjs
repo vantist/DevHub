@@ -91,3 +91,16 @@ test('scanPathRefs：依實際 cwd 解析直接呼叫的相對腳本（cmd、cd�
   assert.deepEqual(got.map((r) => [r.path, path.relative(app, r.via)]), [['a', 'svc/scripts/start.sh'], ['b', 'svc/sub/next.sh'], ['c', 'tools/pre.sh']].map(([n, f]) => [gone(n), path.normalize(f)]));
   assert.deepEqual(scanPathRefs(services, { home: root }), []);
 });
+
+test('scanPathRefs：只有命令位置的 cd 才切換掃描目錄', (t) => {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'devhub-cd-')));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const app = path.join(root, 'app');
+  fs.mkdirSync(path.join(app, 'tools'), { recursive: true });
+  fs.writeFileSync(path.join(app, 'start.sh'), `X=${path.join(root, 'here')}\n`);
+  fs.writeFileSync(path.join(app, 'tools/start.sh'), `X=${path.join(root, 'there')}\n`);
+  const scan = (cmd) => scanPathRefs({ api: { repo: 'x', cwd: '', cmd } }, { home: root, worktreeOf: () => app }).map((r) => path.basename(r.path));
+  assert.deepEqual(scan('echo cd tools && bash ./start.sh'), ['here']);
+  assert.deepEqual(scan('echo ok; cd tools && bash ./start.sh'), ['there']);
+  assert.deepEqual(scan('if true; then cd tools; bash ./start.sh; fi'), ['there']);
+});

@@ -54,12 +54,16 @@ const commands = (svc) => [
 /** 指令裡直接呼叫的相對腳本，回傳絕對路徑；跟著 `cd <目錄>` 走（不理會 subshell 範圍）。 */
 function relativeScripts(cmd, dir) {
   const out = [];
-  let cd = false;
+  let cd = false, end = 0, prev;
   for (const m of cmd.matchAll(TOKEN)) {
     const word = m[1] ?? m[2] ?? m[3];
-    if (cd) dir = path.resolve(dir, word);
+    const newCommand = /[;&|()\n]/.test(cmd.slice(end, m.index));
+    const atCommand = prev === undefined || newCommand || ['then', 'do', 'else', '{', '!'].includes(prev);
+    end = m.index + m[0].length;
+    prev = word;
+    if (cd && !newCommand) dir = path.resolve(dir, word);
     else if (!path.isAbsolute(word) && !/^[-~]|[*?{}$%]/.test(word) && SCRIPT_EXT.has(path.extname(word).toLowerCase())) out.push(path.resolve(dir, word));
-    cd = !cd && word === 'cd';
+    cd = atCommand && word === 'cd'; // 當引數的 cd（echo cd x）不切目錄
   }
   return out;
 }

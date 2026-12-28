@@ -22,8 +22,8 @@
     "@modelcontextprotocol/sdk": "1.32.3"
   },
   "devhub": {
-    "coreVersion": 56,
-    "coreHash": "b5045862",
+    "coreVersion": 57,
+    "coreHash": "1e2066fb",
     "configSchema": 5,
     "stateSchema": 3
   }
